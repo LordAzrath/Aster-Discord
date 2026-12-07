@@ -6,7 +6,7 @@ Aster is an independent Discord bot project. The first milestone is a secure, mi
 
 - Discord application: configured
 - Test server: `AsterGPT` (`1579592397053235283`)
-- Runtime: not deployed
+- Runtime: local Termux session (must remain running)
 - AI provider: none (no paid API calls)
 - Memory backend: not configured
 - Initial commands: `/aster ping`, `/aster about`
@@ -42,6 +42,15 @@ Aster is an independent Discord bot project. The first milestone is a secure, mi
    ```
 
 A successful Gateway connection should make Aster appear Online. Use `/aster ping` to test the connection.
+
+While Aster is running in an interactive terminal, type `help` for local controls:
+- `status` — show connection status
+- `servers` — list joined servers and whether each is allowlisted
+- `channels <server_id>` — list sendable text channels in an allowlisted server
+- `send <channel_id> <message>` — send a message to an allowlisted server channel
+- `quit` — shut Aster down cleanly
+
+Terminal sending is restricted to guilds in `ALLOWED_GUILD_IDS`.
 
 ## Configuration
 
