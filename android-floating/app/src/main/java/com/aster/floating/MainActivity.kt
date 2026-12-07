@@ -63,6 +63,8 @@ class MainActivity : Activity() {
         layout.addView(open, LinearLayout.LayoutParams(-1, -2))
         layout.addView(setup)
         setContentView(layout)
+        // Launch Aster as soon as the app is opened; the service manager is idempotent.
+        startAster()
     }
 
     private fun startAster() {
