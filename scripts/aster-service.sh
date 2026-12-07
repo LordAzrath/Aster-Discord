@@ -27,6 +27,7 @@ start_aster() {
     log_size="$(wc -c < "$LOG_FILE" 2>/dev/null || echo 0)"
     if [ "$log_size" -gt 5242880 ]; then mv -f "$LOG_FILE" "$LOG_FILE.1"; fi
   fi
+  cd "$ROOT"
   if command -v termux-wake-lock >/dev/null 2>&1; then termux-wake-lock || true; fi
   nohup node "$ROOT/src/index.js" >> "$LOG_FILE" 2>&1 < /dev/null &
   local pid=$!
