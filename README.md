@@ -9,7 +9,7 @@ Aster is an independent Discord bot and local control centre. It runs on your An
 - Browse the latest 30 messages from readable channels in allowlisted servers
 - Send messages and reply to selected Discord messages
 - Manage authorised Discord user IDs and allowed servers from the local dashboard
-- Android app named **Aster**, with a Termux launcher and draggable dashboard overlay
+- Android app named **Aster Companion App**, with a Termux launcher and draggable dashboard overlay
 - No configured AI provider and no paid model calls
 - Discord token remains in Termux's local `.env`
 
@@ -29,7 +29,7 @@ npm run deploy:commands
 
 If you already have Aster, use the new **Run** command or shortcut after updating the repository once. Never paste the Discord token into chat or commit `.env`.
 
-## Three new Termux shortcuts
+## Termux commands and shortcuts
 
 Run the installer:
 
@@ -44,8 +44,8 @@ It installs these shell commands and Termux:Widget shortcuts:
 | Name | What it does |
 |---|---|
 | `Aster` | In a normal Termux shell, changes directory to `~/Aster`. The Widget shortcut opens an interactive shell there. |
-| `Run` | Checks GitHub for updates, refuses to overwrite local uncommitted changes, pulls fast-forward updates, installs changed dependencies, runs checks and tests, shows recent logs, then starts Aster. |
-| `Aster Run` | Opens a Termux session in `~/Aster` and performs the complete Run sequence. |
+| `Update` / `Aster Update` | Updates Aster code and Node dependencies, runs checks and tests, and does not start or restart the bot. |\n| `Run` / `Aster Run` | Performs the complete update/check/test sequence, then starts Aster and reports its status. |
+
 
 The installer also retains the six service shortcuts: Aster Start, Stop, Restart, Status, Logs, and Dashboard. Refresh the Termux:Widget home-screen widget after installation.
 
@@ -73,7 +73,7 @@ Logs are stored at `~/Aster/logs/aster.log`. The process manager uses a Termux w
 
 ## Android app
 
-The Android companion is named **Aster**. Opening the app automatically invokes Termux's documented RUN_COMMAND interface to start the service manager; the **Start Aster in Termux** button is also available for manual retries. Its floating dashboard button opens the same local dashboard in a draggable overlay.
+The Android companion is named **Aster Companion App**. Opening the app automatically invokes Termux's documented RUN_COMMAND interface to start the service manager; the **Start Aster in Termux** button is also available for manual retries. Its floating dashboard button opens the same local dashboard in a draggable overlay.
 
 One-time setup is required because Termux blocks external app command execution by default:
 
