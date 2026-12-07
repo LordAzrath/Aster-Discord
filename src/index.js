@@ -7,6 +7,7 @@ const {
   MessageFlags
 } = require('discord.js');
 const { loadConfig } = require('./config');
+const readline = require('node:readline');
 
 const config = loadConfig();
 
@@ -78,6 +79,119 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 });
 
+
+function startTerminalConsole() {
+  if (!process.stdin.isTTY) return;
+
+  const terminal = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout,
+    prompt: 'Aster> '
+  });
+
+  const help = () => {
+    console.log([
+      '',
+      'Aster terminal commands:',
+      '  help                         Show this help',
+      '  status                       Show connection and provider status',
+      '  servers                      List servers Aster has joined',
+      '  channels <server_id>         List sendable text channels in an allowed server',
+      '  send <channel_id> <message>  Send a message to a server channel',
+      '  quit                         Shut Aster down',
+      '',
+      'Tip: enable Developer Mode in Discord, then copy a channel ID.',
+      'Messages can be sent only to servers in ALLOWED_GUILD_IDS.',
+      ''
+    ].join('\\n'));
+  };
+
+  terminal.on('line', async (line) => {
+    const input = line.trim();
+    if (!input) {
+      terminal.prompt();
+      return;
+    }
+
+    const [command, ...args] = input.split(/\\s+/);
+
+    try {
+      if (command === 'help') {
+        help();
+      } else if (command === 'status') {
+        console.log(client.isReady()
+          ? `Connected as ${client.user.tag} | Gateway latency: ${client.ws.ping} ms | AI: ${config.aiProvider} (mock/no model calls)`
+          : 'Not connected to Discord yet.');
+      } else if (command === 'servers') {
+        if (!client.isReady()) {
+          console.log('Aster is not connected yet.');
+        } else {
+          const guilds = [...client.guilds.cache.values()];
+          if (guilds.length === 0) console.log('Aster has not joined any servers.');
+          for (const guild of guilds) {
+            const allowed = config.allowedGuildIds.includes(guild.id);
+            console.log(`${guild.name} | ID: ${guild.id} | ${allowed ? 'allowed' : 'not allowlisted'}`);
+          }
+        }
+      } else if (command === 'channels') {
+        const guildId = args[0];
+        if (!guildId) {
+          console.log('Usage: channels <server_id>');
+        } else if (!config.allowedGuildIds.includes(guildId)) {
+          console.log('That server is not in ALLOWED_GUILD_IDS.');
+        } else {
+          const guild = await client.guilds.fetch(guildId);
+          const channels = await guild.channels.fetch();
+          const sendable = [...channels.values()].filter(
+            (channel) => channel && channel.isTextBased() && channel.isSendable() && !channel.isThread()
+          );
+          for (const channel of sendable) {
+            console.log(`#${channel.name} | ID: ${channel.id}`);
+          }
+          if (sendable.length === 0) console.log('No sendable text channels found.');
+        }
+      } else if (command === 'send') {
+        const channelId = args.shift();
+        const message = args.join(' ');
+        if (!channelId || !message) {
+          console.log('Usage: send <channel_id> <message>');
+        } else if (!client.isReady()) {
+          console.log('Aster is not connected yet.');
+        } else if (message.length > 2000) {
+          console.log('Discord messages must be 2,000 characters or fewer.');
+        } else {
+          const channel = await client.channels.fetch(channelId);
+          if (!channel || !channel.isTextBased() || !channel.isSendable()) {
+            console.log('That channel is unavailable or cannot receive messages.');
+          } else if (!channel.guildId || !config.allowedGuildIds.includes(channel.guildId)) {
+            console.log('Sending is blocked: that channel is not in an allowlisted server.');
+          } else {
+            const sent = await channel.send({ content: message });
+            console.log(`Sent message ${sent.id} to #${channel.name}.`);
+          }
+        }
+      } else if (command === 'quit' || command === 'exit') {
+        terminal.close();
+        process.kill(process.pid, 'SIGINT');
+        return;
+      } else {
+        console.log(`Unknown command: ${command}. Type "help".`);
+      }
+    } catch (error) {
+      console.error('Terminal command failed:', error.message);
+    }
+
+    terminal.prompt();
+  });
+
+  terminal.on('close', () => {
+    // Closing the input interface alone does not stop the Discord bot.
+  });
+
+  console.log('Terminal control ready. Type "help" for commands.');
+  terminal.prompt();
+}
+
 client.on(Events.Error, (error) => {
   console.error('Discord client error:', error);
 });
@@ -98,4 +212,5 @@ process.on('SIGTERM', () => {
   process.exit(0);
 });
 
+startTerminalConsole();
 client.login(config.token);
