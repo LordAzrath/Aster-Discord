@@ -7,6 +7,7 @@ Aster is an independent Discord bot project. The first milestone is a secure, mi
 - Discord application: configured
 - Test server: `AsterGPT` (`1579592397053235283`)
 - Runtime: local Termux session (must remain running)
+- Dashboard: local graphical control centre at `http://127.0.0.1:8787`
 - AI provider: none (no paid API calls)
 - Memory backend: not configured
 - Initial commands: `/aster ping`, `/aster about`
@@ -43,7 +44,14 @@ Aster is an independent Discord bot project. The first milestone is a secure, mi
 
 A successful Gateway connection should make Aster appear Online. Use `/aster ping` to test the connection.
 
+While Aster is running in an interactive terminal, type `dashboard` to open the graphical Aster Control Centre in your phone browser. It shows bot status, latency, servers, allowlisted sendable channels, recent channel activity, mentions/replies directed at Aster, and controls to send messages or reply to a selected message. It refreshes every three seconds. The dashboard server binds only to `127.0.0.1`; its API uses a random per-run session token, and sends are restricted to `ALLOWED_GUILD_IDS`.
+
+To open the dashboard from a Termux:Widget home-screen shortcut, run `bash scripts/install-termux-dashboard-shortcut.sh` once, then add/refresh a Termux:Widget on your home screen. The shortcut opens the local dashboard in your browser. You can install it as a browser app using the browser menu's **Add to Home screen** option.
+
+The Termux:Float add-on floats a Termux terminal window; it does not float arbitrary browser interfaces. If your Android device offers a pop-up/floating-window mode for the browser, use that with the dashboard URL for a true floating graphical panel. Otherwise the browser dashboard remains full-screen, and Termux:Float can still provide a floating terminal for commands.
+
 While Aster is running in an interactive terminal, type `help` for local controls:
+- `dashboard` — open the graphical dashboard in your browser
 - `status` — show connection status
 - `servers` — list joined servers and whether each is allowlisted
 - `channels` — list channels in your only allowlisted server (or `channels <server_id>` if there are several)
