@@ -35,4 +35,4 @@ The app connects to http://localhost:8787 only. It does not store or request the
 
 The overlay is started only by an explicit tap in the launcher app; it is not configured to auto-start at boot.
 
-This is an early companion build. Android manufacturer-specific overlay behaviour and WebView rendering still need device testing.
+This is an early companion build. The APK build is intentionally a debug build signed with the Android debug key; it is for personal testing, not Play Store publication. Android manufacturer-specific overlay behaviour and WebView rendering still need device testing.
