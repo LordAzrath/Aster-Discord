@@ -4,6 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { PermissionFlagsBits } = require('discord.js');
 const { spawn } = require('node:child_process');
 
 function startDashboard({ client, config, getActivity, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
@@ -116,6 +117,8 @@ function startDashboard({ client, config, getActivity, port = Number(process.env
       if (!allowed) continue;
       for (const channel of guild.channels.cache.values()) {
         if (!channel || channel.isThread() || !channel.isTextBased() || !channel.isSendable()) continue;
+        const permissions = channel.permissionsFor(client.user);
+        if (!permissions?.has(PermissionFlagsBits.SendMessages)) continue;
         channels.push({
           id: channel.id,
           name: channel.name || 'channel',
@@ -232,7 +235,8 @@ function startDashboard({ client, config, getActivity, port = Number(process.env
 
         const channel = await client.channels.fetch(channelId);
         if (!channel || !channel.isTextBased() || !channel.isSendable() || !channel.guildId ||
-            !config.allowedGuildIds.includes(channel.guildId)) {
+            !config.allowedGuildIds.includes(channel.guildId) ||
+            !channel.permissionsFor(client.user)?.has(PermissionFlagsBits.SendMessages)) {
           return sendJson(res, 403, { error: 'Sending is blocked for this channel.' });
         }
 
