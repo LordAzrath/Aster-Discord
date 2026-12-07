@@ -31,7 +31,7 @@ gradle :app:assembleDebug
 5. Reopen the app and tap "Start floating dashboard".
 6. Drag the top bar to reposition the panel. Use the arrow to open the full dashboard, or × to close the floating panel.
 
-The app connects to http://localhost:8787 only. It does not store or request the Discord bot token. It cannot start Aster; Termux remains responsible for the Discord Gateway process.
+The app connects to http://localhost:8787 only. Its Android network security configuration permits cleartext traffic only for localhost, and the app has no access to the Discord bot token. It does not store or request the Discord bot token. It cannot start Aster; Termux remains responsible for the Discord Gateway process.
 
 The overlay is started only by an explicit tap in the launcher app; it is not configured to auto-start at boot.
 
