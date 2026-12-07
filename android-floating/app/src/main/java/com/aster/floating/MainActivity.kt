@@ -26,7 +26,7 @@ class MainActivity : Activity() {
             setBackgroundColor(0xFF11101A.toInt())
         }
         val title = TextView(this).apply {
-            text = "Aster"
+            text = "Aster Companion App"
             textSize = 28f
             setTextColor(0xFFF4F1FF.toInt())
         }
@@ -51,7 +51,7 @@ class MainActivity : Activity() {
             }
         }
         val setup = TextView(this).apply {
-            text = "First-time setup: in Termux run:\nmkdir -p ~/.termux && echo 'allow-external-apps=true' >> ~/.termux/termux.properties\nThen run: termux-reload-settings\nFinally grant Aster the “Run commands in Termux environment” permission in Android Settings → Apps → Aster → Permissions. This permission lets Aster launch its own fixed start script."
+            text = "First-time setup: in Termux run:\nmkdir -p ~/.termux && echo 'allow-external-apps=true' >> ~/.termux/termux.properties\nThen run: termux-reload-settings\nFinally grant Aster the “Run commands in Termux environment” permission in Android Settings → Apps → Aster Companion App → Permissions. This permission lets Aster launch its own fixed start script."
             textSize = 12f
             setTextColor(0xFFB8B2C9.toInt())
             setPadding(0, dp(18), 0, 0)
