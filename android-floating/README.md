@@ -42,14 +42,9 @@ The app does not contain or request the Discord bot token. The token remains in 
 
 ## Build
 
-A commit whose message contains `[build-apk]` runs the opt-in APK build job in the main checks workflow. The signed release workflow is manually dispatched by `Aster App Update` after one-time signing setup. The APK is for personal installation, not a Play Store release.
+The signed release workflow is manually dispatched by `Aster App Update` after one-time signing setup. The APK is for personal installation, not a Play Store release.
 
-Build locally with Java 17, Android SDK 35, and Gradle 8.9:
-
-```sh
-cd android-floating
-gradle :app:assembleDebug
-```
+For normal updates, use `Aster App Update` from Termux rather than building a debug APK locally.
 
 The app's RUN_COMMAND integration requires the Android permission `com.termux.permission.RUN_COMMAND` and Termux's `allow-external-apps=true` setting. If either is missing, the app shows an error rather than pretending Aster started. Device-specific Termux and overlay behaviour still needs testing on the phone.
 
