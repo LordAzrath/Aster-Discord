@@ -5,7 +5,7 @@ Aster is an independent Discord bot project. The first milestone is a secure, mi
 ## Current status
 
 - Discord application: configured
-- Test server: `Chat`
+- Test server: `AsterGPT` (`1579592397053235283`)
 - Runtime: not deployed
 - AI provider: none (no paid API calls)
 - Memory backend: not configured
