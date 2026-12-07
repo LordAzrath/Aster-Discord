@@ -329,4 +329,9 @@ process.on('SIGTERM', () => {
 const dashboard = startDashboard({ client, config, getActivity: () => activity.slice(-100).reverse() });
 
 startTerminalConsole();
-client.login(config.token).catch((error) => {\n  console.error('Could not log in to Discord:', error.message);\n  dashboard.close();\n  client.destroy();\n  process.exitCode = 1;\n});
+client.login(config.token).catch((error) => {
+  console.error('Could not log in to Discord:', error.message);
+  dashboard.close();
+  client.destroy();
+  process.exitCode = 1;
+});
