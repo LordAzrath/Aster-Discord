@@ -46,10 +46,12 @@ client.once(Events.ClientReady, (readyClient) => {
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand() || interaction.commandName !== 'aster') return;
 
+  // Acknowledge immediately so Discord's 3-second interaction deadline is met.
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
   if (!isAuthorised(interaction)) {
-    await interaction.reply({
-      content: 'Aster is not enabled for your account or this server.',
-      flags: MessageFlags.Ephemeral
+    await interaction.editReply({
+      content: 'Aster is not enabled for your account or this server.'
     });
     return;
   }
@@ -57,23 +59,21 @@ client.on(Events.InteractionCreate, async (interaction) => {
   const subcommand = interaction.options.getSubcommand();
 
   if (subcommand === 'ping') {
-    await interaction.reply({
-      content: `Pong. Aster is connected. Gateway latency: ${client.ws.ping} ms.`,
-      flags: MessageFlags.Ephemeral
+    await interaction.editReply({
+      content: `Pong. Aster is connected. Gateway latency: ${client.ws.ping} ms.`
     });
     return;
   }
 
   if (subcommand === 'about') {
-    await interaction.reply({
+    await interaction.editReply({
       content: [
         '**Aster — Discord Agent**',
         'Status: connected',
         'Conversation engine: not configured',
         'Memory: not configured',
         'Mode: safe shell; no external AI API calls are made.'
-      ].join('\n'),
-      flags: MessageFlags.Ephemeral
+      ].join('\n')
     });
   }
 });
