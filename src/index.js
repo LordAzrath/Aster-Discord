@@ -221,7 +221,7 @@ function startTerminalConsole() {
               reply: { messageReference: target.id },
               allowedMentions: { repliedUser: false }
             });
-            console.log(\`Replied to \${target.id}. New message: \${sent.id}\`);
+            console.log(`Replied to \${target.id}. New message: \${sent.id}`);
           }
         }
       } else if (command === 'send') {
