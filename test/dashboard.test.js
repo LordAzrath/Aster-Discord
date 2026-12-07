@@ -3,6 +3,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { startDashboard } = require('../src/dashboard');
 
 function makeHarness() {
@@ -64,7 +67,7 @@ async function setup(t) {
   const html = await page.text();
   const token = html.match(/name="aster-dashboard-token" content="([^"]+)"/)?.[1];
   assert.ok(token, 'dashboard page should provide a per-run session token');
-  t.after(() => harness.dashboard.close());
+  t.after(() => { harness.dashboard.close(); fs.rmSync(harness.testDir, { recursive: true, force: true }); });
   return { ...harness, base, token };
 }
 
