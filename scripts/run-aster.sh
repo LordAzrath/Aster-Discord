@@ -5,11 +5,19 @@ cd "$ROOT" || { echo "Aster folder not found at $ROOT"; exit 1; }
 echo "=== Aster Run ==="
 echo "[1/5] Checking GitHub for updates..."
 if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then echo "This folder is not a Git repository."; exit 1; fi
-if [ -n "$(git status --porcelain)" ]; then
+# npm may create package-lock.json locally on older installs. It is safe to
+# keep this one generated, untracked file while updating; any other local
+# modifications still stop the update. If GitHub later adds a tracked lockfile,
+# Git itself will still refuse to overwrite a conflicting untracked file.
+CHANGES="$(git status --porcelain | awk '$1 == "??" && $2 == "package-lock.json" { next } { print }')"
+if [ -n "$CHANGES" ]; then
   echo "STOP: local changes detected. Nothing was overwritten."
-  git status --short
+  printf '%s\\n' "$CHANGES"
   echo "Commit or stash these changes, then run Run again."
   exit 1
+fi
+if [ -f package-lock.json ] && ! git ls-files --error-unmatch package-lock.json >/dev/null 2>&1; then
+  echo "Keeping your existing untracked package-lock.json; it will not be overwritten."
 fi
 git fetch origin || { echo "Could not check GitHub. Check your connection."; exit 1; }
 BRANCH="$(git branch --show-current)"
