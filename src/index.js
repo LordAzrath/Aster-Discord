@@ -12,6 +12,7 @@ const { spawn } = require('node:child_process');
 const { startDashboard } = require('./dashboard');
 
 const activity = [];
+const replyTargetCache = new Map();
 
 const config = loadConfig();
 
@@ -90,12 +91,23 @@ client.on(Events.MessageCreate, async (message) => {
   if (!config.allowedGuildIds.includes(message.guild.id)) return;
 
   let isReplyToAster = false;
-  if (message.reference?.messageId && message.channel?.messages) {
-    try {
-      const referenced = await message.channel.messages.fetch(message.reference.messageId);
-      isReplyToAster = referenced.author.id === client.user.id;
-    } catch {
-      // The referenced message may have been deleted or become inaccessible.
+  const referencedId = message.reference?.messageId;
+  if (referencedId && message.channel?.messages) {
+    const cached = replyTargetCache.get(referencedId);
+    if (cached && cached.expiresAt > Date.now()) {
+      isReplyToAster = cached.isAster;
+    } else {
+      try {
+        const referenced = await message.channel.messages.fetch(referencedId);
+        isReplyToAster = referenced.author.id === client.user.id;
+        replyTargetCache.set(referencedId, { isAster: isReplyToAster, expiresAt: Date.now() + 60000 });
+        if (replyTargetCache.size > 500) {
+          const oldest = replyTargetCache.keys().next().value;
+          replyTargetCache.delete(oldest);
+        }
+      } catch {
+        // The referenced message may have been deleted or become inaccessible.
+      }
     }
   }
 
@@ -236,7 +248,7 @@ function startTerminalConsole() {
             const sent = await channel.send({
               content: message,
               reply: { messageReference: target.id },
-              allowedMentions: { repliedUser: false }
+              allowedMentions: { parse: [], repliedUser: false }
             });
             console.log(`Replied to ${target.id}. New message: ${sent.id}`);
           }
@@ -257,7 +269,7 @@ function startTerminalConsole() {
           } else if (!channel.guildId || !config.allowedGuildIds.includes(channel.guildId)) {
             console.log('Sending is blocked: that channel is not in an allowlisted server.');
           } else {
-            const sent = await channel.send({ content: message });
+            const sent = await channel.send({ content: message, allowedMentions: { parse: [] } });
             console.log(`Sent message ${sent.id} to #${channel.name}.`);
           }
         }
