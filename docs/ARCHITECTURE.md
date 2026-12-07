@@ -79,3 +79,12 @@ The local control dashboard is served by a small Node.js HTTP server in the same
 - Disable automatic Discord mentions in dashboard and terminal sends.
 - Keep recent message activity in memory only. Do not persist message bodies until retention, privacy, export, and deletion behaviour have been explicitly agreed.
 - Use Node's built-in test runner to verify access controls and message routing without a live Discord token.
+
+
+## Termux process management
+
+The optional scripts under scripts/ provide a local Termux process manager, Termux:Widget shortcuts, and a Termux:Boot installer. The process manager stores a PID file under ~/.local/state/aster and writes runtime logs under logs/aster.log. The boot installer is opt-in; it is never installed automatically. It acquires a Termux wake lock while Aster is running, which can increase battery consumption. The service manager and manual npm start workflow must not be used simultaneously.
+
+## Android floating companion
+
+The optional Android app under android-floating/ is a user-started foreground service with a draggable TYPE_APPLICATION_OVERLAY window containing a WebView. It connects only to the localhost dashboard, has no Discord credentials, and requires the user to grant Display over other apps permission. The debug APK is built through GitHub Actions; it is a personal test build, not a Play Store release.
