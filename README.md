@@ -44,9 +44,10 @@ It installs these shell commands and Termux:Widget shortcuts:
 | Name | What it does |
 |---|---|
 | `Aster` | In a normal Termux shell, changes directory to `~/Aster`. The Widget shortcut opens an interactive shell there. |
-| `Update` / `Aster Update` | Updates Aster code and Node dependencies, runs checks and tests, and does not start or restart the bot. |\n| `Run` / `Aster Run` | Performs the complete update/check/test sequence, then starts Aster and reports its status. |
+| `Update` / `Aster Update` | Updates Aster code and Node dependencies, runs checks and tests, and does not start or restart the bot. |
+| `Run` / `Aster Run` | Performs the complete update/check/test sequence, then starts Aster and reports its status. |
 
-The installer also creates the six service shortcuts: Aster Start, Stop, Restart, Status, Logs, and Dashboard. Refresh the Termux:Widget home-screen widget after installation.
+The installer also creates the Aster App Update shortcut and service shortcuts for Start, Stop, Restart, Status, Logs, and Dashboard. Refresh the Termux:Widget home-screen widget after installation.
 
 Use `Aster` to enter the project folder, `Update` to update without starting, `Run` to update and start, or `Aster Update` / `Aster Run` as equivalent commands.
 
