@@ -17,6 +17,10 @@ function makeHarness() {
     permissionsFor: () => ({ has: () => true }),
     messages: {
       fetch: async (id) => {
+        if (id && typeof id === 'object') return new Map([['history-1', {
+          id: 'history-1', author: { username: 'Tester', bot: false }, content: 'Recent Discord message',
+          createdTimestamp: Date.now(), attachments: new Map()
+        }]]);
         if (id !== target.id) throw new Error('Unknown message');
         return target;
       }
