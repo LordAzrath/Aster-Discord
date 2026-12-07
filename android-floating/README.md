@@ -31,4 +31,6 @@ gradle :app:assembleDebug
 
 The app connects to http://localhost:8787 only. It does not store or request the Discord bot token. It cannot start Aster; Termux remains responsible for the Discord Gateway process.
 
+The overlay is started only by an explicit tap in the launcher app; it is not configured to auto-start at boot.
+
 This is an early companion build. Android manufacturer-specific overlay behaviour and WebView rendering still need device testing.
