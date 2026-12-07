@@ -14,6 +14,7 @@ function makeHarness() {
     isThread: () => false,
     isTextBased: () => true,
     isSendable: () => true,
+    permissionsFor: () => ({ has: () => true }),
     messages: {
       fetch: async (id) => {
         if (id !== target.id) throw new Error('Unknown message');
