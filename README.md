@@ -46,15 +46,9 @@ It installs these shell commands and Termux:Widget shortcuts:
 | `Aster` | In a normal Termux shell, changes directory to `~/Aster`. The Widget shortcut opens an interactive shell there. |
 | `Update` / `Aster Update` | Updates Aster code and Node dependencies, runs checks and tests, and does not start or restart the bot. |\n| `Run` / `Aster Run` | Performs the complete update/check/test sequence, then starts Aster and reports its status. |
 
+The installer also creates the six service shortcuts: Aster Start, Stop, Restart, Status, Logs, and Dashboard. Refresh the Termux:Widget home-screen widget after installation.
 
-The installer also retains the six service shortcuts: Aster Start, Stop, Restart, Status, Logs, and Dashboard. Refresh the Termux:Widget home-screen widget after installation.
-
-You can also use the commands directly:
-
-```sh
-Aster
-Run
-```
+Use `Aster` to enter the project folder, `Update` to update without starting, `Run` to update and start, or `Aster Update` / `Aster Run` as equivalent commands.
 
 ## Running Aster
 
@@ -73,6 +67,8 @@ Logs are stored at `~/Aster/logs/aster.log`. The process manager uses a Termux w
 
 ## Android app
 
+The companion app is version 0.3.0. For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
+
 The Android companion is named **Aster Companion App**. Opening the app automatically invokes Termux's documented RUN_COMMAND interface to start the service manager; the **Start Aster in Termux** button is also available for manual retries. Its floating dashboard button opens the same local dashboard in a draggable overlay.
 
 One-time setup is required because Termux blocks external app command execution by default:
@@ -86,13 +82,13 @@ One-time setup is required because Termux blocks external app command execution 
    termux-reload-settings
    ```
 
-2. In Android Settings → Apps → Aster → Permissions → Additional permissions, grant **Run commands in Termux environment**.
-3. Grant Aster **Display over other apps** when asked to use the floating panel.
+2. In Android Settings → Apps → Aster Companion App → Permissions → Additional permissions, grant **Run commands in Termux environment**.
+3. Grant Aster Companion App **Display over other apps** when asked to use the floating panel.
 4. Aster must already be installed in `~/Aster` and have a valid local `.env`.
 
 The RUN_COMMAND permission is powerful: it lets Aster execute its fixed startup command in Termux. Only grant it to this app if you trust the installed APK. The companion app does not contain the Discord bot token.
 
-See [Android companion instructions](android-floating/README.md). The APK is a personal debug build, not a Play Store release; install and test it on your phone. The current launcher source includes automatic Aster startup through Termux RUN_COMMAND.
+See [Android companion instructions](android-floating/README.md). The signed APK is a personal install, not a Play Store release. The current launcher source includes automatic Aster startup through Termux RUN_COMMAND.
 
 ## Dashboard features
 
@@ -119,7 +115,7 @@ npm run check
 npm test
 ```
 
-GitHub Actions runs syntax checks and tests on pushes and pull requests. Android debug APK builds are opt-in.
+GitHub Actions runs syntax checks and tests on pushes and pull requests. Signed Android release APKs are built on demand after one-time signing setup.
 
 ## Project boundaries
 
