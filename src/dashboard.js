@@ -119,6 +119,45 @@ function startDashboard({ client, config, getActivity, accessFilePath = null, po
       try { sendJson(res, 200, snapshot()); } catch { sendJson(res, 500, { error: 'Could not read Aster status.' }); }
       return;
     }
+    if (req.method === 'GET' && url.pathname === '/api/diagnostics') {
+      try {
+        const state = snapshot();
+        const diagnostics = {
+          generatedAt: new Date().toISOString(),
+          application: { name: 'Aster', providerMode: config.aiProvider, aiEnabled: false, persistentMemoryEnabled: false },
+          runtime: {
+            nodeVersion: process.version,
+            platform: process.platform,
+            uptimeSeconds: Math.floor(process.uptime()),
+            residentMemoryBytes: process.memoryUsage().rss
+          },
+          discord: {
+            status: state.status,
+            gatewayLatencyMs: state.latency,
+            joinedServerCount: state.servers.length,
+            allowedServerCount: state.servers.filter((item) => item.allowed).length,
+            visibleChannelCount: state.channels.length,
+            readableChannelCount: state.channels.filter((item) => item.canRead).length,
+            sendableChannelCount: state.channels.filter((item) => item.canSend).length
+          },
+          activity: {
+            bufferedEventCount: state.activity.length,
+            alertCount: state.activity.filter((item) => item.alert).length
+          },
+          privacy: {
+            includesMessageContent: false,
+            includesDiscordUserIds: false,
+            includesChannelIds: false,
+            includesCredentials: false,
+            messageBodiesPersisted: false
+          }
+        };
+        sendJson(res, 200, diagnostics);
+      } catch {
+        sendJson(res, 500, { error: 'Could not create diagnostics report.' });
+      }
+      return;
+    }
     if (req.method === 'GET' && url.pathname === '/api/messages') {
       (async () => {
         const channelId = url.searchParams.get('channelId') || '';
