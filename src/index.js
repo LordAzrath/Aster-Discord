@@ -52,8 +52,9 @@ client.once(Events.ClientReady, (readyClient) => {
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand() || interaction.commandName !== 'aster') return;
 
-  // Acknowledge immediately so Discord's 3-second interaction deadline is met.
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  try {
+    // Acknowledge immediately so Discord's 3-second interaction deadline is met.
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   if (!isAuthorised(interaction)) {
     await interaction.editReply({
@@ -81,6 +82,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
         'Mode: safe shell; no external AI API calls are made.'
       ].join('\n')
     });
+  }
+  } catch (error) {
+    console.error('Slash command failed:', error);
+    if (interaction.deferred || interaction.replied) {
+      await interaction.editReply({ content: 'Aster encountered an internal error while handling that command.' }).catch(() => {});
+    } else {
+      await interaction.reply({ content: 'Aster encountered an internal error while handling that command.', flags: MessageFlags.Ephemeral }).catch(() => {});
+    }
   }
 });
 
@@ -320,4 +329,4 @@ process.on('SIGTERM', () => {
 const dashboard = startDashboard({ client, config, getActivity: () => activity.slice(-100).reverse() });
 
 startTerminalConsole();
-client.login(config.token);
+client.login(config.token).catch((error) => {\n  console.error('Could not log in to Discord:', error.message);\n  dashboard.close();\n  client.destroy();\n  process.exitCode = 1;\n});
