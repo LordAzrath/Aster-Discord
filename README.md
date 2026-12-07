@@ -92,7 +92,7 @@ One-time setup is required because Termux blocks external app command execution 
 
 The RUN_COMMAND permission is powerful: it lets Aster execute its fixed startup command in Termux. Only grant it to this app if you trust the installed APK. The companion app does not contain the Discord bot token.
 
-See [Android companion instructions](android-floating/README.md). The APK is a personal debug build, not a Play Store release; install and test it on your phone.
+See [Android companion instructions](android-floating/README.md). The APK is a personal debug build, not a Play Store release; install and test it on your phone. The current launcher source includes automatic Aster startup through Termux RUN_COMMAND.
 
 ## Dashboard features
 
