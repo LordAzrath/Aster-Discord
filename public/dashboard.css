@@ -6,3 +6,12 @@ a{color:#c4b5fd;text-decoration:none}
 a:hover{text-decoration:underline}
 #discordMessages{max-height:520px;overflow:auto}
 #authorisedUsers,#allowedServers{gap:4px}
+
+/* Small-screen usability and visible keyboard focus */
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #c4b5fd;outline-offset:2px}
+.btn:hover:not(:disabled){filter:brightness(1.12)}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.tabs{flex-wrap:wrap}
+#diagnostics{margin-left:auto}
+@media(max-width:520px){#diagnostics{margin-left:0}.tabs .tab{flex:1}.tabs .btn{flex:1}}
+@media(prefers-reduced-motion:no-preference){.btn{transition:filter .15s ease,transform .15s ease}.panel,.stat{transition:border-color .15s ease}.panel:hover,.stat:hover{border-color:#49415f}}
