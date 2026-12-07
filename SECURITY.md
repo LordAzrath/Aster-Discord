@@ -33,3 +33,12 @@ Before broader use, remove Administrator and grant only permissions required by 
 ## Model providers
 
 No provider is configured in the initial shell. Do not add a paid API key or activate paid model calls without explicit user approval and clear usage limits.
+
+## Local dashboard
+
+- The Node.js dashboard binds to 127.0.0.1 only and rejects non-loopback Host headers.
+- Dashboard API requests require a random per-process bearer token; write actions validate Origin and are rate-limited.
+- Dashboard sends and replies are limited to ALLOWED_GUILD_IDS and suppress user, role, and everyone mentions by default.
+- Recent message content is held in memory only and is not written to disk.
+- The optional Android floating companion loads only the localhost dashboard and requires the user to grant Android's display-over-other-apps permission. It does not contain the Discord bot token.
+- Do not expose the local dashboard port through a tunnel, router port-forward, or public reverse proxy.
