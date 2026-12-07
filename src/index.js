@@ -101,25 +101,25 @@ client.on(Events.MessageCreate, async (message) => {
   if (!isMention && !isReplyToAster) return;
 
   const author = message.member?.displayName || message.author.username;
-  const channelName = message.channel?.name ? `#\${message.channel.name}` : 'channel';
+  const channelName = message.channel?.name ? `#${message.channel.name}` : 'channel';
   const preview = (message.content || '[no text content]').replace(/\s+/g, ' ').slice(0, 180);
   const reason = isMention && isReplyToAster ? 'mention + reply' : isMention ? 'mention' : 'reply to Aster';
 
   console.log('');
   console.log('🔔 INCOMING MESSAGE FOR ASTER');
-  console.log(`\${author} in \${message.guild.name} / \${channelName} (\${reason})`);
-  console.log(`Message: \${preview}`);
-  console.log(`Channel ID: \${message.channel.id}`);
-  console.log(`Message ID: \${message.id}`);
-  console.log(`Reply from Termux: reply \${message.channel.id} \${message.id} <your message>`);
+  console.log(`${author} in ${message.guild.name} / ${channelName} (${reason})`);
+  console.log(`Message: ${preview}`);
+  console.log(`Channel ID: ${message.channel.id}`);
+  console.log(`Message ID: ${message.id}`);
+  console.log(`Reply from Termux: reply ${message.channel.id} ${message.id} <your message>`);
   process.stdout.write('\x07');
   if (process.stdin.isTTY) process.stdout.write('Aster> ');
 
   // Optional Android notification; requires the Termux:API add-on and package.
   const notification = spawn('termux-notification', [
     '--title', 'Aster — new message',
-    '--content', `\${author} in \${channelName}: \${preview}`,
-    '--id', `aster-\${message.id}`
+    '--content', `${author} in ${channelName}: ${preview}`,
+    '--id', `aster-${message.id}`
   ], { stdio: 'ignore' });
   notification.on('error', () => {});
 });
@@ -221,7 +221,7 @@ function startTerminalConsole() {
               reply: { messageReference: target.id },
               allowedMentions: { repliedUser: false }
             });
-            console.log(`Replied to \${target.id}. New message: \${sent.id}`);
+            console.log(`Replied to ${target.id}. New message: ${sent.id}`);
           }
         }
       } else if (command === 'send') {
