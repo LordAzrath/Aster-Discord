@@ -1,91 +1,126 @@
-# Aster — Discord Agent
+# Aster
 
-Aster is an independent Discord bot project. The first milestone is a secure, minimal Discord Gateway shell; AI generation, persistent memory, and advanced agent behaviour are deliberately separate later milestones.
+Aster is an independent Discord bot and local control centre. It runs on your Android phone through Termux. The current build provides Discord connectivity, a dashboard, message browsing, owner-managed access lists, and local startup tools.
 
 ## Current status
 
-- Discord application: configured
-- Test server: `AsterGPT` (`1579592397053235283`)
-- Runtime: local Termux session (must remain running)
-- Dashboard: local graphical control centre at `http://127.0.0.1:8787`
-- Optional Android companion: draggable floating dashboard window (see `android-floating/README.md`)
-- AI provider: none (no paid API calls)
-- Memory backend: not configured
-- Initial commands: `/aster ping`, `/aster about`
+- Discord Gateway bot with `/aster ping` and `/aster about`
+- Local dashboard at `http://127.0.0.1:8787`
+- Browse the latest 30 messages from readable channels in allowlisted servers
+- Send messages and reply to selected Discord messages
+- Manage authorised Discord user IDs and allowed servers from the local dashboard
+- Android app named **Aster**, with a Termux launcher and draggable dashboard overlay
+- No configured AI provider and no paid model calls
+- Discord token remains in Termux's local `.env`
 
-## Requirements
+## Install or update in Termux
 
-- Node.js 20.11+ (Node.js 22 LTS recommended)
-- A Discord application with a bot user
-- A bot token stored locally or in the hosting provider's secret manager
+Clone the repository into `~/Aster`, install dependencies, configure `.env`, and deploy the slash commands once:
 
-## Local setup
+```sh
+cd ~
+git clone https://github.com/LordAzrath/Aster-Discord.git Aster
+cd ~/Aster
+npm install
+cp .env.example .env
+nano .env
+npm run deploy:commands
+```
 
-1. Clone this repository.
-2. Install dependencies:
+If you already have Aster, use the new **Run** command or shortcut after updating the repository once. Never paste the Discord token into chat or commit `.env`.
+
+## Three new Termux shortcuts
+
+Run the installer:
+
+```sh
+cd ~/Aster
+bash scripts/install-termux-shortcuts.sh
+source ~/.bashrc
+```
+
+It installs these shell commands and Termux:Widget shortcuts:
+
+| Name | What it does |
+|---|---|
+| `Aster` | In a normal Termux shell, changes directory to `~/Aster`. The Widget shortcut opens an interactive shell there. |
+| `Run` | Checks GitHub for updates, refuses to overwrite local uncommitted changes, pulls fast-forward updates, installs changed dependencies, runs checks and tests, shows recent logs, then starts Aster. |
+| `Aster Run` | Opens a Termux session in `~/Aster` and performs the complete Run sequence. |
+
+The installer also retains the six service shortcuts: Aster Start, Stop, Restart, Status, Logs, and Dashboard. Refresh the Termux:Widget home-screen widget after installation.
+
+You can also use the commands directly:
+
+```sh
+Aster
+Run
+```
+
+## Running Aster
+
+The service manager is the recommended background runner:
+
+```sh
+bash scripts/aster-service.sh start
+bash scripts/aster-service.sh status
+bash scripts/aster-service.sh logs
+bash scripts/aster-service.sh stop
+```
+
+Or run `Run` to update, check, test, display recent logs, and start it. Do not run `npm start` alongside the service manager; that would create two bot processes.
+
+Logs are stored at `~/Aster/logs/aster.log`. The process manager uses a Termux wake lock while Aster runs, which may increase battery use. Optional boot startup is available with `bash scripts/install-termux-boot.sh`; install and open Termux:Boot first.
+
+## Android app
+
+The Android companion is named **Aster**. Its **Start Aster in Termux** button invokes Termux's documented RUN_COMMAND interface to start the service manager. Its floating dashboard button opens the same local dashboard in a draggable overlay.
+
+One-time setup is required because Termux blocks external app command execution by default:
+
+1. In Termux:
 
    ```sh
-   npm install
+   mkdir -p ~/.termux
+   touch ~/.termux/termux.properties
+   grep -q '^allow-external-apps=true$' ~/.termux/termux.properties || echo 'allow-external-apps=true' >> ~/.termux/termux.properties
+   termux-reload-settings
    ```
 
-3. Copy `.env.example` to `.env`.
-4. Set `DISCORD_TOKEN`, `DISCORD_APPLICATION_ID`, and at least one authorised Discord user ID in `ALLOWED_USER_IDS`.
-5. Optionally set `DISCORD_GUILD_ID` to register commands immediately in the test server. Without it, commands are registered globally and may take time to appear.
-6. Register slash commands:
+2. In Android Settings → Apps → Aster → Permissions → Additional permissions, grant **Run commands in Termux environment**.
+3. Grant Aster **Display over other apps** when asked to use the floating panel.
+4. Aster must already be installed in `~/Aster` and have a valid local `.env`.
 
-   ```sh
-   npm run deploy:commands
-   ```
+The RUN_COMMAND permission is powerful: it lets Aster execute its fixed startup command in Termux. Only grant it to this app if you trust the installed APK. The companion app does not contain the Discord bot token.
 
-7. Start Aster:
+See [Android companion instructions](android-floating/README.md). The APK is a personal debug build, not a Play Store release; install and test it on your phone.
 
-   ```sh
-   npm start
-   ```
+## Dashboard features
 
-A successful Gateway connection should make Aster appear Online. Use `/aster ping` to test the connection.
+- Live Gateway status, latency, uptime, joined servers and channel list
+- Recent live activity, mentions and replies directed at Aster
+- Read the latest 30 messages in channels where Aster has View Channel and Read Message History permissions
+- Send a message or reply to a selected Discord message
+- Add/remove authorised user IDs
+- Allow/block servers Aster has already joined
+- Access-control changes are saved locally in `data/access-control.json` and take effect immediately
 
-While Aster is running in an interactive terminal, type `dashboard` to open the graphical Aster Control Centre in your phone browser. It shows bot status, latency, servers, allowlisted sendable channels, recent channel activity, mentions/replies directed at Aster, and controls to send messages or reply to a selected message. It refreshes every five seconds. Recent messages and channels can be searched, and process uptime is shown. The dashboard server binds only to `127.0.0.1`; its API uses a random per-run session token, and sends are restricted to `ALLOWED_GUILD_IDS`.
+The dashboard binds only to loopback. It uses a random per-run bearer token, same-origin checks for write operations, request limits, and channel permission checks. Never expose the dashboard port to the public internet.
 
-To install the Termux:Widget controls, run `bash scripts/install-termux-shortcuts.sh` (or rerun `bash scripts/install-termux-dashboard-shortcut.sh`, which now installs the full set). Add/refresh a Termux:Widget on your home screen. It provides Aster Start, Stop, Restart, Status, Logs, and Dashboard shortcuts. The dashboard opens in your browser; you can also use the browser menu's **Add to Home screen** option.
+The first ID in `ALLOWED_USER_IDS` is the default owner unless `OWNER_USER_IDS` is set. Add `OWNER_USER_IDS` to `.env` if you want an explicit owner list. Owner IDs cannot be removed from the dashboard. Access-control changes are local to this Termux installation.
 
-For a true floating graphical window, the optional Android companion in `android-floating/` embeds the local dashboard in a draggable always-on-top overlay. Its APK is built by the separate GitHub Actions workflow; see `android-floating/README.md` for installation and permissions. Termux:Float itself remains useful for a floating terminal window.
+## Discord permissions
 
-An optional local process manager is available: `bash scripts/aster-service.sh start|stop|restart|status|logs|dashboard`. It stores its PID under `~/.local/state/aster/` and logs under `~/Aster/logs/aster.log`. Use either this manager or `npm start` for a given run; do not start both at once.
+Aster needs the Gateway intents for Guilds, Guild Messages and Message Content. For browsing, it also needs **View Channel** and **Read Message History** in the relevant channels. For sending, it needs **Send Messages**. Prefer these least-privilege permissions over Administrator.
 
-For optional startup after Android boots, first install and open the separate Termux:Boot app once, then run `bash scripts/install-termux-boot.sh`. This creates `~/.termux/boot/aster-start`. Remove that file to disable automatic startup. The service manager uses a Termux wake lock while Aster is running, which can increase battery use; set Termux's Android battery setting to Unrestricted if Android is killing it. Android may still impose manufacturer-specific background limits.
+## Checks
 
-Run `npm test` to execute the local dashboard security and messaging tests. GitHub Actions also runs syntax checks and tests on pushes and pull requests.
+```sh
+npm run check
+npm test
+```
 
-While Aster is running in an interactive terminal, type `help` for local controls:
-- `dashboard` — open the graphical dashboard in your browser
-- `status` — show connection status
-- `servers` — list joined servers and whether each is allowlisted
-- `channels` — list channels in your only allowlisted server (or `channels <server_id>` if there are several)
-- `send <channel_id> <message>` — send a message to an allowlisted server channel
-- `reply <channel_id> <message_id> <text>` — reply directly to a specific message
-- `quit` — shut Aster down cleanly
-
-When someone mentions Aster or replies to one of Aster's messages in an allowlisted server, the Termux console prints an alert with the message and IDs. If you install the separate Termux:API Android add-on and run `pkg install termux-api`, Aster can also post an Android notification. Without that add-on, the console alert and terminal bell still work.
-
-Terminal sending is restricted to guilds in `ALLOWED_GUILD_IDS`.
-
-## Configuration
-
-See `.env.example` for all supported variables. The bot fails closed when the authorised-user list is empty: commands are denied until an allowlist is configured.
-
-Never commit `.env` or paste the bot token into chat, issues, or documentation. For hosting, add the token directly as a secret environment variable.
+GitHub Actions runs syntax checks and tests on pushes and pull requests. Android debug APK builds are opt-in.
 
 ## Project boundaries
 
-This initial version is **not an AI chatbot**. It has no model provider, does not send prompts to an external AI service, and does not incur model API charges. The provider interface and memory layer will be added in later milestones after the user approves the cost and privacy implications.
-
-## Security
-
-Aster was initially invited with Administrator permission for setup convenience. Reduce this to least-privilege permissions before broader use. See [SECURITY.md](SECURITY.md).
-
-## Documentation
-
-- [Architecture](docs/ARCHITECTURE.md)
-- [Security](SECURITY.md)
-- [Project status and decisions](https://app.notion.com/p/42f20e2b7c2981059953ef9d32723623)
+This is still a Discord agent shell, not an AI chatbot. It does not make model API calls, incur AI API charges, or automatically reply to messages. AI reasoning and persistent memory remain future work requiring an explicit provider and privacy/cost decision.
