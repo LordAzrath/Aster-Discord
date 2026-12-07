@@ -56,6 +56,11 @@ function startDashboard({ client, config, getActivity }) {
 
   const server = http.createServer(async (req,res) => {
     const url = new URL(req.url,'http://127.0.0.1');
+    if (req.method==='GET' && url.pathname==='/manifest.webmanifest') {
+      res.writeHead(200, {'Content-Type':'application/manifest+json; charset=utf-8','Cache-Control':'no-cache'});
+      res.end(fs.readFileSync(path.join(__dirname, '..', 'public', 'manifest.webmanifest'), 'utf8'));
+      return;
+    }
     if (req.method==='GET' && url.pathname==='/') {
       try {
         const html=fs.readFileSync(htmlPath,'utf8').replace('__ASTER_DASHBOARD_TOKEN__',token);
