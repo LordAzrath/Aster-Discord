@@ -42,11 +42,12 @@ class FloatingDashboardService : Service() {
                 NotificationChannel(channelId, "Aster floating dashboard", NotificationManager.IMPORTANCE_LOW)
             )
         }
-        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, channelId)
         } else {
             Notification.Builder(this)
-        }.setSmallIcon(android.R.drawable.ic_dialog_info)
+        }
+        val notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Aster dashboard is floating")
             .setContentText("Tap the Aster app to open its controls.")
             .setOngoing(true)
