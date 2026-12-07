@@ -44,11 +44,13 @@ Aster is an independent Discord bot project. The first milestone is a secure, mi
 
 A successful Gateway connection should make Aster appear Online. Use `/aster ping` to test the connection.
 
-While Aster is running in an interactive terminal, type `dashboard` to open the graphical Aster Control Centre in your phone browser. It shows bot status, latency, servers, allowlisted sendable channels, recent channel activity, mentions/replies directed at Aster, and controls to send messages or reply to a selected message. It refreshes every three seconds. The dashboard server binds only to `127.0.0.1`; its API uses a random per-run session token, and sends are restricted to `ALLOWED_GUILD_IDS`.
+While Aster is running in an interactive terminal, type `dashboard` to open the graphical Aster Control Centre in your phone browser. It shows bot status, latency, servers, allowlisted sendable channels, recent channel activity, mentions/replies directed at Aster, and controls to send messages or reply to a selected message. It refreshes every five seconds. Recent messages and channels can be searched, and process uptime is shown. The dashboard server binds only to `127.0.0.1`; its API uses a random per-run session token, and sends are restricted to `ALLOWED_GUILD_IDS`.
 
 To open the dashboard from a Termux:Widget home-screen shortcut, run `bash scripts/install-termux-dashboard-shortcut.sh` once, then add/refresh a Termux:Widget on your home screen. The shortcut opens the local dashboard in your browser. You can install it as a browser app using the browser menu's **Add to Home screen** option.
 
 The Termux:Float add-on floats a Termux terminal window; it does not float arbitrary browser interfaces. If your Android device offers a pop-up/floating-window mode for the browser, use that with the dashboard URL for a true floating graphical panel. Otherwise the browser dashboard remains full-screen, and Termux:Float can still provide a floating terminal for commands.
+
+Run `npm test` to execute the local dashboard security and messaging tests. GitHub Actions also runs syntax checks and tests on pushes and pull requests.
 
 While Aster is running in an interactive terminal, type `help` for local controls:
 - `dashboard` — open the graphical dashboard in your browser
