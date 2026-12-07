@@ -1,11 +1,6 @@
 name: Build Aster floating dashboard
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "android-floating/**"
-      - ".github/workflows/android-floating.yml"
   workflow_dispatch:
 
 permissions:
