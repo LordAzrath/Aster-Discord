@@ -22,6 +22,7 @@ start_aster() {
   rm -f "$PID_FILE"
   if [ ! -f "$ROOT/.env" ]; then echo "Missing $ROOT/.env. Configure the Discord token locally first."; return 1; fi
   if ! command -v node >/dev/null 2>&1; then echo "Node.js is not installed."; return 1; fi
+  if command -v termux-wake-lock >/dev/null 2>&1; then termux-wake-lock || true; fi
   nohup node "$ROOT/src/index.js" >> "$LOG_FILE" 2>&1 < /dev/null &
   local pid=$!
   printf '%s\n' "$pid" > "$PID_FILE"
@@ -34,12 +35,12 @@ start_aster() {
   fi
 }
 stop_aster() {
-  if ! valid_pid; then rm -f "$PID_FILE"; echo "Aster is not running under the service manager."; return 0; fi
+  if ! valid_pid; then rm -f "$PID_FILE"; if command -v termux-wake-unlock >/dev/null 2>&1; then termux-wake-unlock || true; fi; echo "Aster is not running under the service manager."; return 0; fi
   local pid
   pid="$(cat "$PID_FILE")"
   kill -TERM "$pid" 2>/dev/null || true
   for _ in $(seq 1 12); do
-    if ! kill -0 "$pid" 2>/dev/null; then rm -f "$PID_FILE"; echo "Aster stopped."; return 0; fi
+    if ! kill -0 "$pid" 2>/dev/null; then rm -f "$PID_FILE"; if command -v termux-wake-unlock >/dev/null 2>&1; then termux-wake-unlock || true; fi; echo "Aster stopped."; return 0; fi
     sleep 1
   done
   echo "Aster has not exited yet. Check the log before trying again."
