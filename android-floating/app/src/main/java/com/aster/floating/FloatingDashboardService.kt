@@ -108,7 +108,11 @@ class FloatingDashboardService : Service() {
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val host = request.url.host
-                    return host != "127.0.0.1" && host != "localhost"
+                    if (host == "127.0.0.1" || host == "localhost") return false
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, request.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (_: Exception) { }
+                    return true
                 }
             }
             setBackgroundColor(0xFF0D0C14.toInt())
