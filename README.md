@@ -46,9 +46,12 @@ A successful Gateway connection should make Aster appear Online. Use `/aster pin
 While Aster is running in an interactive terminal, type `help` for local controls:
 - `status` — show connection status
 - `servers` — list joined servers and whether each is allowlisted
-- `channels <server_id>` — list sendable text channels in an allowlisted server
+- `channels` — list channels in your only allowlisted server (or `channels <server_id>` if there are several)
 - `send <channel_id> <message>` — send a message to an allowlisted server channel
+- `reply <channel_id> <message_id> <text>` — reply directly to a specific message
 - `quit` — shut Aster down cleanly
+
+When someone mentions Aster or replies to one of Aster's messages in an allowlisted server, the Termux console prints an alert with the message and IDs. If you install the separate Termux:API Android add-on and run `pkg install termux-api`, Aster can also post an Android notification. Without that add-on, the console alert and terminal bell still work.
 
 Terminal sending is restricted to guilds in `ALLOWED_GUILD_IDS`.
 
