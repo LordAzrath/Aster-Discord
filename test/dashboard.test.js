@@ -41,7 +41,7 @@ function makeHarness() {
     user: { tag: 'Aster#0001', id: 'bot-id' },
     ws: { ping: 42 }
   };
-  const config = { allowedGuildIds: ['guild-allowed'], aiProvider: 'mock' };
+  const config = { allowedGuildIds: ['guild-allowed'], authorisedUserIds: ['12345678901234567'], ownerUserIds: ['12345678901234567'], aiProvider: 'mock' };
   const dashboard = startDashboard({
     client,
     config,
@@ -150,4 +150,35 @@ test('dashboard serves separate static assets with a strict content policy', asy
   assert.equal(style.status, 200);
   assert.match(script.headers.get('content-type') || '', /javascript/);
   assert.match(style.headers.get('content-type') || '', /text\/css/);
+});
+
+test('dashboard can browse recent messages from an allowlisted channel', async (t) => {
+  const { base, token } = await setup(t);
+  const response = await fetch(base + '/api/messages?channelId=channel-allowed', {
+    headers: { Authorization: 'Bearer ' + token }
+  });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.messages[0].content, 'Recent Discord message');
+});
+
+test('owner-only access controls add an authorised user', async (t) => {
+  const { base, token } = await setup(t);
+  const response = await fetch(base + '/api/admin/access', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base },
+    body: JSON.stringify({ ownerId: '12345678901234567', id: '23456789012345678', action: 'add-user' })
+  });
+  assert.equal(response.status, 200);
+  assert.ok((await response.json()).authorisedUsers.includes('23456789012345678'));
+});
+
+test('non-owner cannot change Aster access controls', async (t) => {
+  const { base, token } = await setup(t);
+  const response = await fetch(base + '/api/admin/access', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base },
+    body: JSON.stringify({ ownerId: '99999999999999999', id: '23456789012345678', action: 'add-user' })
+  });
+  assert.equal(response.status, 403);
 });
