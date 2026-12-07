@@ -1,0 +1,129 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { startDashboard } = require('../src/dashboard');
+
+function makeHarness() {
+  const sent = [];
+  const target = { id: 'target-message' };
+  const channel = {
+    id: 'channel-allowed',
+    guildId: 'guild-allowed',
+    isThread: () => false,
+    isTextBased: () => true,
+    isSendable: () => true,
+    messages: {
+      fetch: async (id) => {
+        if (id !== target.id) throw new Error('Unknown message');
+        return target;
+      }
+    },
+    send: async (payload) => {
+      sent.push(payload);
+      return { id: 'sent-' + sent.length };
+    }
+  };
+  const blockedChannel = { ...channel, id: 'channel-blocked', guildId: 'guild-blocked' };
+  const guild = {
+    id: 'guild-allowed',
+    name: 'Allowed Test Server',
+    channels: { cache: new Map([[channel.id, channel]]) }
+  };
+  const client = {
+    guilds: { cache: new Map([[guild.id, guild]]) },
+    channels: {
+      fetch: async (id) => id === channel.id ? channel : id === blockedChannel.id ? blockedChannel : null
+    },
+    isReady: () => true,
+    user: { tag: 'Aster#0001', id: 'bot-id' },
+    ws: { ping: 42 }
+  };
+  const config = { allowedGuildIds: ['guild-allowed'], aiProvider: 'mock' };
+  const dashboard = startDashboard({
+    client,
+    config,
+    getActivity: () => [{ id: 'message-1', content: 'hello', alert: true }],
+    port: 0
+  });
+  return { dashboard, sent };
+}
+
+async function setup(t) {
+  const harness = makeHarness();
+  const address = await harness.dashboard.ready;
+  const base = 'http://127.0.0.1:' + address.port;
+  const page = await fetch(base);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  const token = html.match(/name="aster-dashboard-token" content="([^"]+)"/)?.[1];
+  assert.ok(token, 'dashboard page should provide a per-run session token');
+  t.after(() => harness.dashboard.close());
+  return { ...harness, base, token };
+}
+
+test('dashboard serves its UI only on loopback hostnames', async (t) => {
+  const { base } = await setup(t);
+  const response = await fetch(base, { headers: { Host: 'example.com' } });
+  assert.equal(response.status, 403);
+});
+
+test('dashboard API requires its per-run bearer token', async (t) => {
+  const { base } = await setup(t);
+  const response = await fetch(base + '/api/state');
+  assert.equal(response.status, 401);
+});
+
+test('dashboard state exposes only allowlisted guild channels', async (t) => {
+  const { base, token } = await setup(t);
+  const response = await fetch(base + '/api/state', {
+    headers: { Authorization: 'Bearer ' + token }
+  });
+  assert.equal(response.status, 200);
+  const state = await response.json();
+  assert.equal(state.status, 'online');
+  assert.equal(state.latency, 42);
+  assert.equal(state.channels.length, 1);
+  assert.equal(state.channels[0].guildId, 'guild-allowed');
+  assert.equal(state.activity[0].alert, true);
+});
+
+test('dashboard sends only to allowlisted channels and suppresses mentions', async (t) => {
+  const { base, token, sent } = await setup(t);
+  const blocked = await fetch(base + '/api/send', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base },
+    body: JSON.stringify({ channelId: 'channel-blocked', content: 'nope' })
+  });
+  assert.equal(blocked.status, 403);
+
+  const allowed = await fetch(base + '/api/send', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base },
+    body: JSON.stringify({ channelId: 'channel-allowed', content: '@everyone hello' })
+  });
+  assert.equal(allowed.status, 200);
+  assert.deepEqual(sent[0].allowedMentions, { parse: [] });
+});
+
+test('dashboard replies to the selected message without pinging its author', async (t) => {
+  const { base, token, sent } = await setup(t);
+  const response = await fetch(base + '/api/reply', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base },
+    body: JSON.stringify({ channelId: 'channel-allowed', messageId: 'target-message', content: 'A reply' })
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(sent[0].reply, { messageReference: 'target-message' });
+  assert.deepEqual(sent[0].allowedMentions, { parse: [], repliedUser: false });
+});
+
+test('dashboard rejects a cross-origin message action', async (t) => {
+  const { base, token } = await setup(t);
+  const response = await fetch(base + '/api/send', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: 'http://attacker.invalid' },
+    body: JSON.stringify({ channelId: 'channel-allowed', content: 'nope' })
+  });
+  assert.equal(response.status, 403);
+});
