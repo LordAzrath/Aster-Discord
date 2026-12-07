@@ -39,7 +39,7 @@ class FloatingDashboardService : Service() {
         val channelId = "aster-floating-dashboard"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
-                NotificationChannel(channelId, "Aster floating dashboard", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(channelId, "Aster Companion App floating dashboard", NotificationManager.IMPORTANCE_LOW)
             )
         }
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -48,8 +48,8 @@ class FloatingDashboardService : Service() {
             Notification.Builder(this)
         }
         val notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Aster dashboard is floating")
-            .setContentText("Tap the Aster app to open its controls.")
+            .setContentTitle("Aster Companion App is floating")
+            .setContentText("Tap Aster Companion App to open its controls.")
             .setOngoing(true)
             .build()
         startForeground(7, notification)
@@ -69,7 +69,7 @@ class FloatingDashboardService : Service() {
             setBackgroundColor(0xFF262137.toInt())
         }
         val title = TextView(this).apply {
-            text = "ASTER  •  FLOATING"
+            text = "ASTER COMPANION  •  FLOATING"
             textSize = 12f
             setTextColor(0xFFEDE7FF.toInt())
             setPadding(0, 0, dp(8), 0)
