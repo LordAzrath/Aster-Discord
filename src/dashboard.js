@@ -34,13 +34,10 @@ function startDashboard({ client, config, getActivity }) {
       const allowed = config.allowedGuildIds.includes(guild.id);
       servers.push({id:guild.id,name:guild.name,allowed});
       if (!allowed) continue;
-      try {
-        const fetched = await guild.channels.fetch();
-        for (const channel of fetched.values()) {
-          if (!channel || channel.isThread() || !channel.isTextBased() || !channel.isSendable()) continue;
-          channels.push({id:channel.id,name:channel.name || 'channel',guildId:guild.id,guildName:guild.name});
-        }
-      } catch {}
+      for (const channel of guild.channels.cache.values()) {
+        if (!channel || channel.isThread() || !channel.isTextBased() || !channel.isSendable()) continue;
+        channels.push({id:channel.id,name:channel.name || 'channel',guildId:guild.id,guildName:guild.name});
+      }
     }
     return {
       status:client.isReady()?'online':'offline',
