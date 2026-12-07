@@ -17,6 +17,7 @@ EOF
 write_shortcut "Aster" 'exec bash -i'
 write_shortcut "Update" 'bash "$HOME/Aster/scripts/update-aster.sh"; exec bash -i'
 write_shortcut "Aster Update" 'bash "$HOME/Aster/scripts/update-aster.sh"; exec bash -i'
+write_shortcut "Aster App Update" 'bash "$HOME/Aster/scripts/update-aster-app.sh"; exec bash -i'
 write_shortcut "Run" 'bash "$HOME/Aster/scripts/run-aster.sh"; exec bash -i'
 write_shortcut "Aster Run" 'bash "$HOME/Aster/scripts/run-aster.sh"; exec bash -i'
 write_shortcut "Aster Start" 'bash "$HOME/Aster/scripts/aster-service.sh" start'
@@ -46,13 +47,14 @@ Aster() {
   case "$1" in
     Update) bash "$HOME/Aster/scripts/update-aster.sh" ;;
     Run) bash "$HOME/Aster/scripts/run-aster.sh" ;;
+    App) if [ "${2:-}" = "Update" ]; then bash "$HOME/Aster/scripts/update-aster-app.sh"; elif [ "${2:-}" = "Setup" ]; then bash "$HOME/Aster/scripts/setup-android-signing.sh"; else echo "Usage: Aster App [Setup|Update]"; return 2; fi ;;
     Start) bash "$HOME/Aster/scripts/aster-service.sh" start ;;
     Stop) bash "$HOME/Aster/scripts/aster-service.sh" stop ;;
     Restart) bash "$HOME/Aster/scripts/aster-service.sh" restart ;;
     Status) bash "$HOME/Aster/scripts/aster-service.sh" status ;;
     Logs) bash "$HOME/Aster/scripts/aster-service.sh" logs ;;
     Dashboard) bash "$HOME/Aster/scripts/aster-service.sh" dashboard ;;
-    *) echo "Usage: Aster [Update|Run|Start|Stop|Restart|Status|Logs|Dashboard]"; return 2 ;;
+    *) echo "Usage: Aster [Update|Run|App Setup|App Update|Start|Stop|Restart|Status|Logs|Dashboard]"; return 2 ;;
   esac
 }
 Update() { bash "$HOME/Aster/scripts/update-aster.sh"; }
@@ -61,7 +63,7 @@ Run() { bash "$HOME/Aster/scripts/run-aster.sh"; }
 EOF
 mv "$TMP" "$BASHRC"
 
-echo "Installed Termux commands: Aster, Update, Aster Update, Run, Aster Run, and service controls."
-echo "Installed Termux:Widget shortcuts for Update, Run, and all service controls."
+echo "Installed Termux commands: Aster, Update, Aster Update, Run, Aster Run, Aster App Setup, Aster App Update, and service controls."
+echo "Installed Termux:Widget shortcuts for Update, Run, Aster App Update, and all service controls."
 echo "Apply shell commands now with: source ~/.bashrc"
 echo "Refresh the Termux:Widget home-screen widget."
