@@ -8,6 +8,7 @@ Aster is an independent Discord bot project. The first milestone is a secure, mi
 - Test server: `AsterGPT` (`1579592397053235283`)
 - Runtime: local Termux session (must remain running)
 - Dashboard: local graphical control centre at `http://127.0.0.1:8787`
+- Optional Android companion: draggable floating dashboard window (see `android-floating/README.md`)
 - AI provider: none (no paid API calls)
 - Memory backend: not configured
 - Initial commands: `/aster ping`, `/aster about`
@@ -48,7 +49,7 @@ While Aster is running in an interactive terminal, type `dashboard` to open the 
 
 To open the dashboard from a Termux:Widget home-screen shortcut, run `bash scripts/install-termux-dashboard-shortcut.sh` once, then add/refresh a Termux:Widget on your home screen. The shortcut opens the local dashboard in your browser. You can install it as a browser app using the browser menu's **Add to Home screen** option.
 
-The Termux:Float add-on floats a Termux terminal window; it does not float arbitrary browser interfaces. If your Android device offers a pop-up/floating-window mode for the browser, use that with the dashboard URL for a true floating graphical panel. Otherwise the browser dashboard remains full-screen, and Termux:Float can still provide a floating terminal for commands.
+For a true floating graphical window, the optional Android companion in `android-floating/` embeds the local dashboard in a draggable always-on-top overlay. Its APK is built by the separate GitHub Actions workflow; see `android-floating/README.md` for installation and permissions. Termux:Float itself remains useful for a floating terminal window.
 
 Run `npm test` to execute the local dashboard security and messaging tests. GitHub Actions also runs syntax checks and tests on pushes and pull requests.
 
