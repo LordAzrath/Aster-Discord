@@ -45,7 +45,6 @@ class FloatingDashboardService : Service() {
         val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, channelId)
         } else {
-            @Suppress("DEPRECATION")
             Notification.Builder(this)
         }.setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Aster dashboard is floating")
@@ -81,7 +80,7 @@ class FloatingDashboardService : Service() {
             setTextColor(0xFFBDA7FF.toInt())
             setPadding(dp(10), dp(2), dp(10), dp(2))
             setOnClickListener {
-                val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("http://127.0.0.1:8787"))
+                val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("http://localhost:8787"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(intent)
             }
@@ -112,15 +111,15 @@ class FloatingDashboardService : Service() {
                 }
             }
             setBackgroundColor(0xFF0D0C14.toInt())
-            loadUrl("http://127.0.0.1:8787")
+            loadUrl("http://localhost:8787")
         }
         webView = browser
         root.addView(header, LinearLayout.LayoutParams(-1, dp(44)))
         root.addView(browser, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val windowParams = WindowManager.LayoutParams(
-            dp(360),
-            dp(560),
+            (resources.displayMetrics.widthPixels - dp(24)).coerceAtMost(dp(420)),
+            (resources.displayMetrics.heightPixels - dp(100)).coerceAtMost(dp(620)),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
