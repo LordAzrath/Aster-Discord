@@ -11,6 +11,8 @@ This optional Android app displays the existing local Aster web dashboard in a d
 
 ## Build
 
+APK build trigger: a commit whose message contains `[build-apk]` runs the opt-in APK build job in the main checks workflow.
+
 The GitHub Actions workflow at .github/workflows/android-floating.yml builds a debug APK and uploads it as the artifact named aster-floating-dashboard-debug. The artifact is available for 30 days.
 
 The project can also be built with Java 17, Android SDK 35, and Gradle 8.9:
