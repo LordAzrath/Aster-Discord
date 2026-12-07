@@ -9,7 +9,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="Aster"
+        android:label="Aster Companion App"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false"
         android:networkSecurityConfig="@xml/network_security_config">
