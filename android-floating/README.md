@@ -1,4 +1,4 @@
-# Aster (Android companion)
+# Aster 0.2.0 (Android companion)
 
 The Android app is named **Aster**. It can start the local Discord bot in Termux and open the live dashboard as a draggable floating panel.
 
