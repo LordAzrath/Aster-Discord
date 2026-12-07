@@ -53,7 +53,7 @@ stop_aster() {
   echo "Aster has not exited yet. Check the log before trying again."
   return 1
 }
-case "\${1:-status}" in
+case "${1:-status}" in
   start) start_aster ;;
   stop) stop_aster ;;
   restart) stop_aster; start_aster ;;
