@@ -132,3 +132,21 @@ test('dashboard rejects a cross-origin message action', async (t) => {
   });
   assert.equal(response.status, 403);
 });
+
+test('dashboard serves separate static assets with a strict content policy', async (t) => {
+  const { base, token } = await setup(t);
+  const page = await fetch(base);
+  const html = await page.text();
+  assert.match(page.headers.get('content-security-policy') || '', /script-src 'self'/);
+  assert.match(html, /src="\/dashboard\.js" defer/);
+  assert.match(html, /href="\/dashboard\.css"/);
+
+  const [script, style] = await Promise.all([
+    fetch(base + '/dashboard.js', { headers: { Authorization: 'Bearer ' + token } }),
+    fetch(base + '/dashboard.css')
+  ]);
+  assert.equal(script.status, 200);
+  assert.equal(style.status, 200);
+  assert.match(script.headers.get('content-type') || '', /javascript/);
+  assert.match(style.headers.get('content-type') || '', /text\/css/);
+});
