@@ -103,7 +103,8 @@ client.on(Events.MessageCreate, async (message) => {
   const alert = isMention || isReplyToAster;
   const author = message.member?.displayName || message.author.username;
   const channelName = message.channel?.name || 'channel';
-  const preview = (message.content || '[no text content]').replace(/\s+/g, ' ').slice(0, 180);
+  const fullContent = (message.content || '[no text content]').slice(0, 2000);
+  const preview = fullContent.replace(/\s+/g, ' ').slice(0, 180);
   const reason = isMention && isReplyToAster ? 'mention + reply' : isMention ? 'mention' : 'reply to Aster';
 
   activity.push({
@@ -112,7 +113,7 @@ client.on(Events.MessageCreate, async (message) => {
     channelName,
     guildName: message.guild.name,
     author,
-    content: preview,
+    content: fullContent,
     time: new Date(message.createdTimestamp).toLocaleString(),
     alert
   });
