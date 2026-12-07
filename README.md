@@ -102,6 +102,8 @@ See [Android companion instructions](android-floating/README.md). The signed APK
 - Add/remove authorised user IDs
 - Allow/block servers Aster has already joined
 - Access-control changes are saved locally in `data/access-control.json` and take effect immediately
+- Export a privacy-safe diagnostics JSON report for troubleshooting; it includes runtime and connection metrics but excludes message content, Discord IDs, and credentials
+- Improved mobile dashboard controls, visible keyboard focus, and reduced-motion-aware transitions
 
 The dashboard binds only to loopback. It uses a random per-run bearer token, same-origin checks for write operations, request limits, and channel permission checks. Never expose the dashboard port to the public internet.
 
