@@ -1,4 +1,4 @@
-name: Build Aster floating dashboard
+name: Build Aster Companion App
 
 on:
   workflow_dispatch:
@@ -12,26 +12,53 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Check signing secrets
+        env:
+          KEYSTORE: ${{ secrets.ASTER_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ASTER_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ASTER_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Android signing secrets are missing. Run scripts/setup-android-signing.sh from Termux first."
+            exit 1
+          fi
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Build debug APK
+
+      - name: Restore signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ASTER_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/aster-release.jks"
+          chmod 600 "$RUNNER_TEMP/aster-release.jks"
+
+      - name: Build signed release APK
         working-directory: android-floating
-        run: gradle --no-daemon :app:assembleDebug
-      - name: Upload APK
+        env:
+          ASTER_KEYSTORE_PATH: ${{ runner.temp }}/aster-release.jks
+          ASTER_KEYSTORE_PASSWORD: ${{ secrets.ASTER_KEYSTORE_PASSWORD }}
+          ASTER_KEY_PASSWORD: ${{ secrets.ASTER_KEY_PASSWORD }}
+        run: gradle --no-daemon :app:assembleRelease
+
+      - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: aster-floating-dashboard-debug
-          path: android-floating/app/build/outputs/apk/debug/app-debug.apk
+          name: aster-companion-app
+          path: android-floating/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
