@@ -14,6 +14,10 @@ function startDashboard({ client, config, getActivity, port = Number(process.env
   const token = crypto.randomBytes(32).toString('hex');
   const htmlPath = path.join(__dirname, '..', 'public', 'dashboard.html');
   const manifestPath = path.join(__dirname, '..', 'public', 'manifest.webmanifest');
+  const staticAssets = new Map([
+    ['/dashboard.css', { path: path.join(__dirname, '..', 'public', 'dashboard.css'), type: 'text/css; charset=utf-8' }],
+    ['/dashboard.js', { path: path.join(__dirname, '..', 'public', 'dashboard.js'), type: 'text/javascript; charset=utf-8' }]
+  ]);
   const rateLimits = new Map();
 
   function sendJson(res, status, data) {
@@ -142,6 +146,21 @@ function startDashboard({ client, config, getActivity, port = Number(process.env
     const url = new URL(req.url, 'http://127.0.0.1');
     if (!allowRequest(req, res)) return;
 
+    if (req.method === 'GET' && staticAssets.has(url.pathname)) {
+      try {
+        const asset = staticAssets.get(url.pathname);
+        res.writeHead(200, {
+          'Content-Type': asset.type,
+          'Cache-Control': 'no-cache',
+          'X-Content-Type-Options': 'nosniff'
+        });
+        res.end(fs.readFileSync(asset.path));
+      } catch {
+        sendJson(res, 404, { error: 'Dashboard asset unavailable.' });
+      }
+      return;
+    }
+
     if (req.method === 'GET' && url.pathname === '/manifest.webmanifest') {
       try {
         res.writeHead(200, {
@@ -165,7 +184,7 @@ function startDashboard({ client, config, getActivity, port = Number(process.env
           'X-Content-Type-Options': 'nosniff',
           'Referrer-Policy': 'no-referrer',
           'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-          'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+          'Content-Security-Policy': "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
         });
         res.end(html);
       } catch {
