@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -42,7 +41,7 @@ class MainActivity : Activity() {
         val open = Button(this).apply {
             text = "Open full dashboard"
             setOnClickListener {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:8787")))
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://localhost:8787")))
             }
         }
         layout.addView(title)
