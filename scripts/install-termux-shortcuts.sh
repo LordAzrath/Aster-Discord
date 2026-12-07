@@ -3,6 +3,7 @@ set -Eeuo pipefail
 ROOT="$HOME/Aster"
 SHORTCUTS="$HOME/.shortcuts"
 mkdir -p "$SHORTCUTS"
+
 write_shortcut() {
   local name="$1"; shift
   cat > "$SHORTCUTS/$name" <<EOF
@@ -12,27 +13,55 @@ $*
 EOF
   chmod 700 "$SHORTCUTS/$name"
 }
+
 write_shortcut "Aster" 'exec bash -i'
+write_shortcut "Update" 'bash "$HOME/Aster/scripts/update-aster.sh"; exec bash -i'
+write_shortcut "Aster Update" 'bash "$HOME/Aster/scripts/update-aster.sh"; exec bash -i'
 write_shortcut "Run" 'bash "$HOME/Aster/scripts/run-aster.sh"; exec bash -i'
-write_shortcut "Aster Run" 'cd "$HOME/Aster"; bash "$HOME/Aster/scripts/run-aster.sh"; exec bash -i'
+write_shortcut "Aster Run" 'bash "$HOME/Aster/scripts/run-aster.sh"; exec bash -i'
 write_shortcut "Aster Start" 'bash "$HOME/Aster/scripts/aster-service.sh" start'
 write_shortcut "Aster Stop" 'bash "$HOME/Aster/scripts/aster-service.sh" stop'
 write_shortcut "Aster Restart" 'bash "$HOME/Aster/scripts/aster-service.sh" restart'
 write_shortcut "Aster Status" 'bash "$HOME/Aster/scripts/aster-service.sh" status'
 write_shortcut "Aster Logs" 'bash "$HOME/Aster/scripts/aster-service.sh" logs'
 write_shortcut "Aster Dashboard" 'bash "$HOME/Aster/scripts/aster-service.sh" dashboard'
+
 BASHRC="$HOME/.bashrc"
-MARKER="# >>> ASTER COMMANDS >>>"
-if ! grep -Fq "$MARKER" "$BASHRC" 2>/dev/null; then
-  cat >> "$BASHRC" <<'EOF'
+TMP="$(mktemp)"
+if [ -f "$BASHRC" ]; then
+  awk '
+    $0 == "# >>> ASTER COMMANDS >>>" { skip=1; next }
+    $0 == "# <<< ASTER COMMANDS <<<" { skip=0; next }
+    !skip { print }
+  ' "$BASHRC" > "$TMP"
+fi
+cat >> "$TMP" <<'EOF'
 
 # >>> ASTER COMMANDS >>>
-alias Aster='cd "$HOME/Aster"'
-alias Run='bash "$HOME/Aster/scripts/run-aster.sh"'
+Aster() {
+  if [ "$#" -eq 0 ]; then
+    cd "$HOME/Aster"
+    return
+  fi
+  case "$1" in
+    Update) bash "$HOME/Aster/scripts/update-aster.sh" ;;
+    Run) bash "$HOME/Aster/scripts/run-aster.sh" ;;
+    Start) bash "$HOME/Aster/scripts/aster-service.sh" start ;;
+    Stop) bash "$HOME/Aster/scripts/aster-service.sh" stop ;;
+    Restart) bash "$HOME/Aster/scripts/aster-service.sh" restart ;;
+    Status) bash "$HOME/Aster/scripts/aster-service.sh" status ;;
+    Logs) bash "$HOME/Aster/scripts/aster-service.sh" logs ;;
+    Dashboard) bash "$HOME/Aster/scripts/aster-service.sh" dashboard ;;
+    *) echo "Usage: Aster [Update|Run|Start|Stop|Restart|Status|Logs|Dashboard]"; return 2 ;;
+  esac
+}
+Update() { bash "$HOME/Aster/scripts/update-aster.sh"; }
+Run() { bash "$HOME/Aster/scripts/run-aster.sh"; }
 # <<< ASTER COMMANDS <<<
 EOF
-fi
-echo "Installed Termux:Widget shortcuts: Aster, Run, Aster Run, plus the six service controls."
-echo "Installed shell commands: Aster (cd ~/Aster) and Run (update/check/test/start)."
-echo "Restart Termux or run: source ~/.bashrc"
+mv "$TMP" "$BASHRC"
+
+echo "Installed Termux commands: Aster, Update, Aster Update, Run, Aster Run, and service controls."
+echo "Installed Termux:Widget shortcuts for Update, Run, and all service controls."
+echo "Apply shell commands now with: source ~/.bashrc"
 echo "Refresh the Termux:Widget home-screen widget."
