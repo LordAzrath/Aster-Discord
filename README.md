@@ -47,9 +47,13 @@ A successful Gateway connection should make Aster appear Online. Use `/aster pin
 
 While Aster is running in an interactive terminal, type `dashboard` to open the graphical Aster Control Centre in your phone browser. It shows bot status, latency, servers, allowlisted sendable channels, recent channel activity, mentions/replies directed at Aster, and controls to send messages or reply to a selected message. It refreshes every five seconds. Recent messages and channels can be searched, and process uptime is shown. The dashboard server binds only to `127.0.0.1`; its API uses a random per-run session token, and sends are restricted to `ALLOWED_GUILD_IDS`.
 
-To open the dashboard from a Termux:Widget home-screen shortcut, run `bash scripts/install-termux-dashboard-shortcut.sh` once, then add/refresh a Termux:Widget on your home screen. The shortcut opens the local dashboard in your browser. You can install it as a browser app using the browser menu's **Add to Home screen** option.
+To install the Termux:Widget controls, run `bash scripts/install-termux-shortcuts.sh` (or rerun `bash scripts/install-termux-dashboard-shortcut.sh`, which now installs the full set). Add/refresh a Termux:Widget on your home screen. It provides Aster Start, Stop, Restart, Status, Logs, and Dashboard shortcuts. The dashboard opens in your browser; you can also use the browser menu's **Add to Home screen** option.
 
 For a true floating graphical window, the optional Android companion in `android-floating/` embeds the local dashboard in a draggable always-on-top overlay. Its APK is built by the separate GitHub Actions workflow; see `android-floating/README.md` for installation and permissions. Termux:Float itself remains useful for a floating terminal window.
+
+An optional local process manager is available: `bash scripts/aster-service.sh start|stop|restart|status|logs|dashboard`. It stores its PID under `~/.local/state/aster/` and logs under `~/Aster/logs/aster.log`. Use either this manager or `npm start` for a given run; do not start both at once.
+
+For optional startup after Android boots, first install and open the separate Termux:Boot app once, then run `bash scripts/install-termux-boot.sh`. This creates `~/.termux/boot/aster-start`. Remove that file to disable automatic startup. The service manager uses a Termux wake lock while Aster is running, which can increase battery use; set Termux's Android battery setting to Unrestricted if Android is killing it. Android may still impose manufacturer-specific background limits.
 
 Run `npm test` to execute the local dashboard security and messaging tests. GitHub Actions also runs syntax checks and tests on pushes and pull requests.
 
