@@ -161,6 +161,25 @@ test('dashboard serves separate static assets with a strict content policy', asy
   assert.match(style.headers.get('content-type') || '', /text\/css/);
 });
 
+test('diagnostics export contains operational metrics but no private content or identifiers', async (t) => {
+  const { base, token } = await setup(t);
+  const response = await fetch(base + '/api/diagnostics', {
+    headers: { Authorization: 'Bearer ' + token }
+  });
+  assert.equal(response.status, 200);
+  const report = await response.json();
+  assert.equal(report.application.aiEnabled, false);
+  assert.equal(report.application.persistentMemoryEnabled, false);
+  assert.equal(report.discord.status, 'online');
+  assert.equal(report.discord.gatewayLatencyMs, 42);
+  assert.equal(report.privacy.includesMessageContent, false);
+  assert.equal(report.privacy.includesDiscordUserIds, false);
+  assert.equal(report.privacy.includesChannelIds, false);
+  assert.equal(report.privacy.includesCredentials, false);
+  assert.equal(JSON.stringify(report).includes('12345678901234567'), false);
+  assert.equal(JSON.stringify(report).includes('Recent Discord message'), false);
+});
+
 test('dashboard can browse recent messages from an allowlisted channel', async (t) => {
   const { base, token } = await setup(t);
   const response = await fetch(base + '/api/messages?channelId=channel-allowed', {
