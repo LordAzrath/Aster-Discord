@@ -22,6 +22,11 @@ start_aster() {
   rm -f "$PID_FILE"
   if [ ! -f "$ROOT/.env" ]; then echo "Missing $ROOT/.env. Configure the Discord token locally first."; return 1; fi
   if ! command -v node >/dev/null 2>&1; then echo "Node.js is not installed."; return 1; fi
+  if [ -f "$LOG_FILE" ]; then
+    local log_size
+    log_size="$(wc -c < "$LOG_FILE" 2>/dev/null || echo 0)"
+    if [ "$log_size" -gt 5242880 ]; then mv -f "$LOG_FILE" "$LOG_FILE.1"; fi
+  fi
   if command -v termux-wake-lock >/dev/null 2>&1; then termux-wake-lock || true; fi
   nohup node "$ROOT/src/index.js" >> "$LOG_FILE" 2>&1 < /dev/null &
   local pid=$!
