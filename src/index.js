@@ -9,6 +9,9 @@ const {
 const { loadConfig } = require('./config');
 const readline = require('node:readline');
 const { spawn } = require('node:child_process');
+const { startDashboard } = require('./dashboard');
+
+const activity = [];
 
 const config = loadConfig();
 
@@ -81,8 +84,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 });
 
 
-// Alert the local operator when a message is directed at Aster.
-// This only notifies; it does not generate or send an automatic reply.
+// Keep a short local activity feed and alert the operator when Aster is addressed.
 client.on(Events.MessageCreate, async (message) => {
   if (!client.isReady() || !message.guild || message.author.bot) return;
   if (!config.allowedGuildIds.includes(message.guild.id)) return;
@@ -98,32 +100,43 @@ client.on(Events.MessageCreate, async (message) => {
   }
 
   const isMention = message.mentions.users.has(client.user.id);
-  if (!isMention && !isReplyToAster) return;
-
+  const alert = isMention || isReplyToAster;
   const author = message.member?.displayName || message.author.username;
-  const channelName = message.channel?.name ? `#${message.channel.name}` : 'channel';
+  const channelName = message.channel?.name || 'channel';
   const preview = (message.content || '[no text content]').replace(/\s+/g, ' ').slice(0, 180);
   const reason = isMention && isReplyToAster ? 'mention + reply' : isMention ? 'mention' : 'reply to Aster';
 
+  activity.push({
+    id: message.id,
+    channelId: message.channel.id,
+    channelName,
+    guildName: message.guild.name,
+    author,
+    content: preview,
+    time: new Date(message.createdTimestamp).toLocaleString(),
+    alert
+  });
+  if (activity.length > 100) activity.shift();
+
+  if (!alert) return;
+
   console.log('');
   console.log('🔔 INCOMING MESSAGE FOR ASTER');
-  console.log(`${author} in ${message.guild.name} / ${channelName} (${reason})`);
-  console.log(`Message: ${preview}`);
-  console.log(`Channel ID: ${message.channel.id}`);
-  console.log(`Message ID: ${message.id}`);
-  console.log(`Reply from Termux: reply ${message.channel.id} ${message.id} <your message>`);
+  console.log(author + ' in ' + message.guild.name + ' / #' + channelName + ' (' + reason + ')');
+  console.log('Message: ' + preview);
+  console.log('Channel ID: ' + message.channel.id);
+  console.log('Message ID: ' + message.id);
+  console.log('Reply from Termux: reply ' + message.channel.id + ' ' + message.id + ' <your message>');
   process.stdout.write('\x07');
   if (process.stdin.isTTY) process.stdout.write('Aster> ');
 
-  // Optional Android notification; requires the Termux:API add-on and package.
   const notification = spawn('termux-notification', [
     '--title', 'Aster — new message',
-    '--content', `${author} in ${channelName}: ${preview}`,
-    '--id', `aster-${message.id}`
+    '--content', author + ' in #' + channelName + ': ' + preview,
+    '--id', 'aster-' + message.id
   ], { stdio: 'ignore' });
   notification.on('error', () => {});
 });
-
 
 function startTerminalConsole() {
   if (!process.stdin.isTTY) return;
@@ -140,6 +153,7 @@ function startTerminalConsole() {
       'Aster terminal commands:',
       '  help                         Show this help',
       '  status                       Show connection and provider status',
+      '  dashboard                    Open the graphical dashboard in your browser',
       '  servers                      List servers Aster has joined',
       '  channels [server_id]         List channels (defaults to your only allowed server)',
       '  send <channel_id> <message>  Send a message to a server channel',
@@ -166,6 +180,8 @@ function startTerminalConsole() {
     try {
       if (command === 'help') {
         help();
+      } else if (command === 'dashboard' || command === 'ui') {
+        dashboard.open();
       } else if (command === 'status') {
         console.log(client.isReady()
           ? `Connected as ${client.user.tag} | Gateway latency: ${client.ws.ping} ms | AI: ${config.aiProvider} (mock/no model calls)`
@@ -276,15 +292,19 @@ process.on('unhandledRejection', (error) => {
 
 process.on('SIGINT', () => {
   console.log('Shutting down Aster...');
+  dashboard.close();
   client.destroy();
   process.exit(0);
 });
 
 process.on('SIGTERM', () => {
   console.log('Shutting down Aster...');
+  dashboard.close();
   client.destroy();
   process.exit(0);
 });
+
+const dashboard = startDashboard({ client, config, getActivity: () => activity.slice(-100).reverse() });
 
 startTerminalConsole();
 client.login(config.token);
