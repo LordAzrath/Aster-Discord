@@ -12,3 +12,13 @@ logs/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+
+# Android/Gradle local build output
+.gradle/
+android-floating/.gradle/
+android-floating/**/build/
+android-floating/local.properties
+*.apk
+*.jks
+*.keystore
+.idea/
