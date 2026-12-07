@@ -34,6 +34,7 @@ start_aster() {
   sleep 2
   if valid_pid; then echo "Aster started (PID $pid)."; echo "Log: $LOG_FILE"; else
     rm -f "$PID_FILE"
+    if command -v termux-wake-unlock >/dev/null 2>&1; then termux-wake-unlock || true; fi
     echo "Aster did not stay running. Recent log output:"
     tail -n 35 "$LOG_FILE" 2>/dev/null || true
     return 1
@@ -55,7 +56,7 @@ case "\${1:-status}" in
   start) start_aster ;;
   stop) stop_aster ;;
   restart) stop_aster; start_aster ;;
-  status) if valid_pid; then echo "Aster is running (PID $(cat "$PID_FILE"))."; else rm -f "$PID_FILE"; echo "Aster is not running under the service manager."; fi ;;
+  status) if valid_pid; then echo "Aster is running (PID $(cat "$PID_FILE"))."; else rm -f "$PID_FILE"; if command -v termux-wake-unlock >/dev/null 2>&1; then termux-wake-unlock || true; fi; echo "Aster is not running under the service manager."; fi ;;
   logs) tail -n 100 "$LOG_FILE" 2>/dev/null || echo "No Aster log exists yet." ;;
   dashboard) termux-open-url "http://127.0.0.1:8787" ;;
   *) echo "Usage: aster-service.sh {start|stop|restart|status|logs|dashboard}"; exit 2 ;;
