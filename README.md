@@ -73,7 +73,7 @@ Logs are stored at `~/Aster/logs/aster.log`. The process manager uses a Termux w
 
 ## Android app
 
-The Android companion is named **Aster**. Its **Start Aster in Termux** button invokes Termux's documented RUN_COMMAND interface to start the service manager. Its floating dashboard button opens the same local dashboard in a draggable overlay.
+The Android companion is named **Aster**. Opening the app automatically invokes Termux's documented RUN_COMMAND interface to start the service manager; the **Start Aster in Termux** button is also available for manual retries. Its floating dashboard button opens the same local dashboard in a draggable overlay.
 
 One-time setup is required because Termux blocks external app command execution by default:
 
