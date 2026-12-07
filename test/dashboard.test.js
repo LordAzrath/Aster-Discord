@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const http = require('node:http');
 const { startDashboard } = require('../src/dashboard');
 
 function makeHarness() {
@@ -64,8 +65,12 @@ async function setup(t) {
 
 test('dashboard serves its UI only on loopback hostnames', async (t) => {
   const { base } = await setup(t);
-  const response = await fetch(base, { headers: { Host: 'example.com' } });
-  assert.equal(response.status, 403);
+  const response = await new Promise((resolve, reject) => {
+    const request = http.get(base, { headers: { Host: 'example.com' } }, resolve);
+    request.on('error', reject);
+  });
+  assert.equal(response.statusCode, 403);
+  response.resume();
 });
 
 test('dashboard API requires its per-run bearer token', async (t) => {
