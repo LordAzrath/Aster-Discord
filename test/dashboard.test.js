@@ -49,13 +49,15 @@ function makeHarness() {
     ws: { ping: 42 }
   };
   const config = { allowedGuildIds: ['guild-allowed'], authorisedUserIds: ['12345678901234567'], ownerUserIds: ['12345678901234567'], aiProvider: 'mock' };
+  const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-dashboard-test-'));
   const dashboard = startDashboard({
     client,
     config,
+    accessFilePath: path.join(testDir, 'access-control.json'),
     getActivity: () => [{ id: 'message-1', content: 'hello', alert: true }],
     port: 0
   });
-  return { dashboard, sent };
+  return { dashboard, sent, testDir };
 }
 
 async function setup(t) {
