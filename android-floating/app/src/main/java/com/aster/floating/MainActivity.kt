@@ -65,8 +65,21 @@ class MainActivity : Activity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 42)
+        } else {
+            launchFloatingService()
         }
+    }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 42) launchFloatingService()
+    }
+
+    private fun launchFloatingService() {
         ContextCompat.startForegroundService(
             this,
             Intent(this, FloatingDashboardService::class.java)
