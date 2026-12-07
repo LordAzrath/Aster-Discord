@@ -4,7 +4,8 @@ const {
   Client,
   Events,
   GatewayIntentBits,
-  MessageFlags
+  MessageFlags,
+  PermissionFlagsBits
 } = require('discord.js');
 const { loadConfig } = require('./config');
 const readline = require('node:readline');
@@ -229,7 +230,7 @@ function startTerminalConsole() {
           const guild = await client.guilds.fetch(guildId);
           const channels = await guild.channels.fetch();
           const sendable = [...channels.values()].filter(
-            (channel) => channel && channel.isTextBased() && channel.isSendable() && !channel.isThread()
+            (channel) => channel && channel.isTextBased() && channel.isSendable() && !channel.isThread() && channel.permissionsFor(client.user)?.has(PermissionFlagsBits.SendMessages)
           );
           for (const channel of sendable) {
             console.log(`#${channel.name} | ID: ${channel.id}`);
@@ -248,7 +249,7 @@ function startTerminalConsole() {
           console.log('Discord messages must be 2,000 characters or fewer.');
         } else {
           const channel = await client.channels.fetch(channelId);
-          if (!channel || !channel.isTextBased() || !channel.isSendable() || !channel.messages) {
+          if (!channel || !channel.isTextBased() || !channel.isSendable() || !channel.messages || !channel.permissionsFor(client.user)?.has(PermissionFlagsBits.SendMessages)) {
             console.log('That channel is unavailable or cannot receive replies.');
           } else if (!channel.guildId || !config.allowedGuildIds.includes(channel.guildId)) {
             console.log('Reply blocked: that channel is not in an allowlisted server.');
@@ -273,7 +274,7 @@ function startTerminalConsole() {
           console.log('Discord messages must be 2,000 characters or fewer.');
         } else {
           const channel = await client.channels.fetch(channelId);
-          if (!channel || !channel.isTextBased() || !channel.isSendable()) {
+          if (!channel || !channel.isTextBased() || !channel.isSendable() || !channel.permissionsFor(client.user)?.has(PermissionFlagsBits.SendMessages)) {
             console.log('That channel is unavailable or cannot receive messages.');
           } else if (!channel.guildId || !config.allowedGuildIds.includes(channel.guildId)) {
             console.log('Sending is blocked: that channel is not in an allowlisted server.');
@@ -333,5 +334,5 @@ client.login(config.token).catch((error) => {
   console.error('Could not log in to Discord:', error.message);
   dashboard.close();
   client.destroy();
-  process.exitCode = 1;
+  process.exit(1);
 });
