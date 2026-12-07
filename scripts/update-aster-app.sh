@@ -8,12 +8,13 @@ echo "=== Aster Companion App Update ==="
 if ! command -v gh >/dev/null 2>&1; then echo "GitHub CLI (gh) is required."; exit 1; fi
 gh auth status >/dev/null
 echo "[1/4] Requesting a signed Android build from GitHub..."
+PREVIOUS_RUN="$(gh run list --repo "$REPO" --workflow "$WORKFLOW" --branch main --limit 1 --json databaseId --jq '.[0].databaseId // empty' 2>/dev/null || true)"
 gh workflow run "$WORKFLOW" --repo "$REPO" --ref main
 
 RUN_ID=""
 for _ in $(seq 1 30); do
   RUN_ID="$(gh run list --repo "$REPO" --workflow "$WORKFLOW" --branch main --limit 1 --json databaseId --jq '.[0].databaseId // empty' 2>/dev/null || true)"
-  [ -n "$RUN_ID" ] && break
+  [ -n "$RUN_ID" ] && [ "$RUN_ID" != "$PREVIOUS_RUN" ] && break
   sleep 2
 done
 if [ -z "$RUN_ID" ]; then echo "Could not find the new GitHub Actions run."; exit 1; fi
