@@ -15,6 +15,22 @@ android {
         versionName = "0.3.0"
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file(System.getenv("ASTER_KEYSTORE_PATH") ?: "missing-release-key.jks")
+            storePassword = System.getenv("ASTER_KEYSTORE_PASSWORD")
+            keyAlias = "aster-companion"
+            keyPassword = System.getenv("ASTER_KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
