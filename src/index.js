@@ -8,6 +8,7 @@ const {
 } = require('discord.js');
 const { loadConfig } = require('./config');
 const readline = require('node:readline');
+const { spawn } = require('node:child_process');
 
 const config = loadConfig();
 
@@ -80,6 +81,50 @@ client.on(Events.InteractionCreate, async (interaction) => {
 });
 
 
+// Alert the local operator when a message is directed at Aster.
+// This only notifies; it does not generate or send an automatic reply.
+client.on(Events.MessageCreate, async (message) => {
+  if (!client.isReady() || !message.guild || message.author.bot) return;
+  if (!config.allowedGuildIds.includes(message.guild.id)) return;
+
+  let isReplyToAster = false;
+  if (message.reference?.messageId && message.channel?.messages) {
+    try {
+      const referenced = await message.channel.messages.fetch(message.reference.messageId);
+      isReplyToAster = referenced.author.id === client.user.id;
+    } catch {
+      // The referenced message may have been deleted or become inaccessible.
+    }
+  }
+
+  const isMention = message.mentions.users.has(client.user.id);
+  if (!isMention && !isReplyToAster) return;
+
+  const author = message.member?.displayName || message.author.username;
+  const channelName = message.channel?.name ? \`#\${message.channel.name}\` : 'channel';
+  const preview = (message.content || '[no text content]').replace(/\s+/g, ' ').slice(0, 180);
+  const reason = isMention && isReplyToAster ? 'mention + reply' : isMention ? 'mention' : 'reply to Aster';
+
+  console.log('');
+  console.log('🔔 INCOMING MESSAGE FOR ASTER');
+  console.log(\`\${author} in \${message.guild.name} / \${channelName} (\${reason})\`);
+  console.log(\`Message: \${preview}\`);
+  console.log(\`Channel ID: \${message.channel.id}\`);
+  console.log(\`Message ID: \${message.id}\`);
+  console.log(\`Reply from Termux: reply \${message.channel.id} \${message.id} <your message>\`);
+  process.stdout.write('\x07');
+  if (process.stdin.isTTY) process.stdout.write('Aster> ');
+
+  // Optional Android notification; requires the Termux:API add-on and package.
+  const notification = spawn('termux-notification', [
+    '--title', 'Aster — new message',
+    '--content', \`\${author} in \${channelName}: \${preview}\`,
+    '--id', \`aster-\${message.id}\`
+  ], { stdio: 'ignore' });
+  notification.on('error', () => {});
+});
+
+
 function startTerminalConsole() {
   if (!process.stdin.isTTY) return;
 
@@ -96,9 +141,12 @@ function startTerminalConsole() {
       '  help                         Show this help',
       '  status                       Show connection and provider status',
       '  servers                      List servers Aster has joined',
-      '  channels <server_id>         List sendable text channels in an allowed server',
+      '  channels [server_id]         List channels (defaults to your only allowed server)',
       '  send <channel_id> <message>  Send a message to a server channel',
+      '  reply <channel_id> <message_id> <text>  Reply to a specific message',
       '  quit                         Shut Aster down',
+      '',
+      'When Aster is mentioned or someone replies to Aster, incoming alerts appear here.',
       '',
       'Tip: enable Developer Mode in Discord, then copy a channel ID.',
       'Messages can be sent only to servers in ALLOWED_GUILD_IDS.',
@@ -150,7 +198,7 @@ function startTerminalConsole() {
           }
           if (sendable.length === 0) console.log('No sendable text channels found.');
         }
-      } else if (command === 'send') {
+      } else if (command === 'reply' || command === 'r') {\n        const channelId = args.shift();\n        const messageId = args.shift();\n        const message = args.join(' ');\n        if (!channelId || !messageId || !message) {\n          console.log('Usage: reply <channel_id> <message_id> <text>');\n        } else if (!client.isReady()) {\n          console.log('Aster is not connected yet.');\n        } else if (message.length > 2000) {\n          console.log('Discord messages must be 2,000 characters or fewer.');\n        } else {\n          const channel = await client.channels.fetch(channelId);\n          if (!channel || !channel.isTextBased() || !channel.isSendable() || !channel.messages) {\n            console.log('That channel is unavailable or cannot receive replies.');\n          } else if (!channel.guildId || !config.allowedGuildIds.includes(channel.guildId)) {\n            console.log('Reply blocked: that channel is not in an allowlisted server.');\n          } else {\n            const target = await channel.messages.fetch(messageId);\n            const sent = await channel.send({\n              content: message,\n              reply: { messageReference: target.id },\n              allowedMentions: { repliedUser: false }\n            });\n            console.log(`Replied to ${target.id}. New message: ${sent.id}`);\n          }\n        }\n      } else if (command === 'send') {
         const channelId = args.shift();
         const message = args.join(' ');
         if (!channelId || !message) {
