@@ -64,3 +64,18 @@ If other independent agents are added, use a shared inbox or message bus with se
 ## Deployment shape
 
 The Gateway client requires a running process and an outbound connection to Discord. A host that sleeps or stops background workers is not suitable for dependable always-on behaviour. Verify the current terms of any free host before selecting it.
+
+
+## Local control dashboard
+
+The local control dashboard is served by a small Node.js HTTP server in the same process as the Discord Gateway client.
+
+- Bind only to the IPv4 loopback interface (127.0.0.1); never expose it to a LAN or public host by default.
+- Serve a separate HTML, CSS, and JavaScript client with a restrictive Content Security Policy.
+- Inject a random per-process bearer token into the local dashboard page; require it for API calls.
+- Reject non-loopback Host headers and cross-origin message actions.
+- Rate-limit write actions and enforce JSON request bodies and Discord's message length limit.
+- Restrict channel discovery and all send/reply operations to ALLOWED_GUILD_IDS.
+- Disable automatic Discord mentions in dashboard and terminal sends.
+- Keep recent message activity in memory only. Do not persist message bodies until retention, privacy, export, and deletion behaviour have been explicitly agreed.
+- Use Node's built-in test runner to verify access controls and message routing without a live Discord token.
