@@ -69,6 +69,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         toolbar.addView(brand, LinearLayout.LayoutParams(dp(112), dp(44)))
+        toolbar.addView(toolbarButton("Terminal") { showTerminal() })
         toolbar.addView(toolbarButton("Inbox") { showNotificationInbox() })
         toolbar.addView(toolbarButton("Access") { openNotificationAccess() })
         toolbar.addView(toolbarButton("Send alert") { showNotificationComposer() })
@@ -171,6 +172,73 @@ class MainActivity : Activity() {
     private fun openDashboardInBrowser() {
         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:8787"))) }
         catch (_: Exception) { Toast.makeText(this, "Aster dashboard is not available yet.", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun showTerminal() {
+        if (!TermuxBridge.hasPermission(this)) {
+            ensureTermuxAndStart()
+            return
+        }
+        val command = EditText(this).apply {
+            hint = "e.g. pkg update && pkg upgrade -y"
+            setSingleLine(false)
+            minLines = 2
+            maxLines = 4
+            textSize = 14f
+        }
+        val output = TextView(this).apply {
+            text = "Command output will appear here."
+            textSize = 12f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextColor(0xFFDCEBFF.toInt())
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setBackgroundColor(0xFF071226.toInt())
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), 0)
+            addView(TextView(this@MainActivity).apply {
+                text = "Runs in your Termux environment with your Termux permissions. Commands can install software, access files and change or delete data. Interactive terminal programs such as nano/vim and persistent sessions still require Termux itself."
+                textSize = 11f
+                setTextColor(0xFFA6B7D3.toInt())
+                setPadding(0, 0, 0, dp(10))
+            })
+            addView(command)
+            addView(output, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(10) })
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("Aster terminal")
+            .setView(layout).setNegativeButton("Close", null)
+            .setPositiveButton("Run command", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val text = command.text.toString().trim()
+                if (text.isEmpty()) {
+                    output.text = "Enter a command first."
+                    return@setOnClickListener
+                }
+                val requestId = TermuxBridge.runShellCommand(this, text)
+                if (requestId == null) {
+                    output.text = "Could not submit command. Check Termux RUN_COMMAND permission and allow-external-apps setting."
+                    return@setOnClickListener
+                }
+                output.text = "Running…"
+                var checks = 0
+                val poll = object : Runnable {
+                    override fun run() {
+                        val result = getSharedPreferences("aster_terminal", MODE_PRIVATE).getString("result_$requestId", null)
+                        if (result != null) {
+                            output.text = result
+                        } else if (dialog.isShowing && checks++ < 120) {
+                            handler.postDelayed(this, 500)
+                        } else if (dialog.isShowing) {
+                            output.text = "Still running or no response received. Check Termux notifications and try again."
+                        }
+                    }
+                }
+                handler.postDelayed(poll, 500)
+            }
+        }
+        dialog.show()
     }
 
     private fun showNotificationInbox() {
