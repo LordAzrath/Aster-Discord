@@ -326,14 +326,15 @@ test('Activity Centre API lists events and supports mark-read and memory-only cl
   assert.equal(result.cleared, 1);
 });
 
-test('health endpoint reports Gateway, Companion bridge and runtime status', async (t) => {
+test('health endpoint reports Gateway, Companion polling and runtime status', async (t) => {
   const { base, token } = await setup(t);
   const response = await fetch(base + '/api/health', { headers: { Authorization: 'Bearer ' + token } });
   assert.equal(response.status, 200);
   const health = await response.json();
   assert.equal(health.gateway.connected, true);
-  assert.equal(health.notifications.connected, true);
-  assert.equal(health.notifications.reason, 'ready');
+  assert.equal(health.notifications.connected, false);
+  assert.equal(health.notifications.mode, 'companion-polling');
+  assert.equal(health.notifications.reason, 'companion-not-polling');
   assert.equal(typeof health.runtime.memoryBytes, 'number');
   assert.ok(health.events.buffered >= 1);
   assert.equal(health.notificationPreferences.mention, true);
