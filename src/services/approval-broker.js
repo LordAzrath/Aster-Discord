@@ -60,6 +60,7 @@ function describe(type, data) {
 function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = () => Date.now() } = {}) {
   if (!discordService) throw new TypeError('discordService is required.');
   const pending = new Map();
+  const idempotency = new Map();
   const audit = [];
 
   function record(entry) {
@@ -76,20 +77,38 @@ function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = ()
       }
     }
     for (const [id, action] of pending) {
-      if (action.status !== 'pending' && current - action.createdAtMs > ttlMs * 2) pending.delete(id);
+      if (action.status !== 'pending' && current - action.createdAtMs > ttlMs * 2) {
+        pending.delete(id);
+        if (action.idempotencyKey) idempotency.delete(action.client + ':' + action.idempotencyKey);
+      }
     }
   }
 
-  function propose({ client = 'unknown', type, input }) {
+  function propose({ client = 'unknown', type, input, idempotencyKey = '' }) {
     expire();
-    if (pending.size >= MAX_PENDING) throw new Error('The pending action queue is full. Resolve existing actions first.');
+    const clientName = String(client).slice(0, 80);
+    const key = String(idempotencyKey || '').trim();
+    if (key && !/^[A-Za-z0-9._:-]{8,128}$/.test(key)) throw new Error('Idempotency-Key must be 8–128 safe characters.');
     const data = validateAction(type, input);
+    const fingerprint = crypto.createHash('sha256').update(type + ':' + JSON.stringify(data)).digest('hex');
+    if (key) {
+      const previousId = idempotency.get(clientName + ':' + key);
+      const previous = previousId ? pending.get(previousId) : null;
+      if (previous) {
+        if (previous.fingerprint !== fingerprint) throw new Error('Idempotency-Key was already used for a different action.');
+        return publicAction(previous);
+      }
+    }
+    const activeCount = [...pending.values()].filter((item) => item.status === 'pending' || item.status === 'executing').length;
+    if (activeCount >= MAX_PENDING) throw new Error('The pending action queue is full. Resolve existing actions first.');
     const details = describe(type, data);
     const createdAtMs = now();
     const action = {
       id: crypto.randomUUID(),
-      client: String(client).slice(0, 80),
+      client: clientName,
       type,
+      idempotencyKey: key,
+      fingerprint,
       data: Object.freeze(data),
       title: details.title,
       targetId: details.targetId,
@@ -100,6 +119,7 @@ function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = ()
       expiresAtMs: createdAtMs + ttlMs
     };
     pending.set(action.id, action);
+    if (key) idempotency.set(clientName + ':' + key, action.id);
     record({ id: action.id, client: action.client, type, status: 'proposed', targetId: action.targetId });
     return publicAction(action);
   }
