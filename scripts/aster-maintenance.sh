@@ -10,7 +10,7 @@ run_check() {
   echo "=== $label ==="
   if "$@"; then echo "[PASS] $label"; else echo "[FAIL] $label"; failures=$((failures + 1)); fi
 }
-echo "=== Aster 1.0.0 Maintenance & Stability Check ==="
+echo "=== Aster 1.0.3 Maintenance & Stability Check ==="
 echo "Read-only: this command does not change dependencies, source files, settings, or credentials."
 run_check "JavaScript and shell syntax" npm run check
 run_check "Automated test suite" npm test
@@ -25,7 +25,7 @@ else
 fi
 echo
 echo "=== Release policy ==="
-echo "1.0.0 is in feature freeze: only bug fixes, security fixes, reliability, compatibility, documentation and tests."
+echo "1.0.3 is a maintenance release: only bug fixes, security fixes, reliability, compatibility, documentation and tests; no feature expansion."
 echo "No AI provider change, paid service, external API or remote MCP is enabled."
 echo
 echo "Maintenance summary: $failures failed check(s), $warnings warning(s)."
