@@ -25,9 +25,8 @@ fi
 
 echo "[1/4] Checking whether the existing Android build is still current..."
 LATEST_SHA="$(gh api "repos/$REPO/commits/main" --jq '.sha')"
-LATEST_RUN="$(gh run list --repo "$REPO" --workflow "$WORKFLOW" --branch main --status success --limit 1 --json databaseId,headSha)"
-RUN_ID="$(printf '%s' "$LATEST_RUN" | gh --version >/dev/null; printf '%s' "$LATEST_RUN" | sed -n 's/.*"databaseId":[[:space:]]*\([0-9]*\).*/\1/p')"
-BUILD_SHA="$(printf '%s' "$LATEST_RUN" | sed -n 's/.*"headSha":[[:space:]]*"\([0-9a-f]*\)".*/\1/p')"
+RUN_ID="$(gh run list --repo "$REPO" --workflow "$WORKFLOW" --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+BUILD_SHA="$(gh run list --repo "$REPO" --workflow "$WORKFLOW" --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // empty')"
 
 REUSE_BUILD=""
 if [ -n "$RUN_ID" ] && [ -n "$BUILD_SHA" ]; then
