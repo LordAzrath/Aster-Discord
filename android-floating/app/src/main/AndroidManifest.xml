@@ -50,7 +50,7 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/aster_widget_info" />
         </receiver>
-        <service android:name=".AsterQuickTileService" android:label="Aster" android:icon="@drawable/aster_launcher_foreground" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
+        <service android:name=".AsterQuickTileService" android:label="Aster" android:icon="@drawable/aster_notification_icon" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
             <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
         </service>
