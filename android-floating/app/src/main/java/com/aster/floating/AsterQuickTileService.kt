@@ -27,12 +27,12 @@ class AsterQuickTileService : TileService() {
         }
         val last = getSharedPreferences("aster_controls", MODE_PRIVATE).getString("last_operation", "stop")
         val operation = if (last == "start" || last == "restart") "stop" else "start"
-        val ok = TermuxBridge.run(this, operation)
-        Toast.makeText(this, if (ok) "Aster $operation requested." else "Could not contact Termux. Check its setup.", Toast.LENGTH_LONG).show()
+        val requestId = TermuxBridge.run(this, operation)
+        Toast.makeText(this, if (requestId != null) "Aster $operation sent to Termux. Waiting for result." else "Could not contact Termux. Check its setup.", Toast.LENGTH_LONG).show()
         qsTile?.apply {
             label = "Aster"
-            subtitle = if (ok) "Tap to ${if (operation == "start") "stop" else "start"}" else "Check setup"
-            state = if (ok && operation == "start") Tile.STATE_ACTIVE else if (ok) Tile.STATE_INACTIVE else Tile.STATE_UNAVAILABLE
+            subtitle = if (requestId != null) "Command sent" else "Check setup"
+            state = if (requestId != null) Tile.STATE_ACTIVE else Tile.STATE_UNAVAILABLE
             updateTile()
         }
     }
