@@ -209,6 +209,19 @@ function startDashboard({ client, config, getActivity, accessFilePath = null, lo
       })().catch(error=>sendJson(res,404,{error:error.message||'Could not find that server member. The member may not be accessible to Aster.'}));
       return;
     }
+    if (req.method === 'GET' && url.pathname === '/api/threads') {
+      (async () => {
+        const parentId=url.searchParams.get('channelId')||'';
+        const parent=await client.channels.fetch(parentId);
+        if(!parent||!parent.guildId||!config.allowedGuildIds.includes(parent.guildId)||!parent.threads) return sendJson(res,403,{error:'Choose an accessible forum or text-channel parent in an allowlisted server.'});
+        const permissions=parent.permissionsFor(client.user);
+        if(!permissions?.has(PermissionFlagsBits.ViewChannel)||!permissions?.has(PermissionFlagsBits.ReadMessageHistory)) return sendJson(res,403,{error:'Aster needs View Channel and Read Message History permissions.'});
+        const active=await parent.threads.fetchActive();
+        const items=[...active.threads.values()].map(t=>({id:t.id,name:t.name,parentId:t.parentId,archived:t.archived,locked:t.locked,memberCount:t.memberCount,createdAt:t.createdAt?.toISOString?.()||null}));
+        sendJson(res,200,{threads:items});
+      })().catch(error=>sendJson(res,400,{error:error.message||'Could not load threads.'}));
+      return;
+    }
     if (req.method === 'GET' && url.pathname === '/api/messages') {
       (async () => {
         const channelId = url.searchParams.get('channelId') || '';
