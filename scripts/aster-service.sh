@@ -93,7 +93,7 @@ stop_aster() {
   # Check the actual Node process, not kill -0 alone: a zombie can still pass
   # kill -0 after it has exited, which previously caused false stop failures.
   local elapsed=0
-  while [ "$elapsed" -lt 15 ]; do
+  while [ "$elapsed" -lt 30 ]; do
     if ! pid_is_aster "$pid"; then
       rm -f "$PID_FILE"
       release_wake_lock
