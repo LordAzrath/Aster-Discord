@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.content.ComponentName
 import android.os.Build
+import android.util.Log
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import org.json.JSONArray
@@ -26,13 +27,16 @@ class AsterNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        Log.i("AsterNotify", "Notification access connected; starting the loopback bridge.")
         startLocalNotificationBridge()
     }
 
     override fun onListenerDisconnected() {
+        Log.w("AsterNotify", "Android disconnected the notification listener; stopping the bridge and requesting rebind.")
         stopLocalNotificationBridge()
         super.onListenerDisconnected()
-        try { requestRebind(ComponentName(this, AsterNotificationListener::class.java)) } catch (_: Exception) { }
+        try { requestRebind(ComponentName(this, AsterNotificationListener::class.java)) }
+        catch (error: Exception) { Log.e("AsterNotify", "Could not request listener rebind.", error) }
     }
 
     override fun onDestroy() {
@@ -55,9 +59,8 @@ class AsterNotificationListener : NotificationListenerService() {
                         }
                     }
                 }
-            } catch (_: Exception) {
-                // A port collision or listener shutdown leaves notifications unavailable;
-                // Aster logs the failed local delivery rather than falling back to Termux.
+            } catch (error: Exception) {
+                Log.e("AsterNotify", "Could not start the local notification bridge on 127.0.0.1:8789.", error)
             } finally {
                 bridgeSocket = null
                 bridgeRunning.set(false)
@@ -138,7 +141,8 @@ class AsterNotificationListener : NotificationListenerService() {
                 }
                 postAsterNotification(title, text)
                 respond(client, 200, "OK")
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                Log.w("AsterNotify", "Rejected malformed local notification bridge request.", error)
                 try { respond(client, 400, "Bad request") } catch (_: Exception) { }
             }
         }
