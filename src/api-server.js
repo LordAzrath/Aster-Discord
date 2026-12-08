@@ -10,7 +10,7 @@ const { openApiDocument } = require('./services/openapi');
 
 function startApiServer({
   client, config, discordService, eventEngine = null, getActivity = () => [],
-  port = Number(process.env.ASTER_API_PORT || 8788),
+  port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
   credentials = null,
