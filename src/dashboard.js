@@ -201,7 +201,7 @@ function startDashboard({ client, config, getActivity, accessFilePath = null, lo
     if (req.method === 'GET' && url.pathname === '/api/member') {
       (async () => {
         const guildId=url.searchParams.get('guildId')||'', userId=url.searchParams.get('userId')||'';
-        if(!config.allowedGuildIds.includes(guildId)||!/^\\d{17,20}$/.test(userId)) return sendJson(res,400,{error:'Choose an allowlisted server and a valid Discord user ID.'});
+        if(!config.allowedGuildIds.includes(guildId)||!/^[0-9]{17,20}$/.test(userId)) return sendJson(res,400,{error:'Choose an allowlisted server and a valid Discord user ID.'});
         const guild=await client.guilds.fetch(guildId);
         const member=await guild.members.fetch(userId);
         const user=member.user;
