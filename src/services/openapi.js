@@ -16,7 +16,7 @@ const openApiDocument = {
         type: 'object', required: ['id', 'type', 'title', 'targetId', 'status', 'createdAt', 'expiresAt'],
         properties: {
           id: { type: 'string', format: 'uuid' }, type: { type: 'string' }, title: { type: 'string' },
-          targetId: { type: 'string' }, preview: { type: 'string' }, status: { type: 'string', enum: ['pending'] },
+          targetId: { type: 'string' }, messageId: { type: ['string', 'null'] }, preview: { type: 'string' }, status: { type: 'string', enum: ['pending'] },
           createdAt: { type: 'string', format: 'date-time' }, expiresAt: { type: 'string', format: 'date-time' }
         }
       }
