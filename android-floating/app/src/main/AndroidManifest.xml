@@ -2,9 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
     <queries>
         <package android:name="com.termux" />
+        <package android:name="com.discord" />
     </queries>
 
     <application
@@ -23,6 +25,32 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <receiver android:name=".AsterControlReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.aster.floating.control.START" />
+                <action android:name="com.aster.floating.control.STOP" />
+                <action android:name="com.aster.floating.control.RESTART" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".AsterWidgetActionReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.aster.floating.widget.START" />
+                <action android:name="com.aster.floating.widget.STOP" />
+                <action android:name="com.aster.floating.widget.DASHBOARD" />
+                <action android:name="com.aster.floating.widget.OPEN" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".AsterWidgetProvider" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/aster_widget_info" />
+        </receiver>
+        <service android:name=".AsterQuickTileService" android:label="Aster" android:icon="@drawable/aster_launcher_foreground" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+        </service>
+        <service android:name=".FloatingDashboardService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Display the user-requested floating Aster dashboard" />
+        </service>
         <service
             android:name=".AsterNotificationListener"
             android:label="Aster Companion notification bridge"
