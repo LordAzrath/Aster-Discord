@@ -138,3 +138,16 @@ test('API rejects unexpected Host headers', async (t) => {
   assert.equal(response.statusCode, 403);
   response.resume();
 });
+
+test('action audit exposes metadata without proposal message bodies', async (t) => {
+  const { base, mcp } = await setup(t);
+  await fetch(base + '/api/v1/actions/messages', {
+    method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ channelId: CHANNEL_ID, content: 'Do not put this in the audit.' })
+  });
+  const response = await fetch(base + '/api/v1/actions/audit', { headers: mcp });
+  assert.equal(response.status, 200);
+  const body = await response.text();
+  assert.match(body, /proposed/);
+  assert.equal(body.includes('Do not put this in the audit.'), false);
+});
