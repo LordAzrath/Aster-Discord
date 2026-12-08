@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.WindowInsets
 import android.view.View
 import android.view.WindowManager
 import android.webkit.WebChromeClient
@@ -130,21 +131,31 @@ class FloatingDashboardService : Service() {
         root.addView(header, LinearLayout.LayoutParams(-1, dp(54)))
         root.addView(browser, LinearLayout.LayoutParams(-1, 0, 1f))
 
+        val metrics = windowManager.currentWindowMetrics
+        val safeInsets = metrics.windowInsets.getInsets(
+            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+        )
+        val usableWidth = (metrics.bounds.width() - safeInsets.left - safeInsets.right).coerceAtLeast(dp(280))
+        val usableHeight = (metrics.bounds.height() - safeInsets.top - safeInsets.bottom).coerceAtLeast(dp(280))
+        val panelWidth = (usableWidth - dp(24)).coerceAtMost(dp(440))
+        val panelHeight = (usableHeight - dp(32)).coerceAtMost(dp(680))
         val windowParams = WindowManager.LayoutParams(
-            (resources.displayMetrics.widthPixels - dp(24)).coerceAtMost(dp(440)),
-            (resources.displayMetrics.heightPixels - dp(120)).coerceAtMost(dp(680)),
+            panelWidth,
+            panelHeight,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.END; x = dp(12); y = dp(72) }
+        ).apply { gravity = Gravity.TOP or Gravity.END; x = dp(12); y = safeInsets.top + dp(12) }
 
         var startX = 0f; var startY = 0f; var initialX = 0; var initialY = 0
         header.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> { startX = event.rawX; startY = event.rawY; initialX = windowParams.x; initialY = windowParams.y; true }
                 MotionEvent.ACTION_MOVE -> {
-                    val maxX = (resources.displayMetrics.widthPixels - root.width).coerceAtLeast(0)
-                    val maxY = (resources.displayMetrics.heightPixels - root.height).coerceAtLeast(0)
+                    val current = windowManager.currentWindowMetrics
+                    val safe = current.windowInsets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                    val maxX = (current.bounds.width() - safe.left - safe.right - root.width).coerceAtLeast(0)
+                    val maxY = (current.bounds.height() - safe.top - safe.bottom - root.height).coerceAtLeast(0)
                     windowParams.x = (initialX - (event.rawX - startX)).toInt().coerceIn(0, maxX)
                     windowParams.y = (initialY + (event.rawY - startY)).toInt().coerceIn(0, maxY)
                     try { windowManager.updateViewLayout(root, windowParams) } catch (_: Exception) { }
