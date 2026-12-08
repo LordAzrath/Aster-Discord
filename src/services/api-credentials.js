@@ -22,10 +22,12 @@ function writePrivate(filePath, value) {
 function validateCredentials(value) {
   if (!value || typeof value !== 'object') throw new Error('API credentials file is invalid.');
   const mcp = value.mcp;
+  const rest = value.rest;
   const companion = value.companion;
   if (!mcp || typeof mcp.token !== 'string' || !/^[a-f0-9]{64}$/.test(mcp.token) || !Array.isArray(mcp.scopes)) {
     throw new Error('API credentials file is invalid.');
   }
+  if (rest && (typeof rest.token !== 'string' || !/^[a-f0-9]{64}$/.test(rest.token) || !Array.isArray(rest.scopes))) throw new Error('API credentials file is invalid.');
   const hasLegacyToken = typeof companion?.token === 'string' && /^[a-f0-9]{64}$/.test(companion.token);
   const hasHash = typeof companion?.tokenHash === 'string' && /^[a-f0-9]{64}$/.test(companion.tokenHash);
   if (!companion || (!hasLegacyToken && !hasHash) || !Array.isArray(companion.scopes)) {
@@ -49,6 +51,10 @@ function ensureApiCredentials(
       if (!fs.existsSync(bootstrapPath)) writePrivate(bootstrapPath, legacyToken + '\n');
       changed = true;
     }
+    if (!value.rest) {
+      value.rest = { token: createToken(), scopes: ['read', 'propose'] };
+      changed = true;
+    }
     if (!value.companion.scopes.includes('review')) {
       value.companion.scopes.push('review');
       changed = true;
@@ -65,6 +71,7 @@ function ensureApiCredentials(
   const credentials = {
     version: 2,
     mcp: { token: createToken(), scopes: ['read', 'propose'] },
+    rest: { token: createToken(), scopes: ['read', 'propose'] },
     companion: { tokenHash: hashToken(companionToken), scopes: ['read', 'review', 'approve', 'reject'] }
   };
   writePrivate(filePath, JSON.stringify(credentials, null, 2) + '\n');
