@@ -1,0 +1,46 @@
+package com.aster.floating
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+
+object TermuxBridge {
+    const val RUN_PERMISSION = "com.termux.permission.RUN_COMMAND"
+    const val ACTION_START = "com.aster.floating.START"
+    const val ACTION_STOP = "com.aster.floating.STOP"
+
+    fun hasPermission(context: Context): Boolean =
+        context.checkSelfPermission(RUN_PERMISSION) == PackageManager.PERMISSION_GRANTED
+
+    fun run(context: Context, operation: String): Boolean {
+        if (!hasPermission(context)) return false
+        if (context.packageManager.getLaunchIntentForPackage("com.termux") == null) return false
+        val allowed = setOf("start", "stop", "restart", "status")
+        if (operation !in allowed) return false
+        val intent = Intent("com.termux.RUN_COMMAND").apply {
+            component = ComponentName("com.termux", "com.termux.app.RunCommandService")
+            putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
+            putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-lc", "cd \"$HOME/Aster\" && bash scripts/aster-service.sh $operation"))
+            putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
+            putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
+            putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", "Aster $operation")
+            putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION", "Runs the Aster $operation service command.")
+        }
+        return try {
+            context.startService(intent)
+            true
+        } catch (_: SecurityException) {
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun openCompanionForPermission(context: Context) {
+        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent(context, MainActivity::class.java)
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    }
+}
