@@ -53,7 +53,7 @@ class FloatingDashboardService : Service() {
             val control = Intent(this, AsterControlReceiver::class.java).setAction(action)
             return PendingIntent.getBroadcast(this, requestCode, control, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
-        val notification = builder.setSmallIcon(android.R.drawable.ic_menu_view)
+        val notification = builder.setSmallIcon(R.drawable.aster_notification_icon)
             .setContentTitle("Aster dashboard is open")
             .setContentText("Your floating Discord control panel is active.")
             .setContentIntent(dashboardPending)
