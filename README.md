@@ -49,7 +49,7 @@ It installs these shell commands and Termux:Widget shortcuts:
 | `Aster App Setup` | Creates the permanent Android signing key and stores it in GitHub Actions secrets. One-time setup. |
 | `Aster App Update` | Builds and downloads the signed Companion App APK, then opens Android's installer for approval. |
 
-The installer also creates an Aster App Update and Aster Doctor shortcut, plus service shortcuts for Start, Stop, Restart, Status, Logs, and Dashboard. Refresh the Termux:Widget home-screen widget after installation.
+The installer also creates Aster App Update, Aster Doctor, Aster Check and Aster Shortcuts shortcuts, plus service shortcuts for Start, Stop, Restart, Status, Logs, and Dashboard. Refresh the Termux:Widget home-screen widget after installation.
 
 For a local health check, run `Doctor` or `Aster Doctor`. It checks the Aster folder, local environment file presence (never prints secrets), Node/npm, dependencies, service files, Termux external-command setting, Widget shortcuts and optional GitHub CLI authentication.
 
