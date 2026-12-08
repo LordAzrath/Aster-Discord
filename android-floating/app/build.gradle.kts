@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 0.9.3: result-aware Termux RUN_COMMAND bridge, expanded controls and scroll-safe output
+// 0.9.3: result-aware Termux RUN_COMMAND bridge, expanded controls, direct status action and scroll-safe output
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
