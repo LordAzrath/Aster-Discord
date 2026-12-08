@@ -1,0 +1,95 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -u
+ROOT="$HOME/Aster"
+TOKEN_FILE="$ROOT/.aster-notify-token"
+STATE_DIR="$HOME/.local/state/aster"
+PID_FILE="$STATE_DIR/aster.pid"
+SETTINGS_FILE="$ROOT/data/notification-settings.json"
+failures=0
+warnings=0
+ok() { printf '  [OK]   %s\n' "$1"; }
+warn() { printf '  [WARN] %s\n' "$1"; warnings=$((warnings + 1)); }
+bad() { printf '  [FAIL] %s\n' "$1"; failures=$((failures + 1)); }
+
+echo "=== Aster Health Checkup ==="
+echo "Date: $(date '+%Y-%m-%d %H:%M:%S %Z')"
+echo
+[ -d "$ROOT" ] && ok "Project directory exists" || bad "Project directory missing"
+[ -f "$ROOT/.env" ] && ok "Local environment file exists (contents hidden)" || bad "Local .env is missing"
+command -v node >/dev/null 2>&1 && ok "Node $(node --version)" || bad "Node.js unavailable"
+[ -d "$ROOT/node_modules" ] && ok "Node dependencies installed" || bad "node_modules missing; run Update"
+[ -f "$ROOT/src/index.js" ] && ok "Bot entry point exists" || bad "Bot entry point missing"
+
+# Inspect all matching processes instead of trusting a single PID file.
+pids=()
+for entry in /proc/[0-9]*; do
+  [ -r "$entry/cmdline" ] || continue
+  pid="${entry##*/}"
+  cmd="$(tr '\0' ' ' < "$entry/cmdline" 2>/dev/null || true)"
+  state="$(sed 's/.*) //' "$entry/stat" 2>/dev/null | cut -d' ' -f1)"
+  if [[ "$cmd" == *"$ROOT/src/index.js"* && "$state" != "Z" && "$state" != "X" ]]; then pids+=("$pid"); fi
+done
+if [ "${#pids[@]}" -eq 1 ]; then
+  ok "Exactly one Aster process running (PID ${pids[0]})"
+  if [ -f "$PID_FILE" ] && [ "$(cat "$PID_FILE" 2>/dev/null)" = "${pids[0]}" ]; then ok "Service PID file matches the running process"; else warn "Service PID file is missing or out of sync; Status/Start will reconcile it"; fi
+elif [ "${#pids[@]}" -gt 1 ]; then
+  bad "Multiple Aster processes detected (${pids[*]}). Stop duplicates before restarting."
+else
+  warn "Aster is stopped; this is not itself a fault"
+  [ ! -f "$PID_FILE" ] || warn "A stale PID file exists and will be reconciled by the service manager"
+fi
+
+if [ -f "$TOKEN_FILE" ]; then
+  token="$(cat "$TOKEN_FILE" 2>/dev/null || true)"
+  if [[ "$token" =~ ^[a-f0-9]{64}$ ]]; then
+    mode="$(stat -c '%a' "$TOKEN_FILE" 2>/dev/null || echo unknown)"
+    [ "$mode" = "600" ] && ok "Notification bridge token exists with private permissions" || warn "Notification token permissions are $mode (expected 600)"
+    if command -v curl >/dev/null 2>&1; then
+      result="$(curl --silent --show-error --max-time 3 -o "$TMPDIR/aster-health-notify.$$" -w '%{http_code}' -H "Authorization: Bearer $token" http://127.0.0.1:8789/health 2>/dev/null || true)"
+      case "$result" in
+        200) ok "Companion notification bridge is reachable and Android reports alerts enabled" ;;
+        401) bad "Companion rejected the notification token; open Companion → Connect alerts again" ;;
+        503) bad "Companion bridge is running but Android notification permission/channel is disabled" ;;
+        000|'') bad "Companion bridge is unreachable on 127.0.0.1:8789; open Companion, enable Notification access, then Connect alerts" ;;
+        *) bad "Companion bridge returned HTTP $result; reconnect alerts and inspect Android notification settings" ;;
+      esac
+      rm -f "$TMPDIR/aster-health-notify.$$"
+    else
+      warn "curl unavailable; install it with: pkg install curl (required for bridge diagnostics)"
+    fi
+  else
+    bad "Notification token is malformed; reconnect alerts in Companion"
+  fi
+else
+  bad "Notification token is missing; open Aster Companion → Connect alerts"
+fi
+
+if [ -f "$SETTINGS_FILE" ]; then
+  if command -v node >/dev/null 2>&1 && node -e "const p=require(process.argv[1]); if(!p||typeof p!=='object'||Array.isArray(p)) process.exit(1)" "$SETTINGS_FILE" >/dev/null 2>&1; then
+    enabled="$(node -e "const p=require(process.argv[1]); console.log(Object.values(p).filter(v=>v===true).length)" "$SETTINGS_FILE" 2>/dev/null || echo 0)"
+    disabled="$(node -e "const p=require(process.argv[1]); console.log(Object.values(p).filter(v=>v===false).length)" "$SETTINGS_FILE" 2>/dev/null || echo 0)"
+    ok "Notification preferences file is valid ($enabled enabled, $disabled disabled)"
+  else
+    bad "Notification preferences file is invalid JSON; rename it and restart Aster to restore defaults"
+  fi
+else
+  ok "Notification preferences use default settings (all categories enabled)"
+fi
+
+if command -v curl >/dev/null 2>&1; then
+  dashboard="$(curl --silent --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:8787/ 2>/dev/null || true)"
+  case "$dashboard" in 200) ok "Local dashboard responds on 127.0.0.1:8787" ;; 000|'') warn "Dashboard is not responding (Aster may be stopped)" ;; *) warn "Dashboard returned HTTP $dashboard" ;; esac
+fi
+
+if [ -f "$ROOT/logs/aster.log" ]; then
+  if grep -q "Native notifications are not connected" "$ROOT/logs/aster.log"; then warn "Recent log contains missing-notification-token messages; reconnect alerts after fixing the bridge"; fi
+  if grep -q "Native Aster notification unavailable" "$ROOT/logs/aster.log"; then warn "Recent log contains notification bridge connection failures"; fi
+  ok "Aster runtime log exists"
+else
+  warn "No runtime log exists yet"
+fi
+
+echo
+echo "Health summary: $failures failure(s), $warnings warning(s)."
+if [ "$failures" -gt 0 ]; then exit 1; fi
+exit 0
