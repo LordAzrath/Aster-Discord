@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 0.9.3: result-aware Termux RUN_COMMAND bridge, expanded controls, direct status action and scroll-safe output
+// 0.9.4: process-state reconciliation, explicit startup, reliable Termux callbacks and foreground-service clarity
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 34
         targetSdk = 35
-        versionCode = 16
-        versionName = "0.9.3"
+        versionCode = 17
+        versionName = "0.9.4"
     }
 
     signingConfigs {
