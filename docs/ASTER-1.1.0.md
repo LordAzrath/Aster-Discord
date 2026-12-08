@@ -54,12 +54,15 @@ All API routes except `/docs`, `/openapi.json`, and the self-hosted documentatio
 - `GET /api/v1/guilds`
 - `GET /api/v1/guilds/{guildId}`
 - `GET /api/v1/guilds/{guildId}/channels`
+- `GET /api/v1/guilds/{guildId}/roles` — role metadata and permission bitfields
+- `GET /api/v1/guilds/{guildId}/members/{userId}` — one allowlisted guild member by ID, including username, global name, nickname/display name, avatar/banner URLs and role IDs
+- `GET /api/v1/guilds/{guildId}/channels/{channelId}/permissions` — permission overwrites and effective permissions for Aster, or a specified `memberId`
 - `GET /api/v1/activity`
 - `GET /api/v1/capabilities`
 - `GET /api/v1/actions/pending`
 - `GET /api/v1/actions/audit` — redacted in-memory proposal/decision metadata
 
-Guild and channel results are limited to configured allowlists and channels visible to the bot. Activity summaries deliberately omit message bodies.
+Guild, role and member results are limited to configured allowlists. Channel metadata and permission inspection are limited to channels visible to the bot. Activity summaries deliberately omit message bodies. Individual member lookup by ID does not require enabling the privileged Server Members Intent; bulk member listing is deliberately unavailable because Aster does not request that intent. Discord's standard bot API does not expose arbitrary user bio/description fields, so the profile response contains only supported public account/member fields.
 
 ### Proposal routes
 
@@ -104,6 +107,9 @@ Read tools:
 - `aster_list_guilds`
 - `aster_get_guild`
 - `aster_list_channels`
+- `aster_list_roles`
+- `aster_get_guild_member`
+- `aster_get_channel_permissions`
 - `aster_activity_summary`
 - `aster_capabilities`
 
