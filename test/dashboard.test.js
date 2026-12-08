@@ -17,7 +17,8 @@ function makeHarness() {
     isThread: () => false,
     isTextBased: () => true,
     isSendable: () => true,
-    permissionsFor: () => ({ has: () => true }),
+    permissionsFor: () => ({ has: () => true, toArray: () => ['ViewChannel', 'SendMessages'], bitfield: { toString: () => '3' } }),
+    permissionOverwrites: { cache: new Map() },
     messages: {
       fetch: async (id) => {
         if (id && typeof id === 'object') return new Map([['history-1', {
@@ -34,10 +35,17 @@ function makeHarness() {
     }
   };
   const blockedChannel = { ...channel, id: 'channel-blocked', guildId: 'guild-blocked' };
+  const role = { id: 'role-1', name: 'Test role', hexColor: '#123456', position: 1, hoist: false, mentionable: false, managed: false, permissions: { bitfield: { toString: () => '1' }, toArray: () => ['ViewChannel'] } };
+  const testUser = { id: '12345678901234567', username: 'testuser', globalName: 'Test User', tag: 'testuser#0001', bot: false, system: false, createdAt: new Date('2020-01-01T00:00:00Z'), displayAvatarURL: () => 'https://cdn.example/avatar.png', bannerURL: () => null, flags: { toArray: () => [] } };
+  const member = { user: testUser, nickname: 'Tester Nick', displayName: 'Tester Nick', joinedAt: new Date('2024-01-01T00:00:00Z'), premiumSince: null, roles: { cache: new Map([['role-1', role]]) }, permissions: { toArray: () => ['ViewChannel'] }, communicationDisabledUntil: null, displayAvatarURL: () => 'https://cdn.example/member.png' };
   const guild = {
-    id: 'guild-allowed',
-    name: 'Allowed Test Server',
-    channels: { cache: new Map([[channel.id, channel]]) }
+    id: 'guild-allowed', name: 'Allowed Test Server', description: 'Test server description',
+    iconURL: () => 'https://cdn.example/server.png', bannerURL: () => null, splashURL: () => null,
+    ownerId: '12345678901234567', memberCount: 3, preferredLocale: 'en-GB', verificationLevel: 1, explicitContentFilter: 1, mfaLevel: 0, premiumTier: 1, premiumSubscriptionCount: 2, vanityURLCode: null,
+    fetchOwner: async () => ({ user: testUser }),
+    channels: { cache: new Map([[channel.id, channel]]), fetch: async () => new Map([[channel.id, channel]]) },
+    roles: { cache: new Map([['role-1', role]]), fetch: async () => new Map([['role-1', role]]) },
+    members: { fetchMe: async () => ({ permissions: { toArray: () => ['ViewChannel'], bitfield: { toString: () => '1' } } }), fetch: async (id) => { if (id !== testUser.id) throw new Error('Unknown member'); return member; } }
   };
   const client = {
     guilds: { cache: new Map([[guild.id, guild]]) },
@@ -184,6 +192,28 @@ test('diagnostics export contains operational metrics but no private content or 
   assert.equal(JSON.stringify(report).includes('Recent Discord message'), false);
 });
 
+test('server explorer returns allowlisted server metadata, roles and channel permissions', async (t) => {
+  const { base, token } = await setup(t);
+  const response = await fetch(base + '/api/server?guildId=guild-allowed', { headers: { Authorization: 'Bearer ' + token } });
+  assert.equal(response.status, 200);
+  const server = await response.json();
+  assert.equal(server.description, 'Test server description');
+  assert.equal(server.roles[0].name, 'Test role');
+  assert.equal(server.channels[0].id, 'channel-allowed');
+  assert.ok(server.channels[0].permissions.includes('ViewChannel'));
+});
+
+test('member lookup accepts numeric Discord snowflakes and rejects malformed IDs', async (t) => {
+  const { base, token } = await setup(t);
+  const valid = await fetch(base + '/api/member?guildId=guild-allowed&userId=12345678901234567', { headers: { Authorization: 'Bearer ' + token } });
+  assert.equal(valid.status, 200);
+  const member = await valid.json();
+  assert.equal(member.username, 'testuser');
+  assert.equal(member.nickname, 'Tester Nick');
+  assert.equal(member.id, '12345678901234567');
+  const invalid = await fetch(base + '/api/member?guildId=guild-allowed&userId=not-a-snowflake', { headers: { Authorization: 'Bearer ' + token } });
+  assert.equal(invalid.status, 400);
+});
 test('dashboard can browse recent messages from an allowlisted channel', async (t) => {
   const { base, token } = await setup(t);
   const response = await fetch(base + '/api/messages?channelId=channel-allowed', {
