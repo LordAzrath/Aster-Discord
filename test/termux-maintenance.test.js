@@ -30,10 +30,14 @@ test('service manager serializes operations and detects duplicate Aster processe
   assert.ok(service.includes('kill -TERM'));
 });
 
-test('health checkup inspects the authenticated Android notification bridge without exposing its token', () => {
-  assert.ok(health.includes('127.0.0.1:8789/health'));
+test('health checkup inspects authenticated Companion polling without exposing its token', () => {
+  assert.ok(health.includes('127.0.0.1:8787/api/companion/health'));
+  assert.ok(health.includes("p.connected?'connected':'waiting'"));
+  assert.ok(health.includes('lastPollAt'));
+  assert.equal(health.includes('127.0.0.1:8789/health'), false);
   assert.ok(health.includes('token-missing') === false);
   assert.ok(health.includes('Companion → Connect alerts'));
+  assert.ok(health.includes('Connect alerts'));
   assert.ok(health.includes('notification-settings.json'));
   assert.equal(health.includes('echo "$token"'), false);
 });
