@@ -69,6 +69,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         toolbar.addView(brand, LinearLayout.LayoutParams(dp(112), dp(44)))
+        toolbar.addView(toolbarButton("Device") { showDeviceStatus() })
         toolbar.addView(toolbarButton("Terminal") { showTerminal() })
         toolbar.addView(toolbarButton("Inbox") { showNotificationInbox() })
         toolbar.addView(toolbarButton("Access") { openNotificationAccess() })
@@ -172,6 +173,37 @@ class MainActivity : Activity() {
     private fun openDashboardInBrowser() {
         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:8787"))) }
         catch (_: Exception) { Toast.makeText(this, "Aster dashboard is not available yet.", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun showDeviceStatus() {
+        val battery = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val batteryText = if (level >= 0 && scale > 0) "${level * 100 / scale}%" else "Unavailable"
+        val charging = battery?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) in listOf(android.os.BatteryManager.BATTERY_STATUS_CHARGING, android.os.BatteryManager.BATTERY_STATUS_FULL)
+        val notificationAccess = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")?.contains(packageName) == true
+        val termux = packageManager.getLaunchIntentForPackage("com.termux") != null
+        val termuxApi = packageManager.getLaunchIntentForPackage("com.termux.api") != null
+        val termuxBoot = packageManager.getLaunchIntentForPackage("com.termux.boot") != null
+        val shizuku = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api") != null
+        val details = listOf(
+            "${Build.MANUFACTURER} ${Build.MODEL}",
+            "Android ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT}",
+            "Battery: $batteryText${if (charging) " · Charging" else ""}",
+            "Termux: ${if (termux) "Installed" else "Not detected"}",
+            "RUN_COMMAND: ${if (TermuxBridge.hasPermission(this)) "Granted" else "Not granted"}",
+            "Notification access: ${if (notificationAccess) "Enabled" else "Not enabled"}",
+            "Post notifications: ${if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) "Allowed" else "Not allowed"}",
+            "Floating overlay: ${if (Settings.canDrawOverlays(this)) "Allowed" else "Not allowed"}",
+            "Termux:API: ${if (termuxApi) "Installed" else "Optional · not installed"}",
+            "Termux:Boot: ${if (termuxBoot) "Installed" else "Optional · not installed"}",
+            "Shizuku: ${if (shizuku) "Installed" else "Optional · not installed"}"
+        ).joinToString("\n")
+        AlertDialog.Builder(this).setTitle("Device & permissions")
+            .setMessage(details)
+            .setPositiveButton("Notification settings") { _, _ -> openNotificationAccess() }
+            .setNeutralButton("Overlay settings") { _, _ -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+            .setNegativeButton("Close", null).show()
     }
 
     private fun showTerminal() {
