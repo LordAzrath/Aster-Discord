@@ -18,11 +18,14 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
         val output = buildString {
             append(if (exitCode == 0 && internalError == 0) "Completed successfully" else "Command failed")
             append(" · exit code ").append(exitCode).append("\n")
+            if (bundle == null) {
+                append("Termux returned no result bundle. Check that Termux is version 0.109 or newer.")
+            } else if (stdout.isBlank() && stderr.isBlank() && error.isBlank()) {
+                append("(Command completed with no output.)")
+            }
             if (stdout.isNotBlank()) append(stdout)
             if (stderr.isNotBlank()) append("\n--- STDERR ---\n").append(stderr)
             if (error.isNotBlank()) append("\n--- TERMUX ERROR ---\n").append(error)
-            if (bundle == null) append("Termux returned no result bundle. Check that Termux is version 0.109 or newer.")
-            if (isBlank()) append("(Command completed with no output.)")
         }.takeLast(20000)
 
         val prefs = context.getSharedPreferences("aster_terminal", Context.MODE_PRIVATE)
