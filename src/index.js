@@ -197,13 +197,13 @@ client.on(Events.MessageCreate, async (message) => {
   console.log('Message: ' + preview);
   console.log('Channel ID: ' + message.channel.id);
   console.log('Message ID: ' + message.id);
-  console.log('Reply from Termux: reply ' + message.channel.id + ' ' + message.id + ' <your message>');
+  if (!isDirectMessage) console.log('Reply from Termux: reply ' + message.channel.id + ' ' + message.id + ' <your message>');
   process.stdout.write('\x07');
   if (process.stdin.isTTY) process.stdout.write('Aster> ');
 
   sendNativeAlert(
     'Aster · new message',
-    author + ' in #' + channelName + ': ' + preview,
+    isDirectMessage ? author + ' sent Aster a direct message: ' + preview : author + ' in #' + channelName + ': ' + preview,
     message.id
   );
 });
@@ -230,7 +230,7 @@ function startTerminalConsole() {
       '  reply <channel_id> <message_id> <text>  Reply to a specific message',
       '  quit                         Shut Aster down',
       '',
-      'When Aster is mentioned or someone replies to Aster, incoming alerts appear here.',
+      'When an authorised user DMs Aster, mentions Aster, or replies to Aster, incoming alerts appear here.',
       '',
       'Tip: enable Developer Mode in Discord, then copy a channel ID.',
       'Messages can be sent only to servers in ALLOWED_GUILD_IDS.',
