@@ -40,12 +40,14 @@ Event history is intentionally memory-only and bounded. Clearing the event histo
 - Authenticated /api/events supports bounded event listing and category/unread filters.
 - Authenticated /api/notification-settings reads and saves category preferences to a private local JSON file under the ignored data directory.
 - Message routing is isolated in a tested policy module; only authorised DMs and allowlisted-server mentions/replies are eligible for alerts.
-- Message browsing fetches up to 100 messages per page and supports cursor-based paging backwards through channel history. The dashboard can search messages already loaded into memory.
+- Message browsing fetches up to 100 messages per page and supports cursor-based paging backwards through channel history. The dashboard can search loaded messages by text/author and date.
+- The dashboard can edit or delete only messages authored by Aster; deletion requires an explicit confirmation and rechecks authorship at execution time.
 
 All server/channel access remains allowlist- and permission-scoped.
 
 ## Privacy, security and cost
 
+- Credential-shaped strings and bearer values are redacted from event titles/bodies before storage or notification.
 - No Discord credentials are included in event records or diagnostics.
 - Message previews and event history remain in process memory; no new durable message-content store is introduced.
 - The dashboard and notification bridge remain loopback-only and authenticated.
