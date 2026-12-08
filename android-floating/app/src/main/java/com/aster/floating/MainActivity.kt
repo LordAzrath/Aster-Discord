@@ -128,7 +128,7 @@ class MainActivity : Activity() {
                 }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                     if (request.isForMainFrame) {
-                        progress.visibility = View.GONE
+                        progress.setVisibility(View.GONE)
                         status.text = "Aster is starting or unavailable. Retrying…"
                         scheduleDashboardRetry()
                     }
