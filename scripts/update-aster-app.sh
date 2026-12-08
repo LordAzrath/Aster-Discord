@@ -57,8 +57,21 @@ download_artifact() {
   if gh run download "$run_id" --repo "$REPO" --name "$ARTIFACT" --dir "$target" >/dev/null 2>&1; then
     local apk
     apk="$(find "$target" -type f -name '*.apk' -print -quit)"
-    if [ -n "$apk" ]; then
-      cp "$apk" "$OUTPUT"
+    if [ -n "$apk" ] && [ -s "$apk" ]; then
+      # Validate the downloaded APK before replacing the last known-good copy.
+      local magic
+      magic="$(od -An -tx1 -N4 "$apk" | tr -d ' \n')"
+      if [ "$magic" != "504b0304" ]; then
+        echo "Downloaded artifact does not look like an APK/ZIP file; keeping the previous installer." >&2
+        return 1
+      fi
+      if command -v unzip >/dev/null 2>&1 && ! unzip -t "$apk" >/dev/null 2>&1; then
+        echo "Downloaded APK failed its archive integrity check; keeping the previous installer." >&2
+        return 1
+      fi
+      local staged="$OUTPUT.new"
+      cp "$apk" "$staged"
+      mv -f "$staged" "$OUTPUT"
       printf '%s' "$OUTPUT"
       return 0
     fi
@@ -93,5 +106,8 @@ if [ -z "$APK" ] || [ ! -f "$APK" ]; then
 fi
 
 echo "[4/4] APK saved in your phone storage: $OUTPUT"
-echo "Open the Aster folder in your file manager if Android does not open the installer automatically."
-termux-open "$OUTPUT" || true
+echo "Size: $(du -h "$OUTPUT" | cut -f1)  SHA-256: $(sha256sum "$OUTPUT" | cut -d " " -f1)"
+if ! termux-open "$OUTPUT"; then
+  echo "Android did not open the installer automatically."
+  echo "Open Internal storage > Aster > Aster-Companion-latest.apk in your file manager."
+fi
