@@ -141,7 +141,8 @@ class MainActivity : Activity() {
         val setup = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = panel(); setPadding(dp(18), dp(15), dp(18), dp(16)) }
         setup.addView(label("1. In Termux, allow trusted companion commands:", 13f, AsterPalette.text, true))
         setup.addView(label("mkdir -p ~/.termux\necho 'allow-external-apps=true' >> ~/.termux/termux.properties\ntermux-reload-settings", 12f, AsterPalette.cyan).apply { setPadding(0, dp(8), 0, dp(12)) })
-        setup.addView(label("2. In Android Settings → Apps → Aster Companion App, allow “Run commands in Termux environment”. Enable display over other apps only if you want the floating panel.", 12f, AsterPalette.muted))
+        setup.addView(label("2. In Android Settings → Apps → Aster Companion App → Permissions → Additional permissions, allow “Run commands in Termux environment”. If Android does not show a prompt, open App info below and grant it there.", 12f, AsterPalette.muted))
+        setup.addView(action("Open Aster app permissions") { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         root.addView(setup)
 
         root.addView(label("ASTER  •  BUILT FOR YOUR PHONE", 10f, 0xFF647A9D.toInt()).apply {
@@ -159,42 +160,50 @@ class MainActivity : Activity() {
     }
 
     private fun startAster() {
+        val permission = "com.termux.permission.RUN_COMMAND"
+        if (packageManager.getLaunchIntentForPackage("com.termux") == null) {
+            Toast.makeText(this, "Termux is not installed. Install/open Termux first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(permission), 43)
+            Toast.makeText(this, "Allow Aster command access to Termux, then it can start the bot.", Toast.LENGTH_LONG).show()
+            return
+        }
+        sendStartCommand()
+    }
+
+    private fun sendStartCommand() {
         try {
             val intent = Intent("com.termux.RUN_COMMAND").apply {
                 component = ComponentName("com.termux", "com.termux.app.RunCommandService")
                 putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
-                putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-lc", "cd ~/Aster && bash scripts/aster-service.sh start"))
+                putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-lc", "cd \"$HOME/Aster\" && bash scripts/aster-service.sh start"))
                 putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
-                putExtra("com.termux.RUN_COMMAND_BACKGROUND", false)
+                putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
                 putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", "Start Aster")
-                putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION", "Starts the local Aster Discord bot.")
+                putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION", "Starts the local Aster Discord bot in the background.")
             }
             startService(intent)
-            Toast.makeText(this, "Start request sent to Termux.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Aster start command sent to Termux.", Toast.LENGTH_LONG).show()
         } catch (error: SecurityException) {
-            Toast.makeText(this, "Termux RUN_COMMAND permission is missing. Check the setup instructions below.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Termux denied the command. Grant Run commands in Termux environment to Aster.", Toast.LENGTH_LONG).show()
+            try { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) } catch (_: Exception) { }
         } catch (error: Exception) {
             Toast.makeText(this, "Could not start Aster: ${error.message}", Toast.LENGTH_LONG).show()
         }
     }
 
-    private fun startFloatingDashboard() {
-        if (!Settings.canDrawOverlays(this)) {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-            Toast.makeText(this, "Allow display over other apps, then tap the floating dashboard button again.", Toast.LENGTH_LONG).show()
-            return
-        }
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 42)
-        } else launchFloatingService()
-    }
-
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 43) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) sendStartCommand()
+            else Toast.makeText(this, "Permission not granted. Use Open Aster app permissions in First-time Setup.", Toast.LENGTH_LONG).show()
+        }
         if (requestCode == 42) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) launchFloatingService()
             else {
-                Toast.makeText(this, "Notification permission was denied; Android may show less service detail, but the floating panel can still open.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Notification permission was denied; the floating panel can still open.", Toast.LENGTH_LONG).show()
                 launchFloatingService()
             }
         }
