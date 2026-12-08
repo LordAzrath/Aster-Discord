@@ -191,7 +191,7 @@ The 0.9.6 dashboard also includes a server and permission explorer, member looku
 Discord's ordinary bot API does not expose a member's private About Me/user bio, and server description is only available where the server has one and Discord returns it. Those fields are not fabricated. Member lookup is by ID rather than global username search. Aster cannot see hidden channels, bypass permissions, or enumerate information Discord does not provide. Forum/thread actions require the relevant channel permissions (typically View Channel, Read Message History, Send Messages, Create Public Threads, Send Messages in Threads and/or Manage Threads). All server operations remain allowlist-scoped.
 
 
-## Aster 0.9.8
+## Aster 1.0.1
 
 - Main Companion screen is dashboard-first. Native controls are hidden by default and can be expanded without permanently taking half the display.
 - The mobile dashboard uses a single page-level vertical scroll surface instead of nested message/log scroll panes.
