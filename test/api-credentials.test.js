@@ -16,7 +16,7 @@ test('API credentials are generated separately for MCP and Companion with restri
   assert.match(first.companion.token, /^[a-f0-9]{64}$/);
   assert.notEqual(first.mcp.token, first.companion.token);
   assert.deepEqual(first.mcp.scopes, ['read', 'propose']);
-  assert.deepEqual(first.companion.scopes, ['read', 'approve', 'reject']);
+  assert.deepEqual(first.companion.scopes, ['read', 'review', 'approve', 'reject']);
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   assert.equal(fs.statSync(path.dirname(file)).mode & 0o777, 0o700);
   const second = ensureApiCredentials(file);
