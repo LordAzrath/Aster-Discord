@@ -255,7 +255,7 @@ function startApiServer({
             return send(res, 200, broker.reject(approveMatch[1], { actor: clientName }));
           } else return send(res, 404, { error: 'Unknown action route.' });
         }
-        const proposal = broker.propose({ client: clientName, type, input: await attachTargetName(input) });
+        const proposal = broker.propose({ client: clientName, type, input: await attachTargetName(input), idempotencyKey: req.headers['idempotency-key'] });
         publishPendingAction(proposal);
         return send(res, 202, { action: proposal });
       }
@@ -266,7 +266,8 @@ function startApiServer({
         const type = req.method === 'PATCH' ? 'edit_own_message' : 'delete_own_message';
         const proposal = broker.propose({
           client: clientName, type,
-          input: await attachTargetName({ ...body, messageId: messageMatch[1] })
+          input: await attachTargetName({ ...body, messageId: messageMatch[1] }),
+          idempotencyKey: req.headers['idempotency-key']
         });
         publishPendingAction(proposal);
         return send(res, 202, { action: proposal });
