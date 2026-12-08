@@ -1,6 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-<defs><radialGradient id="bg"><stop stop-color="#142A55"/><stop offset="1" stop-color="#01040B"/></radialGradient><filter id="glow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-<rect width="128" height="128" rx="28" fill="url(#bg)"/>
-<path d="M64 10 C70 45 83 58 118 64 C83 70 70 83 64 118 C58 83 45 70 10 64 C45 58 58 45 64 10Z" fill="none" stroke="#fff" stroke-width="4" filter="url(#glow)"/>
-<path d="M64 46 C68 60 68 60 82 64 C68 68 68 68 64 82 C60 68 60 68 46 64 C60 60 60 60 64 46Z" fill="#B9E7FF"/>
+<defs>
+  <radialGradient id="bg" cx="50%" cy="40%" r="75%"><stop stop-color="#142b57"/><stop offset=".58" stop-color="#07152f"/><stop offset="1" stop-color="#01040b"/></radialGradient>
+  <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="3.2" result="blur"/><feColorMatrix in="blur" type="matrix" values="0 0 0 0 .12 0 0 0 0 .38 0 0 0 0 1 0 0 0 .9 0" result="blue"/><feMerge><feMergeNode in="blue"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="128" height="128" rx="30" fill="url(#bg)"/>
+<path d="M64 20 C68 44 84 60 108 64 C84 68 68 84 64 108 C60 84 44 68 20 64 C44 60 60 44 64 20Z" fill="none" stroke="#397BFF" stroke-width="5" opacity=".5" filter="url(#glow)"/>
+<path d="M64 20 C68 44 84 60 108 64 C84 68 68 84 64 108 C60 84 44 68 20 64 C44 60 60 44 64 20Z" fill="none" stroke="#fff" stroke-width="2.3" stroke-linejoin="round" filter="url(#glow)"/>
+<path d="M64 50 C67 60 68 61 78 64 C68 67 67 68 64 78 C61 68 60 67 50 64 C60 61 61 60 64 50Z" fill="#C5EEFF"/>
 </svg>
