@@ -28,9 +28,10 @@ function createDiscordService({ client, config } = {}) {
     if (!channel.isSendable?.() || !channel.permissionsFor(client.user)?.has(permission)) {
       throw new Error('Aster cannot send messages in this channel or thread.');
     }
+    const safeMentions = replyToMessageId ? { parse: [], repliedUser: false } : { parse: [] };
     const messagePayload = payload && typeof payload === 'object'
-      ? { ...payload, allowedMentions: { parse: [], repliedUser: false } }
-      : { content: String(content || ''), allowedMentions: { parse: [], repliedUser: false } };
+      ? { ...payload, allowedMentions: safeMentions }
+      : { content: String(content || ''), allowedMentions: safeMentions };
     if (replyToMessageId) {
       if (!channel.messages) throw new Error('This channel does not support message replies.');
       const target = await channel.messages.fetch(String(replyToMessageId));
