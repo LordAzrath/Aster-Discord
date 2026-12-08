@@ -21,7 +21,7 @@ object TermuxBridge {
 
     private val operations = setOf(
         "start", "stop", "restart", "status", "logs",
-        "update", "check", "doctor", "app-update", "shortcuts", "setup"
+        "update", "check", "doctor", "app-update", "shortcuts", "setup", "notifications-test"
     )
 
     fun hasPermission(context: Context): Boolean =
@@ -50,6 +50,7 @@ object TermuxBridge {
             "app-update" -> "bash scripts/update-aster-app.sh"
             "shortcuts" -> "bash scripts/install-termux-shortcuts.sh"
             "setup" -> "bash scripts/configure-termux-companion.sh"
+            "notifications-test" -> "bash scripts/test-native-notifications.sh"
             else -> return null
         }
         val wrapped = "cd \"\$HOME/Aster\" || { echo 'Aster folder not found at ~/Aster'; exit 20; }; $command"

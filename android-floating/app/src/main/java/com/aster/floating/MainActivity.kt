@@ -46,7 +46,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.setDecorFitsSystemWindows(window, true)
         window.statusBarColor = Color.rgb(5, 11, 25)
         window.navigationBarColor = Color.rgb(5, 11, 25)
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
@@ -59,12 +59,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(5, 11, 25))
-            setPadding(dp(10), dp(8), dp(10), 0)
-            setOnApplyWindowInsetsListener { view, insets ->
-                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                view.setPadding(dp(10), bars.top + dp(8), dp(10), bars.bottom + dp(8))
-                insets
-            }
+            setPadding(dp(10), dp(8), dp(10), dp(8))
         }
 
         val topScroll = android.widget.ScrollView(this).apply {
@@ -182,6 +177,7 @@ class MainActivity : Activity() {
         tools.addView(toolbarButton("Terminal") { showTerminal() })
         tools.addView(toolbarButton("Inbox") { showNotificationInbox() })
         tools.addView(toolbarButton("Connect alerts") { connectNativeAlerts() })
+        tools.addView(toolbarButton("Test alerts") { runControl("notifications-test") })
         tools.addView(toolbarButton("Access") { openNotificationAccess() })
         tools.addView(toolbarButton("Send alert") { showNotificationComposer() })
         tools.addView(toolbarButton("Browser") { openDashboardInBrowser() })
@@ -189,9 +185,9 @@ class MainActivity : Activity() {
         toolsScroll.addView(tools)
         topContent.addView(toolsScroll, LinearLayout.LayoutParams(-1, dp(47)).apply { bottomMargin = dp(5) })
 
-        var compactControls = false
+        var compactControls = true
         val dockToggle = Button(this).apply {
-            text = "⌄  Collapse controls"
+            text = "⌃  Show controls"
             textSize = 11f
             isAllCaps = false
             setTextColor(0xFFDCEBFF.toInt())
@@ -200,30 +196,28 @@ class MainActivity : Activity() {
             stateListAnimator = null
             setOnClickListener {
                 compactControls = !compactControls
-                text = if (compactControls) "⌃  Expand controls" else "⌄  Collapse controls"
-                val params = topScroll.layoutParams as LinearLayout.LayoutParams
-                params.weight = if (compactControls) 0.16f else 0.42f
-                topScroll.layoutParams = params
+                topScroll.visibility = if (compactControls) View.GONE else View.VISIBLE
+                text = if (compactControls) "⌃  Show controls" else "⌄  Hide controls"
+                val controlsParams = topScroll.layoutParams as LinearLayout.LayoutParams
+                controlsParams.weight = 0.34f
+                topScroll.layoutParams = controlsParams
+                val dashboardParams = root.getChildAt(root.childCount - 1).layoutParams as LinearLayout.LayoutParams
+                dashboardParams.weight = if (compactControls) 1f else 0.66f
+                root.getChildAt(root.childCount - 1).layoutParams = dashboardParams
                 root.requestLayout()
             }
         }
         root.addView(dockToggle, LinearLayout.LayoutParams(-1, dp(36)).apply { bottomMargin = dp(6) })
 
-        root.addView(topScroll, LinearLayout.LayoutParams(-1, 0, 0.42f))
+        topScroll.visibility = View.GONE
+        root.addView(topScroll, LinearLayout.LayoutParams(-1, 0, 0.34f))
         val dashboardFrame = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = roundedSurface(0xFF071226.toInt(), 0xFF28466D.toInt(), 17)
             clipToOutline = true
             elevation = dp(2).toFloat()
         }
-        val dashboardLabel = TextView(this).apply {
-            text = "LIVE DASHBOARD"
-            textSize = 9f
-            letterSpacing = 0.16f
-            setTextColor(0xFF8DBEFF.toInt())
-            setPadding(dp(13), dp(9), dp(13), dp(7))
-        }
-        dashboardFrame.addView(dashboardLabel, LinearLayout.LayoutParams(-1, -2))
+        // Keep the WebView as the primary surface; the native controls are an optional drawer above it.
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.rgb(5, 11, 25))
@@ -274,7 +268,7 @@ class MainActivity : Activity() {
             }
         }
         dashboardFrame.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(dashboardFrame, LinearLayout.LayoutParams(-1, 0, 0.58f).apply { bottomMargin = dp(8) })
+        root.addView(dashboardFrame, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
         webView.loadUrl("http://127.0.0.1:8787")
     }
@@ -461,6 +455,8 @@ class MainActivity : Activity() {
             "Termux allow-external-apps: run Aster Doctor to verify",
             "Notification access: ${if (notificationAccess) "Enabled" else "Not enabled"}",
             "Post notifications: ${if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) "Allowed" else "Not allowed"}",
+            "Aster alert channel: ${if (Build.VERSION.SDK_INT >= 26) { val channel = getSystemService(NotificationManager::class.java).getNotificationChannel("aster-native-alerts"); if (channel == null) "Not created yet" else if (channel.importance == NotificationManager.IMPORTANCE_NONE) "Blocked" else "Enabled" } else "Available"}",
+            "Alert test: use Test alerts after connecting alerts to verify the Termux-to-Android bridge.",
             "Floating overlay: ${if (Settings.canDrawOverlays(this)) "Allowed" else "Not allowed"}",
             "Termux:API: ${if (termuxApi) "Installed" else "Optional · not installed"}",
             "Termux:Boot: ${if (termuxBoot) "Installed" else "Optional · not installed"}",

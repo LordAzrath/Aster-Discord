@@ -12,6 +12,7 @@ const { loadConfig } = require('./config');
 const readline = require('node:readline');
 const { startDashboard } = require('./dashboard');
 const { createNativeNotificationBridge } = require('./services/native-notification-bridge');
+const { createDiscordService } = require('./services/discord-service');
 
 const activity = [];
 const replyTargetCache = new Map();
@@ -30,11 +31,13 @@ const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.DirectMessages,
     GatewayIntentBits.GuildMessageReactions,
     GatewayIntentBits.MessageContent
   ],
   partials: [Partials.Message, Partials.Channel, Partials.Reaction]
 });
+const discordService = createDiscordService({ client, config });
 
 function isAuthorised(interaction) {
   if (config.authorisedUserIds.length === 0) return false;
@@ -137,8 +140,13 @@ client.on(Events.MessageReactionRemove, async (reaction, user) => {
 
 // Keep a short local activity feed and alert the operator when Aster is addressed.
 client.on(Events.MessageCreate, async (message) => {
-  if (!client.isReady() || !message.guild || message.author.bot) return;
-  if (!config.allowedGuildIds.includes(message.guild.id)) return;
+  if (!client.isReady() || message.author.bot) return;
+  const isDirectMessage = !message.guild;
+  if (isDirectMessage) {
+    if (!config.authorisedUserIds.includes(message.author.id)) return;
+  } else if (!config.allowedGuildIds.includes(message.guild.id)) {
+    return;
+  }
 
   let isReplyToAster = false;
   const referencedId = message.reference?.messageId;
@@ -162,18 +170,18 @@ client.on(Events.MessageCreate, async (message) => {
   }
 
   const isMention = message.mentions.users.has(client.user.id);
-  const alert = isMention || isReplyToAster;
+  const alert = isDirectMessage || isMention || isReplyToAster;
   const author = message.member?.displayName || message.author.username;
-  const channelName = message.channel?.name || 'channel';
+  const channelName = isDirectMessage ? 'Direct message' : (message.channel?.name || 'channel');
   const fullContent = (message.content || '[no text content]').slice(0, 2000);
   const preview = fullContent.replace(/\s+/g, ' ').slice(0, 180);
-  const reason = isMention && isReplyToAster ? 'mention + reply' : isMention ? 'mention' : 'reply to Aster';
+  const reason = isDirectMessage ? 'direct message' : isMention && isReplyToAster ? 'mention + reply' : isMention ? 'mention' : 'reply to Aster';
 
   activity.push({
     id: message.id,
     channelId: message.channel.id,
     channelName,
-    guildName: message.guild.name,
+    guildName: message.guild?.name || 'Direct message',
     author,
     content: fullContent,
     time: new Date(message.createdTimestamp).toLocaleString(),
@@ -185,17 +193,17 @@ client.on(Events.MessageCreate, async (message) => {
 
   console.log('');
   console.log('🔔 INCOMING MESSAGE FOR ASTER');
-  console.log(author + ' in ' + message.guild.name + ' / #' + channelName + ' (' + reason + ')');
+  console.log(author + ' in ' + (message.guild?.name || 'Direct message') + ' / ' + (isDirectMessage ? 'DM' : '#' + channelName) + ' (' + reason + ')');
   console.log('Message: ' + preview);
   console.log('Channel ID: ' + message.channel.id);
   console.log('Message ID: ' + message.id);
-  console.log('Reply from Termux: reply ' + message.channel.id + ' ' + message.id + ' <your message>');
+  if (!isDirectMessage) console.log('Reply from Termux: reply ' + message.channel.id + ' ' + message.id + ' <your message>');
   process.stdout.write('\x07');
   if (process.stdin.isTTY) process.stdout.write('Aster> ');
 
   sendNativeAlert(
     'Aster · new message',
-    author + ' in #' + channelName + ': ' + preview,
+    isDirectMessage ? author + ' sent Aster a direct message: ' + preview : author + ' in #' + channelName + ': ' + preview,
     message.id
   );
 });
@@ -222,7 +230,7 @@ function startTerminalConsole() {
       '  reply <channel_id> <message_id> <text>  Reply to a specific message',
       '  quit                         Shut Aster down',
       '',
-      'When Aster is mentioned or someone replies to Aster, incoming alerts appear here.',
+      'When an authorised user DMs Aster, mentions Aster, or replies to Aster, incoming alerts appear here.',
       '',
       'Tip: enable Developer Mode in Discord, then copy a channel ID.',
       'Messages can be sent only to servers in ALLOWED_GUILD_IDS.',
@@ -287,20 +295,12 @@ function startTerminalConsole() {
         } else if (message.length > 2000) {
           console.log('Discord messages must be 2,000 characters or fewer.');
         } else {
-          const channel = await client.channels.fetch(channelId);
-          if (!channel || !channel.isTextBased() || !channel.isSendable() || !channel.messages || !channel.permissionsFor(client.user)?.has(PermissionFlagsBits.SendMessages)) {
-            console.log('That channel is unavailable or cannot receive replies.');
-          } else if (!channel.guildId || !config.allowedGuildIds.includes(channel.guildId)) {
-            console.log('Reply blocked: that channel is not in an allowlisted server.');
-          } else {
-            const target = await channel.messages.fetch(messageId);
-            const sent = await channel.send({
-              content: message,
-              reply: { messageReference: target.id },
-              allowedMentions: { parse: [], repliedUser: false }
-            });
-            console.log(`Replied to ${target.id}. New message: ${sent.id}`);
-          }
+          const sent = await discordService.sendMessage({
+            channelId,
+            content: message,
+            replyToMessageId: messageId
+          });
+          console.log(`Replied to ${messageId}. New message: ${sent.id}`);
         }
       } else if (command === 'send') {
         const channelId = args.shift();
@@ -312,15 +312,8 @@ function startTerminalConsole() {
         } else if (message.length > 2000) {
           console.log('Discord messages must be 2,000 characters or fewer.');
         } else {
-          const channel = await client.channels.fetch(channelId);
-          if (!channel || !channel.isTextBased() || !channel.isSendable() || !channel.permissionsFor(client.user)?.has(PermissionFlagsBits.SendMessages)) {
-            console.log('That channel is unavailable or cannot receive messages.');
-          } else if (!channel.guildId || !config.allowedGuildIds.includes(channel.guildId)) {
-            console.log('Sending is blocked: that channel is not in an allowlisted server.');
-          } else {
-            const sent = await channel.send({ content: message, allowedMentions: { parse: [] } });
-            console.log(`Sent message ${sent.id} to #${channel.name}.`);
-          }
+          const sent = await discordService.sendMessage({ channelId, content: message });
+          console.log(`Sent message ${sent.id}.`);
         }
       } else if (command === 'quit' || command === 'exit') {
         terminal.close();
@@ -366,7 +359,7 @@ process.on('SIGTERM', () => {
   process.exit(0);
 });
 
-const dashboard = startDashboard({ client, config, getActivity: () => activity.slice(-100).reverse() });
+const dashboard = startDashboard({ client, config, discordService, getActivity: () => activity.slice(-100).reverse() });
 
 startTerminalConsole();
 client.login(config.token).catch((error) => {

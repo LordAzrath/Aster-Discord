@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 0.9.7: server explorer and notification diagnostics
+// 0.9.8: Companion-first layout, notification diagnostics and direct-message alerts
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "0.9.7"
+        versionCode = 21
+        versionName = "0.9.8"
     }
 
     signingConfigs {

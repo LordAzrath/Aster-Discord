@@ -9,7 +9,7 @@ Aster is an independent Discord bot and local control centre. It runs on your An
 - Browse the latest 30 messages from readable channels in allowlisted servers
 - Send messages and reply to selected Discord messages
 - Manage authorised Discord user IDs and allowed servers from the local dashboard
-- Android app named **Aster Companion App**, with a Termux launcher and draggable dashboard overlay
+- Android app named **Aster Companion App**, with a dashboard-first main screen, collapsible native controls, and optional draggable dashboard overlay
 - No configured AI provider and no paid model calls
 - Discord token remains in Termux's local `.env`
 
@@ -72,9 +72,9 @@ Logs are stored at `~/Aster/logs/aster.log`. The process manager uses a Termux w
 
 ## Android app
 
-The companion app is version 0.9.6 (version code 19). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
+The companion app is version 0.9.8 (version code 21). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
 
-The Android companion is named **Aster Companion App**. Opening the app no longer starts or restarts Aster automatically; use **Start** when you want to run the bot. Its floating dashboard button opens the same local dashboard in a draggable overlay.
+The Android companion is named **Aster Companion App**. Opening the app no longer starts or restarts Aster automatically; use **Start** when you want to run the bot. The main app now gives the embedded dashboard the full available space by default; open **Show controls** to access the native control panel. The browser and floating dashboard remain optional.
 
 One-time setup is required because Termux blocks external app command execution by default:
 
@@ -148,7 +148,7 @@ Termux:Widget entries deliberately use prefix-free labels: Open, Update, Run, St
 
 Aster mention/reply alerts are now sent from the Aster Companion Android app, not through `termux-notification`. The Android notification listener hosts a loopback-only HTTP endpoint on 127.0.0.1:8789, authenticated with a random 256-bit token. The token is stored in Companion private preferences and in `~/Aster/.aster-notify-token` with owner-only file permissions. The Node bot sends a small local HTTP request directly when an alert occurs; the Android app posts the notification under its own app identity. The bridge rate-limits notifications, caps request size, and does not expose a LAN interface.
 
-One-time setup: grant Aster Companion notification access and Android notification permission, then tap **Connect alerts** in Companion. This sends the random token to Termux through the existing RUN_COMMAND permission. Aster must be running and Companion's notification listener must be enabled for direct delivery. If the bridge is unavailable, Aster logs the delivery failure instead of silently falling back to a slow Termux notification. No Shizuku permission is required for these functions.
+One-time setup: grant Aster Companion notification access and Android notification permission, then tap **Connect alerts** in Companion. This sends the random token to Termux through the existing RUN_COMMAND permission. Aster must be running and Companion's notification listener must be enabled for direct delivery. Use **Test alerts** in the native control panel to run the authenticated health check and send a test through the same 127.0.0.1:8789 bridge used for real alerts. The test reports a missing token, unavailable listener, disabled Android notification permission/channel, or failed delivery rather than silently claiming success. No Shizuku permission is required for these functions.
 
 
 ## Discord reactions and rich messages (0.9.6)
@@ -182,3 +182,15 @@ The 0.9.6 dashboard also includes a server and permission explorer, member looku
 - Aster can edit only messages authored by Aster. It cannot edit other members' messages.
 
 Discord's ordinary bot API does not expose a member's private About Me/user bio, and server description is only available where the server has one and Discord returns it. Those fields are not fabricated. Member lookup is by ID rather than global username search. Aster cannot see hidden channels, bypass permissions, or enumerate information Discord does not provide. Forum/thread actions require the relevant channel permissions (typically View Channel, Read Message History, Send Messages, Create Public Threads, Send Messages in Threads and/or Manage Threads). All server operations remain allowlist-scoped.
+
+
+## Aster 0.9.8
+
+- Main Companion screen is dashboard-first. Native controls are hidden by default and can be expanded without permanently taking half the display.
+- The mobile dashboard uses a single page-level vertical scroll surface instead of nested message/log scroll panes.
+- Companion includes a **Test alerts** action that runs the authenticated local notification health check and sends a real test through the same 127.0.0.1:8789 bridge used for real alerts.
+- Android notification-listener connection, disconnection, and bridge-start failures are recorded in Android system logs under the `AsterNotify` tag.
+- Direct messages from configured authorised users now trigger native alerts. Mentions and replies in allowlisted servers continue to trigger alerts.
+- The dashboard and terminal share a permission-enforcing Discord service for message sends/replies, Aster-authored message edits, and reactions. Each write rechecks the server allowlist and current bot permissions.
+- Server Explorer now shows category membership, server banner, and the names of channel-level allow/deny permission overwrites.
+- The AI provider remains `mock`; no remote API/MCP server, model calls, or paid services are enabled.
