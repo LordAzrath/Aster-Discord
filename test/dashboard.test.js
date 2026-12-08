@@ -50,10 +50,14 @@ function makeHarness() {
   };
   const config = { allowedGuildIds: ['guild-allowed'], authorisedUserIds: ['12345678901234567'], ownerUserIds: ['12345678901234567'], aiProvider: 'mock' };
   const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-dashboard-test-'));
+  const logDir = path.join(testDir, 'logs');
+  fs.mkdirSync(logDir, { recursive: true });
+  fs.writeFileSync(path.join(logDir, 'aster.log'), 'Aster started\\nDISCORD_TOKEN=super-secret-value\\n');
   const dashboard = startDashboard({
     client,
     config,
     accessFilePath: path.join(testDir, 'access-control.json'),
+    logDirectory: logDir,
     getActivity: () => [{ id: 'message-1', content: 'hello', alert: true }],
     port: 0
   });
@@ -209,4 +213,16 @@ test('non-owner cannot change Aster access controls', async (t) => {
     body: JSON.stringify({ ownerId: '99999999999999999', id: '23456789012345678', action: 'add-user' })
   });
   assert.equal(response.status, 403);
+});
+
+test('dashboard log viewer is authenticated and redacts credentials', async (t) => {
+  const { base, token } = await setup(t);
+  const denied = await fetch(base + '/api/logs');
+  assert.equal(denied.status, 401);
+  const response = await fetch(base + '/api/logs', { headers: { Authorization: 'Bearer ' + token } });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.match(result.logs[0].lines, /Aster started/);
+  assert.match(result.logs[0].lines, /DISCORD_TOKEN=\[REDACTED\]/);
+  assert.equal(result.logs[0].lines.includes('super-secret-value'), false);
 });
