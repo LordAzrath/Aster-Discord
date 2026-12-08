@@ -267,17 +267,17 @@ function startApiServer({
         return send(res, 200, { connected: client.isReady(), username: client.user?.tag || null, latencyMs: client.isReady() ? client.ws.ping : null });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/guilds') return send(res, 200, { guilds: listGuilds() });
-      const rolesMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/roles$/);
+      const rolesMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/roles$/);
       if (req.method === 'GET' && rolesMatch) {
         const roles = await guildRoles(rolesMatch[1]);
         return roles ? send(res, 200, { guildId: rolesMatch[1], roles }) : send(res, 404, { error: 'Guild is not allowlisted.' });
       }
-      const memberMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/members\\/([0-9]{17,20})$/);
+      const memberMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/members\/([0-9]{17,20})$/);
       if (req.method === 'GET' && memberMatch) {
         const member = await guildMember(memberMatch[1], memberMatch[2]);
         return member ? send(res, 200, member) : send(res, 404, { error: 'Guild is not allowlisted.' });
       }
-      const permissionsMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/channels\\/([0-9]{17,20})\\/permissions$/);
+      const permissionsMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/channels\/([0-9]{17,20})\/permissions$/);
       if (req.method === 'GET' && permissionsMatch) {
         const memberId = url.searchParams.get('memberId');
         if (memberId && !/^[0-9]{17,20}$/.test(memberId)) return send(res, 400, { error: 'memberId must be a valid Discord ID.' });
