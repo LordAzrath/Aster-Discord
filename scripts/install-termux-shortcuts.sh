@@ -129,8 +129,10 @@ Security() { aster_maintenance "$@"; }
 Feature() { if [[ "${1,,}" == freeze ]]; then aster_maintenance; else echo "Usage: Feature Freeze"; return 2; fi; }
 Freeze() { aster_maintenance "$@"; }
 Shortcuts() { bash "$ASTER_ROOT/scripts/install-termux-shortcuts.sh"; }
-CompanionSetup() { bash "$ASTER_ROOT/scripts/configure-termux-companion.sh"; }
-BootSetup() { bash "$ASTER_ROOT/scripts/setup-termux-boot.sh"; }
+Companion() { case "${1,,}" in setup) bash "$ASTER_ROOT/scripts/configure-termux-companion.sh" ;; *) echo "Usage: Companion Setup"; return 2 ;; esac; }
+CompanionSetup() { Companion setup; }
+Boot() { case "${1,,}" in setup) bash "$ASTER_ROOT/scripts/setup-termux-boot.sh" ;; *) echo "Usage: Boot Setup"; return 2 ;; esac; }
+BootSetup() { Boot setup; }
 Notifications() { case "${1,,}" in test) bash "$ASTER_ROOT/scripts/test-native-notifications.sh" ;; setup) echo "Open Aster Companion → Connect alerts." ;; *) echo "Usage: Notifications Test | Notifications Setup"; return 2 ;; esac; }
 AppUpdate() { aster_update_app; }
 
@@ -158,6 +160,8 @@ security() { Security "$@"; }
 feature() { Feature "$@"; }
 shortcuts() { Shortcuts "$@"; }
 notifications() { Notifications "$@"; }
+companion() { Companion "$@"; }
+boot() { Boot "$@"; }
 # <<< ASTER COMMANDS <<<
 EOF
 mv "$TMP" "$BASHRC"
