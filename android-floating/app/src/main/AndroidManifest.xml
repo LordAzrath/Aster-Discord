@@ -9,6 +9,9 @@
     <queries>
         <package android:name="com.termux" />
         <package android:name="com.discord" />
+        <package android:name="com.termux.api" />
+        <package android:name="com.termux.boot" />
+        <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
     <application
