@@ -67,6 +67,18 @@ class MainActivity : Activity() {
             }
         }
 
+        val topScroll = android.widget.ScrollView(this).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = false
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
+        val topContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(2))
+        }
+        topScroll.addView(topContent, android.widget.ScrollView.LayoutParams(-1, -2))
+
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -121,7 +133,7 @@ class MainActivity : Activity() {
             background = roundedSurface(0xFF0B1C35.toInt(), 0xFF315B91.toInt(), 9)
             contentDescription = "Local device service"
         }, LinearLayout.LayoutParams(dp(52), dp(30)))
-        root.addView(hero, LinearLayout.LayoutParams(-1, dp(82)).apply { bottomMargin = dp(8) })
+        topContent.addView(hero, LinearLayout.LayoutParams(-1, dp(82)).apply { bottomMargin = dp(8) })
 
         status = TextView(this).apply {
             text = "Connecting to Aster…"
@@ -131,7 +143,7 @@ class MainActivity : Activity() {
             setPadding(dp(13), dp(9), dp(13), dp(9))
             background = roundedSurface(0xFF0D1B31.toInt(), 0xFF233D60.toInt(), 13)
         }
-        root.addView(status, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        topContent.addView(status, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
 
         val controls = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -148,7 +160,7 @@ class MainActivity : Activity() {
         controlRow.addView(controlButton("Update") { confirmUpdate() })
         controlRow.addView(controlButton("Check") { runControl("check") })
         controls.addView(controlRow)
-        root.addView(controls, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(3) })
+        topContent.addView(controls, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(3) })
 
         val toolsScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -167,8 +179,9 @@ class MainActivity : Activity() {
         tools.addView(toolbarButton("Browser") { openDashboardInBrowser() })
         tools.addView(toolbarButton("Floating") { startFloatingDashboard() })
         toolsScroll.addView(tools)
-        root.addView(toolsScroll, LinearLayout.LayoutParams(-1, dp(47)).apply { bottomMargin = dp(5) })
+        topContent.addView(toolsScroll, LinearLayout.LayoutParams(-1, dp(47)).apply { bottomMargin = dp(5) })
 
+        root.addView(topScroll, LinearLayout.LayoutParams(-1, 0, 0.42f))
         val dashboardFrame = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = roundedSurface(0xFF071226.toInt(), 0xFF28466D.toInt(), 17)
@@ -213,21 +226,27 @@ class MainActivity : Activity() {
                     status.text = "Opening local Aster dashboard…"
                 }
                 override fun onPageFinished(view: WebView, url: String) {
-                    status.text = "Aster dashboard  ·  local connection"
-                    dashboardRetry?.let { handler.removeCallbacks(it) }
-                    dashboardRetry = null
-                    attempts = 0
+                    if (url == "http://127.0.0.1:8787/" || url == "http://127.0.0.1:8787") {
+                        status.text = "Aster dashboard  ·  local connection"
+                        dashboardRetry?.let { handler.removeCallbacks(it) }
+                        dashboardRetry = null
+                        attempts = 0
+                    }
                 }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                     if (request.isForMainFrame) {
-                        status.text = "Aster is starting or unavailable. Retrying…"
+                        status.text = if (attempts >= 12) {
+                            "Dashboard unavailable. Start Aster in Termux, then tap Browser to retry."
+                        } else {
+                            "Aster is starting or unavailable. Retrying…"
+                        }
                         scheduleDashboardRetry()
                     }
                 }
             }
         }
         dashboardFrame.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(dashboardFrame, LinearLayout.LayoutParams(-1, 0, 1f).apply { bottomMargin = dp(8) })
+        root.addView(dashboardFrame, LinearLayout.LayoutParams(-1, 0, 0.58f).apply { bottomMargin = dp(8) })
         setContentView(root)
         webView.loadUrl("http://127.0.0.1:8787")
     }
@@ -471,20 +490,15 @@ class MainActivity : Activity() {
     }
 
     private fun scheduleDashboardRetry() {
-        if (dashboardRetry != null) return
-        attempts = 0
-        val retry = object : Runnable {
-            override fun run() {
-                attempts++
-                webView.loadUrl("http://127.0.0.1:8787")
-                if (attempts < 12) handler.postDelayed(this, 1200) else {
-                    dashboardRetry = null
-                    status.text = "Dashboard did not respond. Check that Aster is running in Termux."
-                }
-            }
+        if (dashboardRetry != null || attempts >= 12 || isFinishing || isDestroyed) return
+        val retry = Runnable {
+            dashboardRetry = null
+            if (isFinishing || isDestroyed) return@Runnable
+            attempts++
+            webView.loadUrl("http://127.0.0.1:8787")
         }
         dashboardRetry = retry
-        handler.postDelayed(retry, 1000)
+        handler.postDelayed(retry, 1500)
     }
 
     private fun requestNotificationPermissionIfNeeded(): Boolean {
