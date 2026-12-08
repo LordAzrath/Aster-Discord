@@ -81,7 +81,7 @@ class FloatingDashboardService : Service() {
             setPadding(dp(12), dp(8), dp(8), dp(8))
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFF173B70.toInt(), 0xFF0C1B36.toInt()))
         }
-        header.addView(AsterMark(this), LinearLayout.LayoutParams(dp(30), dp(30)))
+        header.addView(TextView(this).apply { text = "✦"; textSize = 25f; setTextColor(0xFFB9E7FF.toInt()); gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(30), dp(30)))
         val titleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(9), 0, dp(4), 0) }
         titleBlock.addView(TextView(this).apply { text = "ASTER"; textSize = 13f; setTextColor(Color.WHITE); setTypeface(typeface, android.graphics.Typeface.BOLD) })
         titleBlock.addView(TextView(this).apply { text = "LIVE DASHBOARD"; textSize = 9f; setTextColor(0xFF9CCBFF.toInt()) })
