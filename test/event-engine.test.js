@@ -58,3 +58,17 @@ test('event engine marks events read, clears its in-memory history and bounds st
   assert.equal(engine.clear(), 2);
   assert.equal(engine.getHealth().buffered, 0);
 });
+
+test('event engine preferences suppress selected categories without hiding their activity', () => {
+  const sent = [];
+  const engine = createEventEngine({ initialPreferences: { mention: false }, notify: (...args) => sent.push(args) });
+  const mention = engine.publish({ id: 'mention-disabled', category: 'mention', title: 'Mention', body: 'Aster mentioned.' });
+  assert.equal(mention.alert, false);
+  assert.equal(mention.status, 'recorded');
+  assert.equal(engine.getEvents()[0].id, 'mention-disabled');
+  assert.equal(sent.length, 0);
+  engine.setPreferences({ mention: true });
+  const next = engine.publish({ id: 'mention-enabled', category: 'mention', title: 'Mention', body: 'Aster mentioned.' });
+  assert.equal(next.alert, true);
+  assert.equal(sent.length, 1);
+});
