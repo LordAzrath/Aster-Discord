@@ -49,9 +49,9 @@ if [ -f "$TOKEN_FILE" ]; then
       status="$(curl --silent --show-error --max-time 3 -o "$health_body" -w '%{http_code}' -H "Authorization: Bearer $token" http://127.0.0.1:8787/api/companion/health 2>/dev/null || true)"
       case "$status" in
         200)
-          health_state="$(node -e "try { const p=require(process.argv[1]); if(typeof p.connected!=='boolean'||!Number.isInteger(p.pending)||!(p.lastPollAt===null||Number.isFinite(p.lastPollAt))) process.exit(2); console.log(p.connected?'connected':'waiting') } catch { process.exit(2) }" "$health_body" 2>/dev/null || echo invalid)"
+          health_state="$(node -e "try { const p=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8')); if(typeof p.connected!=='boolean'||!Number.isInteger(p.pending)||!(p.lastPollAt===null||Number.isFinite(p.lastPollAt))) process.exit(2); console.log(p.connected?'connected':'waiting') } catch { process.exit(2) }" "$health_body" 2>/dev/null || echo invalid)"
           case "$health_state" in
-            connected) ok "Companion is actively polling Aster (endpoint authenticated; pending queue: $(node -e "const p=require(process.argv[1]); console.log(p.pending)" "$health_body" 2>/dev/null || echo unknown))" ;;
+            connected) ok "Companion is actively polling Aster (endpoint authenticated; pending queue: $(node -e "const p=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8')); console.log(p.pending)" "$health_body" 2>/dev/null || echo unknown))" ;;
             waiting) warn "Companion endpoint is authenticated, but no recent poll is recorded; open Companion and tap Connect alerts" ;;
             *) bad "Companion health endpoint returned an unexpected response; reconnect alerts and inspect the dashboard" ;;
           esac
