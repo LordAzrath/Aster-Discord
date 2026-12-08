@@ -28,6 +28,7 @@ write_shortcut "Aster Restart" 'bash "$HOME/Aster/scripts/aster-service.sh" rest
 write_shortcut "Aster Status" 'bash "$HOME/Aster/scripts/aster-service.sh" status'
 write_shortcut "Aster Logs" 'bash "$HOME/Aster/scripts/aster-service.sh" logs'
 write_shortcut "Aster Dashboard" 'bash "$HOME/Aster/scripts/aster-service.sh" dashboard'
+write_shortcut "Aster Doctor" 'bash "$HOME/Aster/scripts/aster-doctor.sh"; exec bash -i'
 
 BASHRC="$HOME/.bashrc"
 TMP="$(mktemp)"
@@ -58,7 +59,8 @@ Aster() {
     Status) bash "$HOME/Aster/scripts/aster-service.sh" status ;;
     Logs) bash "$HOME/Aster/scripts/aster-service.sh" logs ;;
     Dashboard) bash "$HOME/Aster/scripts/aster-service.sh" dashboard ;;
-    *) echo "Usage: Aster [Update|Run|App Setup|App Update|Companion Setup|Boot Setup|Start|Stop|Restart|Status|Logs|Dashboard]"; return 2 ;;
+    Doctor) bash "$HOME/Aster/scripts/aster-doctor.sh" ;;
+    *) echo "Usage: Aster [Update|Run|App Setup|App Update|Companion Setup|Boot Setup|Start|Stop|Restart|Status|Logs|Dashboard|Doctor]"; return 2 ;;
   esac
 }
 Update() { bash "$HOME/Aster/scripts/update-aster.sh"; }
@@ -67,7 +69,7 @@ Run() { bash "$HOME/Aster/scripts/run-aster.sh"; }
 EOF
 mv "$TMP" "$BASHRC"
 
-echo "Installed Termux commands: Aster, Update, Aster Update, Run, Aster Run, Aster App Setup, Aster App Update, Aster Companion Setup, Aster Boot Setup, and service controls."
-echo "Installed Termux:Widget shortcuts for Update, Run, Aster App Update, and all service controls."
+echo "Installed Termux commands: Aster, Update, Aster Update, Run, Aster Run, Aster App Setup, Aster App Update, Aster Companion Setup, Aster Boot Setup, Aster Doctor, and service controls."
+echo "Installed Termux:Widget shortcuts for Update, Run, Aster App Update, and all service controls plus Aster Doctor."
 echo "Apply shell commands now with: source ~/.bashrc"
 echo "Refresh the Termux:Widget home-screen widget."
