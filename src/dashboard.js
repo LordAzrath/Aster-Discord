@@ -240,7 +240,11 @@ function startDashboard({ client, config, discordService = createDiscordService(
         if (!channel || !channel.guildId || !config.allowedGuildIds.includes(channel.guildId) || !channel.isTextBased?.() || !channel.messages) return sendJson(res, 403, { error: 'This channel is not available for browsing.' });
         const permissions = channel.permissionsFor(client.user);
         if (!permissions?.has(PermissionFlagsBits.ViewChannel) || !permissions?.has(PermissionFlagsBits.ReadMessageHistory)) return sendJson(res, 403, { error: 'Aster needs View Channel and Read Message History permissions.' });
-        const messages = await channel.messages.fetch({ limit: 30 });
+        const requestedLimit = Number(url.searchParams.get('limit')) || 100;
+        const limit = Math.max(1, Math.min(100, requestedLimit));
+        const before = url.searchParams.get('before') || null;
+        if (before && !isSnowflake(before)) return sendJson(res, 400, { error: 'The message cursor is invalid.' });
+        const messages = await channel.messages.fetch({ limit, ...(before ? { before } : {}) });
         const items = [...messages.values()].reverse().map((message) => ({
           id: message.id, author: message.member?.displayName || message.author?.username || 'Unknown',
           authorId: message.author?.id || null, bot: Boolean(message.author?.bot),
@@ -251,7 +255,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
           stickers: [...(message.stickers?.values?.() || [])].slice(0, 5).map((sticker) => ({ id: sticker.id, name: sticker.name, format: sticker.format })),
           components: (message.components || []).slice(0, 5).map((row) => ({ components: (row.components || []).slice(0, 5).map((component) => ({ type: component.type, label: component.label || '', style: component.style || 0, disabled: Boolean(component.disabled), url: component.url || null })) }))
         }));
-        sendJson(res, 200, { channelId, messages: items });
+        sendJson(res, 200, { channelId, messages: items, nextBefore: items[0]?.id || null, hasMore: items.length === limit });
       })().catch((error) => sendJson(res, 400, { error: error.message || 'Could not load channel messages.' }));
       return;
     }
