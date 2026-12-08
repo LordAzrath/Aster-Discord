@@ -177,7 +177,7 @@ function startApiServer({
     const effective = channel.permissionsFor(subject);
     const overwrites = [...(channel.permissionOverwrites?.cache?.values?.() || [])].map((overwrite) => ({
       id: overwrite.id, type: overwrite.type,
-      name: overwrite.type === 0 ? guild.roles.cache.get(overwrite.id)?.name || null : guild.members.cache.get(overwrite.id)?.displayName || null,
+      name: overwrite.type === 0 ? guild.roles.cache.get(overwrite.id)?.name || null : guild.members.cache?.get(overwrite.id)?.displayName || null,
       allow: overwrite.allow.bitfield.toString(), allowPermissions: overwrite.allow.toArray(),
       deny: overwrite.deny.bitfield.toString(), denyPermissions: overwrite.deny.toArray()
     }));
