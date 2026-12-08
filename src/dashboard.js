@@ -137,13 +137,14 @@ function startDashboard({ client, config, discordService = createDiscordService(
           gateway: { connected: client.isReady(), latencyMs: client.isReady() ? client.ws.ping : null },
           notifications,
           runtime: { uptimeSeconds: Math.floor(process.uptime()), memoryBytes: memory.rss, heapUsedBytes: memory.heapUsed, nodeVersion: process.version },
-          events: eventEngine?.getHealth?.() || null
+          events: eventEngine?.getHealth?.() || null,
+          notificationPreferences: eventEngine?.getPreferences?.() || {}
         });
       })().catch(() => sendJson(res, 500, { error: 'Could not collect Aster health status.' }));
       return;
     }
     if (req.method === 'GET' && url.pathname === '/api/notification-settings') {
-      sendJson(res, 200, { categories: eventEngine?.getPreferences?.() || {} });
+      sendJson(res, 200, { categories: eventEngine?.getPreferences?.() || {}, saved: fs.existsSync(notificationSettingsFile) });
       return;
     }
     if (req.method === 'GET' && url.pathname === '/api/events') {
@@ -287,12 +288,15 @@ function startDashboard({ client, config, discordService = createDiscordService(
       if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) { sendJson(res, 415, { error: 'Requests must use application/json.' }); return; }
       readBody(req).then(body => {
         if (!eventEngine) return sendJson(res, 503, { error: 'Notification preferences are unavailable.' });
-        const categories = eventEngine.setPreferences(body.categories || {});
-        fs.mkdirSync(path.dirname(notificationSettingsFile), { recursive: true });
-        const temporary = notificationSettingsFile + '.tmp';
-        fs.writeFileSync(temporary, JSON.stringify(categories, null, 2) + '\n', { mode: 0o600 });
+        if (!body.categories || typeof body.categories !== 'object' || Array.isArray(body.categories)) return sendJson(res, 400, { error: 'Notification categories must be an object of true/false values.' });
+        const categories = eventEngine.setPreferences(body.categories);
+        fs.mkdirSync(path.dirname(notificationSettingsFile), { recursive: true, mode: 0o700 });
+        const temporary = notificationSettingsFile + '.' + process.pid + '.tmp';
+        fs.writeFileSync(temporary, JSON.stringify(categories, null, 2) + '\n', { mode: 0o600, flag: 'w' });
+        fs.chmodSync(temporary, 0o600);
         fs.renameSync(temporary, notificationSettingsFile);
-        sendJson(res, 200, { ok: true, categories });
+        const enabledCount = Object.values(categories).filter(Boolean).length;
+        sendJson(res, 200, { ok: true, saved: true, categories, enabledCount, disabledCount: Object.keys(categories).length - enabledCount, savedAt: new Date().toISOString() });
       }).catch(error => sendJson(res, 400, { error: error.message || 'Could not save notification preferences.' }));
       return;
     }
