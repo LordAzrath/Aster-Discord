@@ -173,9 +173,9 @@ The message browser now exposes message embeds, image previews, attachment links
 
 All message/reaction operations remain limited to allowlisted guilds and are subject to the bot's actual Discord permissions. The bot needs View Channel, Read Message History, Send Messages, Embed Links, Attach Files where applicable, Add Reactions, and Use External Emojis/stickers where the server requires them. No additional privileged intent toggle is required for GuildMessageReactions. Reactions on older uncached messages are fetched through partials.
 
-### Native notification troubleshooting
+### Companion notification troubleshooting
 
-Aster 0.9.6 continues to send alerts directly to Companion over the authenticated local 127.0.0.1:8789 bridge; there is no Termux:API notification fallback in the current bot alert path. If a notification still appears as Termux/Termux:API, it is not being posted by the current direct Companion code path: the phone may still be running an older Aster Node process, or the notification bridge has not connected. Pull the latest code, fully restart Aster, open Companion → Access and confirm notification access is enabled, then tap Connect alerts. Use Companion's Send alert button to distinguish app-native notification delivery from Aster bot delivery. Do not disable Termux notifications globally because Termux may still need to show command/service status.
+Aster 1.0.1 and later deliver bot alerts through the authenticated Companion polling API on the loopback-only dashboard at 127.0.0.1:8787. Companion polls /api/companion/events every five seconds while its user-enabled foreground service is active, then acknowledges delivered event IDs. The old 127.0.0.1:8789 notification-listener bridge is not part of Aster alert delivery; Notification Access is optional and only retained for the private inbox. If alerts stop, confirm Aster is running, open Companion and tap Connect alerts, allow Android notifications, and check that the ongoing “Aster alerts are active” notification is present. Then run `bash scripts/aster-health.sh` from the Aster directory. A health result of “authenticated, but no recent poll” means the Companion service has not polled recently; a token rejection means reconnect alerts. Do not disable Termux notifications globally because Termux may still need to show command/service status.
 
 
 ## Server, member, forum and thread tools (0.9.6 final)
@@ -195,8 +195,8 @@ Discord's ordinary bot API does not expose a member's private About Me/user bio,
 
 - Main Companion screen is dashboard-first. Native controls are hidden by default and can be expanded without permanently taking half the display.
 - The mobile dashboard uses a single page-level vertical scroll surface instead of nested message/log scroll panes.
-- Companion includes a **Test alerts** action that runs the authenticated local notification health check and sends a real test through the same 127.0.0.1:8789 bridge used for real alerts.
-- Android notification-listener connection, disconnection, and bridge-start failures are recorded in Android system logs under the `AsterNotify` tag.
+- Companion includes a **Test alerts** action that queues a diagnostic event through the authenticated `127.0.0.1:8787/api/companion/test` endpoint; the foreground polling service retrieves it through the same queue used for real alerts.
+- Aster alert delivery no longer depends on Android's NotificationListenerService or Notification Access. Companion polling health is exposed at the authenticated `127.0.0.1:8787/api/companion/health` endpoint.
 - Direct messages from configured authorised users now trigger native alerts. Mentions and replies in allowlisted servers continue to trigger alerts.
 - The dashboard and terminal share a permission-enforcing Discord service for message sends/replies, Aster-authored message edits, and reactions. Each write rechecks the server allowlist and current bot permissions.
 - Server Explorer now shows category membership, server banner, and the names of channel-level allow/deny permission overwrites.

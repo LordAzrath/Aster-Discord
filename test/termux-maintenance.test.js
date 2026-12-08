@@ -9,6 +9,7 @@ const root = path.join(__dirname, '..');
 const shortcuts = fs.readFileSync(path.join(root, 'scripts/install-termux-shortcuts.sh'), 'utf8');
 const service = fs.readFileSync(path.join(root, 'scripts/aster-service.sh'), 'utf8');
 const health = fs.readFileSync(path.join(root, 'scripts/aster-health.sh'), 'utf8');
+const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
 
 test('Termux commands expose standalone and Aster-prefixed app update synonyms', () => {
   for (const value of ['Aster()', 'Update()', 'App()', 'Companion()', 'Boot()', 'UpdateApp()', 'aster_dispatch', 'Aster Update App', 'Aster App Update', 'Update App', 'App Update']) {
@@ -30,10 +31,22 @@ test('service manager serializes operations and detects duplicate Aster processe
   assert.ok(service.includes('kill -TERM'));
 });
 
-test('health checkup inspects the authenticated Android notification bridge without exposing its token', () => {
-  assert.ok(health.includes('127.0.0.1:8789/health'));
+test('health checkup inspects authenticated Companion polling without exposing its token', () => {
+  assert.ok(health.includes('127.0.0.1:8787/api/companion/health'));
+  assert.ok(health.includes("p.connected?'connected':'waiting'"));
+  assert.ok(health.includes('lastPollAt'));
+  assert.equal(health.includes('127.0.0.1:8789/health'), false);
   assert.ok(health.includes('token-missing') === false);
   assert.ok(health.includes('Companion → Connect alerts'));
+  assert.ok(health.includes('Connect alerts'));
   assert.ok(health.includes('notification-settings.json'));
   assert.equal(health.includes('echo "$token"'), false);
+});
+
+test('notification documentation describes Companion polling rather than the retired alert bridge', () => {
+  assert.ok(readme.includes('/api/companion/events'));
+  assert.ok(readme.includes('/api/companion/health'));
+  assert.ok(readme.includes('Notification Access is optional'));
+  assert.equal(readme.includes('Aster 0.9.6 continues to send alerts'), false);
+  assert.equal(readme.includes('same 127.0.0.1:8789 bridge used for real alerts'), false);
 });
