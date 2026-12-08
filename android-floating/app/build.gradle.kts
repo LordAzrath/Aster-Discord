@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 0.9.4: process-state reconciliation, explicit startup, reliable Termux callbacks and foreground-service clarity
+// 0.9.5: prefix-free Termux widget, standalone command aliases and direct native Aster notification bridge
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 34
         targetSdk = 35
-        versionCode = 17
-        versionName = "0.9.4"
+        versionCode = 18
+        versionName = "0.9.5"
     }
 
     signingConfigs {
