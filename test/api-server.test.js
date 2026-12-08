@@ -39,7 +39,7 @@ function harness() {
     getActivity: () => [{ source: 'discord', category: 'mention', severity: 'info', content: 'private body', time: '2026-12-08T00:00:00Z' }],
     credentials: {
       mcp: { token: MCP_TOKEN, scopes: ['read', 'propose'] },
-      companion: { token: COMPANION_TOKEN, scopes: ['read', 'approve', 'reject'] }
+      companion: { token: COMPANION_TOKEN, scopes: ['read', 'review', 'approve', 'reject'] }
     },
     port: 0
   });
