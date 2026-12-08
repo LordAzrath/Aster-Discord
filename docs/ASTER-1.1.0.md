@@ -22,14 +22,15 @@ The API starts with the Aster process. The MCP stdio process is launched separat
 
 On first Aster startup, the API creates `data/api-credentials.json` if it does not exist. The parent directory is restricted to mode 0700 and the credential file to mode 0600 where supported. The file is ignored by Git because `data/` is ignored.
 
-It contains an MCP bearer credential and a SHA-256 digest of the separate Companion bearer credential. The raw Companion credential is kept in a one-time bootstrap file (`data/api-companion-bootstrap`) until Companion retrieves it; the file is then deleted. This prevents the MCP process from loading the Companion secret from the credentials JSON.
+It contains independent REST and MCP bearer credentials plus a SHA-256 digest of the separate Companion bearer credential. The raw Companion credential is kept in a one-time bootstrap file (`data/api-companion-bootstrap`) until Companion retrieves it; the file is then deleted. This prevents the MCP process from loading the Companion secret from the credentials JSON.
 
 | Client | Scopes | Purpose |
 | --- | --- | --- |
-| MCP | `read`, `propose` | Read Aster data and submit write proposals |
+| REST | `read`, `propose` | Local HTTP clients; retrieve only with `node scripts/print-rest-api-token.js` |
+| MCP | `read`, `propose` | Local MCP stdio process |
 | Companion | `read`, `review`, `approve`, `reject` | View pending proposals/audit and resolve them |
 
-Never paste either credential into chat, logs, Notion, screenshots, GitHub issues or commits. Do not reuse the Discord bot token or the Companion notification token.
+Never paste any credential into chat, logs, Notion, screenshots, GitHub issues or commits. Do not reuse the Discord bot token or the Companion notification token.
 
 ### Connect the Companion
 
