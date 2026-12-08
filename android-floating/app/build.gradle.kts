@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "com.aster.floating"
-        minSdk = 26
+        minSdk = 34
         targetSdk = 35
         versionCode = 5
         versionName = "0.4.0"
