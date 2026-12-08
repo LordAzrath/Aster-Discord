@@ -195,7 +195,8 @@ function startDashboard({ client, config, getActivity, accessFilePath = null, lo
           attachments: [...(message.attachments?.values?.() || [])].slice(0, 5).map((item) => ({ name: item.name, url: item.url, contentType: item.contentType || null })),
           embeds: [...(message.embeds || [])].slice(0, 5).map((embed) => ({ title: embed.title || '', description: String(embed.description || '').slice(0, 1200), url: embed.url || '', type: embed.data?.type || 'rich', image: embed.image?.url || embed.thumbnail?.url || '' })),
           reactions: [...(message.reactions?.cache?.values?.() || [])].slice(0, 20).map((reaction) => ({ emoji: reaction.emoji.id ? '<:' + reaction.emoji.name + ':' + reaction.emoji.id + '>' : reaction.emoji.name, count: reaction.count || 0, me: Boolean(reaction.me) })),
-          stickers: [...(message.stickers?.values?.() || [])].slice(0, 5).map((sticker) => ({ id: sticker.id, name: sticker.name, format: sticker.format }))
+          stickers: [...(message.stickers?.values?.() || [])].slice(0, 5).map((sticker) => ({ id: sticker.id, name: sticker.name, format: sticker.format })),
+          components: (message.components || []).slice(0, 5).map((row) => ({ components: (row.components || []).slice(0, 5).map((component) => ({ type: component.type, label: component.label || '', style: component.style || 0, disabled: Boolean(component.disabled), url: component.url || null })) }))
         }));
         sendJson(res, 200, { channelId, messages: items });
       })().catch((error) => sendJson(res, 400, { error: error.message || 'Could not load channel messages.' }));
