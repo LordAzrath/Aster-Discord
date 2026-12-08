@@ -236,6 +236,17 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun startFloatingDashboard() {
+        if (!Settings.canDrawOverlays(this)) {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            Toast.makeText(this, "Allow display over other apps, then tap the floating dashboard button again.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 42)
+        } else launchFloatingService()
+    }
+
     private fun launchFloatingService() {
         try {
             ContextCompat.startForegroundService(this, Intent(this, FloatingDashboardService::class.java))
