@@ -68,6 +68,7 @@ class MainActivity : Activity() {
         }
         toolbar.addView(brand, LinearLayout.LayoutParams(0, dp(44), 1f))
         toolbar.addView(toolbarButton("Notifications") { openNotificationAccess() })
+        toolbar.addView(toolbarButton("Test alert") { sendTestNotification() })
         toolbar.addView(toolbarButton("Reload") { webView.reload() })
         root.addView(toolbar)
         status = TextView(this).apply {
@@ -146,7 +147,7 @@ class MainActivity : Activity() {
         if (!TermuxBridge.run(this, "start")) {
             status.text = "Could not start Aster. Check Termux command permission and setup."
         } else {
-            status.text = "Starting Aster in the background…"
+            status.text = "Starting Aster in the background… · enable Notifications to mirror Termux alerts"
             scheduleDashboardRetry()
         }
     }
