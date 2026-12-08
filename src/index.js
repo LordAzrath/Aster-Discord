@@ -30,6 +30,7 @@ const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.DirectMessages,
     GatewayIntentBits.GuildMessageReactions,
     GatewayIntentBits.MessageContent
   ],
@@ -137,8 +138,13 @@ client.on(Events.MessageReactionRemove, async (reaction, user) => {
 
 // Keep a short local activity feed and alert the operator when Aster is addressed.
 client.on(Events.MessageCreate, async (message) => {
-  if (!client.isReady() || !message.guild || message.author.bot) return;
-  if (!config.allowedGuildIds.includes(message.guild.id)) return;
+  if (!client.isReady() || message.author.bot) return;
+  const isDirectMessage = !message.guild;
+  if (isDirectMessage) {
+    if (!config.authorisedUserIds.includes(message.author.id)) return;
+  } else if (!config.allowedGuildIds.includes(message.guild.id)) {
+    return;
+  }
 
   let isReplyToAster = false;
   const referencedId = message.reference?.messageId;
@@ -162,18 +168,18 @@ client.on(Events.MessageCreate, async (message) => {
   }
 
   const isMention = message.mentions.users.has(client.user.id);
-  const alert = isMention || isReplyToAster;
+  const alert = isDirectMessage || isMention || isReplyToAster;
   const author = message.member?.displayName || message.author.username;
-  const channelName = message.channel?.name || 'channel';
+  const channelName = isDirectMessage ? 'Direct message' : (message.channel?.name || 'channel');
   const fullContent = (message.content || '[no text content]').slice(0, 2000);
   const preview = fullContent.replace(/\s+/g, ' ').slice(0, 180);
-  const reason = isMention && isReplyToAster ? 'mention + reply' : isMention ? 'mention' : 'reply to Aster';
+  const reason = isDirectMessage ? 'direct message' : isMention && isReplyToAster ? 'mention + reply' : isMention ? 'mention' : 'reply to Aster';
 
   activity.push({
     id: message.id,
     channelId: message.channel.id,
     channelName,
-    guildName: message.guild.name,
+    guildName: message.guild?.name || 'Direct message',
     author,
     content: fullContent,
     time: new Date(message.createdTimestamp).toLocaleString(),
@@ -185,7 +191,7 @@ client.on(Events.MessageCreate, async (message) => {
 
   console.log('');
   console.log('🔔 INCOMING MESSAGE FOR ASTER');
-  console.log(author + ' in ' + message.guild.name + ' / #' + channelName + ' (' + reason + ')');
+  console.log(author + ' in ' + (message.guild?.name || 'Direct message') + ' / ' + (isDirectMessage ? 'DM' : '#' + channelName) + ' (' + reason + ')');
   console.log('Message: ' + preview);
   console.log('Channel ID: ' + message.channel.id);
   console.log('Message ID: ' + message.id);
