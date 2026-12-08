@@ -43,24 +43,32 @@ if [ -f "$TOKEN_FILE" ]; then
   token="$(cat "$TOKEN_FILE" 2>/dev/null || true)"
   if [[ "$token" =~ ^[a-f0-9]{64}$ ]]; then
     mode="$(stat -c '%a' "$TOKEN_FILE" 2>/dev/null || echo unknown)"
-    [ "$mode" = "600" ] && ok "Notification bridge token exists with private permissions" || warn "Notification token permissions are $mode (expected 600)"
+    [ "$mode" = "600" ] && ok "Companion polling token exists with private permissions" || warn "Companion token permissions are $mode (expected 600)"
     if command -v curl >/dev/null 2>&1; then
-      result="$(curl --silent --show-error --max-time 3 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" http://127.0.0.1:8789/health 2>/dev/null || true)"
-      case "$result" in
-        200) ok "Companion notification bridge is reachable and Android reports alerts enabled" ;;
-        401) bad "Companion rejected the notification token; open Companion → Connect alerts again" ;;
-        503) bad "Companion bridge is running but Android notification permission/channel is disabled" ;;
-        000|'') bad "Companion bridge is unreachable on 127.0.0.1:8789; open Companion, enable Notification access, then Connect alerts" ;;
-        *) bad "Companion bridge returned HTTP $result; reconnect alerts and inspect Android notification settings" ;;
+      health_body="$(mktemp "${TMPDIR:-$PREFIX/tmp}/aster-companion-health.XXXXXX" 2>/dev/null || mktemp)"
+      status="$(curl --silent --show-error --max-time 3 -o "$health_body" -w '%{http_code}' -H "Authorization: Bearer $token" http://127.0.0.1:8787/api/companion/health 2>/dev/null || true)"
+      case "$status" in
+        200)
+          health_state="$(node -e "try { const p=require(process.argv[1]); if(typeof p.connected!=='boolean'||!Number.isInteger(p.pending)||!(p.lastPollAt===null||Number.isFinite(p.lastPollAt))) process.exit(2); console.log(p.connected?'connected':'waiting') } catch { process.exit(2) }" "$health_body" 2>/dev/null || echo invalid)"
+          case "$health_state" in
+            connected) ok "Companion is actively polling Aster (endpoint authenticated; pending queue: $(node -e "const p=require(process.argv[1]); console.log(p.pending)" "$health_body" 2>/dev/null || echo unknown))" ;;
+            waiting) warn "Companion endpoint is authenticated, but no recent poll is recorded; open Companion and tap Connect alerts" ;;
+            *) bad "Companion health endpoint returned an unexpected response; reconnect alerts and inspect the dashboard" ;;
+          esac
+          ;;
+        401) bad "Companion rejected its polling token; open Companion → Connect alerts again" ;;
+        000|'') bad "Aster dashboard is unreachable on 127.0.0.1:8787; start Aster before checking Companion polling" ;;
+        *) bad "Aster Companion health endpoint returned HTTP $status; check that Aster is updated and running" ;;
       esac
+      rm -f "$health_body"
     else
-      warn "curl unavailable; install it with: pkg install curl (required for bridge diagnostics)"
+      warn "curl unavailable; install it with: pkg install curl (needed for Companion polling diagnostics)"
     fi
   else
-    bad "Notification token is malformed; reconnect alerts in Companion"
+    bad "Companion polling token is malformed; reconnect alerts in Companion"
   fi
 else
-  bad "Notification token is missing; open Aster Companion → Connect alerts"
+  bad "Companion polling token is missing; open Aster Companion → Connect alerts"
 fi
 
 if [ -f "$SETTINGS_FILE" ]; then
