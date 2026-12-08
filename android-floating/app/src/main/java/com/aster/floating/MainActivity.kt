@@ -140,10 +140,34 @@ class MainActivity : Activity() {
         root.addView(label("FIRST-TIME SETUP", 11f, AsterPalette.cyan, true).apply { setPadding(dp(3), dp(24), 0, dp(9)) })
         val setup = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = panel(); setPadding(dp(18), dp(15), dp(18), dp(16)) }
         setup.addView(label("1. In Termux, allow trusted companion commands:", 13f, AsterPalette.text, true))
-        setup.addView(label("mkdir -p ~/.termux\necho 'allow-external-apps=true' >> ~/.termux/termux.properties\ntermux-reload-settings", 12f, AsterPalette.cyan).apply { setPadding(0, dp(8), 0, dp(12)) })
+        setup.addView(label("cd ~/Aster && bash scripts/configure-termux-companion.sh", 12f, AsterPalette.cyan).apply { setPadding(0, dp(8), 0, dp(12)) })
         setup.addView(label("2. In Android Settings → Apps → Aster Companion App → Permissions → Additional permissions, allow “Run commands in Termux environment”. If Android does not show a prompt, open App info below and grant it there.", 12f, AsterPalette.muted))
         setup.addView(action("Open Aster app permissions") { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         root.addView(setup)
+
+        root.addView(label("DEVICE & PERMISSIONS", 11f, AsterPalette.cyan, true).apply { setPadding(dp(3), dp(24), 0, dp(9)) })
+        val device = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = panel(); setPadding(dp(18), dp(15), dp(18), dp(16)) }
+        val battery = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val percent = if (level >= 0 && scale > 0) (level * 100 / scale).toString() + "%" else "Unavailable"
+        val charging = battery?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) in listOf(android.os.BatteryManager.BATTERY_STATUS_CHARGING, android.os.BatteryManager.BATTERY_STATUS_FULL)
+        val termuxInstalled = packageManager.getLaunchIntentForPackage("com.termux") != null
+        val shizukuInstalled = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api") != null
+        val apiInstalled = packageManager.getLaunchIntentForPackage("com.termux.api") != null
+        device.addView(label("${Build.MANUFACTURER} ${Build.MODEL}", 16f, AsterPalette.text, true))
+        device.addView(label("Android ${Build.VERSION.RELEASE}  •  API ${Build.VERSION.SDK_INT}", 12f, AsterPalette.muted).apply { setPadding(0, dp(4), 0, dp(12)) })
+        fun statusLine(name: String, value: String) {
+            device.addView(label("$name    $value", 12f, AsterPalette.muted).apply { setPadding(0, dp(4), 0, dp(4)) })
+        }
+        statusLine("Battery", percent + if (charging) " · Charging" else "")
+        statusLine("Termux", if (termuxInstalled) "Installed" else "Not found")
+        statusLine("RUN_COMMAND", if (TermuxBridge.hasPermission(this)) "Permission granted" else "Permission required")
+        statusLine("Floating overlay", if (Settings.canDrawOverlays(this)) "Allowed" else "Not yet allowed")
+        statusLine("Termux:API", if (apiInstalled) "Installed" else "Optional")
+        statusLine("Shizuku", if (shizukuInstalled) "Installed · optional" else "Not installed · optional")
+        device.addView(action("Open Termux") { try { startActivity(packageManager.getLaunchIntentForPackage("com.termux")) } catch (_: Exception) { Toast.makeText(this, "Termux is not installed.", Toast.LENGTH_LONG).show() } }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
+        root.addView(device)
 
         root.addView(label("ASTER  •  BUILT FOR YOUR PHONE", 10f, 0xFF647A9D.toInt()).apply {
             gravity = Gravity.CENTER; setPadding(0, dp(26), 0, 0)
