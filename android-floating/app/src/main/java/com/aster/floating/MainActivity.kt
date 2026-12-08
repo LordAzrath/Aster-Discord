@@ -110,7 +110,11 @@ class MainActivity : Activity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val uri = request.url
-                    if (uri.scheme == "http" && (uri.host == "127.0.0.1" || uri.host == "localhost")) return false
+                    val localDashboard = uri.scheme == "http" &&
+                        (uri.host == "127.0.0.1" || uri.host == "localhost") &&
+                        (uri.port == -1 || uri.port == 8787)
+                    if (localDashboard) return false
+                    if (uri.scheme != "https" && uri.scheme != "http") return true
                     return try {
                         startActivity(Intent(Intent.ACTION_VIEW, uri))
                         true
