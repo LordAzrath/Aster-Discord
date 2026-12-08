@@ -11,6 +11,7 @@ const {
 const { loadConfig } = require('./config');
 const readline = require('node:readline');
 const { startDashboard } = require('./dashboard');
+const { startApiServer } = require('./api-server');
 const { createDiscordService } = require('./services/discord-service');
 const { createEventEngine } = require('./services/event-engine');
 const { classifyIncomingMessage } = require('./services/message-event-router');
@@ -394,6 +395,7 @@ async function shutdownAster(signal) {
   shuttingDown = true;
   console.log('Shutting down Aster (' + signal + ')...');
   dashboard.close();
+  apiServer.close();
   client.destroy();
   process.exit(0);
 }
@@ -401,12 +403,15 @@ async function shutdownAster(signal) {
 process.on('SIGINT', () => { shutdownAster('SIGINT').catch(() => process.exit(1)); });
 process.on('SIGTERM', () => { shutdownAster('SIGTERM').catch(() => process.exit(1)); });
 
-const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: () => [...eventEngine.getActivity(), ...activity.filter(item => !item.alert)].slice(0, 100) });
+const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter(item => !item.alert)].slice(0, 100);
+const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity });
+const apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity });
 
 startTerminalConsole();
 client.login(config.token).catch((error) => {
   console.error('Could not log in to Discord:', error.message);
   dashboard.close();
+  apiServer.close();
   client.destroy();
   process.exit(1);
 });
