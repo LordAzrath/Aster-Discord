@@ -34,7 +34,7 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
             if (apiCredentialStored) {
                 "Companion API credential received and encrypted with Android Keystore. The credential was not displayed."
             } else {
-                "Could not securely retrieve the Companion API credential. Start Aster once in Termux, then retry Connect API."
+                "Could not securely retrieve a one-time Companion API credential. If no bootstrap is waiting, tap Reset API, then Connect API."
             }
         } else buildString {
             append(if (bundle != null && exitCode == 0 && internalError == 0 && error.isBlank()) "Completed successfully" else "Command failed")
