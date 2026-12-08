@@ -54,10 +54,10 @@ function startDashboard({ client, config, discordService = createDiscordService(
   }
   function authorisedCompanion(req) {
     const header = String(req.headers.authorization || '');
-    if (!/^Bearer\\s+[a-f0-9]{64}$/i.test(header)) return false;
+    if (!/^Bearer\s+[a-f0-9]{64}$/i.test(header)) return false;
     let expectedToken = '';
     try { expectedToken = fs.readFileSync(companionTokenFile, 'utf8').trim(); } catch { return false; }
-    const supplied = Buffer.from(header.replace(/^Bearer\\s+/i, ''));
+    const supplied = Buffer.from(header.replace(/^Bearer\s+/i, ''));
     const expected = Buffer.from(expectedToken);
     return /^[a-f0-9]{64}$/i.test(expectedToken) && supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
   }
