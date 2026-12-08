@@ -5,7 +5,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
@@ -23,8 +25,6 @@ class FloatingDashboardService : Service() {
     private lateinit var windowManager: WindowManager
     private var panel: View? = null
     private var webView: WebView? = null
-    private var params: WindowManager.LayoutParams? = null
-
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onCreate() {
@@ -38,65 +38,51 @@ class FloatingDashboardService : Service() {
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         val channelId = "aster-floating-dashboard"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(channelId, "Aster Companion App floating dashboard", NotificationManager.IMPORTANCE_LOW)
-            )
+            manager.createNotificationChannel(NotificationChannel(channelId, "Aster floating dashboard", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Keeps the Aster floating dashboard available while it is open."
+            })
         }
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, channelId)
-        } else {
-            Notification.Builder(this)
-        }
-        val notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Aster Companion App is floating")
-            .setContentText("Tap Aster Companion App to open its controls.")
-            .setOngoing(true)
-            .build()
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, channelId) else Notification.Builder(this)
+        val notification = builder.setSmallIcon(android.R.drawable.ic_menu_view)
+            .setContentTitle("Aster dashboard is open")
+            .setContentText("Your floating Discord control panel is active.")
+            .setOngoing(true).build()
         startForeground(7, notification)
     }
 
     private fun showPanel() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF11101A.toInt())
-            elevation = dp(14).toFloat()
+            background = GradientDrawable().apply {
+                cornerRadius = dp(22).toFloat()
+                setColor(0xFF071226.toInt())
+                setStroke(dp(1), 0xFF31558B.toInt())
+            }
+            clipToOutline = true
+            elevation = dp(18).toFloat()
         }
-
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(8), dp(8), dp(8))
-            setBackgroundColor(0xFF262137.toInt())
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFF173B70.toInt(), 0xFF0C1B36.toInt()))
         }
-        val title = TextView(this).apply {
-            text = "ASTER COMPANION  •  FLOATING"
-            textSize = 12f
-            setTextColor(0xFFEDE7FF.toInt())
-            setPadding(0, 0, dp(8), 0)
-        }
-        val spacer = View(this)
-        val openFull = TextView(this).apply {
-            text = "↗"
-            textSize = 20f
-            setTextColor(0xFFBDA7FF.toInt())
-            setPadding(dp(10), dp(2), dp(10), dp(2))
-            setOnClickListener {
-                val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("http://localhost:8787"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(intent)
-            }
-        }
-        val close = TextView(this).apply {
-            text = "×"
-            textSize = 24f
-            setTextColor(0xFFFFB4C0.toInt())
-            setPadding(dp(10), 0, dp(8), 0)
+        header.addView(AsterMark(this), LinearLayout.LayoutParams(dp(30), dp(30)))
+        val titleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(9), 0, dp(4), 0) }
+        titleBlock.addView(TextView(this).apply { text = "ASTER"; textSize = 13f; setTextColor(Color.WHITE); setTypeface(typeface, android.graphics.Typeface.BOLD) })
+        titleBlock.addView(TextView(this).apply { text = "LIVE DASHBOARD"; textSize = 9f; setTextColor(0xFF9CCBFF.toInt()) })
+        header.addView(titleBlock)
+        header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        header.addView(TextView(this).apply {
+            text = "↗"; textSize = 21f; setTextColor(0xFFB8DCFF.toInt()); gravity = Gravity.CENTER
+            setPadding(dp(12), dp(4), dp(12), dp(4)); contentDescription = "Open full dashboard"
+            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("http://127.0.0.1:8787")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        })
+        header.addView(TextView(this).apply {
+            text = "×"; textSize = 25f; setTextColor(0xFFFFC2CC.toInt()); gravity = Gravity.CENTER
+            setPadding(dp(10), dp(2), dp(8), dp(2)); contentDescription = "Close floating dashboard"
             setOnClickListener { stopSelf() }
-        }
-        header.addView(title)
-        header.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
-        header.addView(openFull)
-        header.addView(close)
+        })
 
         val browser = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -104,83 +90,63 @@ class FloatingDashboardService : Service() {
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.setSupportMultipleWindows(false)
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    val host = request.url.host
-                    if (host == "127.0.0.1" || host == "localhost") return false
-                    try {
-                        startActivity(Intent(Intent.ACTION_VIEW, request.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    } catch (_: Exception) { }
+                    val uri = request.url
+                    val local = uri.scheme == "http" && (uri.host == "127.0.0.1" || uri.host == "localhost") && (uri.port == -1 || uri.port == 8787)
+                    if (local) return false
+                    if (uri.scheme == "https" || uri.scheme == "http") {
+                        try { startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
+                    }
                     return true
                 }
             }
-            setBackgroundColor(0xFF0D0C14.toInt())
-            loadUrl("http://localhost:8787")
+            setBackgroundColor(0xFF050B19.toInt())
+            loadUrl("http://127.0.0.1:8787")
         }
         webView = browser
-        root.addView(header, LinearLayout.LayoutParams(-1, dp(44)))
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(54)))
         root.addView(browser, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val windowParams = WindowManager.LayoutParams(
-            (resources.displayMetrics.widthPixels - dp(24)).coerceAtMost(dp(420)),
-            (resources.displayMetrics.heightPixels - dp(100)).coerceAtMost(dp(620)),
+            (resources.displayMetrics.widthPixels - dp(24)).coerceAtMost(dp(440)),
+            (resources.displayMetrics.heightPixels - dp(120)).coerceAtMost(dp(680)),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.END
-            x = dp(12)
-            y = dp(90)
-        }
-        params = windowParams
+        ).apply { gravity = Gravity.TOP or Gravity.END; x = dp(12); y = dp(72) }
 
-        var startX = 0f
-        var startY = 0f
-        var initialX = 0
-        var initialY = 0
+        var startX = 0f; var startY = 0f; var initialX = 0; var initialY = 0
         header.setOnTouchListener { _, event ->
             when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    startX = event.rawX
-                    startY = event.rawY
-                    initialX = windowParams.x
-                    initialY = windowParams.y
-                    true
-                }
+                MotionEvent.ACTION_DOWN -> { startX = event.rawX; startY = event.rawY; initialX = windowParams.x; initialY = windowParams.y; true }
                 MotionEvent.ACTION_MOVE -> {
-                    windowParams.x = (initialX - (event.rawX - startX)).toInt().coerceAtLeast(0)
-                    windowParams.y = (initialY + (event.rawY - startY)).toInt().coerceAtLeast(0)
-                    try { windowManager.updateViewLayout(root, windowParams) } catch (_: Exception) {}
+                    val maxX = (resources.displayMetrics.widthPixels - root.width).coerceAtLeast(0)
+                    val maxY = (resources.displayMetrics.heightPixels - root.height).coerceAtLeast(0)
+                    windowParams.x = (initialX - (event.rawX - startX)).toInt().coerceIn(0, maxX)
+                    windowParams.y = (initialY + (event.rawY - startY)).toInt().coerceIn(0, maxY)
+                    try { windowManager.updateViewLayout(root, windowParams) } catch (_: Exception) { }
                     true
                 }
                 else -> false
             }
         }
-
         panel = root
-        try {
-            windowManager.addView(root, windowParams)
-        } catch (error: Exception) {
-            browser.destroy()
-            panel = null
-            webView = null
-            stopSelf()
-        }
+        try { windowManager.addView(root, windowParams) }
+        catch (_: Exception) { browser.destroy(); panel = null; webView = null; stopSelf() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
 
     override fun onDestroy() {
-        panel?.let {
-            try { windowManager.removeView(it) } catch (_: Exception) {}
-        }
+        panel?.let { try { windowManager.removeView(it) } catch (_: Exception) { } }
         panel = null
-        webView?.destroy()
+        webView?.let { it.stopLoading(); it.loadUrl("about:blank"); it.destroy() }
         webView = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
-
     override fun onBind(intent: Intent?): IBinder? = null
 }
