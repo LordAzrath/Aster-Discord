@@ -48,7 +48,7 @@ function makeHarness() {
     members: { fetchMe: async () => ({ permissions: { toArray: () => ['ViewChannel'], bitfield: { toString: () => '1' } } }), fetch: async (id) => { if (id !== testUser.id) throw new Error('Unknown member'); return member; } }
   };
   const client = {
-    guilds: { cache: new Map([[guild.id, guild]]) },
+    guilds: { cache: new Map([[guild.id, guild]]), fetch: async (id) => id === guild.id ? guild : null },
     channels: {
       fetch: async (id) => id === channel.id ? channel : id === blockedChannel.id ? blockedChannel : null
     },
