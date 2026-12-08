@@ -83,3 +83,20 @@ test('notification adapter reports Companion rejection instead of treating it as
   const bridge = createNativeNotificationBridge({ tokenPath, port: server.address().port, logger: { warn() {} } });
   assert.equal(await bridge.sendAsync('Aster', 'A real delivery check', 'event-503'), false);
 });
+
+test('notification adapter checks the authenticated Companion health endpoint', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-notify-health-'));
+  const tokenPath = path.join(directory, 'token');
+  fs.writeFileSync(tokenPath, 'd'.repeat(64), { mode: 0o600 });
+  const server = http.createServer((req, res) => {
+    assert.equal(req.method, 'GET');
+    assert.equal(req.url, '/health');
+    assert.equal(req.headers.authorization, 'Bearer ' + 'd'.repeat(64));
+    res.writeHead(200);
+    res.end('ready');
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { server.close(); fs.rmSync(directory, { recursive: true, force: true }); });
+  const bridge = createNativeNotificationBridge({ tokenPath, port: server.address().port });
+  assert.deepEqual(await bridge.checkHealth(), { connected: true, statusCode: 200, reason: 'ready' });
+});
