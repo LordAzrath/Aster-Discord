@@ -120,7 +120,7 @@ The first ID in `ALLOWED_USER_IDS` is the default owner unless `OWNER_USER_IDS` 
 
 ## Discord permissions
 
-Aster needs the Gateway intents for Guilds, Guild Messages and Message Content. For browsing, it also needs **View Channel** and **Read Message History** in the relevant channels. For sending, it needs **Send Messages**. Prefer these least-privilege permissions over Administrator.
+Aster uses the Gateway intents for Guilds, Guild Messages, Direct Messages and Message Content. Direct-message alerts are limited to configured authorised user IDs; Aster does not auto-reply. Direct Messages is not a privileged intent toggle. For browsing, Aster needs **View Channel** and **Read Message History** in the relevant channels. For sending, it needs **Send Messages**. Prefer these least-privilege permissions over Administrator.
 
 ## Checks
 
