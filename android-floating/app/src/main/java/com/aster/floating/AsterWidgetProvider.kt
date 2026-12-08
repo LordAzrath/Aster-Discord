@@ -17,26 +17,6 @@ class AsterWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        when (intent.action) {
-            ACTION_START, ACTION_STOP -> {
-                val operation = if (intent.action == ACTION_START) "start" else "stop"
-                if (!TermuxBridge.hasPermission(context)) {
-                    Toast.makeText(context, "Open Aster Companion to grant Termux command permission.", Toast.LENGTH_LONG).show()
-                    TermuxBridge.openCompanionForPermission(context)
-                } else {
-                    val ok = TermuxBridge.run(context, operation)
-                    Toast.makeText(context, if (ok) "Aster $operation requested." else "Termux command failed. Check setup.", Toast.LENGTH_LONG).show()
-                }
-            }
-            ACTION_DASHBOARD -> {
-                try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:8787")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                catch (_: Exception) { Toast.makeText(context, "Could not open Aster dashboard.", Toast.LENGTH_LONG).show() }
-            }
-            ACTION_OPEN -> TermuxBridge.openCompanionForPermission(context)
-        }
-        val manager = AppWidgetManager.getInstance(context)
-        val ids = manager.getAppWidgetIds(ComponentName(context, AsterWidgetProvider::class.java))
-        ids.forEach { manager.updateAppWidget(it, buildViews(context)) }
     }
 
     private fun buildViews(context: Context): RemoteViews {
@@ -50,7 +30,7 @@ class AsterWidgetProvider : AppWidgetProvider() {
     }
 
     private fun pending(context: Context, action: String, code: Int): PendingIntent {
-        val intent = Intent(context, AsterWidgetProvider::class.java).setAction(action)
+        val intent = Intent(context, AsterWidgetActionReceiver::class.java).setAction(action)
         return PendingIntent.getBroadcast(context, code, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
