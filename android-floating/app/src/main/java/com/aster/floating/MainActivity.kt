@@ -187,6 +187,7 @@ class MainActivity : Activity() {
         tools.addView(toolbarButton("Terminal") { showTerminal() })
         tools.addView(toolbarButton("Inbox") { showNotificationInbox() })
         tools.addView(toolbarButton("Connect API") { connectApi() })
+        tools.addView(toolbarButton("Reset API") { rotateApiConnection() })
         tools.addView(toolbarButton("Actions") { showPendingActions() })
         tools.addView(toolbarButton("Connect alerts") { connectNativeAlerts() })
         tools.addView(toolbarButton("Stop alerts") { stopCompanionNotificationPolling() })
@@ -690,9 +691,28 @@ class MainActivity : Activity() {
     }
 
     private fun connectApi() {
+        if (companionApiToken().matches(Regex("[a-f0-9]{64}"))) { showPendingActions(); return }
+        requestApiCredential()
+    }
+
+    private fun requestApiCredential() {
         if (!TermuxBridge.isInstalled(this)) { showTermuxSetupHelp("Termux is required to connect the local Aster API."); return }
         if (!TermuxBridge.hasPermission(this)) { showTermuxSetupHelp("Grant Run commands in Termux before connecting the API."); return }
         runControl("api-connect")
+    }
+
+    private fun rotateApiConnection() {
+        AlertDialog.Builder(this).setTitle("Reset Companion API connection")
+            .setMessage("This creates a new Companion-only API credential, restarts Aster, and replaces the saved credential in Android Keystore. It does not change the notification token.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Reset API") { _, _ ->
+                AsterSecretStore.remove(this, "companion_api_token")
+                if (!TermuxBridge.isInstalled(this) || !TermuxBridge.hasPermission(this)) {
+                    showTermuxSetupHelp("Grant Run commands in Termux before rotating the API credential.")
+                } else {
+                    runControl("api-rotate")
+                }
+            }.show()
     }
 
     private fun companionApiToken(): String =
@@ -732,9 +752,16 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (result.first != 200) {
                     status.text = "Aster API is unavailable or the Companion credential needs reconnecting."
+                    val message = if (result.first == 401) {
+                        "The saved Companion API credential was rejected. Reset API to rotate the credential, restart Aster and reconnect. The notification connection is unaffected."
+                    } else {
+                        "Could not load pending actions. Confirm Aster is running and the local API is available. HTTP " + result.first
+                    }
                     AlertDialog.Builder(this).setTitle("Aster actions unavailable")
-                        .setMessage("Could not load pending actions. Confirm Aster is running, then reconnect the local API. HTTP " + result.first)
-                        .setPositiveButton("Reconnect") { _, _ -> connectApi() }.setNegativeButton("Close", null).show()
+                        .setMessage(message)
+                        .setPositiveButton(if (result.first == 401) "Reset API" else "Retry") { _, _ ->
+                            if (result.first == 401) rotateApiConnection() else showPendingActions()
+                        }.setNegativeButton("Close", null).show()
                     return@runOnUiThread
                 }
                 try {
