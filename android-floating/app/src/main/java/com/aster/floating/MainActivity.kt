@@ -67,6 +67,26 @@ class MainActivity : Activity() {
             }
         }
 
+        var compactControls = false
+        val dockToggle = Button(this).apply {
+            text = "⌄  Collapse controls"
+            textSize = 11f
+            isAllCaps = false
+            setTextColor(0xFFDCEBFF.toInt())
+            backgroundTintList = null
+            background = roundedSurface(0xFF10213B.toInt(), 0xFF31527B.toInt(), 12)
+            stateListAnimator = null
+            setOnClickListener {
+                compactControls = !compactControls
+                text = if (compactControls) "⌃  Expand controls" else "⌄  Collapse controls"
+                val params = topScroll.layoutParams as LinearLayout.LayoutParams
+                params.weight = if (compactControls) 0.16f else 0.42f
+                topScroll.layoutParams = params
+                dashboardFrame.requestLayout()
+            }
+        }
+        root.addView(dockToggle, LinearLayout.LayoutParams(-1, dp(36)).apply { bottomMargin = dp(6) })
+
         val topScroll = android.widget.ScrollView(this).apply {
             isFillViewport = false
             isVerticalScrollBarEnabled = false
