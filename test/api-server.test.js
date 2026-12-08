@@ -19,11 +19,11 @@ function harness() {
   const calls = [];
   const channel = {
     id: CHANNEL_ID, guildId: GUILD_ID, name: 'general', type: 0, parentId: null,
-    permissionsFor: () => ({ has: () => true, bitfield: 1024n }),
-    permissionOverwrites: { cache: new Map([[ROLE_ID, { id: ROLE_ID, type: 0, allow: { bitfield: 8n }, deny: { bitfield: 0n } }]]) },
+    permissionsFor: () => ({ has: () => true, bitfield: 1024n, toArray: () => ['ViewChannel'] }),
+    permissionOverwrites: { cache: new Map([[ROLE_ID, { id: ROLE_ID, type: 0, allow: { bitfield: 8n, toArray: () => ['ManageMessages'] }, deny: { bitfield: 0n, toArray: () => [] } }]]) },
     isTextBased: () => true
   };
-  const role = { id: ROLE_ID, name: 'Moderator', position: 2, hexColor: '#123456', hoist: true, mentionable: false, managed: false, permissions: { bitfield: 8n } };
+  const role = { id: ROLE_ID, name: 'Moderator', position: 2, hexColor: '#123456', hoist: true, mentionable: false, managed: false, permissions: { bitfield: 8n, toArray: () => ['ManageMessages'] } };
   const member = {
     id: MEMBER_ID, nickname: 'TestNick', displayName: 'TestNick', joinedAt: new Date('2026-01-01T00:00:00Z'),
     displayAvatarURL: () => 'https://cdn.example/avatar.png',
@@ -194,7 +194,9 @@ test('REST and MCP use separate proposal credentials while Companion alone can a
 test('API exposes allowlisted roles, individual member profile fields and channel permissions', async (t) => {
   const { base, mcp } = await setup(t);
   const roles = await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/roles', { headers: mcp });
-  assert.equal((await roles.json()).roles[0].name, 'Moderator');
+  const roleList = (await roles.json()).roles;
+  assert.equal(roleList[0].name, 'Moderator');
+  assert.deepEqual(roleList[0].permissionNames, ['ManageMessages']);
 
   const member = await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/members/' + MEMBER_ID, { headers: mcp });
   const profile = await member.json();
@@ -207,6 +209,8 @@ test('API exposes allowlisted roles, individual member profile fields and channe
   const data = await permissions.json();
   assert.equal(data.effectivePermissions, '1024');
   assert.equal(data.permissionOverwrites[0].name, 'Moderator');
+  assert.deepEqual(data.effectivePermissionNames, ['ViewChannel']);
+  assert.deepEqual(data.permissionOverwrites[0].allowPermissions, ['ManageMessages']);
 
   const memberPermissions = await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID + '/permissions?memberId=' + MEMBER_ID, { headers: mcp });
   assert.equal((await memberPermissions.json()).subject.type, 'member');
