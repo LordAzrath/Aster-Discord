@@ -87,9 +87,13 @@ The local control dashboard is served by a small Node.js HTTP server in the same
 
 The optional scripts under scripts/ provide a local Termux process manager, Termux:Widget shortcuts, and a Termux:Boot installer. The process manager stores a PID file under ~/.local/state/aster and writes runtime logs under logs/aster.log. The boot installer is opt-in; it is never installed automatically. It acquires a Termux wake lock while Aster is running, which can increase battery consumption. The service manager and manual npm start workflow must not be used simultaneously.
 
-## Android floating companion
+## Android Companion app
 
-The optional Android app under android-floating/ is a user-started foreground service with a draggable TYPE_APPLICATION_OVERLAY window containing a WebView. It connects only to the localhost dashboard, has no Discord credentials, and requires the user to grant Display over other apps permission. Signed release APKs are built through GitHub Actions after one-time signing setup; they are personal installs, not Play Store releases.
+The Android app under `android-floating/` is the primary on-device control surface. Its main Activity embeds the localhost dashboard in a WebView and provides native Termux controls, notification setup, a notification test, device status, and an optional terminal. The dashboard receives most of the screen by default; the native control drawer can be expanded when needed.
+
+The optional Floating control starts a user-requested foreground service with a draggable `TYPE_APPLICATION_OVERLAY` WebView. It is separate from the normal app screen and requires Display over other apps permission. The app contains no Discord credentials. Signed release APKs are built through GitHub Actions after one-time signing setup; they are personal installs, not Play Store releases.
+
+The notification listener is a separate Android service that hosts the authenticated loopback-only bridge on `127.0.0.1:8789` while notification access is connected. Android notification permission and notification-listener access are distinct settings. The app's Test alerts action exercises the authenticated health endpoint and sends a test notification.
 
 ## Aster 0.9.7 service boundaries and future API/MCP integrations
 
