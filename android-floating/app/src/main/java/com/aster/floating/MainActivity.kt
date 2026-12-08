@@ -52,7 +52,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         createNotificationChannel()
         buildInterface()
-        if (!requestNotificationPermissionIfNeeded()) ensureTermuxAndStart()
+        status.text = "Local dashboard · use Start when you want to run Aster. Opening Companion will not start or restart the bot."
     }
 
     private fun buildInterface() {
@@ -358,12 +358,22 @@ class MainActivity : Activity() {
                 val prefs = getSharedPreferences("aster_terminal", MODE_PRIVATE)
                 val result = prefs.getString("result_$requestId", null)
                 if (result != null) {
-                    status.text = if (prefs.getInt("exit_$requestId", -1) == 0) {
+                    val exitCode = prefs.getInt("exit_$requestId", -1)
+                    val internalError = prefs.getInt("internal_error_$requestId", 0)
+                    val succeeded = exitCode == 0 && internalError == 0
+                    status.text = if (succeeded) {
                         "Termux completed: $operation"
                     } else {
-                        "Termux command failed: $operation"
+                        "Termux failed: $operation · exit $exitCode"
                     }
                     output?.text = result
+                    prefs.edit()
+                        .remove("result_$requestId")
+                        .remove("exit_$requestId")
+                        .remove("internal_error_$requestId")
+                        .remove("result_time_$requestId")
+                        .remove("submitted_$requestId")
+                        .apply()
                     return
                 }
                 if (System.currentTimeMillis() - started >= 180000L) {
@@ -567,21 +577,6 @@ class MainActivity : Activity() {
         Toast.makeText(this, "Notification sent.", Toast.LENGTH_SHORT).show()
     }
 
-    private fun ensureTermuxAndStart() {
-        if (packageManager.getLaunchIntentForPackage("com.termux") == null) {
-            status.text = "Termux is required to run Aster. Install Termux to continue."
-            return
-        }
-        if (checkSelfPermission(TermuxBridge.RUN_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
-            status.text = "Termux command permission is missing. Open Access for setup instructions."
-            showTermuxSetupHelp("Aster needs the Android Run commands in Termux permission.")
-            return
-        }
-        status.text = "Starting Aster in Termux…"
-        runControl("start", false)
-        scheduleDashboardRetry()
-    }
-
     private fun scheduleDashboardRetry() {
         if (dashboardRetry != null || attempts >= 12 || isFinishing || isDestroyed) return
         val retry = Runnable {
@@ -592,15 +587,6 @@ class MainActivity : Activity() {
         }
         dashboardRetry = retry
         handler.postDelayed(retry, 1500)
-    }
-
-    private fun requestNotificationPermissionIfNeeded(): Boolean {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 45)
-            return true
-        }
-        return false
     }
 
     private fun createNotificationChannel() {
@@ -648,9 +634,6 @@ class MainActivity : Activity() {
         if (requestCode == 43) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) runControl("start", false)
             else showTermuxSetupHelp("Android did not grant Termux command permission.")
-        } else if (requestCode == 45) {
-            // Continue startup only after the notification permission prompt has closed.
-            runControl("start", false)
         } else if (requestCode == 44 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             sendTestNotification()
         }
