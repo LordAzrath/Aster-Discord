@@ -1,1 +1,1 @@
-{"name":"Aster","short_name":"Aster","start_url":"/","display":"standalone","background_color":"#050B19","theme_color":"#050B19"}
+{"name":"Aster Companion","short_name":"Aster","start_url":"/","scope":"/","display":"standalone","background_color":"#050B19","theme_color":"#050B19","description":"Local Aster Discord control dashboard","icons":[{"src":"/aster-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
