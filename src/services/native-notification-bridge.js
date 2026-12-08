@@ -3,11 +3,6 @@
 const fs = require('node:fs');
 const http = require('node:http');
 
-/**
- * Sends Aster alerts through the authenticated, device-local Companion bridge.
- * Kept independent of Discord so a future API/MCP service can reuse the same
- * notification contract without importing the Discord client or bot runtime.
- */
 function createNativeNotificationBridge({
   tokenPath,
   host = '127.0.0.1',
@@ -19,17 +14,17 @@ function createNativeNotificationBridge({
 } = {}) {
   if (!tokenPath) throw new TypeError('tokenPath is required.');
 
-  function send(title, body, eventId = '') {
+  function sendAsync(title, body, eventId = '') {
     let token;
     try {
       token = fileSystem.readFileSync(tokenPath, 'utf8').trim();
     } catch {
       logger.warn('Native notifications are not connected. Open Companion → Connect alerts.');
-      return false;
+      return Promise.resolve(false);
     }
     if (!/^[a-f0-9]{64}$/.test(token)) {
       logger.warn('Native notification token is invalid. Reconnect alerts in Companion.');
-      return false;
+      return Promise.resolve(false);
     }
 
     const payload = JSON.stringify({
@@ -39,37 +34,59 @@ function createNativeNotificationBridge({
     });
     if (!JSON.parse(payload).body.trim()) {
       logger.warn('Native notification skipped because its body was empty.');
-      return false;
+      return Promise.resolve(false);
     }
 
-    const request = httpModule.request({
-      hostname: host,
-      port,
-      path: '/notify',
-      method: 'POST',
-      timeout: timeoutMs,
-      headers: {
-        Authorization: 'Bearer ' + token,
-        'Content-Type': 'application/json',
-        'Content-Length': Buffer.byteLength(payload),
-        Connection: 'close'
-      }
-    }, (response) => {
-      response.resume();
-      if (response.statusCode === 200) {
-        logger.info?.('Native Aster notification accepted by Companion.');
-      } else {
-        logger.warn('Native Aster notification rejected by Companion (HTTP ' + response.statusCode + ').');
-      }
-      response.on('error', (error) => logger.warn('Native Aster notification response failed: ' + error.message));
+    return new Promise(resolve => {
+      let settled = false;
+      const finish = value => {
+        if (settled) return;
+        settled = true;
+        resolve(value);
+      };
+      const request = httpModule.request({
+        hostname: host,
+        port,
+        path: '/notify',
+        method: 'POST',
+        timeout: timeoutMs,
+        headers: {
+          Authorization: 'Bearer ' + token,
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(payload),
+          Connection: 'close'
+        }
+      }, response => {
+        response.resume();
+        response.on('end', () => {
+          if (response.statusCode === 200) {
+            logger.info?.('Native Aster notification accepted by Companion.');
+            finish(true);
+          } else {
+            logger.warn('Native Aster notification rejected by Companion (HTTP ' + response.statusCode + ').');
+            finish(false);
+          }
+        });
+        response.on('error', error => {
+          logger.warn('Native Aster notification response failed: ' + error.message);
+          finish(false);
+        });
+      });
+      request.on('timeout', () => request.destroy(new Error('Native notification bridge timed out.')));
+      request.on('error', error => {
+        logger.warn('Native Aster notification unavailable: ' + error.message);
+        finish(false);
+      });
+      request.end(payload);
     });
-    request.on('timeout', () => request.destroy(new Error('Native notification bridge timed out.')));
-    request.on('error', (error) => logger.warn('Native Aster notification unavailable: ' + error.message));
-    request.end(payload);
+  }
+
+  function send(title, body, eventId = '') {
+    sendAsync(title, body, eventId).catch(() => {});
     return true;
   }
 
-  return Object.freeze({ send });
+  return Object.freeze({ send, sendAsync });
 }
 
 module.exports = { createNativeNotificationBridge };
