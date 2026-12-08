@@ -99,3 +99,10 @@ If the listener service is not active, notifications cannot be delivered until A
 - Rich message composer supports message text, custom/Unicode emoji markup, embed title/description, HTTPS image/GIF URLs, media-only posts and up to three validated server sticker IDs.
 - Aster cannot click buttons or select menus belonging to another message's embedded components. Discord's bot interaction model does not allow a bot to impersonate a human click on another bot's component. It can inspect component metadata and open ordinary HTTPS links.
 - The current notification code sends alerts directly to the Companion listener on localhost port 8789. It does not call Termux:API. If Termux:API notifications persist, update the bot and fully restart its Node process, then reconnect Companion → Connect alerts. Test the Companion notification identity separately with Send alert.
+
+
+## 0.9.6 final Discord management tools
+
+The dashboard's server explorer displays server metadata and description where available, owner and member count, roles and role permission bitfields, visible channel inventory, channel overwrites and Aster's effective server permissions. Member lookup by Discord ID displays username, global display name, server nickname, user ID, profile/server avatar, account and join dates, roles and effective permissions.
+
+Forum and thread tools create forum posts, create public threads in text/announcement channels, discover active threads, browse/reply in threads, and rename/archive/unarchive/lock/unlock threads when the bot has permission. Aster can edit only its own messages. Discord does not expose user About Me/bio to ordinary bots through the standard bot API; that field is explicitly marked unavailable. Hidden channels and private information outside the bot's permissions are not accessible.
