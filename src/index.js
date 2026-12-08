@@ -11,7 +11,6 @@ const {
 const { loadConfig } = require('./config');
 const readline = require('node:readline');
 const { startDashboard } = require('./dashboard');
-const { createNativeNotificationBridge } = require('./services/native-notification-bridge');
 const { createDiscordService } = require('./services/discord-service');
 const { createEventEngine } = require('./services/event-engine');
 const { classifyIncomingMessage } = require('./services/message-event-router');
@@ -20,10 +19,7 @@ const activity = [];
 const replyTargetCache = new Map();
 
 const config = loadConfig();
-const notificationBridge = createNativeNotificationBridge({
-  tokenPath: require('node:path').join(__dirname, '..', '.aster-notify-token')
-});
-const eventEngine = createEventEngine({ notify: (title, body, eventId) => notificationBridge.sendAsync(title, body, eventId) });
+const eventEngine = createEventEngine();
 
 if (!config.token) {
   throw new Error('DISCORD_TOKEN is missing. Set it as an environment secret; never commit it.');
@@ -397,7 +393,6 @@ async function shutdownAster(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log('Shutting down Aster (' + signal + ')...');
-  await notificationBridge.sendAsync('Aster is stopping', 'Aster is shutting down on this device.', 'shutdown:' + signal + ':' + Date.now()).catch(() => false);
   dashboard.close();
   client.destroy();
   process.exit(0);
@@ -406,7 +401,7 @@ async function shutdownAster(signal) {
 process.on('SIGINT', () => { shutdownAster('SIGINT').catch(() => process.exit(1)); });
 process.on('SIGTERM', () => { shutdownAster('SIGTERM').catch(() => process.exit(1)); });
 
-const dashboard = startDashboard({ client, config, discordService, eventEngine, getNotificationHealth: () => notificationBridge.checkHealth(), getActivity: () => [...eventEngine.getActivity(), ...activity.filter(item => !item.alert)].slice(0, 100) });
+const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: () => [...eventEngine.getActivity(), ...activity.filter(item => !item.alert)].slice(0, 100) });
 
 startTerminalConsole();
 client.login(config.token).catch((error) => {

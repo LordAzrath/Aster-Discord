@@ -65,8 +65,8 @@ object TermuxBridge {
         return runShellCommand(
             context,
             "cd \"\$HOME/Aster\" || exit 20; $command",
-            "Connect native Aster notifications",
-            "Stores the Companion notification bridge token locally in the Aster project.",
+            "Connect Aster alerts",
+            "Saves the Companion polling token locally in the Aster project.",
             "notifications"
         )
     }

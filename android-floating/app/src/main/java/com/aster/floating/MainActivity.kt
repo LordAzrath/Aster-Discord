@@ -6,7 +6,6 @@ import android.app.AlertDialog
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -187,6 +186,7 @@ class MainActivity : Activity() {
         tools.addView(toolbarButton("Terminal") { showTerminal() })
         tools.addView(toolbarButton("Inbox") { showNotificationInbox() })
         tools.addView(toolbarButton("Connect alerts") { connectNativeAlerts() })
+        tools.addView(toolbarButton("Stop alerts") { stopCompanionNotificationPolling() })
         tools.addView(toolbarButton("Test alerts") { runControl("notifications-test") })
         tools.addView(toolbarButton("Access") { openNotificationAccess() })
         tools.addView(toolbarButton("Send alert") { showNotificationComposer() })
@@ -565,7 +565,7 @@ class MainActivity : Activity() {
             val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.optLong("postedAt")))
             lines.add("[$source] " + item.optString("title") + "\n" + item.optString("text") + "\n" + date)
         }
-        val message = if (lines.isEmpty()) "No notifications captured yet. Enable notification access for the private inbox. For fast native Aster alerts, use Connect alerts." else lines.joinToString("\n\n")
+        val message = if (lines.isEmpty()) "No notifications captured yet. Notification access is optional for the private inbox. Use Connect alerts for Aster notifications." else lines.joinToString("\n\n")
         AlertDialog.Builder(this).setTitle("Aster notification inbox")
             .setMessage(message)
             .setNeutralButton("Clear inbox") { _, _ ->
@@ -630,7 +630,7 @@ class MainActivity : Activity() {
     private fun openNotificationAccess() {
         AlertDialog.Builder(this)
             .setTitle("Notification access")
-            .setMessage("Enable notification access for Aster Companion, then return and tap Connect alerts. This enables direct Android notifications from Aster; it no longer mirrors Termux notifications. The private inbox can still collect Discord and Aster-related Termux notices locally.")
+            .setMessage("Notification access is optional and is used only for the private inbox that can read selected Discord and Termux notifications. Aster alerts now use Companion polling and do not require this permission.")
             .setNegativeButton("Not now", null)
             .setPositiveButton("Open settings") { _, _ ->
                 try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
@@ -641,12 +641,6 @@ class MainActivity : Activity() {
     private fun connectNativeAlerts() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 45)
-            return
-        }
-        val manager = getSystemService(NotificationManager::class.java)
-        val component = ComponentName(this, AsterNotificationListener::class.java)
-        if (!manager.isNotificationListenerAccessGranted(component)) {
-            openNotificationAccess()
             return
         }
         if (!TermuxBridge.hasPermission(this)) {
@@ -666,9 +660,9 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Termux rejected notification setup. Check its RUN_COMMAND permission.", Toast.LENGTH_LONG).show()
             return
         }
-        status.text = "Connecting direct Aster notifications…"
+        status.text = "Connecting Aster Companion polling…"
         val output = TextView(this).apply {
-            text = "Saving the local notification bridge token in ~/Aster…"
+            text = "Saving the Companion polling token in ~/Aster…"
             textSize = 12f
             typeface = android.graphics.Typeface.MONOSPACE
             setTextColor(0xFFDCEBFF.toInt())
@@ -677,11 +671,25 @@ class MainActivity : Activity() {
         val scroll = android.widget.ScrollView(this).apply {
             addView(output, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
-        val dialog = AlertDialog.Builder(this).setTitle("Connect native alerts")
+        val dialog = AlertDialog.Builder(this).setTitle("Connect Aster alerts")
             .setView(scroll).setPositiveButton("Close", null).create()
         dialog.show()
         dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), dp(300))
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(Intent(this, CompanionNotificationPollingService::class.java))
+            else startService(Intent(this, CompanionNotificationPollingService::class.java))
+            status.text = "Aster alert polling is starting…"
+        } catch (_: Exception) {
+            status.text = "The alert service could not start. Check Android notification permission."
+            Toast.makeText(this, "Could not start Aster alert polling. Check notification permission and try again.", Toast.LENGTH_LONG).show()
+        }
         watchCommandResult(requestId, "notifications", output, dialog)
+    }
+
+    private fun stopCompanionNotificationPolling() {
+        stopService(Intent(this, CompanionNotificationPollingService::class.java))
+        status.text = "Aster alert polling stopped."
+        Toast.makeText(this, "Aster alerts paused.", Toast.LENGTH_SHORT).show()
     }
 
     private fun startFloatingDashboard() {

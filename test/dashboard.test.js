@@ -63,13 +63,16 @@ function makeHarness() {
   const logDir = path.join(testDir, 'logs');
   fs.mkdirSync(logDir, { recursive: true });
   fs.writeFileSync(path.join(logDir, 'aster.log'), 'Aster started\\nDISCORD_TOKEN=super-secret-value\\n');
-  const eventEngine = createEventEngine({ notify: () => true });
+  const companionTokenPath = path.join(testDir, '.aster-notify-token');
+  fs.writeFileSync(companionTokenPath, 'f'.repeat(64), { mode: 0o600 });
+  const eventEngine = createEventEngine();
   eventEngine.publish({ id: 'event-test-1', source: 'runtime', category: 'error', severity: 'error', title: 'Test error', body: 'A safe diagnostic event.' });
   const dashboard = startDashboard({
     client,
     config,
     eventEngine,
     notificationSettingsPath: path.join(testDir, 'notification-settings.json'),
+    companionTokenPath,
     getNotificationHealth: async () => ({ connected: true, reason: 'ready' }),
     accessFilePath: path.join(testDir, 'access-control.json'),
     logDirectory: logDir,
@@ -91,6 +94,44 @@ async function setup(t) {
   t.after(() => { harness.dashboard.close(); fs.rmSync(harness.testDir, { recursive: true, force: true }); });
   return { ...harness, base, token };
 }
+
+
+test('Companion polling requires its shared token and acknowledges queued events', async (t) => {
+  const { base, eventEngine } = await setup(t);
+  const companionToken = 'f'.repeat(64);
+  const unauthorised = await fetch(base + '/api/companion/events');
+  assert.equal(unauthorised.status, 401);
+
+  const headers = { Authorization: 'Bearer ' + companionToken };
+  const polled = await fetch(base + '/api/companion/events', { headers });
+  assert.equal(polled.status, 200);
+  const payload = await polled.json();
+  assert.equal(payload.events.length, 1);
+  assert.equal(payload.events[0].id, 'event-test-1');
+  assert.equal(payload.pollIntervalMs, 5000);
+
+  const ack = await fetch(base + '/api/companion/ack', {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids: ['event-test-1'] })
+  });
+  assert.equal(ack.status, 200);
+  assert.equal((await ack.json()).delivered, 1);
+  assert.equal(eventEngine.getPendingNotifications().length, 0);
+
+  const health = await fetch(base + '/api/companion/health', { headers });
+  assert.equal((await health.json()).connected, true);
+});
+
+test('Companion polling rejects malformed acknowledgement payloads', async (t) => {
+  const { base } = await setup(t);
+  const response = await fetch(base + '/api/companion/ack', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + 'f'.repeat(64), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids: ['valid', 12] })
+  });
+  assert.equal(response.status, 400);
+});
 
 test('dashboard serves its UI only on loopback hostnames', async (t) => {
   const { base } = await setup(t);
@@ -285,14 +326,15 @@ test('Activity Centre API lists events and supports mark-read and memory-only cl
   assert.equal(result.cleared, 1);
 });
 
-test('health endpoint reports Gateway, Companion bridge and runtime status', async (t) => {
+test('health endpoint reports Gateway, Companion polling and runtime status', async (t) => {
   const { base, token } = await setup(t);
   const response = await fetch(base + '/api/health', { headers: { Authorization: 'Bearer ' + token } });
   assert.equal(response.status, 200);
   const health = await response.json();
   assert.equal(health.gateway.connected, true);
-  assert.equal(health.notifications.connected, true);
-  assert.equal(health.notifications.reason, 'ready');
+  assert.equal(health.notifications.connected, false);
+  assert.equal(health.notifications.mode, 'companion-polling');
+  assert.equal(health.notifications.reason, 'companion-not-polling');
   assert.equal(typeof health.runtime.memoryBytes, 'number');
   assert.ok(health.events.buffered >= 1);
   assert.equal(health.notificationPreferences.mention, true);

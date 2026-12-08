@@ -1,6 +1,7 @@
 'use strict';
 
 const DEFAULT_LIMIT = 250;
+const DEFAULT_PENDING_LIMIT = 100;
 const DEFAULT_DEDUPE_MS = 15000;
 const DEFAULT_PREFERENCES = Object.freeze({ 'direct-message': true, mention: true, reply: true, reaction: true, error: true, warning: true, connection: true, diagnostic: true });
 
@@ -8,8 +9,9 @@ function clean(value, max = 1200) {
   return String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').replace(/\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{20,}\b/g, '[REDACTED_TOKEN]').replace(/(Bearer\s+)[^\s]+/gi, '$1[REDACTED]').replace(/(DISCORD_TOKEN\s*=\s*)[^\s]+/gi, '$1[REDACTED]').trim().slice(0, max);
 }
 
-function createEventEngine({ notify = () => false, logger = console, now = () => Date.now(), maxEvents = DEFAULT_LIMIT, dedupeMs = DEFAULT_DEDUPE_MS, notificationLimit = 12, initialPreferences = {} } = {}) {
+function createEventEngine({ logger = console, now = () => Date.now(), maxEvents = DEFAULT_LIMIT, maxPending = DEFAULT_PENDING_LIMIT, dedupeMs = DEFAULT_DEDUPE_MS, notificationLimit = 12, initialPreferences = {} } = {}) {
   const events = [];
+  const pendingNotifications = [];
   const dedupe = new Map();
   const notificationTimes = [];
   const counters = { detected: 0, accepted: 0, filtered: 0, deduplicated: 0, queued: 0, delivered: 0, failed: 0, rateLimited: 0 };
@@ -18,6 +20,7 @@ function createEventEngine({ notify = () => false, logger = console, now = () =>
 
   function trim() {
     while (events.length > maxEvents) events.pop();
+    while (pendingNotifications.length > maxPending) pendingNotifications.shift();
     const cutoff = now() - Math.max(dedupeMs * 4, 60000);
     for (const [key, time] of dedupe) if (time < cutoff) dedupe.delete(key);
     while (notificationTimes.length && now() - notificationTimes[0] > 60000) notificationTimes.shift();
@@ -69,27 +72,9 @@ function createEventEngine({ notify = () => false, logger = console, now = () =>
         return event;
       }
       notificationTimes.push(now());
+      pendingNotifications.push(event);
       track('queued');
-      try {
-        const result = notify(title, body, event.id);
-        if (result && typeof result.then === 'function') {
-          result.then(ok => {
-            event.status = ok === false ? 'failed' : 'delivered';
-            track(ok === false ? 'failed' : 'delivered');
-          }).catch(error => {
-            event.status = 'failed';
-            track('failed');
-            logger.warn?.('Aster event notification delivery failed: ' + clean(error?.message || 'unknown error', 180));
-          });
-        } else {
-          event.status = result === false ? 'failed' : 'queued';
-          if (result === false) track('failed');
-        }
-      } catch (error) {
-        event.status = 'failed';
-        track('failed');
-        logger.warn?.('Aster event notification failed: ' + clean(error?.message || 'unknown error', 180));
-      }
+      trim();
     }
     return event;
   }
@@ -112,9 +97,25 @@ function createEventEngine({ notify = () => false, logger = console, now = () =>
     return changed;
   }
 
+  function markNotificationsDelivered(ids = []) {
+    const selected = new Set(ids.map(String));
+    if (!selected.size) return 0;
+    let changed = 0;
+    for (let i = pendingNotifications.length - 1; i >= 0; i--) {
+      const event = pendingNotifications[i];
+      if (!selected.has(event.id)) continue;
+      event.status = 'delivered';
+      pendingNotifications.splice(i, 1);
+      changed++;
+    }
+    track('delivered', changed);
+    return changed;
+  }
+
   function clear() {
     const count = events.length;
     events.length = 0;
+    pendingNotifications.length = 0;
     return count;
   }
 
@@ -122,26 +123,26 @@ function createEventEngine({ notify = () => false, logger = console, now = () =>
     return events.filter(event => (!unreadOnly || event.unread) && (!category || event.category === category)).slice(0, Math.max(1, Math.min(250, Number(limit) || 100))).map(event => ({ ...event }));
   }
 
-  function getActivity() {
-    return getEvents({ limit: 100 });
+  function getPendingNotifications({ limit = 20 } = {}) {
+    return pendingNotifications.slice(0, Math.max(1, Math.min(100, Number(limit) || 20))).map(event => ({
+      id: event.id, title: event.title, body: event.body, timestamp: event.timestamp,
+      category: event.category, severity: event.severity
+    }));
   }
 
-  function getPreferences() {
-    return { ...preferences };
-  }
-
+  function getActivity() { return getEvents({ limit: 100 }); }
+  function getPreferences() { return { ...preferences }; }
   function setPreferences(next = {}) {
     for (const [key, value] of Object.entries(next)) {
       if (Object.hasOwn(DEFAULT_PREFERENCES, key) && typeof value === 'boolean') preferences[key] = value;
     }
     return getPreferences();
   }
-
   function getHealth() {
-    return { ...counters, buffered: events.length, unread: events.filter(event => event.unread).length, notificationQueue: notificationTimes.length };
+    return { ...counters, buffered: events.length, unread: events.filter(event => event.unread).length, notificationQueue: pendingNotifications.length };
   }
 
-  return Object.freeze({ publish, filtered, markRead, clear, getEvents, getActivity, getHealth, getPreferences, setPreferences });
+  return Object.freeze({ publish, filtered, markRead, markNotificationsDelivered, clear, getEvents, getPendingNotifications, getActivity, getHealth, getPreferences, setPreferences });
 }
 
 module.exports = { createEventEngine, DEFAULT_PREFERENCES };
