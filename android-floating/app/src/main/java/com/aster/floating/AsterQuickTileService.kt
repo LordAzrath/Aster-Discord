@@ -11,8 +11,9 @@ class AsterQuickTileService : TileService() {
         super.onStartListening()
         qsTile?.apply {
             label = "Aster"
-            subtitle = if (TermuxBridge.hasPermission(this@AsterQuickTileService)) "Tap to start" else "Permission needed"
-            state = Tile.STATE_INACTIVE
+            val last = getSharedPreferences("aster_controls", MODE_PRIVATE).getString("last_operation", "stop")
+            subtitle = if (!TermuxBridge.hasPermission(this@AsterQuickTileService)) "Permission needed" else if (last == "start" || last == "restart") "Tap to stop" else "Tap to start"
+            state = if (last == "start" || last == "restart") Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             updateTile()
         }
     }
@@ -24,12 +25,14 @@ class AsterQuickTileService : TileService() {
             TermuxBridge.openCompanionForPermission(this)
             return
         }
-        val ok = TermuxBridge.run(this, "start")
-        Toast.makeText(this, if (ok) "Aster start requested." else "Could not contact Termux. Check its setup.", Toast.LENGTH_LONG).show()
+        val last = getSharedPreferences("aster_controls", MODE_PRIVATE).getString("last_operation", "stop")
+        val operation = if (last == "start" || last == "restart") "stop" else "start"
+        val ok = TermuxBridge.run(this, operation)
+        Toast.makeText(this, if (ok) "Aster $operation requested." else "Could not contact Termux. Check its setup.", Toast.LENGTH_LONG).show()
         qsTile?.apply {
             label = "Aster"
-            subtitle = if (ok) "Start requested" else "Check setup"
-            state = if (ok) Tile.STATE_ACTIVE else Tile.STATE_UNAVAILABLE
+            subtitle = if (ok) "Tap to ${if (operation == "start") "stop" else "start"}" else "Check setup"
+            state = if (ok && operation == "start") Tile.STATE_ACTIVE else if (ok) Tile.STATE_INACTIVE else Tile.STATE_UNAVAILABLE
             updateTile()
         }
     }
