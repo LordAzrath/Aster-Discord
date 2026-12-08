@@ -23,6 +23,13 @@ function ensureApiCredentials(filePath = path.join(__dirname, '..', '..', 'data'
   fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
   try {
     const value = validateCredentials(JSON.parse(fs.readFileSync(filePath, 'utf8')));
+    if (!value.companion.scopes.includes('review')) {
+      value.companion.scopes.push('review');
+      const temporary = filePath + '.' + process.pid + '.tmp';
+      fs.writeFileSync(temporary, JSON.stringify(value, null, 2) + '\\n', { mode: 0o600, flag: 'wx' });
+      fs.chmodSync(temporary, 0o600);
+      fs.renameSync(temporary, filePath);
+    }
     try { fs.chmodSync(filePath, 0o600); } catch { /* Best effort on filesystems without POSIX modes. */ }
     return value;
   } catch (error) {
