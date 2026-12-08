@@ -1,10 +1,10 @@
-# Aster Companion App 0.9.6
+# Aster Companion App 0.9.8
 
 The Android app is named **Aster Companion App**. It can start the local Discord bot in Termux and open the live dashboard as a draggable floating panel.
 
 ## Requirements
 
-- Android 14 (API 34) or newer. The current build targets Android 15 (API 35) and is designed for Android 16; Android 17 / HyperOS 4 needs device testing.
+- Android 8.0 (API 26) or newer. The current build targets Android 15 (API 35); newer Android/HyperOS versions still need device testing.
 - Termux installed from a supported source, with the Aster repository cloned to `~/Aster`, dependencies installed, and `.env` configured locally.
 - For command execution and result callbacks, Termux 0.109+ with its RUN_COMMAND service.
 - For the floating panel, Android's "Display over other apps" permission.
@@ -30,11 +30,11 @@ This is a powerful Android permission: it lets this app execute commands inside 
 
 ## Use
 
-1. Open **Aster Companion App**. Opening the app does not start or restart the bot.
+1. Open **Aster Companion App**. The embedded dashboard is now the main full-height view; tap **Show controls** to open the native control panel. Opening the app does not start or restart the bot.
 2. Tap **Start** when you want to start Aster, or **Status** to check its actual process state. The app waits for Termux's result callback and shows stdout/stderr, exit code and internal error state.
 3. Tap **Floating** only when you want the draggable overlay. Android displays an ongoing foreground-service notification/indicator while that floating panel is active. This is required by modern Android for this type of long-running overlay service; close the floating panel to remove the indicator.
 4. The dashboard connects to the local service at `http://127.0.0.1:8787`. Aster must be running for Discord data to appear.
-5. Use **Browser** for the full dashboard in your browser.
+5. Use **Browser** for the full dashboard in your browser. Browser and Floating are optional; the normal installed app is the primary interface.
 
 The dashboard can show server membership, accessible channels, the latest 30 messages from a readable channel, live incoming activity, and send/reply controls. The owner access panel can authorise Discord user IDs and allow or block servers. Access changes are stored locally in `~/Aster/data/access-control.json` and apply immediately.
 
@@ -106,3 +106,15 @@ If the listener service is not active, notifications cannot be delivered until A
 The dashboard's server explorer displays server metadata and description where available, owner and member count, roles and role permission bitfields, visible channel inventory, channel overwrites and Aster's effective server permissions. Member lookup by Discord ID displays username, global display name, server nickname, user ID, profile/server avatar, account and join dates, roles and effective permissions.
 
 Forum and thread tools create forum posts, create public threads in text/announcement channels, discover active threads, browse/reply in threads, and rename/archive/unarchive/lock/unlock threads when the bot has permission. Aster can edit only its own messages. Discord does not expose user About Me/bio to ordinary bots through the standard bot API; that field is explicitly marked unavailable. Hidden channels and private information outside the bot's permissions are not accessible.
+
+
+## 0.9.8 — normal app layout and notification diagnostics
+
+- The normal Companion app now opens with the embedded dashboard using the available screen area. The native control drawer is collapsed by default; use **Show controls** and **Hide controls** to expand or collapse it.
+- The extra dashboard title strip has been removed to reclaim vertical space. Standard Android system insets keep content clear of the status and navigation bars.
+- Mobile message and log panels no longer create their own vertical scroll areas; the page is the primary vertical scroll surface.
+- **Test alerts** runs `bash scripts/test-native-notifications.sh` through Termux. It checks the authenticated 127.0.0.1:8789 listener health endpoint and sends a real test notification through the same route used by incoming Discord alerts.
+- Notification access and Android's app notification permission are separate requirements. **Access** opens Android notification-listener settings; **Connect alerts** stores the local shared token; **Test alerts** verifies that the whole path is responding.
+- Android listener lifecycle and bridge startup failures are recorded in system logs with the `AsterNotify` tag.
+- Direct messages from configured authorised users now trigger Aster Companion notifications. Server mentions and replies continue to trigger alerts. Aster does not automatically reply.
+- The app still does not contain the Discord token. The native notification token remains in app-private preferences and the Termux project file with restrictive permissions.
