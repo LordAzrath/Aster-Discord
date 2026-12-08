@@ -3,17 +3,17 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 0.9.6: reaction events, rich Discord messages and collapsible Companion controls
+// 0.9.7: server explorer and notification diagnostics
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
 
     defaultConfig {
         applicationId = "com.aster.floating"
-        minSdk = 34
+        minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "0.9.6"
+        versionCode = 20
+        versionName = "0.9.7"
     }
 
     signingConfigs {

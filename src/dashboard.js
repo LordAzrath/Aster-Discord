@@ -201,11 +201,11 @@ function startDashboard({ client, config, getActivity, accessFilePath = null, lo
     if (req.method === 'GET' && url.pathname === '/api/member') {
       (async () => {
         const guildId=url.searchParams.get('guildId')||'', userId=url.searchParams.get('userId')||'';
-        if(!config.allowedGuildIds.includes(guildId)||!/^\\d{17,20}$/.test(userId)) return sendJson(res,400,{error:'Choose an allowlisted server and a valid Discord user ID.'});
+        if(!config.allowedGuildIds.includes(guildId)||!/^[0-9]{17,20}$/.test(userId)) return sendJson(res,400,{error:'Choose an allowlisted server and a valid Discord user ID.'});
         const guild=await client.guilds.fetch(guildId);
         const member=await guild.members.fetch(userId);
         const user=member.user;
-        sendJson(res,200,{id:user.id,username:user.username,globalName:user.globalName||null,tag:user.tag,nickname:member.nickname||null,displayName:member.displayName,avatar:user.displayAvatarURL({size:512}),guildAvatar:member.displayAvatarURL({size:512})||null,banner:user.bannerURL?.({size:512})||null,bot:user.bot,system:user.system,createdAt:user.createdAt?.toISOString?.()||null,joinedAt:member.joinedAt?.toISOString?.()||null,premiumSince:member.premiumSince?.toISOString?.()||null,roles:member.roles.cache.filter(r=>r.id!==guild.id).map(r=>({id:r.id,name:r.name,permissions:r.permissions.toArray()})),permissions:member.permissions.toArray(),communicationDisabledUntil:member.communicationDisabledUntil?.toISOString?.()||null,flags:user.flags?.toArray?.()||[],bio:null,bioAvailability:'Discord does not expose user About Me/bio to ordinary bots through the standard bot API.'});
+        sendJson(res,200,{id:user.id,username:user.username,globalName:user.globalName||null,tag:user.tag,nickname:member.nickname||null,displayName:member.displayName,avatar:user.displayAvatarURL({size:512}),guildAvatar:member.displayAvatarURL({size:512})||null,banner:user.bannerURL?.({size:512})||null,bot:user.bot,system:user.system,createdAt:user.createdAt?.toISOString?.()||null,joinedAt:member.joinedAt?.toISOString?.()||null,premiumSince:member.premiumSince?.toISOString?.()||null,roles:[...member.roles.cache.values()].filter(r=>r.id!==guild.id).map(r=>({id:r.id,name:r.name,permissions:r.permissions.toArray()})),permissions:member.permissions.toArray(),communicationDisabledUntil:member.communicationDisabledUntil?.toISOString?.()||null,flags:user.flags?.toArray?.()||[],bio:null,bioAvailability:'Discord does not expose user About Me/bio to ordinary bots through the standard bot API.'});
       })().catch(error=>sendJson(res,404,{error:error.message||'Could not find that server member. The member may not be accessible to Aster.'}));
       return;
     }
