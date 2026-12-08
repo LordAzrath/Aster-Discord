@@ -20,6 +20,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.TextView
 
 class FloatingDashboardService : Service() {
@@ -81,7 +82,11 @@ class FloatingDashboardService : Service() {
             setPadding(dp(12), dp(8), dp(8), dp(8))
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFF173B70.toInt(), 0xFF0C1B36.toInt()))
         }
-        header.addView(TextView(this).apply { text = "✦"; textSize = 25f; setTextColor(0xFFB9E7FF.toInt()); gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(30), dp(30)))
+        header.addView(ImageView(this).apply {
+            setImageResource(R.drawable.aster_launcher_foreground)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Aster star"
+        }, LinearLayout.LayoutParams(dp(34), dp(34)))
         val titleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(9), 0, dp(4), 0) }
         titleBlock.addView(TextView(this).apply { text = "ASTER"; textSize = 13f; setTextColor(Color.WHITE); setTypeface(typeface, android.graphics.Typeface.BOLD) })
         titleBlock.addView(TextView(this).apply { text = "LIVE DASHBOARD"; textSize = 9f; setTextColor(0xFF9CCBFF.toInt()) })
@@ -105,11 +110,12 @@ class FloatingDashboardService : Service() {
             settings.allowContentAccess = false
             settings.javaScriptCanOpenWindowsAutomatically = false
             settings.setSupportMultipleWindows(false)
+            if (Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val uri = request.url
-                    val local = uri.scheme == "http" && (uri.host == "127.0.0.1" || uri.host == "localhost") && (uri.port == -1 || uri.port == 8787)
+                    val local = uri.scheme == "http" && (uri.host == "127.0.0.1" || uri.host == "localhost") && uri.userInfo == null && uri.port == 8787
                     if (local) return false
                     if (uri.scheme == "https" || uri.scheme == "http") {
                         try { startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
