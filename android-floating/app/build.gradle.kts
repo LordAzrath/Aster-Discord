@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 0.9.5: prefix-free Termux widget, standalone command aliases and direct native Aster notification bridge
+// 0.9.6: reaction events, rich Discord messages and collapsible Companion controls
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 34
         targetSdk = 35
-        versionCode = 18
-        versionName = "0.9.5"
+        versionCode = 19
+        versionName = "0.9.6"
     }
 
     signingConfigs {
