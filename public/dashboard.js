@@ -33,3 +33,5 @@ $('send').addEventListener('click',async()=>{const channelId=$('channel').value,
 document.querySelectorAll('[data-access]').forEach(b=>b.addEventListener('click',async()=>{const ownerId=$('ownerId').value.trim(),id=$('accessId').value.trim();if(!ownerId||!id){notice('Enter your owner Discord ID and the target Discord ID.');return;}b.disabled=true;try{await api('/api/admin/access',{method:'POST',body:JSON.stringify({ownerId,id,action:b.dataset.access})});$('accessId').value='';notice('Access settings saved.');await refresh();}catch(e){notice(e.message);}finally{b.disabled=false;}}));
 $('message').addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')$('send').click();});
 refresh();setInterval(refresh,5000);
+
+if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{});}
