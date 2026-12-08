@@ -49,8 +49,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         createNotificationChannel()
         buildInterface()
-        requestNotificationPermissionIfNeeded()
-        ensureTermuxAndStart()
+        if (!requestNotificationPermissionIfNeeded()) ensureTermuxAndStart()
     }
 
     private fun buildInterface() {
@@ -461,24 +460,29 @@ class MainActivity : Activity() {
     }
 
     private fun scheduleDashboardRetry() {
-        dashboardRetry?.let { handler.removeCallbacks(it) }
+        if (dashboardRetry != null) return
         attempts = 0
         val retry = object : Runnable {
             override fun run() {
                 attempts++
                 webView.loadUrl("http://127.0.0.1:8787")
-                if (attempts < 12) handler.postDelayed(this, 1200) else dashboardRetry = null
+                if (attempts < 12) handler.postDelayed(this, 1200) else {
+                    dashboardRetry = null
+                    status.text = "Dashboard did not respond. Check that Aster is running in Termux."
+                }
             }
         }
         dashboardRetry = retry
         handler.postDelayed(retry, 1000)
     }
 
-    private fun requestNotificationPermissionIfNeeded() {
+    private fun requestNotificationPermissionIfNeeded(): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 44)
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 45)
+            return true
         }
+        return false
     }
 
     private fun createNotificationChannel() {
@@ -526,6 +530,9 @@ class MainActivity : Activity() {
         if (requestCode == 43) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) ensureTermuxAndStart()
             else status.text = "Termux command permission is required to start Aster."
+        } else if (requestCode == 45) {
+            // Continue startup only after the notification permission prompt has closed.
+            ensureTermuxAndStart()
         } else if (requestCode == 44 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             sendTestNotification()
         }
