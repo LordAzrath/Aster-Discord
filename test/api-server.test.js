@@ -96,6 +96,8 @@ test('MCP can propose a write but only Companion can approve it', async (t) => {
   assert.equal(proposed.status, 202);
   const action = (await proposed.json()).action;
   assert.equal(calls.length, 0);
+  const deniedPending = await fetch(base + '/api/v1/actions/pending', { headers: mcp });
+  assert.equal(deniedPending.status, 403);
   const pending = await fetch(base + '/api/v1/actions/pending', { headers: companion });
   assert.equal((await pending.json()).actions[0].id, action.id);
   const denied = await fetch(base + '/api/v1/actions/' + action.id + '/approve', {
@@ -141,12 +143,12 @@ test('API rejects unexpected Host headers', async (t) => {
 });
 
 test('action audit exposes metadata without proposal message bodies', async (t) => {
-  const { base, mcp } = await setup(t);
+  const { base, mcp, companion } = await setup(t);
   await fetch(base + '/api/v1/actions/messages', {
     method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
     body: JSON.stringify({ channelId: CHANNEL_ID, content: 'Do not put this in the audit.' })
   });
-  const response = await fetch(base + '/api/v1/actions/audit', { headers: mcp });
+  const response = await fetch(base + '/api/v1/actions/audit', { headers: companion });
   assert.equal(response.status, 200);
   const body = await response.text();
   assert.match(body, /proposed/);
