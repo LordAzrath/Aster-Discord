@@ -63,9 +63,9 @@ const openApiDocument = {
         }
       },
       ProposalResponse: proposalResponse,
-      RoleSummary: { type: 'object', properties: { id: { '$ref': '#/components/schemas/Snowflake' }, name: { type: 'string' }, position: { type: 'integer' }, permissions: { type: 'string', description: 'Decimal bitfield string.' } } },
-      MemberSummary: { type: 'object', properties: { id: { '$ref': '#/components/schemas/Snowflake' }, username: { type: 'string' }, globalName: { type: ['string', 'null'] }, nickname: { type: ['string', 'null'] }, displayName: { type: 'string' }, avatarUrl: { type: 'string' }, userAvatarUrl: { type: 'string' }, roleIds: { type: 'array', items: { '$ref': '#/components/schemas/Snowflake' } } } },
-      ChannelPermissions: { type: 'object', properties: { guildId: { '$ref': '#/components/schemas/Snowflake' }, channelId: { '$ref': '#/components/schemas/Snowflake' }, effectivePermissions: { type: 'string' }, permissionOverwrites: { type: 'array', items: { type: 'object' } } } },
+      RoleSummary: { type: 'object', properties: { id: { '$ref': '#/components/schemas/Snowflake' }, name: { type: 'string' }, position: { type: 'integer' }, permissions: { type: 'string', description: 'Decimal bitfield string.' }, permissionNames: { type: 'array', items: { type: 'string' } } } },
+      MemberSummary: { type: 'object', properties: { id: { '$ref': '#/components/schemas/Snowflake' }, username: { type: 'string' }, globalName: { type: ['string', 'null'] }, nickname: { type: ['string', 'null'] }, displayName: { type: 'string' }, avatarUrl: { type: 'string' }, userAvatarUrl: { type: 'string' }, roleIds: { type: 'array', items: { '$ref': '#/components/schemas/Snowflake' } }, roles: { type: 'array', items: { type: 'object', properties: { id: { '$ref': '#/components/schemas/Snowflake' }, name: { type: 'string' } } } } } },
+      ChannelPermissions: { type: 'object', properties: { guildId: { '$ref': '#/components/schemas/Snowflake' }, channelId: { '$ref': '#/components/schemas/Snowflake' }, effectivePermissions: { type: 'string' }, effectivePermissionNames: { type: 'array', items: { type: 'string' } }, permissionOverwrites: { type: 'array', items: { type: 'object' } } } },
       PendingActions: { type: 'object', required: ['actions'], properties: { actions: { type: 'array', items: { '$ref': '#/components/schemas/Proposal' } } } },
       ActionResult: { type: 'object', properties: { id: { type: 'string', format: 'uuid' }, status: { type: 'string' }, result: { type: 'object' } } }
     }
