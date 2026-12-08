@@ -3,6 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// 0.9.3: result-aware Termux RUN_COMMAND bridge and expanded local controls
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
