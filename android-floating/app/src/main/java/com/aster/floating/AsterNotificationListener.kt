@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.ComponentName
 import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -31,6 +32,7 @@ class AsterNotificationListener : NotificationListenerService() {
     override fun onListenerDisconnected() {
         stopLocalNotificationBridge()
         super.onListenerDisconnected()
+        try { requestRebind(ComponentName(this, AsterNotificationListener::class.java)) } catch (_: Exception) { }
     }
 
     override fun onDestroy() {
