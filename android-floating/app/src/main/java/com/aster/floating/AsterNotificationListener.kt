@@ -78,7 +78,9 @@ class AsterNotificationListener : NotificationListenerService() {
                 client.soTimeout = 2500
                 val input = client.getInputStream()
                 val requestLine = readLine(input) ?: return
-                if (!requestLine.startsWith("POST /notify HTTP/")) {
+                val isHealthCheck = requestLine.startsWith("GET /health HTTP/")
+                val isNotification = requestLine.startsWith("POST /notify HTTP/")
+                if (!isHealthCheck && !isNotification) {
                     respond(client, 404, "Not found")
                     return
                 }
@@ -88,6 +90,23 @@ class AsterNotificationListener : NotificationListenerService() {
                     if (line.isEmpty()) break
                     val split = line.indexOf(':')
                     if (split > 0) headers[line.substring(0, split).trim().lowercase()] = line.substring(split + 1).trim()
+                }
+                val supplied = headers["authorization"].orEmpty().removePrefix("Bearer ").toByteArray(Charsets.UTF_8)
+                val expected = getSharedPreferences("aster_notification_bridge", MODE_PRIVATE)
+                    .getString("token", "").orEmpty().toByteArray(Charsets.UTF_8)
+                if (expected.size != 64 || !MessageDigest.isEqual(supplied, expected)) {
+                    respond(client, 401, "Unauthorized")
+                    return
+                }
+                if (isHealthCheck) {
+                    val manager = getSystemService(NotificationManager::class.java)
+                    val enabled = manager.areNotificationsEnabled()
+                    val channelEnabled = if (Build.VERSION.SDK_INT >= 26) {
+                        manager.getNotificationChannel("aster-native-alerts")?.importance != NotificationManager.IMPORTANCE_NONE
+                    } else true
+                    if (!enabled || !channelEnabled) respond(client, 503, "Aster Companion notifications are disabled in Android settings.")
+                    else respond(client, 200, "Aster Companion notification bridge is ready.")
+                    return
                 }
                 val length = headers["content-length"]?.toIntOrNull() ?: 0
                 if (length !in 1..8192) {
@@ -100,13 +119,6 @@ class AsterNotificationListener : NotificationListenerService() {
                     val count = input.read(body, offset, length - offset)
                     if (count <= 0) return
                     offset += count
-                }
-                val supplied = headers["authorization"].orEmpty().removePrefix("Bearer ").toByteArray(Charsets.UTF_8)
-                val expected = getSharedPreferences("aster_notification_bridge", MODE_PRIVATE)
-                    .getString("token", "").orEmpty().toByteArray(Charsets.UTF_8)
-                if (expected.size != 64 || !MessageDigest.isEqual(supplied, expected)) {
-                    respond(client, 401, "Unauthorized")
-                    return
                 }
                 synchronized(rateWindow) {
                     val now = System.currentTimeMillis()
