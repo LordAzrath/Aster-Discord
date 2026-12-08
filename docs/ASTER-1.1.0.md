@@ -27,7 +27,7 @@ It contains two independent random 256-bit credentials:
 | Client | Scopes | Purpose |
 | --- | --- | --- |
 | MCP | `read`, `propose` | Read Aster data and submit write proposals |
-| Companion | `read`, `approve`, `reject` | View pending proposals and resolve them |
+| Companion | `read`, `review`, `approve`, `reject` | View pending proposals/audit and resolve them |
 
 Never paste either credential into chat, logs, Notion, screenshots, GitHub issues or commits. Do not reuse the Discord bot token or the Companion notification token.
 
@@ -76,7 +76,7 @@ These routes do not execute Discord writes. They create an expiring proposal and
 - `POST /api/v1/actions/{actionId}/approve`
 - `POST /api/v1/actions/{actionId}/reject`
 
-Only the Companion credential has these scopes. A deletion approval additionally requires a second confirmation value in the request body: `DELETE {exact-message-id}`.
+Only the Companion credential has the `review`, `approve` and `reject` scopes. MCP can submit proposals but cannot inspect the pending approval inbox or approve/reject actions. A deletion approval additionally requires a second confirmation value in the request body: `DELETE {exact-message-id}`.
 
 ### Common constraints
 
