@@ -204,7 +204,7 @@ class MainActivity : Activity() {
                 val params = topScroll.layoutParams as LinearLayout.LayoutParams
                 params.weight = if (compactControls) 0.16f else 0.42f
                 topScroll.layoutParams = params
-                dashboardFrame.requestLayout()
+                root.requestLayout()
             }
         }
         root.addView(dockToggle, LinearLayout.LayoutParams(-1, dp(36)).apply { bottomMargin = dp(6) })
