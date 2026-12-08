@@ -90,3 +90,25 @@ The optional scripts under scripts/ provide a local Termux process manager, Term
 ## Android floating companion
 
 The optional Android app under android-floating/ is a user-started foreground service with a draggable TYPE_APPLICATION_OVERLAY window containing a WebView. It connects only to the localhost dashboard, has no Discord credentials, and requires the user to grant Display over other apps permission. Signed release APKs are built through GitHub Actions after one-time signing setup; they are personal installs, not Play Store releases.
+
+## Aster 0.9.7 service boundaries and future API/MCP integrations
+
+The current code now has a standalone notification adapter at `src/services/native-notification-bridge.js`. It accepts a narrow title/body/event-id contract and does not import Discord.js. The Discord event runtime calls it, but a future trusted service can reuse it without coupling itself to the bot runtime.
+
+Recommended future flow:
+
+`API/MCP adapter → authenticated application services → permission/policy checks → Discord adapter → Discord API`
+
+The dashboard and local terminal should eventually call the same application services. Keep capabilities explicit and narrow: read server/channel/member metadata, browse permitted messages, send or reply in allowlisted channels, create/manage forum posts and threads, add reactions, and request notifications.
+
+Every write must re-check configured user/server allowlists and the bot's current Discord permissions at execution time. Never trust an AI instruction, tool schema, or UI-hidden button as authorization.
+
+Security requirements for any future API/MCP transport:
+
+- Do not expose the Discord bot token, Companion bearer token, or dashboard session token to a model or MCP client.
+- Keep the notification bridge bound to `127.0.0.1`; never expose port 8789 to the LAN or internet.
+- Authenticate remote callers independently, apply per-user scopes and rate limits, and route them through the same permission-checked services.
+- Keep message content out of persistent storage by default. If memory/history is introduced, define retention, export, and deletion behaviour first.
+- Keep the provider at `mock` until the user deliberately chooses and configures a provider. No model calls or paid services are part of 0.9.7.
+
+We are not adding a remote MCP server in 0.9.7. The Discord capability layer and permission checks need to be stable first; extracting every dashboard operation behind application services can be a later integration step with its own tests.
