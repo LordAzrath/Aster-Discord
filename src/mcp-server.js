@@ -57,9 +57,9 @@ async function main() {
   registerRead('aster_activity_summary', 'Read a privacy-limited activity summary without message bodies.', z.object({}), () => '/api/v1/activity');
   registerRead('aster_capabilities', 'List Aster API/MCP capabilities and write approval rules.', z.object({}), () => '/api/v1/capabilities');
 
-  const registerProposal = (name, description, schema, route, bodyBuilder) => {
+  const registerProposal = (name, description, schema, route, bodyBuilder, method = 'POST') => {
     server.registerTool(name, { description: description + ' This creates a pending proposal; Aster Companion approval is required before Discord changes.', inputSchema: schema }, async (args) => {
-      try { return output(await api('POST', route(args), bodyBuilder(args))); } catch (error) { return failure(error); }
+      try { return output(await api(method, route(args), bodyBuilder(args))); } catch (error) { return failure(error); }
     });
   };
   registerProposal('aster_send_message', 'Propose sending a message to an allowlisted channel.', z.object({ channelId: id, content: text }), () => '/api/v1/actions/messages', (a) => a);
@@ -71,8 +71,6 @@ async function main() {
 
   // MCP's write tools intentionally only create proposals. Approval credentials
   // are held by Companion and are never available to this stdio process.
-  const originalRegisterProposal = registerProposal;
-  void originalRegisterProposal;
 
   const transport = new StdioServerTransport();
   await server.connect(transport);
