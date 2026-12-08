@@ -75,3 +75,14 @@ test('idempotency keys return the original proposal and reject payload conflicts
   assert.equal(retry.id, first.id);
   assert.throws(() => broker.propose({ client: 'mcp', type: 'send_message', input: { channelId, content: 'Different' }, idempotencyKey: 'request-123' }), /different action/);
 });
+
+test('write proposals are rate-limited per client and destination', () => {
+  const broker = createApprovalBroker({ discordService: makeService() });
+  for (let index = 0; index < 8; index++) {
+    broker.propose({ client: 'mcp', type: 'send_message', input: { channelId, content: 'Message ' + index } });
+  }
+  assert.throws(
+    () => broker.propose({ client: 'mcp', type: 'send_message', input: { channelId, content: 'Ninth message' } }),
+    /Per-destination write rate limit/
+  );
+});
