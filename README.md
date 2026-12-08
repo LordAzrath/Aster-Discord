@@ -72,7 +72,7 @@ Logs are stored at `~/Aster/logs/aster.log`. The process manager uses a Termux w
 
 ## Android app
 
-The companion app is version 0.9.4 (version code 17). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
+The companion app is version 0.9.5 (version code 18). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
 
 The Android companion is named **Aster Companion App**. Opening the app no longer starts or restarts Aster automatically; use **Start** when you want to run the bot. Its floating dashboard button opens the same local dashboard in a draggable overlay.
 
@@ -129,3 +129,23 @@ GitHub Actions runs syntax checks and tests on pushes and pull requests. Signed 
 ## Project boundaries
 
 This is still a Discord agent shell, not an AI chatbot. It does not make model API calls, incur AI API charges, or automatically reply to messages. AI reasoning and persistent memory remain future work requiring an explicit provider and privacy/cost decision.
+
+
+## Termux commands and widget labels
+
+Run the shortcut installer after updating:
+
+```bash
+cd ~/Aster && bash scripts/install-termux-shortcuts.sh
+source ~/.bashrc
+```
+
+Standalone shell commands include `Aster` (enter the project folder), `Aster Run`, `Aster Start`, `Aster Stop`, `Aster Restart`, `Aster Status`, `Aster Logs`, `Aster Dashboard`, `Aster Diagnose`, `Aster Check`, `Aster Update`, plus standalone `Run`, `Start`, `Stop`, `Restart`, `Status`, `Logs`, `Dashboard`, `Diagnose`, `Doctor`, `Check`, `Update`, `AppUpdate`, `CompanionSetup` and `BootSetup`. Common synonyms include `Aster Launch`, `Aster On`, `Aster Off`, `Aster State`, `Aster Log`, `Aster Dash`, `Aster Health`, `Aster Diag`, `Aster Test` and `Aster Sync`.
+
+Termux:Widget entries deliberately use prefix-free labels: Update, Run, Start, Stop, Restart, Status, Logs, Dashboard, Diagnose, Check, App Update, Companion Setup, Boot Setup and Shortcuts. The installer removes legacy `Aster *` filenames from `~/.shortcuts`; refresh the Termux:Widget widget after installation.
+
+## Direct native notifications
+
+Aster mention/reply alerts are now sent from the Aster Companion Android app, not through `termux-notification`. The Android notification listener hosts a loopback-only HTTP endpoint on 127.0.0.1:8789, authenticated with a random 256-bit token. The token is stored in Companion private preferences and in `~/Aster/.aster-notify-token` with owner-only file permissions. The Node bot sends a small local HTTP request directly when an alert occurs; the Android app posts the notification under its own app identity. The bridge rate-limits notifications, caps request size, and does not expose a LAN interface.
+
+One-time setup: grant Aster Companion notification access and Android notification permission, then tap **Connect alerts** in Companion. This sends the random token to Termux through the existing RUN_COMMAND permission. Aster must be running and Companion's notification listener must be enabled for direct delivery. If the bridge is unavailable, Aster logs the delivery failure instead of silently falling back to a slow Termux notification. No Shizuku permission is required for these functions.
