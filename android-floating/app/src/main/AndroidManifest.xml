@@ -57,6 +57,9 @@
         <service android:name=".FloatingDashboardService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Display the user-requested floating Aster dashboard" />
         </service>
+        <service android:name=".CompanionNotificationPollingService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Maintains a user-enabled local connection to receive Aster Discord notifications" />
+        </service>
         <service
             android:name=".AsterNotificationListener"
             android:label="Aster Companion notification bridge"
