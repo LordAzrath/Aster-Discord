@@ -119,11 +119,11 @@ class MainActivity : Activity() {
                     } catch (_: Exception) { true }
                 }
                 override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                    progress.visibility = View.VISIBLE
+                    progress.setVisibility(View.VISIBLE)
                     status.text = "Opening local Aster dashboard…"
                 }
                 override fun onPageFinished(view: WebView, url: String) {
-                    progress.visibility = View.GONE
+                    progress.setVisibility(View.GONE)
                     status.text = "Aster dashboard · local connection"
                 }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
