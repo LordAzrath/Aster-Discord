@@ -31,7 +31,7 @@ function ensureApiCredentials(filePath = path.join(__dirname, '..', '..', 'data'
   const credentials = {
     version: 1,
     mcp: { token: createToken(), scopes: ['read', 'propose'] },
-    companion: { token: createToken(), scopes: ['read', 'approve', 'reject'] }
+    companion: { token: createToken(), scopes: ['read', 'review', 'approve', 'reject'] }
   };
   const temporary = filePath + '.' + process.pid + '.tmp';
   fs.writeFileSync(temporary, JSON.stringify(credentials, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
