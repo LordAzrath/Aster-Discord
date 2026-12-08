@@ -169,3 +169,16 @@ All message/reaction operations remain limited to allowlisted guilds and are sub
 ### Native notification troubleshooting
 
 Aster 0.9.6 continues to send alerts directly to Companion over the authenticated local 127.0.0.1:8789 bridge; there is no Termux:API notification fallback in the current bot alert path. If a notification still appears as Termux/Termux:API, it is not being posted by the current direct Companion code path: the phone may still be running an older Aster Node process, or the notification bridge has not connected. Pull the latest code, fully restart Aster, open Companion → Access and confirm notification access is enabled, then tap Connect alerts. Use Companion's Send alert button to distinguish app-native notification delivery from Aster bot delivery. Do not disable Termux notifications globally because Termux may still need to show command/service status.
+
+
+## Server, member, forum and thread tools (0.9.6 final)
+
+The 0.9.6 dashboard also includes a server and permission explorer, member lookup, and forum/thread controls:
+
+- Server inspection: server ID, name, description (when Discord exposes one), icon/banner metadata, owner, member count, verification/boost information, roles, role permission bitfields, channel inventory, channel permission overwrites, and the bot's effective server permissions.
+- Channel inventory includes accessible channel types, including text, announcement, forum, voice, stage, category and other visible channel objects. Actual actions remain permission-checked.
+- Member lookup by server + Discord user ID: username/tag, global display name, server nickname, user ID, profile/server avatar, account creation date, server join date, roles, effective permissions, bot status, boost status and available flags.
+- Forum post creation with title and starter message; public thread creation in text/announcement channels; active-thread discovery; browse/reply in threads; rename, archive/unarchive and lock/unlock when Manage Threads is granted.
+- Aster can edit only messages authored by Aster. It cannot edit other members' messages.
+
+Discord's ordinary bot API does not expose a member's private About Me/user bio, and server description is only available where the server has one and Discord returns it. Those fields are not fabricated. Member lookup is by ID rather than global username search. Aster cannot see hidden channels, bypass permissions, or enumerate information Discord does not provide. Forum/thread actions require the relevant channel permissions (typically View Channel, Read Message History, Send Messages, Create Public Threads, Send Messages in Threads and/or Manage Threads). All server operations remain allowlist-scoped.
