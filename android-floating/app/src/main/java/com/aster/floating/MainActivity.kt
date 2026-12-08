@@ -65,7 +65,7 @@ class MainActivity : Activity() {
                 val bars = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
                 )
-                view.setPadding(dp(10), bars.top + dp(8), dp(10), bars.bottom + dp(8))
+                view.setPadding(bars.left + dp(10), bars.top + dp(8), bars.right + dp(10), bars.bottom + dp(8))
                 insets
             }
         }
