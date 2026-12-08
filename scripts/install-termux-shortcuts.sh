@@ -65,6 +65,7 @@ Aster() {
 }
 Update() { bash "$HOME/Aster/scripts/update-aster.sh"; }
 Run() { bash "$HOME/Aster/scripts/run-aster.sh"; }
+Doctor() { bash "$HOME/Aster/scripts/aster-doctor.sh"; }
 # <<< ASTER COMMANDS <<<
 EOF
 mv "$TMP" "$BASHRC"
