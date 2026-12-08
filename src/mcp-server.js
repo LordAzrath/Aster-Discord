@@ -56,7 +56,6 @@ async function main() {
   registerRead('aster_list_channels', 'List channels visible to Aster in one allowlisted server.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/channels');
   registerRead('aster_activity_summary', 'Read a privacy-limited activity summary without message bodies.', z.object({}), () => '/api/v1/activity');
   registerRead('aster_capabilities', 'List Aster API/MCP capabilities and write approval rules.', z.object({}), () => '/api/v1/capabilities');
-  registerRead('aster_action_audit', 'Read redacted metadata for recent proposed, approved, rejected and failed actions.', z.object({}), () => '/api/v1/actions/audit');
 
   const registerProposal = (name, description, schema, route, bodyBuilder, method = 'POST') => {
     server.registerTool(name, { description: description + ' This creates a pending proposal; Aster Companion approval is required before Discord changes.', inputSchema: schema }, async (args) => {
