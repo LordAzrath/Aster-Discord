@@ -63,6 +63,9 @@ const openApiDocument = {
         }
       },
       ProposalResponse: proposalResponse,
+      RoleSummary: { type: 'object', properties: { id: { '$ref': '#/components/schemas/Snowflake' }, name: { type: 'string' }, position: { type: 'integer' }, permissions: { type: 'string', description: 'Decimal bitfield string.' } } },
+      MemberSummary: { type: 'object', properties: { id: { '$ref': '#/components/schemas/Snowflake' }, username: { type: 'string' }, globalName: { type: ['string', 'null'] }, nickname: { type: ['string', 'null'] }, displayName: { type: 'string' }, avatarUrl: { type: 'string' }, userAvatarUrl: { type: 'string' }, roleIds: { type: 'array', items: { '$ref': '#/components/schemas/Snowflake' } } } },
+      ChannelPermissions: { type: 'object', properties: { guildId: { '$ref': '#/components/schemas/Snowflake' }, channelId: { '$ref': '#/components/schemas/Snowflake' }, effectivePermissions: { type: 'string' }, permissionOverwrites: { type: 'array', items: { type: 'object' } } } },
       PendingActions: { type: 'object', required: ['actions'], properties: { actions: { type: 'array', items: { '$ref': '#/components/schemas/Proposal' } } } },
       ActionResult: { type: 'object', properties: { id: { type: 'string', format: 'uuid' }, status: { type: 'string' }, result: { type: 'object' } } }
     }
@@ -82,6 +85,21 @@ const openApiDocument = {
       get: { tags: ['Discord'], summary: 'List readable channels in an allowlisted guild', 'x-required-scope': 'read',
         parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
         responses: { '200': ok('Readable channel metadata') } }
+    },
+    '/api/v1/guilds/{guildId}/roles': {
+      get: { tags: ['Discord'], summary: 'List roles and permission bitfields in an allowlisted guild', 'x-required-scope': 'read',
+        parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
+        responses: { '200': ok('Guild roles', { type: 'object', properties: { guildId: { '$ref': '#/components/schemas/Snowflake' }, roles: { type: 'array', items: { '$ref': '#/components/schemas/RoleSummary' } } } }) } }
+    },
+    '/api/v1/guilds/{guildId}/members/{userId}': {
+      get: { tags: ['Discord'], summary: 'Look up one member by ID; bulk member listing is not enabled', 'x-required-scope': 'read',
+        parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'userId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
+        responses: { '200': ok('Guild member profile', { '$ref': '#/components/schemas/MemberSummary' }), '404': ok('Member not found in allowlisted guild', { '$ref': '#/components/schemas/Error' }) } }
+    },
+    '/api/v1/guilds/{guildId}/channels/{channelId}/permissions': {
+      get: { tags: ['Discord'], summary: 'Read channel permission overwrites and effective permissions', 'x-required-scope': 'read',
+        parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'channelId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'memberId', in: 'query', required: false, schema: { '$ref': '#/components/schemas/Snowflake' }, description: 'Optional member ID; omit to inspect Aster’s effective permissions.' }],
+        responses: { '200': ok('Channel permissions', { '$ref': '#/components/schemas/ChannelPermissions' }) } }
     },
     '/api/v1/activity': { get: { tags: ['Status'], summary: 'Privacy-limited activity summary without message bodies', 'x-required-scope': 'read', responses: { '200': ok('Activity summary') } } },
     '/api/v1/capabilities': { get: { tags: ['Status'], summary: 'Available API capabilities and write approval rules', 'x-required-scope': 'read', responses: { '200': ok('Capabilities') } } },
