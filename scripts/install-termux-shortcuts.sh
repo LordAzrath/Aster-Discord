@@ -29,6 +29,8 @@ write_shortcut "Aster Status" 'bash "$HOME/Aster/scripts/aster-service.sh" statu
 write_shortcut "Aster Logs" 'bash "$HOME/Aster/scripts/aster-service.sh" logs'
 write_shortcut "Aster Dashboard" 'bash "$HOME/Aster/scripts/aster-service.sh" dashboard'
 write_shortcut "Aster Doctor" 'bash "$HOME/Aster/scripts/aster-doctor.sh"; exec bash -i'
+write_shortcut "Aster Check" 'npm test && npm run check; exec bash -i'
+write_shortcut "Aster Shortcuts" 'bash "$HOME/Aster/scripts/install-termux-shortcuts.sh"; exec bash -i'
 
 BASHRC="$HOME/.bashrc"
 TMP="$(mktemp)"
@@ -60,7 +62,10 @@ Aster() {
     Logs) bash "$HOME/Aster/scripts/aster-service.sh" logs ;;
     Dashboard) bash "$HOME/Aster/scripts/aster-service.sh" dashboard ;;
     Doctor) bash "$HOME/Aster/scripts/aster-doctor.sh" ;;
-    *) echo "Usage: Aster [Update|Run|App Setup|App Update|Companion Setup|Boot Setup|Start|Stop|Restart|Status|Logs|Dashboard|Doctor]"; return 2 ;;
+    Check) npm test && npm run check ;;
+    Shortcuts) bash "$HOME/Aster/scripts/install-termux-shortcuts.sh" ;;
+    Setup) bash "$HOME/Aster/scripts/configure-termux-companion.sh" ;;
+    *) echo "Usage: Aster [Update|Run|App Setup|App Update|Companion Setup|Boot Setup|Start|Stop|Restart|Status|Logs|Dashboard|Doctor|Check|Shortcuts|Setup]"; return 2 ;;
   esac
 }
 Update() { bash "$HOME/Aster/scripts/update-aster.sh"; }
@@ -70,7 +75,7 @@ Doctor() { bash "$HOME/Aster/scripts/aster-doctor.sh"; }
 EOF
 mv "$TMP" "$BASHRC"
 
-echo "Installed Termux commands: Aster, Update, Aster Update, Run, Aster Run, Aster App Setup, Aster App Update, Aster Companion Setup, Aster Boot Setup, Aster Doctor, and service controls."
-echo "Installed Termux:Widget shortcuts for Update, Run, Aster App Update, and all service controls plus Aster Doctor."
+echo "Installed Termux commands: Aster, Update, Aster Update, Run, Aster Run, Aster App Setup, Aster App Update, Aster Companion Setup, Aster Boot Setup, Aster Doctor, Aster Check, Aster Shortcuts, and service controls."
+echo "Installed Termux:Widget shortcuts for Update, Run, Aster App Update, and all service controls plus Aster Doctor, Aster Check and Aster Shortcuts."
 echo "Apply shell commands now with: source ~/.bashrc"
 echo "Refresh the Termux:Widget home-screen widget."
