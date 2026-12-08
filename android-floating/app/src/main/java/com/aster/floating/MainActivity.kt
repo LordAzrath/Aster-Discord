@@ -379,6 +379,7 @@ class MainActivity : Activity() {
         dialog: AlertDialog?
     ) {
         val started = System.currentTimeMillis()
+        val timeoutMs = if (operation in setOf("maintenance", "update", "app-update")) 600000L else 180000L
         val poll = object : Runnable {
             override fun run() {
                 val prefs = getSharedPreferences("aster_terminal", MODE_PRIVATE)
@@ -402,9 +403,9 @@ class MainActivity : Activity() {
                         .apply()
                     return
                 }
-                if (System.currentTimeMillis() - started >= 180000L) {
+                if (System.currentTimeMillis() - started >= timeoutMs) {
                     status.text = "No result received from Termux for $operation."
-                    output?.text = "No result received after 3 minutes.\n\nCheck Termux notifications and run Aster Doctor from the app or Termux. Confirm Termux is version 0.109 or newer."
+                    output?.text = "No result received within ${timeoutMs / 60000} minutes.\n\nCheck Termux notifications and run Health Checkup from the app or Termux. Confirm Termux is version 0.109 or newer."
                     return
                 }
                 if (dialog == null || dialog.isShowing) handler.postDelayed(this, 400)
@@ -544,7 +545,7 @@ class MainActivity : Activity() {
                         } else if (dialog.isShowing && checks++ < 360) {
                             handler.postDelayed(this, 500)
                         } else if (dialog.isShowing) {
-                            output.text = "Still running or no response received after 3 minutes. Check Termux notifications and run Aster Doctor."
+                            output.text = "Still running or no response received within ${timeoutMs / 60000} minutes. Check Termux notifications and run Health Checkup."
                         }
                     }
                 }
