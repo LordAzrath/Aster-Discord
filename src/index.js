@@ -78,8 +78,12 @@ function isAuthorised(interaction) {
   return true;
 }
 
-client.once(Events.ClientReady, (readyClient) => {
+client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Aster connected as ${readyClient.user.tag}`);
+  for (const guildId of config.allowedGuildIds) {
+    try { const guild = await client.guilds.fetch(guildId); await guild.channels.fetch(); }
+    catch (error) { console.warn('Could not hydrate channels for allowlisted server ' + guildId + ': ' + error.message); }
+  }
   console.log(`AI provider mode: ${config.aiProvider} (no model calls in this build)`);
   if (config.authorisedUserIds.length === 0) {
     console.warn('No authorised users configured. Commands will be denied until ALLOWED_USER_IDS is set.');
@@ -103,6 +107,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   const subcommand = interaction.options.getSubcommand();
 
   if (subcommand === 'ping') {
+    sendNativeAlert('Aster ping test', 'The /aster ping command reached Aster successfully.', interaction.id);
     await interaction.editReply({
       content: `Pong. Aster is connected. Gateway latency: ${client.ws.ping} ms.`
     });
