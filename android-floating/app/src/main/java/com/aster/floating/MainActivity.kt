@@ -611,6 +611,10 @@ class MainActivity : Activity() {
     }
 
     private fun connectNativeAlerts() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 45)
+            return
+        }
         val manager = getSystemService(NotificationManager::class.java)
         val component = ComponentName(this, AsterNotificationListener::class.java)
         if (!manager.isNotificationListenerAccessGranted(component)) {
@@ -679,6 +683,8 @@ class MainActivity : Activity() {
             else showTermuxSetupHelp("Android did not grant Termux command permission.")
         } else if (requestCode == 44 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             sendTestNotification()
+        } else if (requestCode == 45 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            connectNativeAlerts()
         }
     }
 
