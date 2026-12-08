@@ -1,0 +1,94 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const { spawn } = require('node:child_process');
+
+test('MCP stdio registers read and proposal tools and never executes a write directly', async (t) => {
+  const token = 'c'.repeat(64);
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-mcp-test-'));
+  const credentialsPath = path.join(directory, 'api-credentials.json');
+  fs.writeFileSync(credentialsPath, JSON.stringify({ mcp: { token, scopes: ['read', 'propose'] } }));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+
+  const requests = [];
+  const api = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      requests.push({ method: req.method, url: req.url, authorization: req.headers.authorization, body });
+      res.writeHead(req.url === '/api/v1/actions/messages' ? 202 : 200, { 'Content-Type': 'application/json' });
+      if (req.url === '/api/v1/health') res.end(JSON.stringify({ ok: true, api: '1.1.0', gatewayConnected: true }));
+      else if (req.url === '/api/v1/actions/messages') res.end(JSON.stringify({ action: { id: '11111111-1111-4111-8111-111111111111', status: 'pending' } }));
+      else res.end(JSON.stringify({ ok: true }));
+    });
+  });
+  await new Promise((resolve) => api.listen(0, '127.0.0.1', resolve));
+  t.after(() => api.close());
+  const address = api.address();
+  const child = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'mcp-server.js')], {
+    env: { ...process.env, ASTER_API_URL: 'http://127.0.0.1:' + address.port, ASTER_API_CREDENTIALS_PATH: credentialsPath },
+    stdio: ['pipe', 'pipe', 'pipe']
+  });
+  t.after(() => { if (!child.killed) child.kill('SIGTERM'); });
+
+  let buffer = '';
+  const waiting = new Map();
+  let stderr = '';
+  child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
+  child.stdout.on('data', (chunk) => {
+    buffer += chunk.toString();
+    let newline;
+    while ((newline = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, newline).trim();
+      buffer = buffer.slice(newline + 1);
+      if (!line) continue;
+      let message;
+      try { message = JSON.parse(line); } catch { continue; }
+      if (message.id !== undefined && waiting.has(message.id)) {
+        waiting.get(message.id)(message);
+        waiting.delete(message.id);
+      }
+    }
+  });
+  function rpc(id, method, params = {}) {
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => { waiting.delete(id); reject(new Error('MCP response timed out. stderr=' + stderr)); }, 8000);
+      waiting.set(id, (message) => { clearTimeout(timeout); resolve(message); });
+      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+    });
+  }
+
+  const initialized = await rpc(1, 'initialize', {
+    protocolVersion: '2026-07-28',
+    capabilities: {},
+    clientInfo: { name: 'aster-mcp-test', version: '1.0.0' }
+  });
+  assert.equal(initialized.error, undefined, JSON.stringify(initialized.error || {}));
+  child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+
+  const tools = await rpc(2, 'tools/list');
+  const names = tools.result.tools.map((item) => item.name);
+  assert.ok(names.includes('aster_health'));
+  assert.ok(names.includes('aster_send_message'));
+  assert.ok(names.includes('aster_delete_own_message'));
+
+  const health = await rpc(3, 'tools/call', { name: 'aster_health', arguments: {} });
+  assert.equal(health.error, undefined);
+  assert.match(health.result.content[0].text, /"gatewayConnected": true/);
+
+  const proposal = await rpc(4, 'tools/call', {
+    name: 'aster_send_message',
+    arguments: { channelId: '12345678901234567', content: 'Approval required' }
+  });
+  assert.equal(proposal.error, undefined);
+  assert.match(proposal.result.content[0].text, /pending/);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].authorization, 'Bearer ' + token);
+  assert.equal(requests[1].url, '/api/v1/actions/messages');
+  assert.equal(requests.some((item) => /approve|discord/i.test(item.url)), false);
+});
