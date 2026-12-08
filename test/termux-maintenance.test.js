@@ -11,7 +11,7 @@ const service = fs.readFileSync(path.join(root, 'scripts/aster-service.sh'), 'ut
 const health = fs.readFileSync(path.join(root, 'scripts/aster-health.sh'), 'utf8');
 
 test('Termux commands expose standalone and Aster-prefixed app update synonyms', () => {
-  for (const value of ['Aster()', 'Update()', 'App()', 'UpdateApp()', 'aster_dispatch', 'Aster Update App', 'Aster App Update', 'Update App', 'App Update']) {
+  for (const value of ['Aster()', 'Update()', 'App()', 'Companion()', 'Boot()', 'UpdateApp()', 'aster_dispatch', 'Aster Update App', 'Aster App Update', 'Update App', 'App Update']) {
     assert.ok(shortcuts.includes(value), 'missing command alias: ' + value);
   }
 });
