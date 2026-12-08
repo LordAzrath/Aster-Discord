@@ -95,7 +95,7 @@ The RUN_COMMAND integration requires both the Android **Run commands in Termux e
 
 The RUN_COMMAND permission is powerful: it allows Aster to execute commands inside Termux with Termux's access rights. Only grant it to this app if you trust the installed APK. The companion app does not contain the Discord bot token.
 
-See [Android companion instructions](android-floating/README.md). The signed APK is a personal install, not a Play Store release. The current launcher source includes automatic Aster startup through Termux RUN_COMMAND.
+The Companion's Start/Stop/Restart, Status, Logs, Update, Check, Diagnose, Setup, Shortcuts and APK update controls now use one result-aware Termux command bridge. The Terminal remains available for owner-entered commands. The Companion displays Termux stdout/stderr and exit status, rather than treating an accepted Android service start as proof of execution.\n\nSee [Android companion instructions](android-floating/README.md). The signed APK is a personal install, not a Play Store release. The current launcher source includes automatic Aster startup through Termux RUN_COMMAND.
 
 ## Dashboard features
 
