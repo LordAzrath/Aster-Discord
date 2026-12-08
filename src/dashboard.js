@@ -8,7 +8,7 @@ const { PermissionFlagsBits } = require('discord.js');
 const { createDiscordService } = require('./services/discord-service');
 const { spawn } = require('node:child_process');
 
-function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, getNotificationHealth = null, notificationSettingsPath = null, accessFilePath = null, logDirectory = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
+function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, getNotificationHealth = null, notificationSettingsPath = null, companionTokenPath = null, accessFilePath = null, logDirectory = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('ASTER_DASHBOARD_PORT must be an integer from 0 to 65535.');
   const token = crypto.randomBytes(32).toString('hex');
   const root = path.join(__dirname, '..');
@@ -17,6 +17,8 @@ function startDashboard({ client, config, discordService = createDiscordService(
   const accessPath = accessFilePath || path.join(root, 'data', 'access-control.json');
   const logsPath = logDirectory || path.join(root, 'logs');
   const notificationSettingsFile = notificationSettingsPath || path.join(root, 'data', 'notification-settings.json');
+  const companionTokenFile = companionTokenPath || path.join(root, '.aster-notify-token');
+  let lastCompanionPollAt = 0;
   let notificationSettingsLoaded = false;
   if (eventEngine) {
     try {
@@ -49,6 +51,15 @@ function startDashboard({ client, config, discordService = createDiscordService(
     const supplied = Buffer.from(header.replace(/^Bearer\s+/i, ''));
     const expected = Buffer.from(token);
     return /^Bearer\s+/i.test(header) && supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
+  }
+  function authorisedCompanion(req) {
+    const header = String(req.headers.authorization || '');
+    if (!/^Bearer\\s+[a-f0-9]{64}$/i.test(header)) return false;
+    let expectedToken = '';
+    try { expectedToken = fs.readFileSync(companionTokenFile, 'utf8').trim(); } catch { return false; }
+    const supplied = Buffer.from(header.replace(/^Bearer\\s+/i, ''));
+    const expected = Buffer.from(expectedToken);
+    return /^[a-f0-9]{64}$/i.test(expectedToken) && supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
   }
   function validOrigin(req) {
     if (!req.headers.origin) return true;
@@ -129,6 +140,46 @@ function startDashboard({ client, config, discordService = createDiscordService(
       return;
     }
     if (!url.pathname.startsWith('/api/')) { sendJson(res, 404, { error: 'Not found.' }); return; }
+    if (url.pathname.startsWith('/api/companion/')) {
+      if (!authorisedCompanion(req)) { sendJson(res, 401, { error: 'Companion authentication failed. Reconnect alerts in Aster Companion.' }); return; }
+      if (req.method === 'GET' && url.pathname === '/api/companion/events') {
+        lastCompanionPollAt = Date.now();
+        sendJson(res, 200, { events: eventEngine?.getPendingNotifications?.({ limit: 20 }) || [], pollIntervalMs: 5000, serverTime: lastCompanionPollAt });
+        return;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/companion/health') {
+        sendJson(res, 200, {
+          connected: Boolean(lastCompanionPollAt && Date.now() - lastCompanionPollAt < 20000),
+          lastPollAt: lastCompanionPollAt || null,
+          pending: eventEngine?.getHealth?.().notificationQueue || 0
+        });
+        return;
+      }
+      if (req.method === 'POST' && url.pathname === '/api/companion/ack') {
+        readBody(req).then(body => {
+          if (!Array.isArray(body.ids) || body.ids.length < 1 || body.ids.length > 20 || body.ids.some(id => typeof id !== 'string' || id.length < 1 || id.length > 128)) {
+            return sendJson(res, 400, { error: 'Provide 1–20 valid notification event IDs.' });
+          }
+          const delivered = eventEngine?.markNotificationsDelivered?.(body.ids) || 0;
+          sendJson(res, 200, { ok: true, delivered });
+        }).catch(() => sendJson(res, 400, { error: 'Invalid notification acknowledgement.' }));
+        return;
+      }
+      if (req.method === 'POST' && url.pathname === '/api/companion/test') {
+        readBody(req).then(() => {
+          if (!eventEngine) return sendJson(res, 503, { error: 'Aster notification queue is unavailable.' });
+          const id = 'companion-test:' + crypto.randomUUID();
+          const event = eventEngine.publish({
+            id, source: 'companion', category: 'diagnostic', severity: 'success',
+            title: 'Aster alert test', body: 'Aster Companion received a test event through the local polling queue.'
+          });
+          sendJson(res, 200, { ok: true, eventId: event?.id || id, queued: Boolean(event?.alert) });
+        }).catch(() => sendJson(res, 400, { error: 'Invalid test notification request.' }));
+        return;
+      }
+      sendJson(res, 404, { error: 'Unknown Companion endpoint.' });
+      return;
+    }
     if (!authorised(req)) { sendJson(res, 401, { error: 'Dashboard session expired. Reopen the dashboard from Termux.' }); return; }
 
     if (req.method === 'GET' && url.pathname === '/api/state') {
@@ -137,7 +188,9 @@ function startDashboard({ client, config, discordService = createDiscordService(
     }
     if (req.method === 'GET' && url.pathname === '/api/health') {
       (async () => {
-        const notifications = getNotificationHealth ? await getNotificationHealth() : { connected: false, reason: 'not-configured' };
+        const notifications = lastCompanionPollAt && Date.now() - lastCompanionPollAt < 20000
+          ? { connected: true, mode: 'companion-polling', lastSeenAt: new Date(lastCompanionPollAt).toISOString() }
+          : { connected: false, mode: 'companion-polling', reason: 'companion-not-polling' };
         const memory = process.memoryUsage();
         sendJson(res, 200, {
           status: client.isReady() ? 'online' : 'offline',
