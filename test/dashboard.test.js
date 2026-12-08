@@ -11,7 +11,8 @@ const { createEventEngine } = require('../src/services/event-engine');
 
 function makeHarness() {
   const sent = [];
-  const target = { id: 'target-message' };
+  const deleted = [];
+  const target = { id: 'target-message', author: { id: 'bot-id' }, delete: async () => deleted.push(true) };
   const channel = {
     id: 'channel-allowed',
     guildId: 'guild-allowed',
@@ -75,7 +76,7 @@ function makeHarness() {
     getActivity: () => [{ id: 'message-1', content: 'hello', alert: true }],
     port: 0
   });
-  return { dashboard, sent, testDir, eventEngine };
+  return { dashboard, sent, deleted, testDir, eventEngine };
 }
 
 async function setup(t) {
@@ -309,4 +310,15 @@ test('notification preference API persists category settings and keeps event acc
   assert.equal(eventEngine.getPreferences().mention, false);
   const readback = await fetch(base + '/api/notification-settings', { headers: { Authorization: 'Bearer ' + token } });
   assert.equal((await readback.json()).categories.mention, false);
+});
+
+test('dashboard can delete only an Aster-authored message through the shared service', async (t) => {
+  const { base, token, deleted } = await setup(t);
+  const response = await fetch(base + '/api/message/delete', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base },
+    body: JSON.stringify({ channelId: 'channel-allowed', messageId: 'target-message' })
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(deleted, [true]);
 });
