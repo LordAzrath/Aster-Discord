@@ -97,17 +97,22 @@ The RUN_COMMAND permission is powerful: it allows Aster to execute commands insi
 
 The Companion's Start/Stop/Restart, Status, Logs, Update, Check, Diagnose, Setup, Shortcuts and APK update controls use one result-aware Termux command bridge. The Terminal remains available for owner-entered commands. The Companion displays Termux stdout/stderr and exit status, rather than treating an accepted Android service start as proof of execution. The service manager reconciles stale PID files against live Node processes and waits for the actual Aster process to exit before reporting a successful stop.\n\nSee [Android companion instructions](android-floating/README.md). The signed APK is a personal install, not a Play Store release. The floating dashboard uses an Android foreground service while its overlay is open. Android/HyperOS displays an ongoing-service indicator/notification for that service; this is expected system behaviour and disappears when the floating panel is closed. It is not an Aster bot-running indicator.
 
-## Dashboard features
+## Dashboard and Companion features
 
-- Live Gateway status, latency, uptime, joined servers and channel list
-- Recent live activity, mentions and replies directed at Aster
-- Read the latest 30 messages in channels where Aster has View Channel and Read Message History permissions
-- Send a message or reply to a selected Discord message
-- Add/remove authorised user IDs
-- Allow/block servers Aster has already joined
-- Access-control changes are saved locally in `data/access-control.json` and take effect immediately
-- Export a privacy-safe diagnostics JSON report for troubleshooting; it includes runtime and connection metrics but excludes message content, Discord IDs, and credentials
-- Improved mobile dashboard controls, visible keyboard focus, and reduced-motion-aware transitions
+- Live Gateway status, latency, uptime, joined servers and channel inventory
+- Recent activity, allowlisted-server mentions/replies, and native Android alerts for DMs from configured authorised users
+- Browse the latest 30 messages in channels where Aster has View Channel and Read Message History permissions
+- Send messages and replies, add reactions, edit Aster-authored messages, and compose embeds with HTTPS images/GIFs and validated server stickers
+- Create forum posts and public threads, browse active threads, reply in threads, and rename/archive/lock threads when permissions allow
+- Server Explorer: server metadata, banner, roles, role permissions, category/channel inventory, effective bot permissions and readable channel permission overwrites
+- Member lookup by Discord ID: username, display name, nickname, avatar/banner, dates, roles, and effective permissions where Discord exposes them
+- Add/remove authorised user IDs and allow/block joined servers; changes are stored locally in `data/access-control.json`
+- Export a privacy-safe diagnostics JSON report without message bodies, Discord IDs, or credentials
+- Normal Android Companion app opens the dashboard as its primary full-height surface; native controls are collapsible. Browser and Floating are optional
+- Mobile page-level scrolling avoids nested message/log scroll panes
+- Native **Test alerts** checks the authenticated Companion notification bridge end-to-end
+
+All reads and writes remain constrained by the server allowlist and the bot's current Discord permissions. Aster cannot inspect hidden channels or press another bot's interactive buttons/select menus.
 
 The dashboard binds only to loopback. It uses a random per-run bearer token, same-origin checks for write operations, request limits, and channel permission checks. Never expose the dashboard port to the public internet.
 
