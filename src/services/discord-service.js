@@ -16,7 +16,6 @@ function createDiscordService({ client, config } = {}) {
     if (!channel || !channel.guildId || !config.allowedGuildIds.includes(channel.guildId)) {
       throw new Error('This channel is not in an allowlisted server.');
     }
-    if (!channel.isTextBased?.()) throw new Error('This channel does not support text messages.');
     return channel;
   }
 
