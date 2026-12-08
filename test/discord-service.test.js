@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { PermissionFlagsBits } = require('discord.js');
+const { PermissionFlagsBits, ChannelType } = require('discord.js');
 const { createDiscordService } = require('../src/services/discord-service');
 
 function fixture({ allowed = true, canSend = true, canReact = true } = {}) {
@@ -92,4 +92,37 @@ test('shared Discord service deletes only messages authored by Aster', async () 
   other.channel.messages.fetch = async () => ({ id: 'message-other', author: { id: 'another-user' }, delete: async () => other.deleted.push(true) });
   await assert.rejects(other.service.deleteOwnMessage({ channelId: other.channel.id, messageId: 'message-other' }), /only delete messages it authored/);
   assert.deepEqual(other.deleted, []);
+});
+
+
+test('shared Discord service creates threads only with the required effective permissions', async () => {
+  const f = fixture();
+  f.channel.type = ChannelType.GuildText;
+  const created = [];
+  f.channel.threads = { create: async (payload) => { created.push(payload); return { id: '66666666666666666', name: payload.name }; } };
+  f.channel.permissionsFor = () => ({
+    has: (permission) => permission === PermissionFlagsBits.CreatePublicThreads || permission === PermissionFlagsBits.SendMessagesInThreads
+  });
+  const result = await f.service.createThread({ channelId: f.channel.id, name: 'A thread', content: 'Starter' });
+  assert.equal(result.threadId, '66666666666666666');
+  assert.deepEqual(created[0].message.allowedMentions, { parse: [] });
+  const denied = fixture();
+  denied.channel.type = ChannelType.GuildText;
+  denied.channel.threads = f.channel.threads;
+  await assert.rejects(denied.service.createThread({ channelId: denied.channel.id, name: 'Denied', content: 'Starter' }), /Create Public Threads/);
+});
+
+test('shared Discord service creates Forum posts only in allowlisted Forum channels', async () => {
+  const f = fixture();
+  f.channel.type = ChannelType.GuildForum;
+  const created = [];
+  f.channel.threads = { create: async (payload) => { created.push(payload); return { id: '77777777777777777', name: payload.name }; } };
+  f.channel.permissionsFor = () => ({ has: (permission) => permission === PermissionFlagsBits.SendMessages });
+  const result = await f.service.createForumPost({ channelId: f.channel.id, name: 'A post', content: 'Body' });
+  assert.equal(result.threadId, '77777777777777777');
+  assert.equal(created[0].name, 'A post');
+  const wrongType = fixture();
+  wrongType.channel.type = ChannelType.GuildText;
+  wrongType.channel.threads = f.channel.threads;
+  await assert.rejects(wrongType.service.createForumPost({ channelId: wrongType.channel.id, name: 'Wrong', content: 'Body' }), /Forum channel/);
 });
