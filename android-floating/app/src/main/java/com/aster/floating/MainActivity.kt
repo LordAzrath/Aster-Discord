@@ -696,7 +696,7 @@ class MainActivity : Activity() {
     }
 
     private fun companionApiToken(): String =
-        getSharedPreferences("aster_api_bridge", MODE_PRIVATE).getString("token", "").orEmpty()
+        AsterSecretStore.get(this, "companion_api_token").orEmpty()
 
     private fun apiRequest(method: String, path: String, token: String, body: JSONObject? = null): Pair<Int, String> {
         val connection = (java.net.URL("http://127.0.0.1:8788" + path).openConnection() as java.net.HttpURLConnection).apply {
