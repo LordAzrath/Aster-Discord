@@ -1,4 +1,4 @@
-# Aster Companion App 0.9.3
+# Aster Companion App 0.9.4
 
 The Android app is named **Aster Companion App**. It can start the local Discord bot in Termux and open the live dashboard as a draggable floating panel.
 
@@ -30,11 +30,11 @@ This is a powerful Android permission: it lets this app execute commands inside 
 
 ## Use
 
-1. Open **Aster Companion App**.
-2. The app requests Aster startup through Termux RUN_COMMAND. It waits for the Termux result callback and shows stdout/stderr plus the exit code; it no longer treats an accepted service start as proof that the command executed.
-3. Tap **Open floating dashboard** and grant Android's overlay permission if prompted.
-4. The panel connects to the local dashboard at `http://localhost:8787`. Aster must be running for Discord data to appear.
-5. Use **Open full dashboard** for the full-screen control centre.
+1. Open **Aster Companion App**. Opening the app does not start or restart the bot.
+2. Tap **Start** when you want to start Aster, or **Status** to check its actual process state. The app waits for Termux's result callback and shows stdout/stderr, exit code and internal error state.
+3. Tap **Floating** only when you want the draggable overlay. Android displays an ongoing foreground-service notification/indicator while that floating panel is active. This is required by modern Android for this type of long-running overlay service; close the floating panel to remove the indicator.
+4. The dashboard connects to the local service at `http://127.0.0.1:8787`. Aster must be running for Discord data to appear.
+5. Use **Browser** for the full dashboard in your browser.
 
 The dashboard can show server membership, accessible channels, the latest 30 messages from a readable channel, live incoming activity, and send/reply controls. The owner access panel can authorise Discord user IDs and allow or block servers. Access changes are stored locally in `~/Aster/data/access-control.json` and apply immediately.
 
@@ -44,7 +44,15 @@ The app does not contain or request the Discord bot token. The token remains in 
 
 The main screen includes **Start**, **Stop**, **Restart**, **Update**, **Check**, **Setup**, **Shortcuts**, **Logs**, **Diagnose**, and **APK update** controls. Each fixed command is allowlisted in the app and sent as a separate Termux background command. The Companion displays Termux's actual result bundle, including exit code and output. The **Terminal** tool remains available for commands explicitly entered by the device owner; interactive programs such as editors still need the Termux terminal.
 
-The **Diagnose** command runs `scripts/aster-doctor.sh`. It checks the Aster folder, local `.env` presence without printing secrets, Node/npm, installed dependencies, service scripts, `allow-external-apps=true`, Widget shortcuts and optional GitHub CLI authentication. In Termux itself, the equivalent command is `Doctor` or `Aster Doctor`.
+The **Diagnose** command runs `scripts/aster-doctor.sh`. It checks the Aster folder, local `.env` presence without printing secrets, Node/npm, installed dependencies, service scripts, `allow-external-apps=true`, Widget shortcuts and optional GitHub CLI authentication. In Termux itself, the equivalent commands are `Doctor`, `Diagnose`, `Aster Doctor` and `Aster Diagnose`.
+
+## Reliability notes
+
+- The service manager validates the PID file against the actual Node process command line and process state. It recovers a missing/stale PID file by finding the running Aster process rather than starting a duplicate.
+- Stop waits for the Aster process itself to exit, treats zombie/exited processes as stopped, and only reports success after verifying the result. A verified process that ignores graceful shutdown is force-stopped after a wait.
+- The Companion no longer auto-starts Aster on every app launch. This prevents reopening the app from undoing an intentional stop.
+- Command-result metadata is written before dispatch to avoid a fast-result race. The UI checks both exit code and Termux internal error, and removes consumed result records.
+- The app no longer requests notification permission merely on launch. It requests it only when the user tries to send a local notification.
 
 ## Build
 
