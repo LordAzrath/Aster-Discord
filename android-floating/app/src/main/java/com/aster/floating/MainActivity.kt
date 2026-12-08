@@ -77,7 +77,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 0, 0, dp(2))
         }
-        topScroll.addView(topContent, android.widget.ScrollView.LayoutParams(-1, -2))
+        topScroll.addView(topContent, android.widget.FrameLayout.LayoutParams(-1, -2))
 
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
