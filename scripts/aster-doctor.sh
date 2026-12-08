@@ -46,14 +46,10 @@ else
   warn "Native Aster notifications not connected; use Companion → Connect alerts"
 fi
 
-if declare -F Aster >/dev/null 2>&1; then
-  if grep -qi 'doctor|diagnose|diag|health' "$HOME/.bashrc" 2>/dev/null && grep -q 'Diagnose()' "$HOME/.bashrc" 2>/dev/null; then
-    ok "Aster command dispatcher and Diagnose alias installed"
-  else
-    warn "Aster function exists but command aliases may be outdated; run Shortcuts"
-  fi
+if grep -Fq 'Aster()' "$HOME/.bashrc" 2>/dev/null && grep -Fq 'HealthCheckup()' "$HOME/.bashrc" 2>/dev/null && grep -Fq 'UpdateApp()' "$HOME/.bashrc" 2>/dev/null; then
+  ok "Aster and standalone command aliases are installed"
 else
-  warn "Aster shell function is not loaded; run: source ~/.bashrc"
+  warn "Command aliases are missing or outdated; run Shortcuts, then source ~/.bashrc"
 fi
 
 if [ -f "$HOME/.local/state/aster/aster.pid" ]; then
@@ -82,6 +78,14 @@ else
 fi
 
 echo
+echo
+echo "Extended local health check:"
+if bash "$ROOT/scripts/aster-health.sh"; then
+  ok "Extended health check passed"
+else
+  bad "Extended health check found a problem"
+fi
+
 if [ "$failures" -eq 0 ]; then
   echo "Diagnostic complete: no required local setup failures found."
 else

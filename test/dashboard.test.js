@@ -295,6 +295,7 @@ test('health endpoint reports Gateway, Companion bridge and runtime status', asy
   assert.equal(health.notifications.reason, 'ready');
   assert.equal(typeof health.runtime.memoryBytes, 'number');
   assert.ok(health.events.buffered >= 1);
+  assert.equal(health.notificationPreferences.mention, true);
 });
 
 test('notification preference API persists category settings and keeps event access authenticated', async (t) => {
@@ -307,6 +308,9 @@ test('notification preference API persists category settings and keeps event acc
   const result = await saved.json();
   assert.equal(result.categories.mention, false);
   assert.equal(result.categories.error, true);
+  assert.equal(result.saved, true);
+  assert.equal(result.enabledCount, 7);
+  assert.equal(result.disabledCount, 1);
   assert.equal(eventEngine.getPreferences().mention, false);
   const readback = await fetch(base + '/api/notification-settings', { headers: { Authorization: 'Bearer ' + token } });
   assert.equal((await readback.json()).categories.mention, false);
@@ -321,4 +325,21 @@ test('dashboard can delete only an Aster-authored message through the shared ser
   });
   assert.equal(response.status, 200);
   assert.deepEqual(deleted, [true]);
+});
+
+test('notification preferences reject malformed payloads instead of silently saving defaults', async (t) => {
+  const { base, token } = await setup(t);
+  const response = await fetch(base + '/api/notification-settings', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base },
+    body: JSON.stringify({ categories: ['mention', false] })
+  });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /must be an object/);
+  const unknown = await fetch(base + '/api/notification-settings', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base },
+    body: JSON.stringify({ categories: { unknownCategory: true } })
+  });
+  assert.equal(unknown.status, 400);
 });

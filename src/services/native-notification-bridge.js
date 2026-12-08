@@ -13,17 +13,24 @@ function createNativeNotificationBridge({
   logger = console
 } = {}) {
   if (!tokenPath) throw new TypeError('tokenPath is required.');
+  let lastWarningAt = 0;
+  function warnLimited(message) {
+    const now = Date.now();
+    if (now - lastWarningAt < 30000) return;
+    lastWarningAt = now;
+    logger.warn(message);
+  }
 
   function sendAsync(title, body, eventId = '') {
     let token;
     try {
       token = fileSystem.readFileSync(tokenPath, 'utf8').trim();
     } catch {
-      logger.warn('Native notifications are not connected. Open Companion → Connect alerts.');
+      warnLimited('Native notifications are not connected. Open Companion → Connect alerts.');
       return Promise.resolve(false);
     }
     if (!/^[a-f0-9]{64}$/.test(token)) {
-      logger.warn('Native notification token is invalid. Reconnect alerts in Companion.');
+      warnLimited('Native notification token is invalid. Reconnect alerts in Companion.');
       return Promise.resolve(false);
     }
 
@@ -33,7 +40,7 @@ function createNativeNotificationBridge({
       id: String(eventId || '').slice(0, 128)
     });
     if (!JSON.parse(payload).body.trim()) {
-      logger.warn('Native notification skipped because its body was empty.');
+      warnLimited('Native notification skipped because its body was empty.');
       return Promise.resolve(false);
     }
 
@@ -63,18 +70,18 @@ function createNativeNotificationBridge({
             logger.info?.('Native Aster notification accepted by Companion.');
             finish(true);
           } else {
-            logger.warn('Native Aster notification rejected by Companion (HTTP ' + response.statusCode + ').');
+            warnLimited('Native Aster notification rejected by Companion (HTTP ' + response.statusCode + ').');
             finish(false);
           }
         });
         response.on('error', error => {
-          logger.warn('Native Aster notification response failed: ' + error.message);
+          warnLimited('Native Aster notification response failed: ' + error.message);
           finish(false);
         });
       });
       request.on('timeout', () => request.destroy(new Error('Native notification bridge timed out.')));
       request.on('error', error => {
-        logger.warn('Native Aster notification unavailable: ' + error.message);
+        warnLimited('Native Aster notification unavailable: ' + error.message);
         finish(false);
       });
       request.end(payload);
@@ -107,11 +114,11 @@ function createNativeNotificationBridge({
     let token;
     try { token = fileSystem.readFileSync(tokenPath, 'utf8').trim(); }
     catch {
-      logger.warn('Native notifications are not connected. Open Companion → Connect alerts.');
+      warnLimited('Native notifications are not connected. Open Companion → Connect alerts.');
       return false;
     }
     if (!/^[a-f0-9]{64}$/.test(token)) {
-      logger.warn('Native notification token is invalid. Reconnect alerts in Companion.');
+      warnLimited('Native notification token is invalid. Reconnect alerts in Companion.');
       return false;
     }
     if (!String(body || '').trim()) {

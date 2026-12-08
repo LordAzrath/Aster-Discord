@@ -166,8 +166,10 @@ class MainActivity : Activity() {
         controlRow.addView(controlButton("Setup") { runControl("setup") })
         controlRow.addView(controlButton("Shortcuts") { runControl("shortcuts") })
         controlRow.addView(controlButton("Logs") { runControl("logs") })
+        controlRow.addView(controlButton("Health Checkup") { runControl("health") })
         controlRow.addView(controlButton("Diagnose") { runControl("doctor") })
-        controlRow.addView(controlButton("APK update") { confirmAppUpdate() })
+        controlRow.addView(controlButton("Maintenance") { runControl("maintenance") })
+        controlRow.addView(controlButton("Update App") { confirmAppUpdate() })
         controls.addView(controlRow)
         topContent.addView(controls, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(3) })
 
@@ -377,6 +379,7 @@ class MainActivity : Activity() {
         dialog: AlertDialog?
     ) {
         val started = System.currentTimeMillis()
+        val timeoutMs = if (operation in setOf("maintenance", "update", "app-update")) 600000L else 180000L
         val poll = object : Runnable {
             override fun run() {
                 val prefs = getSharedPreferences("aster_terminal", MODE_PRIVATE)
@@ -400,9 +403,9 @@ class MainActivity : Activity() {
                         .apply()
                     return
                 }
-                if (System.currentTimeMillis() - started >= 180000L) {
+                if (System.currentTimeMillis() - started >= timeoutMs) {
                     status.text = "No result received from Termux for $operation."
-                    output?.text = "No result received after 3 minutes.\n\nCheck Termux notifications and run Aster Doctor from the app or Termux. Confirm Termux is version 0.109 or newer."
+                    output?.text = "No result received within ${timeoutMs / 60000} minutes.\n\nCheck Termux notifications and run Health Checkup from the app or Termux. Confirm Termux is version 0.109 or newer."
                     return
                 }
                 if (dialog == null || dialog.isShowing) handler.postDelayed(this, 400)
@@ -542,7 +545,7 @@ class MainActivity : Activity() {
                         } else if (dialog.isShowing && checks++ < 360) {
                             handler.postDelayed(this, 500)
                         } else if (dialog.isShowing) {
-                            output.text = "Still running or no response received after 3 minutes. Check Termux notifications and run Aster Doctor."
+                            output.text = "Still running or no response received after 3 minutes. Check Termux notifications and run Health Checkup."
                         }
                     }
                 }

@@ -21,7 +21,7 @@ object TermuxBridge {
 
     private val operations = setOf(
         "start", "stop", "restart", "status", "logs",
-        "update", "check", "doctor", "app-update", "shortcuts", "setup", "notifications-test"
+        "update", "check", "doctor", "health", "maintenance", "app-update", "shortcuts", "setup", "notifications-test"
     )
 
     fun hasPermission(context: Context): Boolean =
@@ -47,6 +47,8 @@ object TermuxBridge {
             "update" -> "bash scripts/update-aster.sh"
             "check" -> "npm test && npm run check"
             "doctor" -> "bash scripts/aster-doctor.sh"
+            "health" -> "bash scripts/aster-health.sh"
+            "maintenance" -> "bash scripts/aster-maintenance.sh"
             "app-update" -> "bash scripts/update-aster-app.sh"
             "shortcuts" -> "bash scripts/install-termux-shortcuts.sh"
             "setup" -> "bash scripts/configure-termux-companion.sh"

@@ -3,12 +3,11 @@ set -Eeuo pipefail
 ROOT="$HOME/Aster"
 STATE_DIR="$HOME/.local/state/aster"
 PID_FILE="$STATE_DIR/aster.pid"
+LOCK_DIR="$STATE_DIR/control.lock"
 LOG_DIR="$ROOT/logs"
 LOG_FILE="$LOG_DIR/aster.log"
 mkdir -p "$STATE_DIR" "$LOG_DIR"
 
-# Validate both the PID and its command line. This avoids trusting a stale PID
-# file after Android/HyperOS kills Termux or the Node process exits unexpectedly.
 pid_is_aster() {
   local pid="$1" command_line state
   [[ "$pid" =~ ^[0-9]+$ ]] || return 1
@@ -19,17 +18,13 @@ pid_is_aster() {
   [[ "$state" != "Z" && "$state" != "X" ]]
 }
 
-find_aster_pid() {
+find_aster_pids() {
   local entry pid
   for entry in /proc/[0-9]*; do
     [ -d "$entry" ] || continue
     pid="${entry##*/}"
-    if pid_is_aster "$pid"; then
-      printf '%s\n' "$pid"
-      return 0
-    fi
+    if pid_is_aster "$pid"; then printf '%s\n' "$pid"; fi
   done
-  return 1
 }
 
 current_aster_pid() {
@@ -38,10 +33,28 @@ current_aster_pid() {
     pid="$(cat "$PID_FILE" 2>/dev/null || true)"
     if pid_is_aster "$pid"; then printf '%s\n' "$pid"; return 0; fi
   fi
-  # Recover the real process if the PID file was lost or became stale.
-  pid="$(find_aster_pid || true)"
+  pid="$(find_aster_pids | head -n 1 || true)"
   if [ -n "$pid" ]; then printf '%s\n' "$pid" > "$PID_FILE"; printf '%s\n' "$pid"; return 0; fi
   rm -f "$PID_FILE"
+  return 1
+}
+
+acquire_control_lock() {
+  local attempt owner
+  for attempt in $(seq 1 20); do
+    if mkdir "$LOCK_DIR" 2>/dev/null; then
+      printf '%s\n' "$$" > "$LOCK_DIR/pid"
+      trap 'if [ "$(cat "$LOCK_DIR/pid" 2>/dev/null || true)" = "$$" ]; then rm -rf "$LOCK_DIR"; fi' EXIT
+      return 0
+    fi
+    owner="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
+    if [[ ! "$owner" =~ ^[0-9]+$ ]] || ! kill -0 "$owner" 2>/dev/null; then
+      rm -rf "$LOCK_DIR"
+      continue
+    fi
+    sleep 0.25
+  done
+  echo "Another Aster service operation is still running. Wait a moment and retry."
   return 1
 }
 
@@ -50,22 +63,29 @@ release_wake_lock() {
 }
 
 start_aster() {
-  local existing
-  if existing="$(current_aster_pid)"; then
-    echo "Aster is already running (PID $existing)."
+  local -a pids=()
+  mapfile -t pids < <(find_aster_pids)
+  if [ "${#pids[@]}" -eq 1 ]; then
+    printf '%s\n' "${pids[0]}" > "$PID_FILE"
+    echo "Aster is already running (PID ${pids[0]})."
     return 0
+  elif [ "${#pids[@]}" -gt 1 ]; then
+    echo "Safety stop: multiple Aster processes are already running: ${pids[*]}"
+    echo "Run Stop once to close the verified Aster processes, then Start again."
+    return 1
   fi
-  if [ ! -f "$ROOT/.env" ]; then echo "Missing $ROOT/.env. Configure the Discord token locally first."; return 1; fi
-  if ! command -v node >/dev/null 2>&1; then echo "Node.js is not installed."; return 1; fi
-  if [ ! -f "$ROOT/src/index.js" ]; then echo "Aster entry point is missing: $ROOT/src/index.js"; return 1; fi
-  if [ ! -d "$ROOT/node_modules" ]; then echo "Dependencies are missing. Run Aster Update first."; return 1; fi
+  rm -f "$PID_FILE"
+  [ -f "$ROOT/.env" ] || { echo "Missing $ROOT/.env. Configure the Discord token locally first."; return 1; }
+  command -v node >/dev/null 2>&1 || { echo "Node.js is not installed."; return 1; }
+  [ -f "$ROOT/src/index.js" ] || { echo "Aster entry point is missing: $ROOT/src/index.js"; return 1; }
+  [ -d "$ROOT/node_modules" ] || { echo "Dependencies are missing. Run Update first."; return 1; }
   if [ -f "$LOG_FILE" ]; then
     local log_size
     log_size="$(wc -c < "$LOG_FILE" 2>/dev/null || echo 0)"
     if [ "$log_size" -gt 5242880 ]; then mv -f "$LOG_FILE" "$LOG_FILE.1"; fi
   fi
   cd "$ROOT"
-  if command -v termux-wake-lock >/dev/null 2>&1; then termux-wake-lock >/dev/null 2>&1 || true; fi
+  command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock >/dev/null 2>&1 || true
   nohup node "$ROOT/src/index.js" >> "$LOG_FILE" 2>&1 < /dev/null &
   local pid=$!
   printf '%s\n' "$pid" > "$PID_FILE"
@@ -83,59 +103,66 @@ start_aster() {
 }
 
 stop_aster() {
-  local pid
-  if ! pid="$(current_aster_pid)"; then
+  local -a pids=()
+  mapfile -t pids < <(find_aster_pids)
+  if [ "${#pids[@]}" -eq 0 ]; then
+    rm -f "$PID_FILE"
     release_wake_lock
     echo "Aster is not running."
     return 0
   fi
-  kill -TERM "$pid" 2>/dev/null || true
-  # Check the actual Node process, not kill -0 alone: a zombie can still pass
-  # kill -0 after it has exited, which previously caused false stop failures.
-  local elapsed=0
-  while [ "$elapsed" -lt 30 ]; do
-    if ! pid_is_aster "$pid"; then
-      rm -f "$PID_FILE"
-      release_wake_lock
-      echo "Aster stopped (PID $pid)."
-      return 0
-    fi
+  echo "Stopping verified Aster process(es): ${pids[*]}"
+  local pid
+  for pid in "${pids[@]}"; do kill -TERM "$pid" 2>/dev/null || true; done
+  local attempt remaining
+  for attempt in $(seq 1 30); do
+    remaining=0
+    for pid in "${pids[@]}"; do pid_is_aster "$pid" && remaining=$((remaining + 1)); done
+    [ "$remaining" -eq 0 ] && break
     sleep 0.5
-    elapsed=$((elapsed + 1))
   done
-  if pid_is_aster "$pid"; then
-    echo "Aster did not exit after SIGTERM. Sending SIGKILL to the verified Aster process."
-    kill -KILL "$pid" 2>/dev/null || true
+  for pid in "${pids[@]}"; do
+    if pid_is_aster "$pid"; then
+      echo "Graceful shutdown timed out for PID $pid; stopping the verified Aster process."
+      kill -KILL "$pid" 2>/dev/null || true
+    fi
+  done
+  sleep 0.5
+  remaining=0
+  for pid in "${pids[@]}"; do pid_is_aster "$pid" && remaining=$((remaining + 1)); done
+  if [ "$remaining" -gt 0 ]; then
+    echo "Aster still has $remaining process(es) after stop."
+    return 1
   fi
-  for _ in 1 2 3 4 5 6; do
-    if ! pid_is_aster "$pid"; then
-      rm -f "$PID_FILE"
-      release_wake_lock
-      echo "Aster stopped (PID $pid)."
-      return 0
-    fi
-    sleep 0.5
-  done
-  echo "Aster is still present after the stop request. Check the Aster log and Termux process state."
-  return 1
+  rm -f "$PID_FILE"
+  release_wake_lock
+  echo "Aster stopped."
 }
 
 status_aster() {
-  local pid
-  if pid="$(current_aster_pid)"; then
-    echo "Aster is running (PID $pid)."
+  local -a pids=()
+  mapfile -t pids < <(find_aster_pids)
+  if [ "${#pids[@]}" -eq 1 ]; then
+    printf '%s\n' "${pids[0]}" > "$PID_FILE"
+    echo "Aster is running (PID ${pids[0]})."
+  elif [ "${#pids[@]}" -gt 1 ]; then
+    echo "WARNING: ${#pids[@]} Aster processes detected: ${pids[*]}"
+    echo "Use Stop to terminate the verified Aster processes, then Start once."
+    return 1
   else
+    rm -f "$PID_FILE"
     release_wake_lock
     echo "Aster is not running."
   fi
 }
 
+acquire_control_lock
 case "${1:-status}" in
   start) start_aster ;;
   stop) stop_aster ;;
   restart) stop_aster && start_aster ;;
   status) status_aster ;;
-  logs) tail -n 100 "$LOG_FILE" 2>/dev/null || echo "No Aster log exists yet." ;;
+  logs) tail -n "${2:-100}" "$LOG_FILE" 2>/dev/null || echo "No Aster log exists yet." ;;
   dashboard) termux-open-url "http://127.0.0.1:8787" ;;
   *) echo "Usage: aster-service.sh {start|stop|restart|status|logs|dashboard}"; exit 2 ;;
 esac
