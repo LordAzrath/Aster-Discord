@@ -77,12 +77,13 @@ function startDashboard({ client, config, getActivity, accessFilePath = null, lo
       servers.push({ id: guild.id, name: guild.name, allowed });
       if (!allowed) continue;
       for (const channel of guild.channels.cache.values()) {
-        if (!channel || channel.isThread?.() || !channel.isTextBased?.()) continue;
-        const permissions = channel.permissionsFor(client.user);
-        const canRead = permissions?.has(PermissionFlagsBits.ViewChannel) && permissions?.has(PermissionFlagsBits.ReadMessageHistory);
-        const canSend = channel.isSendable?.() && permissions?.has(PermissionFlagsBits.SendMessages);
-        if (!canRead && !canSend) continue;
-        channels.push({ id: channel.id, name: channel.name || 'channel', guildId: guild.id, guildName: guild.name, canRead: Boolean(canRead), canSend: Boolean(canSend) });
+        if (!channel) continue;
+        const permissions = channel.permissionsFor?.(client.user);
+        const canRead = Boolean(permissions?.has(PermissionFlagsBits.ViewChannel));
+        const canHistory = Boolean(permissions?.has(PermissionFlagsBits.ReadMessageHistory));
+        const canSend = Boolean(channel.isSendable?.() && permissions?.has(PermissionFlagsBits.SendMessages));
+        if (!canRead) continue;
+        channels.push({ id: channel.id, name: channel.name || 'channel', guildId: guild.id, guildName: guild.name, type: channel.type, parentId: channel.parentId || null, isThread: Boolean(channel.isThread?.()), canRead, canHistory, canSend, canCreateThreads: Boolean(permissions?.has(PermissionFlagsBits.CreatePublicThreads) || permissions?.has(PermissionFlagsBits.CreatePrivateThreads)), canSendInThreads: Boolean(permissions?.has(PermissionFlagsBits.SendMessagesInThreads)), canManage: Boolean(permissions?.has(PermissionFlagsBits.ManageChannels) || permissions?.has(PermissionFlagsBits.ManageThreads)) });
       }
     }
     return {
@@ -179,6 +180,35 @@ function startDashboard({ client, config, getActivity, accessFilePath = null, lo
         return sendJson(res, 500, { error: 'Could not read Aster logs.' });
       }
     }
+    if (req.method === 'GET' && url.pathname === '/api/server') {
+      (async () => {
+        const guildId = url.searchParams.get('guildId') || '';
+        if (!config.allowedGuildIds.includes(guildId) || !client.isReady()) return sendJson(res, 403, { error: 'That server is not allowlisted or Aster is offline.' });
+        const guild = await client.guilds.fetch(guildId);
+        await guild.roles.fetch();
+        await guild.channels.fetch();
+        const me = await guild.members.fetchMe();
+        const roles = [...guild.roles.cache.values()].map(role => ({ id: role.id, name: role.name, color: role.hexColor, position: role.position, hoist: role.hoist, mentionable: role.mentionable, managed: role.managed, permissions: role.permissions.bitfield.toString(), permissionNames: role.permissions.toArray() })).sort((a,b)=>b.position-a.position);
+        const channels = [...guild.channels.cache.values()].map(channel => {
+          const permissions = channel.permissionsFor(me);
+          return { id: channel.id, name: channel.name || 'channel', type: channel.type, parentId: channel.parentId || null, topic: channel.topic || null, nsfw: Boolean(channel.nsfw), position: channel.position ?? 0, archived: Boolean(channel.archived), locked: Boolean(channel.locked), permissions: permissions?.toArray?.() || [], permissionBits: permissions?.bitfield?.toString?.() || '0', overwrites: [...(channel.permissionOverwrites?.cache?.values?.() || [])].map(overwrite=>({id:overwrite.id,type:overwrite.type,allow:overwrite.allow.bitfield.toString(),deny:overwrite.deny.bitfield.toString()})) };
+        });
+        const owner = await guild.fetchOwner().catch(()=>null);
+        sendJson(res, 200, { id:guild.id, name:guild.name, description:guild.description || null, icon:guild.iconURL({size:256}) || null, banner:guild.bannerURL({size:512}) || null, splash:guild.splashURL({size:512}) || null, ownerId:guild.ownerId, ownerTag:owner?.user?.tag || null, memberCount:guild.memberCount, preferredLocale:guild.preferredLocale, verificationLevel:guild.verificationLevel, explicitContentFilter:guild.explicitContentFilter, mfaLevel:guild.mfaLevel, premiumTier:guild.premiumTier, premiumSubscriptionCount:guild.premiumSubscriptionCount, vanityURLCode:guild.vanityURLCode || null, roles, channels, botPermissions:me.permissions.toArray(), botPermissionBits:me.permissions.bitfield.toString() });
+      })().catch(error=>sendJson(res,400,{error:error.message||'Could not inspect server.'}));
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/member') {
+      (async () => {
+        const guildId=url.searchParams.get('guildId')||'', userId=url.searchParams.get('userId')||'';
+        if(!config.allowedGuildIds.includes(guildId)||!/^\\d{17,20}$/.test(userId)) return sendJson(res,400,{error:'Choose an allowlisted server and a valid Discord user ID.'});
+        const guild=await client.guilds.fetch(guildId);
+        const member=await guild.members.fetch(userId);
+        const user=member.user;
+        sendJson(res,200,{id:user.id,username:user.username,globalName:user.globalName||null,tag:user.tag,nickname:member.nickname||null,displayName:member.displayName,avatar:user.displayAvatarURL({size:512}),guildAvatar:member.displayAvatarURL({size:512})||null,banner:user.bannerURL?.({size:512})||null,bot:user.bot,system:user.system,createdAt:user.createdAt?.toISOString?.()||null,joinedAt:member.joinedAt?.toISOString?.()||null,premiumSince:member.premiumSince?.toISOString?.()||null,roles:member.roles.cache.filter(r=>r.id!==guild.id).map(r=>({id:r.id,name:r.name,permissions:r.permissions.toArray()})),permissions:member.permissions.toArray(),communicationDisabledUntil:member.communicationDisabledUntil?.toISOString?.()||null,flags:user.flags?.toArray?.()||[],bio:null,bioAvailability:'Discord does not expose user About Me/bio to ordinary bots through the standard bot API.'});
+      })().catch(error=>sendJson(res,404,{error:error.message||'Could not find that server member. The member may not be accessible to Aster.'}));
+      return;
+    }
     if (req.method === 'GET' && url.pathname === '/api/messages') {
       (async () => {
         const channelId = url.searchParams.get('channelId') || '';
@@ -202,7 +232,7 @@ function startDashboard({ client, config, getActivity, accessFilePath = null, lo
       })().catch((error) => sendJson(res, 400, { error: error.message || 'Could not load channel messages.' }));
       return;
     }
-    if (req.method === 'POST' && ['/api/send','/api/reply','/api/react','/api/admin/access'].includes(url.pathname)) {
+    if (req.method === 'POST' && ['/api/send','/api/reply','/api/react','/api/admin/access','/api/forum/post','/api/thread/create','/api/thread/manage','/api/message/edit'].includes(url.pathname)) {
       if (!validOrigin(req)) { sendJson(res, 403, { error: 'Request origin rejected.' }); return; }
       if (!rateLimit(req, res)) return;
       if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) { sendJson(res, 415, { error: 'Requests must use application/json.' }); return; }
@@ -225,10 +255,45 @@ function startDashboard({ client, config, getActivity, accessFilePath = null, lo
           persistAccess();
           return sendJson(res, 200, { ok: true, authorisedUsers: config.authorisedUserIds, allowedGuildIds: config.allowedGuildIds });
         }
+        if (url.pathname === '/api/thread/manage') {
+          const threadId=String(body.threadId||''), action=String(body.action||''), name=String(body.name||'').trim();
+          const thread=await client.channels.fetch(threadId);
+          if(!thread?.isThread?.()||!thread.guildId||!config.allowedGuildIds.includes(thread.guildId)) return sendJson(res,403,{error:'That thread is unavailable or not in an allowlisted server.'});
+          const perms=thread.permissionsFor(client.user);
+          if(action==='rename'){if(!perms?.has(PermissionFlagsBits.ManageThreads)||!name||name.length>100)return sendJson(res,403,{error:'Manage Threads permission and a name of 1–100 characters are required.'});await thread.setName(name);}
+          else if(action==='archive'){if(!perms?.has(PermissionFlagsBits.ManageThreads))return sendJson(res,403,{error:'Aster needs Manage Threads permission.'});await thread.setArchived(true);}
+          else if(action==='unarchive'){if(!perms?.has(PermissionFlagsBits.ManageThreads))return sendJson(res,403,{error:'Aster needs Manage Threads permission.'});await thread.setArchived(false);}
+          else if(action==='lock'||action==='unlock'){if(!perms?.has(PermissionFlagsBits.ManageThreads))return sendJson(res,403,{error:'Aster needs Manage Threads permission.'});await thread.setLocked(action==='lock');}
+          else return sendJson(res,400,{error:'Unknown thread action.'});
+          return sendJson(res,200,{ok:true,threadId,action});
+        }
         const channelId = String(body.channelId || ''), content = String(body.content || '').trim(), messageId = String(body.messageId || '');
         if (!channelId || !client.isReady()) return sendJson(res, 400, { error: 'Choose a channel while Aster is connected.' });
         const channel = await client.channels.fetch(channelId);
-        if (!channel || !channel.isTextBased() || !channel.guildId || !config.allowedGuildIds.includes(channel.guildId)) return sendJson(res, 403, { error: 'This channel is not in an allowlisted server.' });
+        if (!channel || !channel.guildId || !config.allowedGuildIds.includes(channel.guildId)) return sendJson(res, 403, { error: 'This channel is not in an allowlisted server.' });
+        if (url.pathname === '/api/thread/create' || url.pathname === '/api/forum/post') {
+          const name=String(body.name||'').trim();
+          if(!name||name.length>100)return sendJson(res,400,{error:'Thread or forum post title must be 1–100 characters.'});
+          const perms=channel.permissionsFor(client.user);
+          const isForum=channel.type===15;
+          if(url.pathname==='/api/forum/post'&&!isForum)return sendJson(res,400,{error:'Select a Forum channel to create a forum post.'});
+          if(url.pathname==='/api/thread/create'&&(isForum||!channel.isTextBased?.()))return sendJson(res,400,{error:'Select a regular text or announcement channel to create a thread.'});
+          if(!perms?.has(isForum?PermissionFlagsBits.SendMessages:PermissionFlagsBits.CreatePublicThreads))return sendJson(res,403,{error:isForum?'Aster needs Send Messages permission in this Forum.':'Aster needs Create Public Threads permission.'});
+          const messageContent=String(body.content||'').trim();
+          if(messageContent.length>2000)return sendJson(res,400,{error:'Thread starter content must be 2,000 characters or fewer.'});
+          if(!messageContent)return sendJson(res,400,{error:'Add a starter message for the thread.'});
+          const created=await channel.threads.create({name,message:{content:messageContent,allowedMentions:{parse:[]}},autoArchiveDuration:[60,1440,4320,10080].includes(Number(body.autoArchiveDuration))?Number(body.autoArchiveDuration):1440,reason:'Created from the local Aster dashboard'});
+          return sendJson(res,200,{ok:true,threadId:created.id,name:created.name,url:'https://discord.com/channels/'+channel.guildId+'/'+created.id});
+        }
+        if (url.pathname === '/api/message/edit') {
+          if(!messageId||!channel.isTextBased?.()||!channel.messages)return sendJson(res,400,{error:'Choose a message in a text channel.'});
+          const target=await channel.messages.fetch(messageId);
+          if(target.author?.id!==client.user.id)return sendJson(res,403,{error:'Aster can only edit messages it authored.'});
+          if(!content||content.length>2000)return sendJson(res,400,{error:'Edited message must contain 1–2,000 characters.'});
+          await target.edit({content,allowedMentions:{parse:[]}});
+          return sendJson(res,200,{ok:true,messageId});
+        }
+        if (!channel.isTextBased?.()) return sendJson(res,400,{error:'This channel does not support text messages.'});
         if (url.pathname === '/api/react') {
           const emoji = String(body.emoji || '').trim();
           if (!messageId || !emoji || emoji.length > 100 || !channel.messages) return sendJson(res, 400, { error: 'Choose a message and a valid emoji.' });
