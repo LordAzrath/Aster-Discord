@@ -12,6 +12,7 @@ const { loadConfig } = require('./config');
 const readline = require('node:readline');
 const { startDashboard } = require('./dashboard');
 const { createNativeNotificationBridge } = require('./services/native-notification-bridge');
+const { createDiscordService } = require('./services/discord-service');
 
 const activity = [];
 const replyTargetCache = new Map();
@@ -36,6 +37,7 @@ const client = new Client({
   ],
   partials: [Partials.Message, Partials.Channel, Partials.Reaction]
 });
+const discordService = createDiscordService({ client, config });
 
 function isAuthorised(interaction) {
   if (config.authorisedUserIds.length === 0) return false;
@@ -293,20 +295,12 @@ function startTerminalConsole() {
         } else if (message.length > 2000) {
           console.log('Discord messages must be 2,000 characters or fewer.');
         } else {
-          const channel = await client.channels.fetch(channelId);
-          if (!channel || !channel.isTextBased() || !channel.isSendable() || !channel.messages || !channel.permissionsFor(client.user)?.has(PermissionFlagsBits.SendMessages)) {
-            console.log('That channel is unavailable or cannot receive replies.');
-          } else if (!channel.guildId || !config.allowedGuildIds.includes(channel.guildId)) {
-            console.log('Reply blocked: that channel is not in an allowlisted server.');
-          } else {
-            const target = await channel.messages.fetch(messageId);
-            const sent = await channel.send({
-              content: message,
-              reply: { messageReference: target.id },
-              allowedMentions: { parse: [], repliedUser: false }
-            });
-            console.log(`Replied to ${target.id}. New message: ${sent.id}`);
-          }
+          const sent = await discordService.sendMessage({
+            channelId,
+            content: message,
+            replyToMessageId: messageId
+          });
+          console.log(`Replied to ${messageId}. New message: ${sent.id}`);
         }
       } else if (command === 'send') {
         const channelId = args.shift();
@@ -318,15 +312,8 @@ function startTerminalConsole() {
         } else if (message.length > 2000) {
           console.log('Discord messages must be 2,000 characters or fewer.');
         } else {
-          const channel = await client.channels.fetch(channelId);
-          if (!channel || !channel.isTextBased() || !channel.isSendable() || !channel.permissionsFor(client.user)?.has(PermissionFlagsBits.SendMessages)) {
-            console.log('That channel is unavailable or cannot receive messages.');
-          } else if (!channel.guildId || !config.allowedGuildIds.includes(channel.guildId)) {
-            console.log('Sending is blocked: that channel is not in an allowlisted server.');
-          } else {
-            const sent = await channel.send({ content: message, allowedMentions: { parse: [] } });
-            console.log(`Sent message ${sent.id} to #${channel.name}.`);
-          }
+          const sent = await discordService.sendMessage({ channelId, content: message });
+          console.log(`Sent message ${sent.id}.`);
         }
       } else if (command === 'quit' || command === 'exit') {
         terminal.close();
@@ -372,7 +359,7 @@ process.on('SIGTERM', () => {
   process.exit(0);
 });
 
-const dashboard = startDashboard({ client, config, getActivity: () => activity.slice(-100).reverse() });
+const dashboard = startDashboard({ client, config, discordService, getActivity: () => activity.slice(-100).reverse() });
 
 startTerminalConsole();
 client.login(config.token).catch((error) => {
