@@ -270,7 +270,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
         const items = [...messages.values()].reverse().map((message) => ({
           id: message.id, author: message.member?.displayName || message.author?.username || 'Unknown',
           authorId: message.author?.id || null, bot: Boolean(message.author?.bot),
-          content: String(message.content || '').slice(0, 4000), time: new Date(message.createdTimestamp || Date.now()).toLocaleString(),
+          content: String(message.content || '').slice(0, 4000), createdAt: new Date(message.createdTimestamp || Date.now()).toISOString(), time: new Date(message.createdTimestamp || Date.now()).toLocaleString(),
           attachments: [...(message.attachments?.values?.() || [])].slice(0, 5).map((item) => ({ name: item.name, url: item.url, contentType: item.contentType || null })),
           embeds: [...(message.embeds || [])].slice(0, 5).map((embed) => ({ title: embed.title || '', description: String(embed.description || '').slice(0, 1200), url: embed.url || '', type: embed.data?.type || 'rich', image: embed.image?.url || embed.thumbnail?.url || '' })),
           reactions: [...(message.reactions?.cache?.values?.() || [])].slice(0, 20).map((reaction) => ({ emoji: reaction.emoji.id ? '<:' + reaction.emoji.name + ':' + reaction.emoji.id + '>' : reaction.emoji.name, count: reaction.count || 0, me: Boolean(reaction.me) })),
