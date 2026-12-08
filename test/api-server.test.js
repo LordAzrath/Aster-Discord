@@ -12,16 +12,32 @@ const COMPANION_TOKEN = 'b'.repeat(64);
 const GUILD_ID = '12345678901234567';
 const CHANNEL_ID = '23456789012345678';
 const MESSAGE_ID = '34567890123456789';
+const MEMBER_ID = '45678901234567890';
+const ROLE_ID = '56789012345678901';
 
 function harness() {
   const calls = [];
   const channel = {
     id: CHANNEL_ID, guildId: GUILD_ID, name: 'general', type: 0, parentId: null,
-    permissionsFor: () => ({ has: () => true }),
+    permissionsFor: () => ({ has: () => true, bitfield: 1024n }),
+    permissionOverwrites: { cache: new Map([[ROLE_ID, { id: ROLE_ID, type: 0, allow: { bitfield: 8n }, deny: { bitfield: 0n } }]]) },
     isTextBased: () => true
+  };
+  const role = { id: ROLE_ID, name: 'Moderator', position: 2, hexColor: '#123456', hoist: true, mentionable: false, managed: false, permissions: { bitfield: 8n } };
+  const member = {
+    id: MEMBER_ID, nickname: 'TestNick', displayName: 'TestNick', joinedAt: new Date('2026-01-01T00:00:00Z'),
+    displayAvatarURL: () => 'https://cdn.example/avatar.png',
+    roles: { cache: new Map([[ROLE_ID, role]]) },
+    user: {
+      id: MEMBER_ID, username: 'test-user', globalName: 'Test User', bot: false, accentColor: 123,
+      displayAvatarURL: () => 'https://cdn.example/user-avatar.png',
+      bannerURL: () => 'https://cdn.example/banner.png'
+    }
   };
   const guild = {
     id: GUILD_ID, name: 'Allowed server', memberCount: 4, description: 'Test guild',
+    roles: { cache: new Map([[ROLE_ID, role]]), fetch: async () => new Map([[ROLE_ID, role]]) },
+    members: { fetch: async (id) => id === MEMBER_ID ? member : Promise.reject(new Error('Unknown Member')) },
     channels: { fetch: async () => new Map([[CHANNEL_ID, channel]]) }
   };
   const client = {
@@ -173,4 +189,25 @@ test('REST and MCP use separate proposal credentials while Companion alone can a
   });
   assert.equal(denied.status, 403);
   assert.equal(calls.length, 0);
+});
+
+test('API exposes allowlisted roles, individual member profile fields and channel permissions', async (t) => {
+  const { base, mcp } = await setup(t);
+  const roles = await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/roles', { headers: mcp });
+  assert.equal((await roles.json()).roles[0].name, 'Moderator');
+
+  const member = await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/members/' + MEMBER_ID, { headers: mcp });
+  const profile = await member.json();
+  assert.equal(profile.username, 'test-user');
+  assert.equal(profile.nickname, 'TestNick');
+  assert.equal(profile.avatarUrl, 'https://cdn.example/avatar.png');
+  assert.equal(profile.userAvatarUrl, 'https://cdn.example/user-avatar.png');
+
+  const permissions = await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID + '/permissions', { headers: mcp });
+  const data = await permissions.json();
+  assert.equal(data.effectivePermissions, '1024');
+  assert.equal(data.permissionOverwrites[0].name, 'Moderator');
+
+  const memberPermissions = await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID + '/permissions?memberId=' + MEMBER_ID, { headers: mcp });
+  assert.equal((await memberPermissions.json()).subject.type, 'member');
 });
