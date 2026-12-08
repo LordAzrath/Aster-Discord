@@ -17,7 +17,9 @@ function startDashboard({ client, config, getActivity, accessFilePath = null, lo
   const logsPath = logDirectory || path.join(root, 'logs');
   const staticAssets = new Map([
     ['/dashboard.css', { path: path.join(root, 'public', 'dashboard.css'), type: 'text/css; charset=utf-8' }],
-    ['/dashboard.js', { path: path.join(root, 'public', 'dashboard.js'), type: 'text/javascript; charset=utf-8' }]
+    ['/dashboard.js', { path: path.join(root, 'public', 'dashboard.js'), type: 'text/javascript; charset=utf-8' }],
+    ['/sw.js', { path: path.join(root, 'public', 'sw.js'), type: 'text/javascript; charset=utf-8' }],
+    ['/aster-icon.svg', { path: path.join(root, 'public', 'aster-icon.svg'), type: 'image/svg+xml' }]
   ]);
   const rateLimits = new Map();
 
