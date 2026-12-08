@@ -17,8 +17,15 @@ function startDashboard({ client, config, discordService = createDiscordService(
   const accessPath = accessFilePath || path.join(root, 'data', 'access-control.json');
   const logsPath = logDirectory || path.join(root, 'logs');
   const notificationSettingsFile = notificationSettingsPath || path.join(root, 'data', 'notification-settings.json');
+  let notificationSettingsLoaded = false;
   if (eventEngine) {
-    try { eventEngine.setPreferences(JSON.parse(fs.readFileSync(notificationSettingsFile, 'utf8'))); } catch { /* Use safe defaults when no settings file exists. */ }
+    try {
+      const savedPreferences = JSON.parse(fs.readFileSync(notificationSettingsFile, 'utf8'));
+      if (savedPreferences && typeof savedPreferences === 'object' && !Array.isArray(savedPreferences)) {
+        eventEngine.setPreferences(savedPreferences);
+        notificationSettingsLoaded = true;
+      }
+    } catch { /* Use safe defaults when no valid settings file exists. */ }
   }
   const staticAssets = new Map([
     ['/dashboard.css', { path: path.join(root, 'public', 'dashboard.css'), type: 'text/css; charset=utf-8' }],
@@ -144,7 +151,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
       return;
     }
     if (req.method === 'GET' && url.pathname === '/api/notification-settings') {
-      sendJson(res, 200, { categories: eventEngine?.getPreferences?.() || {}, saved: fs.existsSync(notificationSettingsFile) });
+      sendJson(res, 200, { categories: eventEngine?.getPreferences?.() || {}, saved: notificationSettingsLoaded });
       return;
     }
     if (req.method === 'GET' && url.pathname === '/api/events') {
@@ -289,12 +296,23 @@ function startDashboard({ client, config, discordService = createDiscordService(
       readBody(req).then(body => {
         if (!eventEngine) return sendJson(res, 503, { error: 'Notification preferences are unavailable.' });
         if (!body.categories || typeof body.categories !== 'object' || Array.isArray(body.categories)) return sendJson(res, 400, { error: 'Notification categories must be an object of true/false values.' });
-        const categories = eventEngine.setPreferences(body.categories);
+        const current = eventEngine.getPreferences();
+        for (const [key, value] of Object.entries(body.categories)) {
+          if (!Object.hasOwn(current, key) || typeof value !== 'boolean') return sendJson(res, 400, { error: 'Unknown notification category or non-boolean preference: ' + String(key).slice(0, 60) });
+        }
+        const categories = { ...current, ...body.categories };
         fs.mkdirSync(path.dirname(notificationSettingsFile), { recursive: true, mode: 0o700 });
+        fs.chmodSync(path.dirname(notificationSettingsFile), 0o700);
         const temporary = notificationSettingsFile + '.' + process.pid + '.tmp';
-        fs.writeFileSync(temporary, JSON.stringify(categories, null, 2) + '\n', { mode: 0o600, flag: 'w' });
-        fs.chmodSync(temporary, 0o600);
-        fs.renameSync(temporary, notificationSettingsFile);
+        try {
+          fs.writeFileSync(temporary, JSON.stringify(categories, null, 2) + '\n', { mode: 0o600, flag: 'w' });
+          fs.chmodSync(temporary, 0o600);
+          fs.renameSync(temporary, notificationSettingsFile);
+        } finally {
+          if (fs.existsSync(temporary)) fs.unlinkSync(temporary);
+        }
+        eventEngine.setPreferences(categories);
+        notificationSettingsLoaded = true;
         const enabledCount = Object.values(categories).filter(Boolean).length;
         sendJson(res, 200, { ok: true, saved: true, categories, enabledCount, disabledCount: Object.keys(categories).length - enabledCount, savedAt: new Date().toISOString() });
       }).catch(error => sendJson(res, 400, { error: error.message || 'Could not save notification preferences.' }));
