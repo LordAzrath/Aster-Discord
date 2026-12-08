@@ -4,7 +4,7 @@
   <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="3.2" result="blur"/><feColorMatrix in="blur" type="matrix" values="0 0 0 0 .12 0 0 0 0 .38 0 0 0 0 1 0 0 0 .9 0" result="blue"/><feMerge><feMergeNode in="blue"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 </defs>
 <rect width="128" height="128" rx="30" fill="url(#bg)"/>
-<path d="M64 20 C68 44 84 60 108 64 C84 68 68 84 64 108 C60 84 44 68 20 64 C44 60 60 44 64 20Z" fill="none" stroke="#397BFF" stroke-width="5" opacity=".5" filter="url(#glow)"/>
-<path d="M64 20 C68 44 84 60 108 64 C84 68 68 84 64 108 C60 84 44 68 20 64 C44 60 60 44 64 20Z" fill="none" stroke="#fff" stroke-width="2.3" stroke-linejoin="round" filter="url(#glow)"/>
-<path d="M64 50 C67 60 68 61 78 64 C68 67 67 68 64 78 C61 68 60 67 50 64 C60 61 61 60 64 50Z" fill="#C5EEFF"/>
+<path d="M64 40 C66 54 74 62 88 64 C74 66 66 74 64 88 C62 74 54 66 40 64 C54 62 62 54 64 40Z" fill="none" stroke="#397BFF" stroke-width="5" opacity=".5" filter="url(#glow)"/>
+<path d="M64 40 C66 54 74 62 88 64 C74 66 66 74 64 88 C62 74 54 66 40 64 C54 62 62 54 64 40Z" fill="none" stroke="#fff" stroke-width="2.3" stroke-linejoin="round" filter="url(#glow)"/>
+<path d="M64 58 C65 62 66 63 70 64 C66 65 65 66 64 70 C63 66 62 65 58 64 C62 63 63 62 64 58Z" fill="#C5EEFF"/>
 </svg>
