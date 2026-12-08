@@ -75,6 +75,7 @@ class MainActivity : Activity() {
         toolbar.addView(toolbarButton("Access") { openNotificationAccess() })
         toolbar.addView(toolbarButton("Send alert") { showNotificationComposer() })
         toolbar.addView(toolbarButton("Browser") { openDashboardInBrowser() })
+        toolbar.addView(toolbarButton("Floating") { startFloatingDashboard() })
         root.addView(toolbar)
 
         val controls = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; setBackgroundColor(Color.rgb(8, 19, 38)) }
@@ -279,8 +280,32 @@ class MainActivity : Activity() {
     }
 
     private fun openNotificationAccess() {
-        try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-        catch (_: Exception) { Toast.makeText(this, "Open Android Settings → Notifications → Device & app notifications → Aster Companion.", Toast.LENGTH_LONG).show() }
+        AlertDialog.Builder(this)
+            .setTitle("Notification access")
+            .setMessage("Aster can collect notifications from Discord and Termux into its private inbox. Android requires notification access. The app filters to those two packages and keeps at most 100 recent entries on this device. It does not upload them.")
+            .setNegativeButton("Not now", null)
+            .setPositiveButton("Open settings") { _, _ ->
+                try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                catch (_: Exception) { Toast.makeText(this, "Open Android Settings → Notifications → Device & app notifications → Aster Companion.", Toast.LENGTH_LONG).show() }
+            }.show()
+    }
+
+    private fun startFloatingDashboard() {
+        if (!Settings.canDrawOverlays(this)) {
+            AlertDialog.Builder(this).setTitle("Floating dashboard permission")
+                .setMessage("Android requires permission to display the floating Aster panel over other apps.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Open settings") { _, _ ->
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                }.show()
+            return
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(Intent(this, FloatingDashboardService::class.java))
+            else startService(Intent(this, FloatingDashboardService::class.java))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Could not open floating dashboard. Check notification permission.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun sendTestNotification() = showNotificationComposer()
