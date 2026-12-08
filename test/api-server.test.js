@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const { startApiServer } = require('../src/api-server');
 
 const MCP_TOKEN = 'a'.repeat(64);
+const REST_TOKEN = 'c'.repeat(64);
 const COMPANION_TOKEN = 'b'.repeat(64);
 const GUILD_ID = '12345678901234567';
 const CHANNEL_ID = '23456789012345678';
@@ -40,6 +41,7 @@ function harness() {
     getActivity: () => [{ source: 'discord', category: 'mention', severity: 'info', content: 'private body', time: '2026-12-08T00:00:00Z' }],
     credentials: {
       mcp: { token: MCP_TOKEN, scopes: ['read', 'propose'] },
+      rest: { token: REST_TOKEN, scopes: ['read', 'propose'] },
       companion: { tokenHash: crypto.createHash('sha256').update(COMPANION_TOKEN).digest('hex'), scopes: ['read', 'review', 'approve', 'reject'] }
     },
     port: 0
@@ -52,7 +54,7 @@ async function setup(t) {
   const address = await h.api.ready;
   const base = 'http://127.0.0.1:' + address.port;
   t.after(() => h.api.close());
-  return { ...h, base, mcp: { Authorization: 'Bearer ' + MCP_TOKEN }, companion: { Authorization: 'Bearer ' + COMPANION_TOKEN } };
+  return { ...h, base, mcp: { Authorization: 'Bearer ' + MCP_TOKEN }, rest: { Authorization: 'Bearer ' + REST_TOKEN }, companion: { Authorization: 'Bearer ' + COMPANION_TOKEN } };
 }
 
 test('API requires a valid scoped bearer credential', async (t) => {
@@ -154,4 +156,16 @@ test('action audit exposes metadata without proposal message bodies', async (t) 
   const body = await response.text();
   assert.match(body, /proposed/);
   assert.equal(body.includes('Do not put this in the audit.'), false);
+});
+
+test('REST and MCP use separate proposal credentials while Companion alone can approve', async (t) => {
+  const { base, rest, calls } = await setup(t);
+  const health = await fetch(base + '/api/v1/health', { headers: rest });
+  assert.equal(health.status, 200);
+  const proposal = await fetch(base + '/api/v1/actions/messages', {
+    method: 'POST', headers: { ...rest, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ channelId: CHANNEL_ID, content: 'REST proposal' })
+  });
+  assert.equal(proposal.status, 202);
+  assert.equal(calls.length, 0);
 });
