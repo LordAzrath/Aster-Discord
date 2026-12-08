@@ -662,7 +662,7 @@ class MainActivity : Activity() {
         }
         status.text = "Connecting Aster Companion polling…"
         val output = TextView(this).apply {
-            text = "Saving the local notification bridge token in ~/Aster…"
+            text = "Saving the Companion polling token in ~/Aster…"
             textSize = 12f
             typeface = android.graphics.Typeface.MONOSPACE
             setTextColor(0xFFDCEBFF.toInt())
