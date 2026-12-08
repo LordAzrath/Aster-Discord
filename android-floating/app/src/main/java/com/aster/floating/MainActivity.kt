@@ -112,12 +112,15 @@ class MainActivity : Activity() {
         })
         hero.addView(brandText, LinearLayout.LayoutParams(0, -2, 1f))
         hero.addView(TextView(this).apply {
-            text = "✧"
-            textSize = 24f
-            setTextColor(0xFF9CCBFF.toInt())
+            text = "LOCAL"
+            textSize = 9f
+            letterSpacing = 0.1f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(0xFFB9DFFF.toInt())
             gravity = Gravity.CENTER
-            contentDescription = "Aster"
-        }, LinearLayout.LayoutParams(dp(30), dp(42)))
+            background = roundedSurface(0xFF0B1C35.toInt(), 0xFF315B91.toInt(), 9)
+            contentDescription = "Local device service"
+        }, LinearLayout.LayoutParams(dp(52), dp(30)))
         root.addView(hero, LinearLayout.LayoutParams(-1, dp(82)).apply { bottomMargin = dp(8) })
 
         status = TextView(this).apply {
@@ -443,7 +446,7 @@ class MainActivity : Activity() {
         }
         val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = android.app.Notification.Builder(this, "aster-activity")
-            .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(text)
+            .setSmallIcon(R.drawable.aster_notification_icon).setContentTitle(title).setContentText(text)
             .setStyle(android.app.Notification.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build()
         getSystemService(NotificationManager::class.java).notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
         Toast.makeText(this, "Notification sent.", Toast.LENGTH_SHORT).show()
