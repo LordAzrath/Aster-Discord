@@ -48,10 +48,16 @@ function startApiServer({
   function authenticate(req, scope) {
     const header = String(req.headers.authorization || '');
     if (!/^Bearer\s+[a-f0-9]{64}$/i.test(header)) return null;
-    const supplied = Buffer.from(header.replace(/^Bearer\s+/i, '').toLowerCase());
+    const suppliedToken = header.replace(/^Bearer\\s+/i, '').toLowerCase();
     for (const [clientName, entry] of Object.entries(auth)) {
-      if (!entry || typeof entry.token !== 'string') continue;
-      const expected = Buffer.from(entry.token);
+      if (!entry) continue;
+      const expectedValue = typeof entry.token === 'string' ? entry.token : entry.tokenHash;
+      if (typeof expectedValue !== 'string') continue;
+      const candidateValue = typeof entry.token === 'string'
+        ? suppliedToken
+        : crypto.createHash('sha256').update(suppliedToken).digest('hex');
+      const supplied = Buffer.from(candidateValue);
+      const expected = Buffer.from(expectedValue);
       if (supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected)) {
         return Array.isArray(entry.scopes) && entry.scopes.includes(scope) ? clientName : false;
       }
