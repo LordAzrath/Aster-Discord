@@ -72,7 +72,7 @@ Logs are stored at `~/Aster/logs/aster.log`. The process manager uses a Termux w
 
 ## Android app
 
-The companion app is version 0.9.8 (version code 21). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
+The companion app is version 1.0.1 (version code 23). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
 
 The Android companion is named **Aster Companion App**. Opening the app no longer starts or restarts Aster automatically; use **Start** when you want to run the bot. The main app now gives the embedded dashboard the full available space by default; open **Show controls** to access the native control panel. The browser and floating dashboard remain optional.
 
@@ -149,11 +149,13 @@ Standalone shell commands include `Aster` (enter the project folder), `Aster Run
 
 Termux:Widget entries deliberately use prefix-free labels: Open, Update, Run, Start, Stop, Restart, Status, Logs, Dashboard, Diagnose, Check, App Update, Companion Setup, Boot Setup and Shortcuts. The installer removes legacy `Aster *` filenames from `~/.shortcuts`; refresh the Termux:Widget widget after installation.
 
-## Direct native notifications
+## Companion polling notifications
 
-Aster mention/reply alerts are now sent from the Aster Companion Android app, not through `termux-notification`. The Android notification listener hosts a loopback-only HTTP endpoint on 127.0.0.1:8789, authenticated with a random 256-bit token. The token is stored in Companion private preferences and in `~/Aster/.aster-notify-token` with owner-only file permissions. The Node bot sends a small local HTTP request directly when an alert occurs; the Android app posts the notification under its own app identity. The bridge rate-limits notifications, caps request size, and does not expose a LAN interface.
+Aster queues notification events in a bounded in-memory queue and serves them through authenticated endpoints on its existing loopback-only dashboard at `127.0.0.1:8787`. Companion polls every five seconds while its user-enabled foreground service is active, posts Android notifications under the Aster Companion identity, and acknowledges delivered event IDs. The queue is memory-only: message bodies are not written to persistent storage by this delivery path.
 
-One-time setup: grant Aster Companion notification access and Android notification permission, then tap **Connect alerts** in Companion. This sends the random token to Termux through the existing RUN_COMMAND permission. Aster must be running and Companion's notification listener must be enabled for direct delivery. Use **Test alerts** in the native control panel to run the authenticated health check and send a test through the same 127.0.0.1:8789 bridge used for real alerts. The test reports a missing token, unavailable listener, disabled Android notification permission/channel, or failed delivery rather than silently claiming success. No Shizuku permission is required for these functions.
+One-time setup: grant Android notification permission, then tap **Connect alerts** in Companion. The app creates a random 256-bit bearer token, stores it in private preferences, and sends it to Termux through the existing RUN_COMMAND permission. Termux saves the token to `~/Aster/.aster-notify-token` with mode 600. No Android Notification Access permission or Shizuku setup is required for Aster alerts. The foreground service displays an ongoing **Aster alerts are active** notification while polling; use its **Stop alerts** action or the Companion control to pause it. If Aster is stopped, Companion retries with backoff and resumes when the local dashboard returns.
+
+Use **Test alerts** to add a test event to the same queue used by real DMs, mentions and replies. Delivery is near-real-time while the foreground service and Aster are running; Android battery controls can still affect service availability. The previous notification-listener bridge remains only for the optional private inbox and is no longer part of Aster's alert-delivery path.
 
 
 ## Discord reactions and rich messages (0.9.6)
