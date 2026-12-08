@@ -25,7 +25,7 @@ class AsterWidgetProvider : AppWidgetProvider() {
         views.setOnClickPendingIntent(R.id.widget_stop, pending(context, ACTION_STOP, 2))
         views.setOnClickPendingIntent(R.id.widget_dashboard, pending(context, ACTION_DASHBOARD, 3))
         views.setOnClickPendingIntent(R.id.widget_brand, pending(context, ACTION_OPEN, 4))
-        views.setTextViewText(R.id.widget_status, if (TermuxBridge.hasPermission(context)) "Local control ready" else "Setup required · tap Aster")
+        views.setTextViewText(R.id.widget_status, if (TermuxBridge.hasPermission(context)) "Termux bridge ready" else "Setup needed · tap Aster")
         return views
     }
 
