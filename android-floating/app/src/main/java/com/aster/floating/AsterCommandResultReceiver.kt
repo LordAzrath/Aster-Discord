@@ -19,7 +19,7 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
 
         var apiCredentialStored = false
         if (operation == "api-connect" && bundle != null && exitCode == 0 && internalError == 0 && error.isBlank()) {
-            val candidate = stdout.trim()
+            val candidate = stdout.lineSequence().map { it.trim() }.lastOrNull { it.matches(Regex("[a-f0-9]{64}")) }.orEmpty()
             if (candidate.matches(Regex("[a-f0-9]{64}"))) {
                 try {
                     AsterSecretStore.put(context, "companion_api_token", candidate)
@@ -32,7 +32,7 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
 
         val output = if (operation == "api-connect") {
             if (apiCredentialStored) {
-                "Companion API credential received and stored in private app preferences. The credential was not displayed."
+                "Companion API credential received and encrypted with Android Keystore. The credential was not displayed."
             } else {
                 "Could not securely retrieve the Companion API credential. Start Aster once in Termux, then retry Connect API."
             }
