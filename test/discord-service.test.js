@@ -9,11 +9,13 @@ function fixture({ allowed = true, canSend = true, canReact = true } = {}) {
   const sent = [];
   const reactions = [];
   const edits = [];
+  const deleted = [];
   const target = {
     id: '11111111111111111',
     author: { id: 'aster-user' },
     react: async (emoji) => reactions.push(emoji),
-    edit: async (payload) => edits.push(payload)
+    edit: async (payload) => edits.push(payload),
+    delete: async () => deleted.push(true)
   };
   const channel = {
     id: '22222222222222222',
@@ -35,7 +37,7 @@ function fixture({ allowed = true, canSend = true, canReact = true } = {}) {
     channels: { fetch: async () => channel }
   };
   const config = { allowedGuildIds: allowed ? [channel.guildId] : ['33333333333333333'] };
-  return { service: createDiscordService({ client, config }), sent, reactions, edits, channel };
+  return { service: createDiscordService({ client, config }), sent, reactions, edits, deleted, channel };
 }
 
 test('shared Discord service sends only to allowlisted channels and suppresses mentions', async () => {
@@ -79,4 +81,15 @@ test('shared Discord service edits only messages authored by Aster', async () =>
   const f = fixture();
   await f.service.editOwnMessage({ channelId: f.channel.id, messageId: '11111111111111111', content: 'Updated' });
   assert.deepEqual(f.edits[0], { content: 'Updated', allowedMentions: { parse: [] } });
+});
+
+test('shared Discord service deletes only messages authored by Aster', async () => {
+  const f = fixture();
+  const result = await f.service.deleteOwnMessage({ channelId: f.channel.id, messageId: '11111111111111111' });
+  assert.equal(result.messageId, '11111111111111111');
+  assert.deepEqual(f.deleted, [true]);
+  const other = fixture();
+  other.channel.messages.fetch = async () => ({ id: 'message-other', author: { id: 'another-user' }, delete: async () => other.deleted.push(true) });
+  await assert.rejects(other.service.deleteOwnMessage({ channelId: other.channel.id, messageId: 'message-other' }), /only delete messages it authored/);
+  assert.deepEqual(other.deleted, []);
 });
