@@ -21,9 +21,12 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
         if (operation == "api-connect" && bundle != null && exitCode == 0 && internalError == 0 && error.isBlank()) {
             val candidate = stdout.trim()
             if (candidate.matches(Regex("[a-f0-9]{64}"))) {
-                context.getSharedPreferences("aster_api_bridge", Context.MODE_PRIVATE).edit()
-                    .putString("token", candidate).apply()
-                apiCredentialStored = true
+                try {
+                    AsterSecretStore.put(context, "companion_api_token", candidate)
+                    apiCredentialStored = true
+                } catch (_: Exception) {
+                    apiCredentialStored = false
+                }
             }
         }
 
@@ -50,7 +53,7 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
         prefs.edit()
             .putString("result_$id", output)
             .putInt("exit_$id", exitCode)
-            .putInt("internal_error_$id", if (error.isNotBlank() && internalError == 0) 1 else internalError)
+            .putInt("internal_error_$id", if ((error.isNotBlank() && internalError == 0) || (operation == "api-connect" && !apiCredentialStored)) 1 else internalError)
             .putLong("result_time_$id", System.currentTimeMillis())
             .remove("pending_$id")
             .apply()
