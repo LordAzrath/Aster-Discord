@@ -1,4 +1,4 @@
-# Aster Companion App 0.9.8
+# Aster Companion App 1.0.1
 
 The Android app is named **Aster Companion App**. It can start the local Discord bot in Termux and open the live dashboard as a draggable floating panel.
 
@@ -74,20 +74,21 @@ For future updates, run `Aster App Update`. GitHub builds a signed APK, Termux d
 
 - Termux:Widget shortcut filenames are now prefix-free (Start, Stop, Status, Logs, Diagnose, etc.). The installer deletes the legacy `Aster *` widget shortcut files.
 - The shell installer registers standalone command functions and case-insensitive `Aster <command>` dispatch, including useful synonyms such as Launch, On, Off, State, Dash, Health, Diag, Test and Sync.
-- Companion adds **Connect alerts**. Grant Android notification access and POST_NOTIFICATIONS permission, then tap Connect alerts. Companion generates a random 256-bit token and sends it to Termux using RUN_COMMAND. The token is saved privately by Companion and to `~/Aster/.aster-notify-token` with mode 600.
-- The Android notification listener opens a loopback-only authenticated endpoint on `127.0.0.1:8789`. The Node bot posts mention/reply alerts directly to that endpoint; Android displays them as notifications from Aster Companion. Termux notification mirroring is disabled to avoid delayed duplicate alerts.
-- The local bridge enforces bearer-token authentication, request-size bounds, a short socket timeout and a 20-per-minute notification limit. It is not bound to Wi-Fi/LAN interfaces.
-- Shizuku is not required; the existing Termux RUN_COMMAND integration remains the supported command path.
+- **Connect alerts** now enables a Companion foreground polling service. It polls Aster's local dashboard at `127.0.0.1:8787` every five seconds, receives queued events, posts Android notifications under the Companion identity and acknowledges delivered event IDs.
+- The service uses the existing random 256-bit token, stored in Companion private preferences and `~/Aster/.aster-notify-token` with mode 600. Polling endpoints are loopback-only and bearer-token authenticated.
+- Android Notification Access is no longer required for Aster alerts. It remains optional for the private inbox feature. Android notification permission is required to display alerts.
+- An ongoing **Aster alerts are active** notification indicates polling is running and provides a **Stop alerts** action. The service retries with backoff if Aster is offline.
+- Aster's notification queue is bounded and in-memory only; this delivery path does not persist Discord message bodies. Shizuku is not required.
 
-### Native alert setup
+### Polling alert setup
 
-1. Update Aster and install the new Termux command functions.
-2. Open Companion and tap **Access**. Enable notification access for Aster Companion in Android settings.
-3. Return to Companion and tap **Connect alerts**. Grant Android notification permission if prompted.
-4. Confirm the dialog reports that the notification setup command completed successfully.
-5. Start/restart Aster. Mention or reply to Aster in the allowlisted Discord server to test direct delivery.
+1. Update Aster in Termux and install the updated Companion APK.
+2. Open Companion and tap **Connect alerts**. Grant Android notification permission if prompted.
+3. Confirm the local token was saved and the **Aster alerts are active** notification appears.
+4. Start Aster in Termux. Use **Test alerts** to verify the same queue and delivery path used by real alerts.
+5. Send an authorised DM or mention/reply to Aster in an allowlisted server to verify real Discord delivery.
 
-If the listener service is not active, notifications cannot be delivered until Android reconnects it. Reopen Companion, confirm notification access remains enabled, and tap Connect alerts again. Aster logs a local bridge connection error rather than falling back to Termux notifications.
+If Aster is offline, the Companion service retries and resumes polling when the local dashboard returns. Use **Stop alerts** to pause polling; tap **Connect alerts** again to resume. Android battery management may still affect background service availability.
 
 
 ## 0.9.6 — reaction tools and compact controls
@@ -118,3 +119,12 @@ Forum and thread tools create forum posts, create public threads in text/announc
 - Android listener lifecycle and bridge startup failures are recorded in system logs with the `AsterNotify` tag.
 - Direct messages from configured authorised users now trigger Aster Companion notifications. Server mentions and replies continue to trigger alerts. Aster does not automatically reply.
 - The app still does not contain the Discord token. The native notification token remains in app-private preferences and the Termux project file with restrictive permissions.
+
+
+## 1.0.1 — Companion polling notification maintenance
+
+- Replaces the required Android notification-listener bridge with a local authenticated polling queue.
+- Adds a bounded, memory-only Aster notification queue and authenticated poll/ack/test endpoints.
+- Adds a Companion foreground service with five-second polling, retry backoff, duplicate suppression and an explicit Stop alerts action.
+- Keeps Notification Access optional for the private inbox only; it is not required for Aster alert delivery.
+- Companion version code 23 / version name 1.0.1.
