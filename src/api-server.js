@@ -146,7 +146,7 @@ function startApiServer({
     return [...roles.values()].map((role) => ({
       id: role.id, name: role.name, position: role.position, color: role.hexColor,
       hoist: role.hoist, mentionable: role.mentionable, managed: role.managed,
-      permissions: role.permissions.bitfield.toString()
+      permissions: role.permissions.bitfield.toString(), permissionNames: role.permissions.toArray()
     })).sort((a, b) => b.position - a.position);
   }
 
@@ -163,6 +163,7 @@ function startApiServer({
       bannerUrl: typeof user.bannerURL === 'function' ? user.bannerURL({ size: 512 }) : null,
       accentColor: user.accentColor ?? null,
       roleIds: [...member.roles.cache.keys()],
+      roles: [...member.roles.cache.values()].map((role) => ({ id: role.id, name: role.name })),
       joinedAt: member.joinedAt?.toISOString() || null
     };
   }
@@ -177,13 +178,14 @@ function startApiServer({
     const overwrites = [...(channel.permissionOverwrites?.cache?.values?.() || [])].map((overwrite) => ({
       id: overwrite.id, type: overwrite.type,
       name: overwrite.type === 0 ? guild.roles.cache.get(overwrite.id)?.name || null : null,
-      allow: overwrite.allow.bitfield.toString(),
-      deny: overwrite.deny.bitfield.toString()
+      allow: overwrite.allow.bitfield.toString(), allowPermissions: overwrite.allow.toArray(),
+      deny: overwrite.deny.bitfield.toString(), denyPermissions: overwrite.deny.toArray()
     }));
     return {
       guildId, channelId: channel.id, channelName: channel.name || null,
       subject: memberId ? { type: 'member', id: memberId } : { type: 'bot', id: client.user.id },
       effectivePermissions: effective?.bitfield?.toString() || '0',
+      effectivePermissionNames: effective?.toArray?.() || [],
       permissionOverwrites: overwrites
     };
   }
@@ -292,7 +294,7 @@ function startApiServer({
           memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
           writes: ['send-message', 'reply', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message'],
           writeMode: 'approval-required', approvalSurface: 'Aster Companion',
-          deferred: ['moderation', 'role-management', 'permission-management', 'arbitrary-shell', 'filesystem']
+          deferred: ['moderation', 'role-management-writes', 'permission-modification', 'bulk-member-listing', 'arbitrary-shell', 'filesystem']
         });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/actions/pending') return send(res, 200, { actions: broker.listPending() });
