@@ -93,15 +93,18 @@ The optional Android app under android-floating/ is a user-started foreground se
 
 ## Aster 0.9.7 service boundaries and future API/MCP integrations
 
-The current code now has a standalone notification adapter at `src/services/native-notification-bridge.js`. It accepts a narrow title/body/event-id contract and does not import Discord.js. The Discord event runtime calls it, but a future trusted service can reuse it without coupling itself to the bot runtime.
+The current code has two standalone adapters under `src/services/`:
 
-Recommended future flow:
+- `native-notification-bridge.js` accepts a narrow title/body/event-id contract and does not import Discord.js. It authenticates to the Android Companion listener over loopback.
+- `discord-service.js` provides shared, permission-enforcing Discord operations for the local dashboard and terminal. It re-fetches the target channel and checks the server allowlist and effective bot permissions immediately before writes.
 
-`API/MCP adapter → authenticated application services → permission/policy checks → Discord adapter → Discord API`
+The current flow is:
 
-The dashboard and local terminal should eventually call the same application services. Keep capabilities explicit and narrow: read server/channel/member metadata, browse permitted messages, send or reply in allowlisted channels, create/manage forum posts and threads, add reactions, and request notifications.
+`Discord Gateway / dashboard / terminal → shared application services → allowlist + permission checks → Discord.js adapter → Discord API`
 
-Every write must re-check configured user/server allowlists and the bot's current Discord permissions at execution time. Never trust an AI instruction, tool schema, or UI-hidden button as authorization.
+The service boundary is intentionally local and narrow. It currently covers message sends/replies, message edits authored by Aster, and reactions. Forum/thread management and metadata reads still have route-specific implementations and can be migrated incrementally.
+
+Every write must re-check configured server allowlists and the bot's current Discord permissions at execution time. Dashboard authentication and owner-only access-control checks remain separate. Never trust an AI instruction, tool schema, or UI-hidden button as authorization.
 
 Security requirements for any future API/MCP transport:
 
@@ -109,6 +112,6 @@ Security requirements for any future API/MCP transport:
 - Keep the notification bridge bound to `127.0.0.1`; never expose port 8789 to the LAN or internet.
 - Authenticate remote callers independently, apply per-user scopes and rate limits, and route them through the same permission-checked services.
 - Keep message content out of persistent storage by default. If memory/history is introduced, define retention, export, and deletion behaviour first.
-- Keep the provider at `mock` until the user deliberately chooses and configures a provider. No model calls or paid services are part of 0.9.7.
+- Keep the provider at `mock` until the user deliberately chooses and configures a provider. No model calls or paid services are part of 0.9.8.
 
-We are not adding a remote MCP server in 0.9.7. The Discord capability layer and permission checks need to be stable first; extracting every dashboard operation behind application services can be a later integration step with its own tests.
+No remote API or MCP server is being added in 0.9.8. The local service layer is a foundation only; any remote transport still requires independent authentication, narrow scopes, rate limits, and explicit user approval.
