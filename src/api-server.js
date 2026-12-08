@@ -170,15 +170,16 @@ function startApiServer({
 
     if (req.method === 'GET' && url.pathname === '/openapi.json') return send(res, 200, openApiDocument);
     if (req.method === 'GET' && url.pathname === '/docs') {
-      const html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aster API</title><link rel="stylesheet" href="/docs/swagger-ui.css"></head><body><div id="swagger-ui"></div><script src="/docs/swagger-ui-bundle.js"></script><script src="/docs/swagger-ui-standalone-preset.js"></script><script>window.onload=()=>SwaggerUIBundle({url:"/openapi.json",dom_id:"#swagger-ui",deepLinking:true,presets:[SwaggerUIBundle.presets.apis,SwaggerUIStandalonePreset],layout:"StandaloneLayout"});</script></body></html>';
+      const html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aster API</title><link rel="stylesheet" href="/docs/swagger-ui.css"></head><body><div id="swagger-ui"></div><script src="/docs/swagger-ui-bundle.js"></script><script src="/docs/swagger-ui-standalone-preset.js"></script><script src="/docs/swagger-init.js"></script></body></html>';
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'"
+        'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'"
       });
       return res.end(html);
     }
     if (req.method === 'GET' && url.pathname.startsWith('/docs/')) {
       const name = url.pathname.slice('/docs/'.length);
+      if (name === 'swagger-init.js') return send(res, 200, 'window.onload=()=>SwaggerUIBundle({url:"/openapi.json",dom_id:"#swagger-ui",deepLinking:true,presets:[SwaggerUIBundle.presets.apis,SwaggerUIStandalonePreset],layout:"StandaloneLayout"});', 'text/javascript; charset=utf-8');
       if (!swaggerAssets.has(name)) return send(res, 404, { error: 'Documentation asset not found.' });
       try { return send(res, 200, fs.readFileSync(path.join(swaggerDir, name)), swaggerAssets.get(name)); }
       catch { return send(res, 404, { error: 'Documentation asset unavailable.' }); }
