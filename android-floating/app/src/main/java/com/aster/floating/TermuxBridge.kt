@@ -96,7 +96,7 @@ object TermuxBridge {
             putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", resultPending)
         }
         return try {
-            val started = context.startService(intent) ?: return null
+            if (context.startService(intent) == null) return null
             context.getSharedPreferences("aster_terminal", Context.MODE_PRIVATE).edit()
                 .putString("pending_$requestId", label)
                 .putLong("submitted_$requestId", System.currentTimeMillis())
