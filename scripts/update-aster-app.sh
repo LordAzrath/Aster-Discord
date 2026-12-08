@@ -23,10 +23,22 @@ if [ ! -d "$DEST" ]; then
   exit 1
 fi
 
-echo "[1/4] Checking whether a build for the latest source already exists..."
+echo "[1/4] Checking whether the existing Android build is still current..."
 LATEST_SHA="$(gh api "repos/$REPO/commits/main" --jq '.sha')"
-RUN_ID="$(gh run list --repo "$REPO" --workflow "$WORKFLOW" --branch main --status success --limit 30 --json databaseId,headSha,createdAt --jq "[.[] | select(.headSha == \"$LATEST_SHA\")] | sort_by(.createdAt) | last | .databaseId // empty")"
+LATEST_RUN="$(gh run list --repo "$REPO" --workflow "$WORKFLOW" --branch main --status success --limit 1 --json databaseId,headSha)"
+RUN_ID="$(printf '%s' "$LATEST_RUN" | gh --version >/dev/null; printf '%s' "$LATEST_RUN" | sed -n 's/.*"databaseId":[[:space:]]*\([0-9]*\).*/\1/p')"
+BUILD_SHA="$(printf '%s' "$LATEST_RUN" | sed -n 's/.*"headSha":[[:space:]]*"\([0-9a-f]*\)".*/\1/p')"
 
+REUSE_BUILD=""
+if [ -n "$RUN_ID" ] && [ -n "$BUILD_SHA" ]; then
+  if [ "$BUILD_SHA" = "$LATEST_SHA" ]; then
+    REUSE_BUILD="yes"
+  else
+    # Changes to bot scripts/docs do not require rebuilding the Android app.
+    APP_RELEVANT_CHANGES="$(gh api "repos/$REPO/compare/$BUILD_SHA...$LATEST_SHA" --jq '[.files[].filename | select(startswith("android-floating/") or . == ".github/workflows/android-floating.yml")] | length')"
+    if [ "$APP_RELEVANT_CHANGES" = "0" ]; then REUSE_BUILD="yes"; fi
+  fi
+fi
 download_artifact() {
   local run_id="$1"
   local target="$TMP/$run_id"
@@ -44,8 +56,8 @@ download_artifact() {
 }
 
 APK=""
-if [ -n "$RUN_ID" ]; then
-  echo "Reusing successful build $RUN_ID for the latest source."
+if [ -n "$REUSE_BUILD" ]; then
+  echo "Reusing successful Android build $RUN_ID; no Android app source changes require a rebuild."
   APK="$(download_artifact "$RUN_ID" || true)"
 fi
 
