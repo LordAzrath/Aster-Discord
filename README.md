@@ -66,13 +66,13 @@ bash scripts/aster-service.sh logs
 bash scripts/aster-service.sh stop
 ```
 
-Or run `Run` to update, check, test, display recent logs, and start it. Do not run `npm start` alongside the service manager; that would create two bot processes.
+Or run `Run` to start the already-installed version and display recent logs. Run `Update` first when you want to fetch new code, update dependencies and run checks. Do not run `npm start` alongside the service manager; that would create two bot processes.
 
 Logs are stored at `~/Aster/logs/aster.log`. The process manager uses a Termux wake lock while Aster runs, which may increase battery use. Optional boot startup is available with `bash scripts/install-termux-boot.sh`; install and open Termux:Boot first.
 
 ## Android app
 
-The companion app is version 0.3.0. For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
+The companion app is version 0.9.3 (version code 16). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
 
 The Android companion is named **Aster Companion App**. Opening the app automatically invokes Termux's documented RUN_COMMAND interface to start the service manager; the **Start Aster in Termux** button is also available for manual retries. Its floating dashboard button opens the same local dashboard in a draggable overlay.
 
