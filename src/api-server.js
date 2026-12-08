@@ -133,8 +133,59 @@ function startApiServer({
       return permissions?.has('ViewChannel');
     }).map((channel) => ({
       id: channel.id, name: channel.name || 'channel', type: channel.type,
-      parentId: channel.parentId || null, isThread: Boolean(channel.isThread?.())
+      topic: channel.topic || null, position: Number.isInteger(channel.position) ? channel.position : null,
+      parentId: channel.parentId || null, isThread: Boolean(channel.isThread?.()),
+      nsfw: Boolean(channel.nsfw), rateLimitPerUser: channel.rateLimitPerUser || 0
     }));
+  }
+
+  async function guildRoles(guildId) {
+    if (!config.allowedGuildIds.includes(guildId)) return null;
+    const guild = await client.guilds.fetch(guildId);
+    const roles = await guild.roles.fetch();
+    return [...roles.values()].map((role) => ({
+      id: role.id, name: role.name, position: role.position, color: role.hexColor,
+      hoist: role.hoist, mentionable: role.mentionable, managed: role.managed,
+      permissions: role.permissions.bitfield.toString()
+    })).sort((a, b) => b.position - a.position);
+  }
+
+  async function guildMember(guildId, userId) {
+    if (!config.allowedGuildIds.includes(guildId)) return null;
+    const guild = await client.guilds.fetch(guildId);
+    const member = await guild.members.fetch(userId);
+    const user = member.user;
+    return {
+      id: user.id, username: user.username, globalName: user.globalName || null,
+      nickname: member.nickname || null, displayName: member.displayName,
+      bot: Boolean(user.bot), avatarUrl: member.displayAvatarURL({ size: 256 }),
+      userAvatarUrl: user.displayAvatarURL({ size: 256 }),
+      bannerUrl: typeof user.bannerURL === 'function' ? user.bannerURL({ size: 512 }) : null,
+      accentColor: user.accentColor ?? null,
+      roleIds: [...member.roles.cache.keys()],
+      joinedAt: member.joinedAt?.toISOString() || null
+    };
+  }
+
+  async function channelPermissions(guildId, channelId, memberId = null) {
+    if (!config.allowedGuildIds.includes(guildId)) return null;
+    const guild = await client.guilds.fetch(guildId);
+    const channel = await client.channels.fetch(channelId);
+    if (!channel || channel.guildId !== guildId) return null;
+    const subject = memberId ? await guild.members.fetch(memberId) : client.user;
+    const effective = channel.permissionsFor(subject);
+    const overwrites = [...(channel.permissionOverwrites?.cache?.values?.() || [])].map((overwrite) => ({
+      id: overwrite.id, type: overwrite.type,
+      name: overwrite.type === 0 ? guild.roles.cache.get(overwrite.id)?.name || null : null,
+      allow: overwrite.allow.bitfield.toString(),
+      deny: overwrite.deny.bitfield.toString()
+    }));
+    return {
+      guildId, channelId: channel.id, channelName: channel.name || null,
+      subject: memberId ? { type: 'member', id: memberId } : { type: 'bot', id: client.user.id },
+      effectivePermissions: effective?.bitfield?.toString() || '0',
+      permissionOverwrites: overwrites
+    };
   }
 
   async function attachTargetName(input) {
@@ -216,11 +267,29 @@ function startApiServer({
         return send(res, 200, { connected: client.isReady(), username: client.user?.tag || null, latencyMs: client.isReady() ? client.ws.ping : null });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/guilds') return send(res, 200, { guilds: listGuilds() });
+      const rolesMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/roles$/);
+      if (req.method === 'GET' && rolesMatch) {
+        const roles = await guildRoles(rolesMatch[1]);
+        return roles ? send(res, 200, { guildId: rolesMatch[1], roles }) : send(res, 404, { error: 'Guild is not allowlisted.' });
+      }
+      const memberMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/members\\/([0-9]{17,20})$/);
+      if (req.method === 'GET' && memberMatch) {
+        const member = await guildMember(memberMatch[1], memberMatch[2]);
+        return member ? send(res, 200, member) : send(res, 404, { error: 'Guild is not allowlisted.' });
+      }
+      const permissionsMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/channels\\/([0-9]{17,20})\\/permissions$/);
+      if (req.method === 'GET' && permissionsMatch) {
+        const memberId = url.searchParams.get('memberId');
+        if (memberId && !/^[0-9]{17,20}$/.test(memberId)) return send(res, 400, { error: 'memberId must be a valid Discord ID.' });
+        const result = await channelPermissions(permissionsMatch[1], permissionsMatch[2], memberId);
+        return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested allowlisted guild.' });
+      }
       if (req.method === 'GET' && url.pathname === '/api/v1/activity') return send(res, 200, activitySummary());
       if (req.method === 'GET' && url.pathname === '/api/v1/capabilities') {
         return send(res, 200, {
           version: '1.1.0', transports: ['rest', 'mcp-stdio'],
-          reads: ['health', 'status', 'discord-status', 'guilds', 'channels', 'activity', 'capabilities'],
+          reads: ['health', 'status', 'discord-status', 'guilds', 'channels', 'roles', 'channel-permissions', 'guild-member-by-id', 'activity', 'capabilities'],
+          memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
           writes: ['send-message', 'reply', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message'],
           writeMode: 'approval-required', approvalSurface: 'Aster Companion',
           deferred: ['moderation', 'role-management', 'permission-management', 'arbitrary-shell', 'filesystem']
@@ -285,7 +354,7 @@ function startApiServer({
       const message = String(error?.message || 'Request failed').slice(0, 240);
       const statusCode = /no longer pending|expired/.test(message) ? 409
         : /exceeds 16 KB/.test(message) ? 413
-          : /allowlisted|not found|unavailable/.test(message) ? 404 : 400;
+          : /allowlisted|not found|unavailable|Unknown Member/.test(message) ? 404 : 400;
       return send(res, statusCode, { error: message });
     }
   });
