@@ -149,6 +149,8 @@ class MainActivity : Activity() {
         })
         scroll.addView(root)
         setContentView(scroll)
+        // Preserve the established launcher behaviour: opening Aster also asks Termux to start the bot.
+        startAster()
     }
 
     private fun openDashboard() {
@@ -191,7 +193,10 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 42) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) launchFloatingService()
-            else Toast.makeText(this, "Notification permission is needed to keep the floating dashboard service visible.", Toast.LENGTH_LONG).show()
+            else {
+                Toast.makeText(this, "Notification permission was denied; Android may show less service detail, but the floating panel can still open.", Toast.LENGTH_LONG).show()
+                launchFloatingService()
+            }
         }
     }
 
