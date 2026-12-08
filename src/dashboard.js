@@ -8,7 +8,7 @@ const { PermissionFlagsBits } = require('discord.js');
 const { createDiscordService } = require('./services/discord-service');
 const { spawn } = require('node:child_process');
 
-function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, getNotificationHealth = null, accessFilePath = null, logDirectory = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
+function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, getNotificationHealth = null, notificationSettingsPath = null, accessFilePath = null, logDirectory = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('ASTER_DASHBOARD_PORT must be an integer from 0 to 65535.');
   const token = crypto.randomBytes(32).toString('hex');
   const root = path.join(__dirname, '..');
@@ -16,6 +16,10 @@ function startDashboard({ client, config, discordService = createDiscordService(
   const manifestPath = path.join(root, 'public', 'manifest.webmanifest');
   const accessPath = accessFilePath || path.join(root, 'data', 'access-control.json');
   const logsPath = logDirectory || path.join(root, 'logs');
+  const notificationSettingsFile = notificationSettingsPath || path.join(root, 'data', 'notification-settings.json');
+  if (eventEngine) {
+    try { eventEngine.setPreferences(JSON.parse(fs.readFileSync(notificationSettingsFile, 'utf8'))); } catch { /* Use safe defaults when no settings file exists. */ }
+  }
   const staticAssets = new Map([
     ['/dashboard.css', { path: path.join(root, 'public', 'dashboard.css'), type: 'text/css; charset=utf-8' }],
     ['/dashboard.js', { path: path.join(root, 'public', 'dashboard.js'), type: 'text/javascript; charset=utf-8' }],
@@ -136,6 +140,10 @@ function startDashboard({ client, config, discordService = createDiscordService(
           events: eventEngine?.getHealth?.() || null
         });
       })().catch(() => sendJson(res, 500, { error: 'Could not collect Aster health status.' }));
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/notification-settings') {
+      sendJson(res, 200, { categories: eventEngine?.getPreferences?.() || {} });
       return;
     }
     if (req.method === 'GET' && url.pathname === '/api/events') {
@@ -271,6 +279,21 @@ function startDashboard({ client, config, discordService = createDiscordService(
         }));
         sendJson(res, 200, { channelId, messages: items, nextBefore: items[0]?.id || null, hasMore: items.length === limit });
       })().catch((error) => sendJson(res, 400, { error: error.message || 'Could not load channel messages.' }));
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/notification-settings') {
+      if (!validOrigin(req)) { sendJson(res, 403, { error: 'Request origin rejected.' }); return; }
+      if (!rateLimit(req, res)) return;
+      if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) { sendJson(res, 415, { error: 'Requests must use application/json.' }); return; }
+      readBody(req).then(body => {
+        if (!eventEngine) return sendJson(res, 503, { error: 'Notification preferences are unavailable.' });
+        const categories = eventEngine.setPreferences(body.categories || {});
+        fs.mkdirSync(path.dirname(notificationSettingsFile), { recursive: true });
+        const temporary = notificationSettingsFile + '.tmp';
+        fs.writeFileSync(temporary, JSON.stringify(categories, null, 2) + '\n', { mode: 0o600 });
+        fs.renameSync(temporary, notificationSettingsFile);
+        sendJson(res, 200, { ok: true, categories });
+      }).catch(error => sendJson(res, 400, { error: error.message || 'Could not save notification preferences.' }));
       return;
     }
     if (req.method === 'POST' && ['/api/events/read','/api/events/clear'].includes(url.pathname)) {
