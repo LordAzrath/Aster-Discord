@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json');
+const credentialsPath = process.env.ASTER_API_CREDENTIALS_PATH || path.join(__dirname, '..', 'data', 'api-credentials.json');
 
 function readMcpToken() {
   const value = JSON.parse(fs.readFileSync(credentialsPath, 'utf8'));
