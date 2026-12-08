@@ -49,10 +49,10 @@ test('event engine marks events read, clears its in-memory history and bounds st
   const engine = createEventEngine({ notify: () => false, maxEvents: 2 });
   engine.publish({ id: '1', body: 'a'.repeat(1500), notify: false });
   engine.publish({ id: '2', body: 'two', notify: false });
-  engine.publish({ id: '3', body: 'three', notify: false });
+  engine.publish({ id: '3', body: 'x'.repeat(1500), notify: false });
   assert.equal(engine.getEvents().length, 2);
   assert.equal(engine.getEvents()[0].id, '3');
-  assert.equal(engine.getEvents()[1].body.length, 1200);
+  assert.equal(engine.getEvents()[0].body.length, 1200);
   assert.equal(engine.markRead(), 2);
   assert.equal(engine.getHealth().unread, 0);
   assert.equal(engine.clear(), 2);
