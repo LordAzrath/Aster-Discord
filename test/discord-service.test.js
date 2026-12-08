@@ -1,0 +1,82 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { PermissionFlagsBits } = require('discord.js');
+const { createDiscordService } = require('../src/services/discord-service');
+
+function fixture({ allowed = true, canSend = true, canReact = true } = {}) {
+  const sent = [];
+  const reactions = [];
+  const edits = [];
+  const target = {
+    id: '11111111111111111',
+    author: { id: 'aster-user' },
+    react: async (emoji) => reactions.push(emoji),
+    edit: async (payload) => edits.push(payload)
+  };
+  const channel = {
+    id: '22222222222222222',
+    guildId: allowed ? '33333333333333333' : '44444444444444444',
+    isTextBased: () => true,
+    isSendable: () => canSend,
+    isThread: () => false,
+    permissionsFor: () => ({
+      has: (permission) => permission === PermissionFlagsBits.SendMessages ? canSend
+        : permission === PermissionFlagsBits.AddReactions ? canReact
+          : false
+    }),
+    messages: { fetch: async () => target },
+    send: async (payload) => { sent.push(payload); return { id: '55555555555555555' }; }
+  };
+  const client = {
+    user: { id: 'aster-user' },
+    isReady: () => true,
+    channels: { fetch: async () => channel }
+  };
+  const config = { allowedGuildIds: allowed ? [channel.guildId] : ['33333333333333333'] };
+  return { service: createDiscordService({ client, config }), sent, reactions, edits, channel };
+}
+
+test('shared Discord service sends only to allowlisted channels and suppresses mentions', async () => {
+  const f = fixture();
+  const result = await f.service.sendMessage({ channelId: f.channel.id, content: '@everyone hello' });
+  assert.equal(result.id, '55555555555555555');
+  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], repliedUser: false });
+  assert.equal(f.sent[0].content, '@everyone hello');
+});
+
+test('shared Discord service blocks channels outside the server allowlist', async () => {
+  const f = fixture({ allowed: false });
+  await assert.rejects(
+    f.service.sendMessage({ channelId: f.channel.id, content: 'blocked' }),
+    /allowlisted server/
+  );
+  assert.equal(f.sent.length, 0);
+});
+
+test('shared Discord service rechecks effective send permission', async () => {
+  const f = fixture({ canSend: false });
+  await assert.rejects(
+    f.service.sendMessage({ channelId: f.channel.id, content: 'blocked' }),
+    /cannot send messages/
+  );
+  assert.equal(f.sent.length, 0);
+});
+
+test('shared Discord service adds reactions only when permitted', async () => {
+  const f = fixture();
+  await f.service.addReaction({ channelId: f.channel.id, messageId: '11111111111111111', emoji: '👍' });
+  assert.deepEqual(f.reactions, ['👍']);
+  const denied = fixture({ canReact: false });
+  await assert.rejects(
+    denied.service.addReaction({ channelId: denied.channel.id, messageId: '11111111111111111', emoji: '👍' }),
+    /Add Reactions permission/
+  );
+});
+
+test('shared Discord service edits only messages authored by Aster', async () => {
+  const f = fixture();
+  await f.service.editOwnMessage({ channelId: f.channel.id, messageId: '11111111111111111', content: 'Updated' });
+  assert.deepEqual(f.edits[0], { content: 'Updated', allowedMentions: { parse: [] } });
+});
