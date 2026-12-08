@@ -1,0 +1,45 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -u
+ROOT="$HOME/Aster"
+CONFIG="$HOME/.termux/termux.properties"
+failures=0
+ok() { printf '  [OK]   %s\n' "$1"; }
+warn() { printf '  [WARN] %s\n' "$1"; }
+bad() { printf '  [FAIL] %s\n' "$1"; failures=$((failures + 1)); }
+
+echo "=== Aster / Termux diagnostic ==="
+echo "Date: $(date '+%Y-%m-%d %H:%M:%S %Z')"
+echo "Termux home: $HOME"
+if [ -d "$ROOT" ]; then ok "Aster folder exists"; else bad "Aster folder missing at ~/Aster"; fi
+if [ -f "$ROOT/.env" ]; then ok "Local .env exists (contents not displayed)"; else bad "Aster .env is missing"; fi
+if command -v node >/dev/null 2>&1; then ok "Node.js: $(node --version)"; else bad "Node.js is not installed"; fi
+if command -v npm >/dev/null 2>&1; then ok "npm: $(npm --version)"; else bad "npm is not installed"; fi
+if [ -d "$ROOT/node_modules" ]; then ok "Node dependencies installed"; else bad "node_modules missing; run Aster Update"; fi
+if [ -f "$ROOT/src/index.js" ]; then ok "Bot entry point exists"; else bad "src/index.js missing"; fi
+if [ -f "$ROOT/scripts/aster-service.sh" ]; then ok "Service manager exists"; else bad "Service manager missing"; fi
+if [ -f "$CONFIG" ] && grep -Eq '^[[:space:]]*allow-external-apps[[:space:]]*=[[:space:]]*true[[:space:]]*$' "$CONFIG"; then
+  ok "allow-external-apps=true"
+else
+  bad "allow-external-apps is not true in ~/.termux/termux.properties"
+  echo "         Fix: bash scripts/configure-termux-companion.sh"
+fi
+if [ -x "$HOME/.shortcuts/Aster Start" ]; then ok "Termux:Widget shortcuts installed"; else warn "Termux:Widget shortcuts not installed"; fi
+if command -v gh >/dev/null 2>&1; then
+  if gh auth status >/dev/null 2>&1; then ok "GitHub CLI authenticated"; else warn "GitHub CLI is installed but not authenticated (needed for Companion APK updates)"; fi
+else
+  warn "GitHub CLI not installed (needed only for Companion APK updates)"
+fi
+if [ -f "$ROOT/logs/aster.log" ]; then
+  echo
+  echo "Recent Aster log:"
+  tail -n 8 "$ROOT/logs/aster.log" || true
+else
+  warn "No Aster log yet"
+fi
+echo
+if [ "$failures" -eq 0 ]; then
+  echo "Diagnostic complete: no required local setup failures found."
+else
+  echo "Diagnostic complete: $failures issue(s) need attention."
+fi
+exit 0
