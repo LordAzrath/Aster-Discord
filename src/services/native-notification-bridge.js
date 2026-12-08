@@ -82,6 +82,20 @@ function createNativeNotificationBridge({
   }
 
   function send(title, body, eventId = '') {
+    let token;
+    try { token = fileSystem.readFileSync(tokenPath, 'utf8').trim(); }
+    catch {
+      logger.warn('Native notifications are not connected. Open Companion → Connect alerts.');
+      return false;
+    }
+    if (!/^[a-f0-9]{64}$/.test(token)) {
+      logger.warn('Native notification token is invalid. Reconnect alerts in Companion.');
+      return false;
+    }
+    if (!String(body || '').trim()) {
+      logger.warn('Native notification skipped because its body was empty.');
+      return false;
+    }
     sendAsync(title, body, eventId).catch(() => {});
     return true;
   }
