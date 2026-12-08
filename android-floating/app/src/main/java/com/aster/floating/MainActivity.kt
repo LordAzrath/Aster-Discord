@@ -166,8 +166,10 @@ class MainActivity : Activity() {
         controlRow.addView(controlButton("Setup") { runControl("setup") })
         controlRow.addView(controlButton("Shortcuts") { runControl("shortcuts") })
         controlRow.addView(controlButton("Logs") { runControl("logs") })
+        controlRow.addView(controlButton("Health Checkup") { runControl("health") })
         controlRow.addView(controlButton("Diagnose") { runControl("doctor") })
-        controlRow.addView(controlButton("APK update") { confirmAppUpdate() })
+        controlRow.addView(controlButton("Maintenance") { runControl("maintenance") })
+        controlRow.addView(controlButton("Update App") { confirmAppUpdate() })
         controls.addView(controlRow)
         topContent.addView(controls, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(3) })
 
