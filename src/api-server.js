@@ -191,7 +191,8 @@ function startApiServer({
     const isWrite = ['POST', 'PATCH', 'DELETE'].includes(req.method);
     const requiredScope = url.pathname.includes('/approve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
-      : isWrite ? 'propose' : 'read';
+        : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' ? 'review'
+          : isWrite ? 'propose' : 'read';
     const clientName = authenticate(req, requiredScope);
     if (clientName === null) return send(res, 401, { error: 'A valid Aster API credential is required.' });
     if (clientName === false) return send(res, 403, { error: 'This API credential does not have the required scope.' });
