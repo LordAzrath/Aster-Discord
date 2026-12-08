@@ -23,7 +23,7 @@ const notificationBridge = createNativeNotificationBridge({
   tokenPath: require('node:path').join(__dirname, '..', '.aster-notify-token')
 });
 const sendNativeAlert = (title, body, eventId) => notificationBridge.send(title, body, eventId);
-const eventEngine = createEventEngine({ notify: sendNativeAlert });
+const eventEngine = createEventEngine({ notify: (title, body, eventId) => notificationBridge.sendAsync(title, body, eventId) });
 
 if (!config.token) {
   throw new Error('DISCORD_TOKEN is missing. Set it as an environment secret; never commit it.');
@@ -144,11 +144,12 @@ client.on(Events.MessageReactionRemove, async (reaction, user) => {
 
 // Keep a short local activity feed and alert the operator when Aster is addressed.
 client.on(Events.MessageCreate, async (message) => {
-  if (!client.isReady() || message.author.bot) return;
+  if (!client.isReady() || message.author.bot) { eventEngine.filtered('bot-message-or-gateway-not-ready'); return; }
   const isDirectMessage = !message.guild;
   if (isDirectMessage) {
-    if (!config.authorisedUserIds.includes(message.author.id)) return;
+    if (!config.authorisedUserIds.includes(message.author.id)) { eventEngine.filtered('unauthorised-direct-message'); return; }
   } else if (!config.allowedGuildIds.includes(message.guild.id)) {
+    eventEngine.filtered('server-not-allowlisted');
     return;
   }
 
@@ -193,7 +194,7 @@ client.on(Events.MessageCreate, async (message) => {
   });
   if (activity.length > 100) activity.shift();
 
-  if (!alert) return;
+  if (!alert) { eventEngine.filtered('message-not-addressed-to-aster'); return; }
 
   console.log('');
   console.log('🔔 INCOMING MESSAGE FOR ASTER');
