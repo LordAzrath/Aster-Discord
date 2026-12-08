@@ -50,6 +50,15 @@ function createDiscordService({ client, config } = {}) {
     return { messageId: target.id, emoji: String(emoji || '') };
   }
 
+  async function deleteOwnMessage({ channelId, messageId }) {
+    const channel = await allowedChannel(channelId);
+    if (!channel.messages) throw new Error('This channel does not support message deletion.');
+    const target = await channel.messages.fetch(String(messageId || ''));
+    if (target.author?.id !== client.user.id) throw new Error('Aster can only delete messages it authored.');
+    await target.delete();
+    return { messageId: target.id };
+  }
+
   async function editOwnMessage({ channelId, messageId, content }) {
     const channel = await allowedChannel(channelId);
     if (!channel.messages) throw new Error('This channel does not support message editing.');
@@ -61,7 +70,7 @@ function createDiscordService({ client, config } = {}) {
     return { messageId: target.id };
   }
 
-  return Object.freeze({ allowedChannel, sendMessage, addReaction, editOwnMessage });
+  return Object.freeze({ allowedChannel, sendMessage, addReaction, editOwnMessage, deleteOwnMessage });
 }
 
 module.exports = { createDiscordService };
