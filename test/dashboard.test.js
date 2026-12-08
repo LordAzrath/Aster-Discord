@@ -68,6 +68,7 @@ function makeHarness() {
     client,
     config,
     eventEngine,
+    getNotificationHealth: async () => ({ connected: true, reason: 'ready' }),
     accessFilePath: path.join(testDir, 'access-control.json'),
     logDirectory: logDir,
     getActivity: () => [{ id: 'message-1', content: 'hello', alert: true }],
@@ -226,6 +227,8 @@ test('dashboard can browse recent messages from an allowlisted channel', async (
   assert.equal(response.status, 200);
   const data = await response.json();
   assert.equal(data.messages[0].content, 'Recent Discord message');
+  assert.equal(data.nextBefore, 'history-1');
+  assert.equal(data.hasMore, false);
 });
 
 test('owner-only access controls add an authorised user', async (t) => {
@@ -278,4 +281,16 @@ test('Activity Centre API lists events and supports mark-read and memory-only cl
   const result = await cleared.json();
   assert.equal(result.storage, 'memory-only');
   assert.equal(result.cleared, 1);
+});
+
+test('health endpoint reports Gateway, Companion bridge and runtime status', async (t) => {
+  const { base, token } = await setup(t);
+  const response = await fetch(base + '/api/health', { headers: { Authorization: 'Bearer ' + token } });
+  assert.equal(response.status, 200);
+  const health = await response.json();
+  assert.equal(health.gateway.connected, true);
+  assert.equal(health.notifications.connected, true);
+  assert.equal(health.notifications.reason, 'ready');
+  assert.equal(typeof health.runtime.memoryBytes, 'number');
+  assert.ok(health.events.buffered >= 1);
 });
