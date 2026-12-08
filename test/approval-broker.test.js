@@ -67,3 +67,11 @@ test('expired proposals cannot execute', async () => {
   await assert.rejects(() => broker.approve(proposal.id), /no longer pending/);
   assert.equal(service.calls.length, 0);
 });
+
+test('idempotency keys return the original proposal and reject payload conflicts', () => {
+  const broker = createApprovalBroker({ discordService: makeService() });
+  const first = broker.propose({ client: 'mcp', type: 'send_message', input: { channelId, content: 'Same' }, idempotencyKey: 'request-123' });
+  const retry = broker.propose({ client: 'mcp', type: 'send_message', input: { channelId, content: 'Same' }, idempotencyKey: 'request-123' });
+  assert.equal(retry.id, first.id);
+  assert.throws(() => broker.propose({ client: 'mcp', type: 'send_message', input: { channelId, content: 'Different' }, idempotencyKey: 'request-123' }), /different action/);
+});
