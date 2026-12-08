@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const crypto = require('node:crypto');
 const { startApiServer } = require('../src/api-server');
 
 const MCP_TOKEN = 'a'.repeat(64);
@@ -39,7 +40,7 @@ function harness() {
     getActivity: () => [{ source: 'discord', category: 'mention', severity: 'info', content: 'private body', time: '2026-12-08T00:00:00Z' }],
     credentials: {
       mcp: { token: MCP_TOKEN, scopes: ['read', 'propose'] },
-      companion: { token: COMPANION_TOKEN, scopes: ['read', 'review', 'approve', 'reject'] }
+      companion: { tokenHash: crypto.createHash('sha256').update(COMPANION_TOKEN).digest('hex'), scopes: ['read', 'review', 'approve', 'reject'] }
     },
     port: 0
   });
