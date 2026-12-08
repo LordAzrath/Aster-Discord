@@ -15,7 +15,7 @@ const MESSAGE_ID = '34567890123456789';
 function harness() {
   const calls = [];
   const channel = {
-    id: CHANNEL_ID, name: 'general', type: 0, parentId: null,
+    id: CHANNEL_ID, guildId: GUILD_ID, name: 'general', type: 0, parentId: null,
     permissionsFor: () => ({ has: () => true }),
     isTextBased: () => true
   };
