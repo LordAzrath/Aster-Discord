@@ -22,7 +22,7 @@ The API starts with the Aster process. The MCP stdio process is launched separat
 
 On first Aster startup, the API creates `data/api-credentials.json` if it does not exist. The parent directory is restricted to mode 0700 and the credential file to mode 0600 where supported. The file is ignored by Git because `data/` is ignored.
 
-It contains two independent random 256-bit credentials:
+It contains an MCP bearer credential and a SHA-256 digest of the separate Companion bearer credential. The raw Companion credential is kept in a one-time bootstrap file (`data/api-companion-bootstrap`) until Companion retrieves it; the file is then deleted. This prevents the MCP process from loading the Companion secret from the credentials JSON.
 
 | Client | Scopes | Purpose |
 | --- | --- | --- |
@@ -36,10 +36,10 @@ Never paste either credential into chat, logs, Notion, screenshots, GitHub issue
 1. Start Aster once after installing 1.1.0 so the API credential file is created.
 2. Open Aster Companion and tap **Connect API**.
 3. Companion asks Termux to run `node scripts/print-companion-api-token.js` through the existing authorised RUN_COMMAND bridge.
-4. The result receiver validates the 64-character token and stores it encrypted with Android Keystore. The token is not displayed in the UI or written to ordinary preferences.
+4. The result receiver validates the 64-character one-time token and stores it encrypted with Android Keystore. The bootstrap file is deleted, and the token is not displayed in the UI or written to ordinary preferences.
 5. Tap **Actions** to view proposals. If Aster is not running, the API cannot respond.
 
-The notification token remains separate and its existing polling service is unchanged.
+The notification token remains separate and its existing polling service is unchanged. **Reset API** rotates the Companion credential, restarts Aster and clears the app's old Keystore entry; tap **Connect API** afterward to receive the new one-time credential.
 
 ## REST API
 
@@ -153,7 +153,7 @@ Pending proposals and audit metadata are in memory only. Aster does not persist 
 ## Troubleshooting
 
 - **API connection refused:** start Aster and check that the API reports port 8788. The dashboard remains on 8787.
-- **Companion credential invalid:** use **Connect API** again. This replaces the locally stored Companion credential with the current value from Termux.
+- **Companion credential invalid:** use **Reset API**, then **Connect API**. Reset creates a new hash/bootstrap pair and restarts Aster; Connect consumes the one-time bootstrap credential into Android Keystore.
 - **No pending actions:** there may be none; proposals expire after 10 minutes and are memory-only.
 - **MCP cannot connect:** ensure Aster is running, the credentials file exists, and the MCP client launches `bash scripts/run-aster-mcp.sh` in the Termux environment.
 - **Discord action fails after approval:** Aster rechecks allowlists and Discord permissions at execution time. Resolve the underlying permission/access issue and submit a fresh proposal.
