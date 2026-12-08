@@ -7,13 +7,14 @@ const crypto = require('node:crypto');
 const { PermissionFlagsBits } = require('discord.js');
 const { spawn } = require('node:child_process');
 
-function startDashboard({ client, config, getActivity, accessFilePath = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
+function startDashboard({ client, config, getActivity, accessFilePath = null, logDirectory = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('ASTER_DASHBOARD_PORT must be an integer from 0 to 65535.');
   const token = crypto.randomBytes(32).toString('hex');
   const root = path.join(__dirname, '..');
   const htmlPath = path.join(root, 'public', 'dashboard.html');
   const manifestPath = path.join(root, 'public', 'manifest.webmanifest');
   const accessPath = accessFilePath || path.join(root, 'data', 'access-control.json');
+  const logsPath = logDirectory || path.join(root, 'logs');
   const staticAssets = new Map([
     ['/dashboard.css', { path: path.join(root, 'public', 'dashboard.css'), type: 'text/css; charset=utf-8' }],
     ['/dashboard.js', { path: path.join(root, 'public', 'dashboard.js'), type: 'text/javascript; charset=utf-8' }]
@@ -160,7 +161,7 @@ function startDashboard({ client, config, getActivity, accessFilePath = null, po
     }
     if (req.method === 'GET' && url.pathname === '/api/logs') {
       try {
-        const files = [path.join(root, 'logs', 'aster.log'), path.join(root, 'logs', 'companion-maintenance.log')];
+        const files = [path.join(logsPath, 'aster.log'), path.join(logsPath, 'companion-maintenance.log')];
         const entries = [];
         for (const file of files) {
           if (!fs.existsSync(file)) continue;
