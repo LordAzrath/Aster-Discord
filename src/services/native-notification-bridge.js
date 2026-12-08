@@ -81,6 +81,28 @@ function createNativeNotificationBridge({
     });
   }
 
+  function checkHealth() {
+    let token;
+    try { token = fileSystem.readFileSync(tokenPath, 'utf8').trim(); }
+    catch { return Promise.resolve({ connected: false, reason: 'token-missing' }); }
+    if (!/^[a-f0-9]{64}$/.test(token)) return Promise.resolve({ connected: false, reason: 'token-invalid' });
+    return new Promise(resolve => {
+      let settled = false;
+      const finish = result => { if (settled) return; settled = true; resolve(result); };
+      const request = httpModule.request({
+        hostname: host, port, path: '/health', method: 'GET', timeout: timeoutMs,
+        headers: { Authorization: 'Bearer ' + token, Connection: 'close' }
+      }, response => {
+        response.resume();
+        response.on('end', () => finish({ connected: response.statusCode === 200, statusCode: response.statusCode, reason: response.statusCode === 200 ? 'ready' : 'companion-rejected' }));
+        response.on('error', () => finish({ connected: false, reason: 'response-error' }));
+      });
+      request.on('timeout', () => request.destroy(new Error('Notification health check timed out.')));
+      request.on('error', () => finish({ connected: false, reason: 'companion-unreachable' }));
+      request.end();
+    });
+  }
+
   function send(title, body, eventId = '') {
     let token;
     try { token = fileSystem.readFileSync(tokenPath, 'utf8').trim(); }
@@ -100,7 +122,7 @@ function createNativeNotificationBridge({
     return true;
   }
 
-  return Object.freeze({ send, sendAsync });
+  return Object.freeze({ send, sendAsync, checkHealth });
 }
 
 module.exports = { createNativeNotificationBridge };
