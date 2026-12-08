@@ -33,6 +33,7 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
         prefs.edit()
             .putString("result_$id", output)
             .putInt("exit_$id", exitCode)
+            .putInt("internal_error_$id", internalError)
             .putLong("result_time_$id", System.currentTimeMillis())
             .remove("pending_$id")
             .apply()
