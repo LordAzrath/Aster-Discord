@@ -2,6 +2,7 @@ package com.aster.floating
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -23,10 +24,13 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
@@ -67,10 +71,21 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         toolbar.addView(brand, LinearLayout.LayoutParams(0, dp(44), 1f))
-        toolbar.addView(toolbarButton("Notifications") { openNotificationAccess() })
-        toolbar.addView(toolbarButton("Test alert") { sendTestNotification() })
-        toolbar.addView(toolbarButton("Reload") { webView.reload() })
+        toolbar.addView(toolbarButton("Inbox") { showNotificationInbox() })
+        toolbar.addView(toolbarButton("Access") { openNotificationAccess() })
+        toolbar.addView(toolbarButton("Send alert") { showNotificationComposer() })
+        toolbar.addView(toolbarButton("Browser") { openDashboardInBrowser() })
         root.addView(toolbar)
+
+        val controls = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; setBackgroundColor(Color.rgb(8, 19, 38)) }
+        val controlRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(5), dp(8), dp(5)) }
+        controlRow.addView(controlButton("Start") { runControl("start") })
+        controlRow.addView(controlButton("Stop") { runControl("stop") })
+        controlRow.addView(controlButton("Restart") { runControl("restart") })
+        controlRow.addView(controlButton("Update") { confirmUpdate() })
+        controlRow.addView(controlButton("Check") { runControl("check") })
+        controls.addView(controlRow)
+        root.addView(controls)
         status = TextView(this).apply {
             text = "Connecting to Aster…"
             textSize = 12f
@@ -134,6 +149,88 @@ class MainActivity : Activity() {
         setOnClickListener { click() }
     }
 
+    private fun controlButton(text: String, click: () -> Unit) = Button(this).apply {
+        this.text = text
+        textSize = 11f
+        isAllCaps = false
+        setTextColor(Color.WHITE)
+        setPadding(dp(10), 0, dp(10), 0)
+        setOnClickListener { click() }
+    }
+
+    private fun runControl(operation: String) {
+        if (!TermuxBridge.hasPermission(this)) {
+            ensureTermuxAndStart()
+            return
+        }
+        val ok = TermuxBridge.run(this, operation)
+        status.text = if (ok) "Aster $operation requested. Check the dashboard for live status." else "Could not send $operation to Termux. Check RUN_COMMAND permission."
+        Toast.makeText(this, if (ok) "Aster $operation requested." else "Termux command failed.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun confirmUpdate() {
+        AlertDialog.Builder(this).setTitle("Update Aster")
+            .setMessage("Pull the latest code, install dependencies and run checks?")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Update") { _, _ -> runControl("update") }.show()
+    }
+
+    private fun openDashboardInBrowser() {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:8787"))) }
+        catch (_: Exception) { Toast.makeText(this, "Aster dashboard is not available yet.", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun showNotificationInbox() {
+        val raw = getSharedPreferences("aster_notification_inbox", MODE_PRIVATE).getString("items", "[]") ?: "[]"
+        val items = try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+        val lines = ArrayList<String>()
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val source = if (item.optString("package") == "com.discord") "Discord" else "Termux / Aster"
+            val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.optLong("postedAt")))
+            lines.add("[$source] " + item.optString("title") + "\n" + item.optString("text") + "\n" + date)
+        }
+        val message = if (lines.isEmpty()) "No notifications captured yet. Enable notification access and allow Discord and Termux notifications." else lines.joinToString("\n\n")
+        AlertDialog.Builder(this).setTitle("Aster notification inbox")
+            .setMessage(message)
+            .setNeutralButton("Clear inbox") { _, _ ->
+                getSharedPreferences("aster_notification_inbox", MODE_PRIVATE).edit().remove("items").apply()
+                Toast.makeText(this, "Notification inbox cleared.", Toast.LENGTH_SHORT).show()
+            }
+            .setPositiveButton("Close", null).show()
+    }
+
+    private fun showNotificationComposer() {
+        val title = EditText(this).apply { setText("Aster"); hint = "Notification title" }
+        val body = EditText(this).apply { hint = "Write a notification…"; minLines = 2; maxLines = 5 }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(title)
+            addView(body)
+        }
+        AlertDialog.Builder(this).setTitle("Send Android notification")
+            .setView(layout).setNegativeButton("Cancel", null)
+            .setPositiveButton("Send") { _, _ ->
+                val text = body.text.toString().trim()
+                if (text.isNotEmpty()) postLocalNotification(title.text.toString().trim().ifBlank { "Aster" }, text)
+            }.show()
+    }
+
+    private fun postLocalNotification(title: String, text: String) {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 44)
+            Toast.makeText(this, "Allow notifications, then send the alert again.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = android.app.Notification.Builder(this, "aster-activity")
+            .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(text)
+            .setStyle(android.app.Notification.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build()
+        getSystemService(NotificationManager::class.java).notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
+        Toast.makeText(this, "Notification sent.", Toast.LENGTH_SHORT).show()
+    }
+
     private fun ensureTermuxAndStart() {
         if (packageManager.getLaunchIntentForPackage("com.termux") == null) {
             status.text = "Termux is required to run Aster. Install Termux to continue."
@@ -186,22 +283,7 @@ class MainActivity : Activity() {
         catch (_: Exception) { Toast.makeText(this, "Open Android Settings → Notifications → Device & app notifications → Aster Companion.", Toast.LENGTH_LONG).show() }
     }
 
-    private fun sendTestNotification() {
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 44)
-            return
-        }
-        val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val notification = android.app.Notification.Builder(this, "aster-activity")
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Aster notifications are working")
-            .setContentText("The Companion app can post Android notifications.")
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        getSystemService(NotificationManager::class.java).notify(7001, notification)
-        Toast.makeText(this, "Test notification sent.", Toast.LENGTH_SHORT).show()
-    }
+    private fun sendTestNotification() = showNotificationComposer()
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
