@@ -159,6 +159,9 @@ class MainActivity : Activity() {
         controlRow.addView(controlButton("Restart") { runControl("restart") })
         controlRow.addView(controlButton("Update") { confirmUpdate() })
         controlRow.addView(controlButton("Check") { runControl("check") })
+        controlRow.addView(controlButton("Logs") { runControl("logs") })
+        controlRow.addView(controlButton("Diagnose") { runControl("doctor") })
+        controlRow.addView(controlButton("APK update") { confirmAppUpdate() })
         controls.addView(controlRow)
         topContent.addView(controls, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(3) })
 
@@ -300,21 +303,101 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun runControl(operation: String) {
-        if (!TermuxBridge.hasPermission(this)) {
-            ensureTermuxAndStart()
+    private fun runControl(operation: String, showOutput: Boolean = true) {
+        if (!TermuxBridge.isInstalled(this)) {
+            showTermuxSetupHelp("Termux is not installed or cannot be detected.")
             return
         }
-        val ok = TermuxBridge.run(this, operation)
-        status.text = if (ok) "Aster $operation requested. Check the dashboard for live status." else "Could not send $operation to Termux. Check RUN_COMMAND permission."
-        Toast.makeText(this, if (ok) "Aster $operation requested." else "Termux command failed.", Toast.LENGTH_SHORT).show()
+        if (!TermuxBridge.hasPermission(this)) {
+            showTermuxSetupHelp("Android has not granted Aster the Run commands in Termux permission.")
+            return
+        }
+        val requestId = TermuxBridge.run(this, operation)
+        if (requestId == null) {
+            status.text = "Termux rejected the command request."
+            showTermuxSetupHelp("Aster could not submit the command. Check Termux, its RUN_COMMAND permission and allow-external-apps setting.")
+            return
+        }
+        status.text = "Sending $operation to Termux…"
+        if (showOutput) {
+            val output = TextView(this).apply {
+                text = "Waiting for Termux to execute the command…"
+                textSize = 12f
+                typeface = android.graphics.Typeface.MONOSPACE
+                setTextColor(0xFFDCEBFF.toInt())
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                setBackgroundColor(0xFF071226.toInt())
+            }
+            val scroll = android.widget.ScrollView(this).apply {
+                addView(output, android.widget.ScrollView.LayoutParams(-1, -2))
+            }
+            val dialog = AlertDialog.Builder(this).setTitle("Aster · $operation")
+                .setView(scroll).setPositiveButton("Close", null).create()
+            dialog.show()
+            dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), dp(420))
+            watchCommandResult(requestId, operation, output, dialog)
+        } else {
+            watchCommandResult(requestId, operation, null, null)
+        }
+        Toast.makeText(this, "Sent to Termux. Waiting for its result…", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun watchCommandResult(
+        requestId: Int,
+        operation: String,
+        output: TextView?,
+        dialog: AlertDialog?
+    ) {
+        val started = System.currentTimeMillis()
+        val poll = object : Runnable {
+            override fun run() {
+                val prefs = getSharedPreferences("aster_terminal", MODE_PRIVATE)
+                val result = prefs.getString("result_$requestId", null)
+                if (result != null) {
+                    status.text = if (prefs.getInt("exit_$requestId", -1) == 0) {
+                        "Termux completed: $operation"
+                    } else {
+                        "Termux command failed: $operation"
+                    }
+                    output?.text = result
+                    return
+                }
+                if (System.currentTimeMillis() - started >= 180000L) {
+                    status.text = "No result received from Termux for $operation."
+                    output?.text = "No result received after 3 minutes.\n\nCheck Termux notifications and run Aster Doctor from the app or Termux. Confirm Termux is version 0.109 or newer."
+                    return
+                }
+                if (dialog == null || dialog.isShowing) handler.postDelayed(this, 400)
+            }
+        }
+        handler.post(poll)
+    }
+
+    private fun showTermuxSetupHelp(reason: String) {
+        val command = "cd ~/Aster && bash scripts/configure-termux-companion.sh"
+        AlertDialog.Builder(this).setTitle("Termux connection needs attention")
+            .setMessage("$reason\n\n1. Open Termux and run:\n$command\n\n2. In Android Settings → Apps → Aster Companion App → Permissions → Additional permissions, grant Run commands in Termux environment.\n\n3. Reopen Aster Companion and run Diagnose.\n\nTermux must be version 0.109 or newer for command results.")
+            .setNegativeButton("Close", null)
+            .setNeutralButton("Open app permissions") { _, _ ->
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            }
+            .setPositiveButton("Open Termux") { _, _ ->
+                packageManager.getLaunchIntentForPackage("com.termux")?.let { startActivity(it) }
+            }.show()
     }
 
     private fun confirmUpdate() {
         AlertDialog.Builder(this).setTitle("Update Aster")
-            .setMessage("Pull the latest code, install dependencies and run checks?")
+            .setMessage("Pull the latest code, install dependencies and run checks? This does not rebuild the Companion APK.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Update") { _, _ -> runControl("update") }.show()
+    }
+
+    private fun confirmAppUpdate() {
+        AlertDialog.Builder(this).setTitle("Build Companion APK")
+            .setMessage("Run the signed APK updater in Termux. It reuses a matching successful build when possible, then opens Android's installer.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Continue") { _, _ -> runControl("app-update") }.show()
     }
 
     private fun openDashboardInBrowser() {
@@ -354,8 +437,8 @@ class MainActivity : Activity() {
     }
 
     private fun showTerminal() {
-        if (!TermuxBridge.hasPermission(this)) {
-            ensureTermuxAndStart()
+        if (!TermuxBridge.isInstalled(this) || !TermuxBridge.hasPermission(this)) {
+            showTermuxSetupHelp("The Terminal needs Termux installed and the RUN_COMMAND permission granted.")
             return
         }
         val command = EditText(this).apply {
@@ -382,6 +465,13 @@ class MainActivity : Activity() {
                 setTextColor(0xFFA6B7D3.toInt())
                 setPadding(0, 0, 0, dp(10))
             })
+            val presets = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(toolbarButton("Status") { command.setText("cd ~/Aster && bash scripts/aster-service.sh status") })
+                addView(toolbarButton("Logs") { command.setText("cd ~/Aster && bash scripts/aster-service.sh logs") })
+                addView(toolbarButton("Doctor") { command.setText("cd ~/Aster && bash scripts/aster-doctor.sh") })
+            }
+            addView(presets)
             addView(command)
             addView(output, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(10) })
         }
@@ -477,8 +567,8 @@ class MainActivity : Activity() {
             return
         }
         if (checkSelfPermission(TermuxBridge.RUN_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(TermuxBridge.RUN_PERMISSION), 43)
-            status.text = "Allow Termux command access to start Aster."
+            status.text = "Termux command permission is missing. Open Access for setup instructions."
+            showTermuxSetupHelp("Aster needs the Android Run commands in Termux permission.")
             return
         }
         if (!TermuxBridge.run(this, "start")) {
@@ -553,11 +643,11 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 43) {
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) ensureTermuxAndStart()
-            else status.text = "Termux command permission is required to start Aster."
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) runControl("start", false)
+            else showTermuxSetupHelp("Android did not grant Termux command permission.")
         } else if (requestCode == 45) {
             // Continue startup only after the notification permission prompt has closed.
-            ensureTermuxAndStart()
+            runControl("start", false)
         } else if (requestCode == 44 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             sendTestNotification()
         }
