@@ -73,11 +73,12 @@ Aster() {
 Update() { bash "$HOME/Aster/scripts/update-aster.sh"; }
 Run() { bash "$HOME/Aster/scripts/run-aster.sh"; }
 Doctor() { bash "$HOME/Aster/scripts/aster-doctor.sh"; }
+Diagnose() { bash "$HOME/Aster/scripts/aster-doctor.sh"; }
 # <<< ASTER COMMANDS <<<
 EOF
 mv "$TMP" "$BASHRC"
 
-echo "Installed Termux commands: Aster, Update, Aster Update, Run, Aster Run, Aster App Setup, Aster App Update, Aster Companion Setup, Aster Boot Setup, Aster Doctor, Aster Check, Aster Shortcuts, and service controls."
+echo "Installed Termux commands: Aster, Update, Aster Update, Run, Aster Run, Aster App Setup, Aster App Update, Aster Companion Setup, Aster Boot Setup, Aster Doctor, Diagnose, Aster Diagnose, Aster Check, Aster Shortcuts, and service controls."
 echo "Installed Termux:Widget shortcuts for Update, Run, Aster App Update, and all service controls plus Aster Doctor, Diagnose, Aster Diagnose, Aster Check and Aster Shortcuts."
 echo "Apply shell commands now with: source ~/.bashrc"
 echo "Refresh the Termux:Widget home-screen widget."
