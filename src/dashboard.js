@@ -5,9 +5,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { PermissionFlagsBits } = require('discord.js');
+const { createDiscordService } = require('./services/discord-service');
 const { spawn } = require('node:child_process');
 
-function startDashboard({ client, config, getActivity, accessFilePath = null, logDirectory = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
+function startDashboard({ client, config, discordService = createDiscordService({ client, config }), getActivity, accessFilePath = null, logDirectory = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('ASTER_DASHBOARD_PORT must be an integer from 0 to 65535.');
   const token = crypto.randomBytes(32).toString('hex');
   const root = path.join(__dirname, '..');
@@ -300,23 +301,16 @@ function startDashboard({ client, config, getActivity, accessFilePath = null, lo
         }
         if (url.pathname === '/api/message/edit') {
           if(!messageId||!channel.isTextBased?.()||!channel.messages)return sendJson(res,400,{error:'Choose a message in a text channel.'});
-          const target=await channel.messages.fetch(messageId);
-          if(target.author?.id!==client.user.id)return sendJson(res,403,{error:'Aster can only edit messages it authored.'});
-          if(!content||content.length>2000)return sendJson(res,400,{error:'Edited message must contain 1–2,000 characters.'});
-          await target.edit({content,allowedMentions:{parse:[]}});
-          return sendJson(res,200,{ok:true,messageId});
+          const result = await discordService.editOwnMessage({ channelId, messageId, content });
+          return sendJson(res,200,{ok:true,messageId:result.messageId});
         }
         if (!channel.isTextBased?.()) return sendJson(res,400,{error:'This channel does not support text messages.'});
         if (url.pathname === '/api/react') {
           const emoji = String(body.emoji || '').trim();
           if (!messageId || !emoji || emoji.length > 100 || !channel.messages) return sendJson(res, 400, { error: 'Choose a message and a valid emoji.' });
-          if (!channel.permissionsFor(client.user)?.has(PermissionFlagsBits.AddReactions)) return sendJson(res, 403, { error: 'Aster needs Add Reactions permission in this channel.' });
-          const target = await channel.messages.fetch(messageId);
-          await target.react(emoji);
-          return sendJson(res, 200, { ok: true, messageId, emoji });
+          const result = await discordService.addReaction({ channelId, messageId, emoji });
+          return sendJson(res, 200, { ok: true, messageId: result.messageId, emoji: result.emoji });
         }
-        const sendPermission = channel.isThread?.() ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages;
-        if (!channel.isSendable?.() || !channel.permissionsFor(client.user)?.has(sendPermission)) return sendJson(res, 403, { error: 'Aster cannot send messages in this channel or thread.' });
         if (content.length > 2000) return sendJson(res, 400, { error: 'Discord messages must be 2,000 characters or fewer.' });
         const embedInput = body.embed && typeof body.embed === 'object' ? body.embed : null;
         const mediaUrl = String(body.mediaUrl || '').trim();
@@ -339,12 +333,12 @@ function startDashboard({ client, config, getActivity, accessFilePath = null, lo
           if (valid.length !== stickerIds.length) return sendJson(res, 400, { error: 'One or more stickers are unavailable in this server.' });
           payload.stickers = valid;
         }
-        let sent;
-        if (url.pathname === '/api/reply') {
-          if (!messageId || !channel.messages) return sendJson(res, 400, { error: 'Select a message to reply to.' });
-          const target = await channel.messages.fetch(messageId);
-          sent = await channel.send({ ...payload, reply: { messageReference: target.id }, allowedMentions: { parse: [], repliedUser: false } });
-        } else sent = await channel.send(payload);
+        if (url.pathname === '/api/reply' && (!messageId || !channel.messages)) return sendJson(res, 400, { error: 'Select a message to reply to.' });
+        const sent = await discordService.sendMessage({
+          channelId,
+          payload,
+          replyToMessageId: url.pathname === '/api/reply' ? messageId : null
+        });
         sendJson(res, 200, { ok: true, messageId: sent.id });
       }).catch((error) => sendJson(res, 400, { error: error.message || 'Dashboard action failed.' }));
       return;
