@@ -45,15 +45,15 @@ It installs these shell commands and Termux:Widget shortcuts:
 |---|---|
 | `Aster` | In a normal Termux shell, changes directory to `~/Aster`. The Widget shortcut opens an interactive shell there. |
 | `Update` / `Aster Update` | Updates Aster code and Node dependencies, runs checks and tests, and does not start or restart the bot. |
-| `Run` / `Aster Run` | Performs the complete update/check/test sequence, then starts Aster and reports its status. |
+| `Run` / `Aster Run` | Starts the already-installed local version only. It does not fetch GitHub or update dependencies. |
 | `Aster App Setup` | Creates the permanent Android signing key and stores it in GitHub Actions secrets. One-time setup. |
 | `Aster App Update` | Builds and downloads the signed Companion App APK, then opens Android's installer for approval. |
 
-The installer also creates Aster App Update, Aster Doctor, Aster Check and Aster Shortcuts shortcuts, plus service shortcuts for Start, Stop, Restart, Status, Logs, and Dashboard. Refresh the Termux:Widget home-screen widget after installation.
+The installer also creates Aster App Update, Aster Doctor, Diagnose, Aster Diagnose, Aster Check and Aster Shortcuts shortcuts, plus service shortcuts for Start, Stop, Restart, Status, Logs, and Dashboard. Refresh the Termux:Widget home-screen widget after installation.
 
-For a local health check, run `Doctor` or `Aster Doctor`. It checks the Aster folder, local environment file presence (never prints secrets), Node/npm, dependencies, service files, Termux external-command setting, Widget shortcuts and optional GitHub CLI authentication.
+For a local health check, run `Doctor`, `Diagnose`, `Aster Doctor` or `Aster Diagnose`. It checks the Aster folder, local environment file presence (never prints secrets), Node/npm, dependencies, service files, Termux external-command setting, Widget shortcuts and optional GitHub CLI authentication.
 
-Use `Aster` to enter the project folder, `Update` to update without starting, `Run` to update and start, or `Aster Update` / `Aster Run` as equivalent commands.
+Use `Aster` to enter the project folder, `Update` to update code/dependencies and run checks without starting, and `Run` to start the installed version only.
 
 ## Running Aster
 
@@ -72,9 +72,9 @@ Logs are stored at `~/Aster/logs/aster.log`. The process manager uses a Termux w
 
 ## Android app
 
-The companion app is version 0.9.3 (version code 16). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
+The companion app is version 0.9.4 (version code 17). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
 
-The Android companion is named **Aster Companion App**. Opening the app automatically invokes Termux's documented RUN_COMMAND interface to start the service manager; the **Start Aster in Termux** button is also available for manual retries. Its floating dashboard button opens the same local dashboard in a draggable overlay.
+The Android companion is named **Aster Companion App**. Opening the app no longer starts or restarts Aster automatically; use **Start** when you want to run the bot. Its floating dashboard button opens the same local dashboard in a draggable overlay.
 
 One-time setup is required because Termux blocks external app command execution by default:
 
@@ -95,7 +95,7 @@ The RUN_COMMAND integration requires both the Android **Run commands in Termux e
 
 The RUN_COMMAND permission is powerful: it allows Aster to execute commands inside Termux with Termux's access rights. Only grant it to this app if you trust the installed APK. The companion app does not contain the Discord bot token.
 
-The Companion's Start/Stop/Restart, Status, Logs, Update, Check, Diagnose, Setup, Shortcuts and APK update controls now use one result-aware Termux command bridge. The Terminal remains available for owner-entered commands. The Companion displays Termux stdout/stderr and exit status, rather than treating an accepted Android service start as proof of execution.\n\nSee [Android companion instructions](android-floating/README.md). The signed APK is a personal install, not a Play Store release. The current launcher source includes automatic Aster startup through Termux RUN_COMMAND.
+The Companion's Start/Stop/Restart, Status, Logs, Update, Check, Diagnose, Setup, Shortcuts and APK update controls use one result-aware Termux command bridge. The Terminal remains available for owner-entered commands. The Companion displays Termux stdout/stderr and exit status, rather than treating an accepted Android service start as proof of execution. The service manager reconciles stale PID files against live Node processes and waits for the actual Aster process to exit before reporting a successful stop.\n\nSee [Android companion instructions](android-floating/README.md). The signed APK is a personal install, not a Play Store release. The floating dashboard uses an Android foreground service while its overlay is open. Android/HyperOS displays an ongoing-service indicator/notification for that service; this is expected system behaviour and disappears when the floating panel is closed. It is not an Aster bot-running indicator.
 
 ## Dashboard features
 
