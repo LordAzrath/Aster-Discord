@@ -332,7 +332,7 @@ class MainActivity : Activity() {
                 setBackgroundColor(0xFF071226.toInt())
             }
             val scroll = android.widget.ScrollView(this).apply {
-                addView(output, android.widget.ScrollView.LayoutParams(-1, -2))
+                addView(output, android.widget.FrameLayout.LayoutParams(-1, -2))
             }
             val dialog = AlertDialog.Builder(this).setTitle("Aster · $operation")
                 .setView(scroll).setPositiveButton("Close", null).create()
