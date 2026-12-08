@@ -1,4 +1,4 @@
-# Aster Companion App 0.9.5
+# Aster Companion App 0.9.6
 
 The Android app is named **Aster Companion App**. It can start the local Discord bot in Termux and open the live dashboard as a draggable floating panel.
 
@@ -88,3 +88,14 @@ For future updates, run `Aster App Update`. GitHub builds a signed APK, Termux d
 5. Start/restart Aster. Mention or reply to Aster in the allowlisted Discord server to test direct delivery.
 
 If the listener service is not active, notifications cannot be delivered until Android reconnects it. Reopen Companion, confirm notification access remains enabled, and tap Connect alerts again. Aster logs a local bridge connection error rather than falling back to Termux notifications.
+
+
+## 0.9.6 — reaction tools and compact controls
+
+- Main screen includes a pinned **Collapse controls / Expand controls** toggle. The control area itself remains vertically scrollable, and collapsing it reallocates screen space to the live dashboard.
+- Discord gateway now subscribes to message reaction add/remove events in allowlisted servers and resolves partial reaction/message objects.
+- Dashboard message browser displays reactions, embed title/description/image, attachment links, sticker names and embedded component labels.
+- Existing reaction chips and quick 👍 / ❤️ actions add reactions to the selected message.
+- Rich message composer supports message text, custom/Unicode emoji markup, embed title/description, HTTPS image/GIF URLs, media-only posts and up to three validated server sticker IDs.
+- Aster cannot click buttons or select menus belonging to another message's embedded components. Discord's bot interaction model does not allow a bot to impersonate a human click on another bot's component. It can inspect component metadata and open ordinary HTTPS links.
+- The current notification code sends alerts directly to the Companion listener on localhost port 8789. It does not call Termux:API. If Termux:API notifications persist, update the bot and fully restart its Node process, then reconnect Companion → Connect alerts. Test the Companion notification identity separately with Send alert.
