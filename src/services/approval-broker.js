@@ -52,6 +52,7 @@ function describe(type, data) {
   return {
     title: labels[type],
     targetId: data.channelId,
+    targetName: data.targetName || data.channelId,
     preview: type === 'delete_own_message' ? 'Delete message ' + data.messageId : data.content
   };
 }
@@ -105,7 +106,7 @@ function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = ()
   function publicAction(action) {
     return {
       id: action.id, client: action.client, type: action.type, title: action.title,
-      targetId: action.targetId, messageId: action.data.messageId || null, preview: action.preview, status: action.status,
+      targetId: action.targetId, targetName: action.targetName, messageId: action.data.messageId || null, preview: action.preview, status: action.status,
       createdAt: new Date(action.createdAtMs).toISOString(),
       expiresAt: new Date(action.expiresAtMs).toISOString()
     };
