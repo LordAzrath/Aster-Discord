@@ -29,6 +29,7 @@ object TermuxBridge {
         }
         return try {
             context.startService(intent)
+            context.getSharedPreferences("aster_controls", Context.MODE_PRIVATE).edit().putString("last_operation", operation).apply()
             true
         } catch (_: SecurityException) {
             false
