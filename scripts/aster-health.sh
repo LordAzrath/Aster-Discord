@@ -45,7 +45,7 @@ if [ -f "$TOKEN_FILE" ]; then
     mode="$(stat -c '%a' "$TOKEN_FILE" 2>/dev/null || echo unknown)"
     [ "$mode" = "600" ] && ok "Notification bridge token exists with private permissions" || warn "Notification token permissions are $mode (expected 600)"
     if command -v curl >/dev/null 2>&1; then
-      result="$(curl --silent --show-error --max-time 3 -o "$TMPDIR/aster-health-notify.$$" -w '%{http_code}' -H "Authorization: Bearer $token" http://127.0.0.1:8789/health 2>/dev/null || true)"
+      result="$(curl --silent --show-error --max-time 3 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" http://127.0.0.1:8789/health 2>/dev/null || true)"
       case "$result" in
         200) ok "Companion notification bridge is reachable and Android reports alerts enabled" ;;
         401) bad "Companion rejected the notification token; open Companion → Connect alerts again" ;;
@@ -53,7 +53,6 @@ if [ -f "$TOKEN_FILE" ]; then
         000|'') bad "Companion bridge is unreachable on 127.0.0.1:8789; open Companion, enable Notification access, then Connect alerts" ;;
         *) bad "Companion bridge returned HTTP $result; reconnect alerts and inspect Android notification settings" ;;
       esac
-      rm -f "$TMPDIR/aster-health-notify.$$"
     else
       warn "curl unavailable; install it with: pkg install curl (required for bridge diagnostics)"
     fi
