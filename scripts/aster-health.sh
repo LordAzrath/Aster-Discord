@@ -71,6 +71,40 @@ else
   bad "Companion polling token is missing; open Aster Companion → Connect alerts"
 fi
 
+
+# Check the 1.1.0 local API without printing or placing its bearer token in curl's argv.
+API_CREDENTIALS_FILE="$ROOT/data/api-credentials.json"
+if [ -f "$API_CREDENTIALS_FILE" ]; then
+  if command -v curl >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
+    api_token="$(node -e "try { const p=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8')); if(!/^[a-f0-9]{64}$/.test(p?.mcp?.token||'')) process.exit(2); process.stdout.write(p.mcp.token) } catch { process.exit(2) }" "$API_CREDENTIALS_FILE" 2>/dev/null || true)"
+    if [[ "$api_token" =~ ^[a-f0-9]{64}$ ]]; then
+      api_body="$(mktemp "${TMPDIR:-$PREFIX/tmp}/aster-api-health.XXXXXX" 2>/dev/null || mktemp)"
+      api_status="$(printf 'header = "Authorization: Bearer %s"\n' "$api_token" | curl --config - --silent --max-time 3 -o "$api_body" -w '%{http_code}' http://127.0.0.1:8788/api/v1/health 2>/dev/null || true)"
+      case "$api_status" in
+        200)
+          api_state="$(node -e "try { const p=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8')); if(p.ok!==true||p.api!=='1.1.0'||typeof p.gatewayConnected!=='boolean') process.exit(2); console.log(p.gatewayConnected?'connected':'gateway-offline') } catch { process.exit(2) }" "$api_body" 2>/dev/null || echo invalid)"
+          case "$api_state" in
+            connected) ok "Aster 1.1.0 local API responds on 127.0.0.1:8788" ;;
+            gateway-offline) warn "Aster local API responds, but Discord Gateway is offline" ;;
+            *) bad "Aster API returned an unexpected health response" ;;
+          esac
+          ;;
+        401) bad "Aster API rejected its local credential; inspect the private API credential file and restart Aster" ;;
+        000|'') warn "Aster API is not responding on 127.0.0.1:8788 (Aster may be stopped)" ;;
+        *) warn "Aster API returned HTTP $api_status" ;;
+      esac
+      rm -f "$api_body"
+    else
+      bad "Aster API credential file is malformed; do not edit or share its contents"
+    fi
+    unset api_token
+  else
+    warn "curl or Node.js unavailable; cannot check the local API"
+  fi
+else
+  warn "Aster API credentials are not initialised; start Aster 1.1.0 once"
+fi
+
 if [ -f "$SETTINGS_FILE" ]; then
   if command -v node >/dev/null 2>&1 && node -e "const p=require(process.argv[1]); if(!p||typeof p!=='object'||Array.isArray(p)) process.exit(1)" "$SETTINGS_FILE" >/dev/null 2>&1; then
     enabled="$(node -e "const p=require(process.argv[1]); console.log(Object.values(p).filter(v=>v===true).length)" "$SETTINGS_FILE" 2>/dev/null || echo 0)"
