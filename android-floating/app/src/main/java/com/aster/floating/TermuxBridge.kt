@@ -56,6 +56,18 @@ object TermuxBridge {
         return runShellCommand(context, wrapped, "Aster $operation", "Runs the Aster $operation task in Termux.", operation)
     }
 
+    fun configureNativeAlerts(context: Context, token: String): Int? {
+        if (!token.matches(Regex("[a-f0-9]{64}"))) return null
+        val command = "bash scripts/configure-native-notifications.sh $token"
+        return runShellCommand(
+            context,
+            "cd \"\$HOME/Aster\" || exit 20; $command",
+            "Connect native Aster notifications",
+            "Stores the Companion notification bridge token locally in the Aster project.",
+            "notifications"
+        )
+    }
+
     fun runShellCommand(
         context: Context,
         command: String,
