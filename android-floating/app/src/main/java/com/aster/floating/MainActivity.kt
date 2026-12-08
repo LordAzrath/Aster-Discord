@@ -61,7 +61,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.rgb(5, 11, 25))
             setPadding(dp(10), dp(8), dp(10), 0)
             setOnApplyWindowInsetsListener { view, insets ->
-                val bars = insets.getInsets(WindowInsets.Type.systemBars())
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 view.setPadding(dp(10), bars.top + dp(8), dp(10), bars.bottom + dp(8))
                 insets
             }
