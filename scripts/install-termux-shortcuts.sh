@@ -99,6 +99,7 @@ Aster() {
   if [ "$#" -eq 0 ]; then cd "$ASTER_ROOT"; return; fi
   if [[ "${1,,}" == help || "${1,,}" == --help || "${1,,}" == -h ]]; then
     echo "Aster commands: Open, Update, Update App, App Update, Run, Start, Stop, Restart, Status, Logs, Dashboard, Diagnose, Health Checkup, Check, Maintenance, Reliability, Stability, Security, Feature Freeze, Shortcuts, App Setup, Companion Setup, Boot Setup, Notifications Test"
+    echo "App updater synonyms: Aster Update App | Aster App Update | Update App | App Update"
     return
   fi
   aster_dispatch "$@"
