@@ -85,7 +85,7 @@ Only the Companion credential has the `review`, `approve` and `reject` scopes. M
 - Message content: 1–2,000 characters.
 - Thread/forum title: 1–100 characters.
 - Request body limit: 16 KB.
-- Rate limits are enforced per client credential.
+- API limits: 120 reads/minute and 20 writes/minute per client credential; the approval broker additionally caps each client/destination at 8 write proposals per minute.
 - A proposal expires after 10 minutes and can be resolved once.
 - A proposal is immutable after creation. A changed payload requires a new proposal.
 - Write clients may send an `Idempotency-Key` header (8–128 safe characters); identical retries return the original proposal, while a changed payload with the same key is rejected.
