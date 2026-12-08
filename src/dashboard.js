@@ -158,6 +158,24 @@ function startDashboard({ client, config, getActivity, accessFilePath = null, po
       }
       return;
     }
+    if (req.method === 'GET' && url.pathname === '/api/logs') {
+      try {
+        const files = [path.join(root, 'logs', 'aster.log'), path.join(root, 'logs', 'companion-maintenance.log')];
+        const entries = [];
+        for (const file of files) {
+          if (!fs.existsSync(file)) continue;
+          const raw = fs.readFileSync(file, 'utf8').slice(-60000);
+          const redacted = raw
+            .replace(/\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{20,}\b/g, '[REDACTED_TOKEN]')
+            .replace(/(DISCORD_TOKEN\s*=\s*)[^\s]+/gi, '$1[REDACTED]')
+            .replace(/(Authorization:\s*Bearer\s+)[^\s]+/gi, '$1[REDACTED]');
+          entries.push({ name: path.basename(file), lines: redacted.split(/\r?\n/).slice(-150).join('\n') });
+        }
+        return sendJson(res, 200, { logs: entries });
+      } catch {
+        return sendJson(res, 500, { error: 'Could not read Aster logs.' });
+      }
+    }
     if (req.method === 'GET' && url.pathname === '/api/messages') {
       (async () => {
         const channelId = url.searchParams.get('channelId') || '';
