@@ -16,12 +16,12 @@ object TermuxBridge {
     fun run(context: Context, operation: String): Boolean {
         if (!hasPermission(context)) return false
         if (context.packageManager.getLaunchIntentForPackage("com.termux") == null) return false
-        val allowed = setOf("start", "stop", "restart", "status")
+        val allowed = setOf("start", "stop", "restart", "status", "update", "check")
         if (operation !in allowed) return false
         val intent = Intent("com.termux.RUN_COMMAND").apply {
             component = ComponentName("com.termux", "com.termux.app.RunCommandService")
             putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
-            putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-lc", "cd \"/data/data/com.termux/files/home/Aster\" && bash scripts/aster-service.sh $operation"))
+            putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-lc", "cd \"/data/data/com.termux/files/home/Aster\" && case \"$operation\" in start|stop|restart|status) bash scripts/aster-service.sh \"$operation\" ;; update) bash scripts/update-aster.sh ;; check) npm test && npm run check ;; esac >> logs/companion-maintenance.log 2>&1"))
             putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
             putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
             putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", "Aster $operation")
