@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { startDashboard } = require('../src/dashboard');
+const { createEventEngine } = require('../src/services/event-engine');
 
 function makeHarness() {
   const sent = [];
@@ -61,15 +62,18 @@ function makeHarness() {
   const logDir = path.join(testDir, 'logs');
   fs.mkdirSync(logDir, { recursive: true });
   fs.writeFileSync(path.join(logDir, 'aster.log'), 'Aster started\\nDISCORD_TOKEN=super-secret-value\\n');
+  const eventEngine = createEventEngine({ notify: () => true });
+  eventEngine.publish({ id: 'event-test-1', source: 'runtime', category: 'error', severity: 'error', title: 'Test error', body: 'A safe diagnostic event.' });
   const dashboard = startDashboard({
     client,
     config,
+    eventEngine,
     accessFilePath: path.join(testDir, 'access-control.json'),
     logDirectory: logDir,
     getActivity: () => [{ id: 'message-1', content: 'hello', alert: true }],
     port: 0
   });
-  return { dashboard, sent, testDir };
+  return { dashboard, sent, testDir, eventEngine };
 }
 
 async function setup(t) {
@@ -255,4 +259,23 @@ test('dashboard log viewer is authenticated and redacts credentials', async (t) 
   assert.match(result.logs[0].lines, /Aster started/);
   assert.match(result.logs[0].lines, /DISCORD_TOKEN=\[REDACTED\]/);
   assert.equal(result.logs[0].lines.includes('super-secret-value'), false);
+});
+
+test('Activity Centre API lists events and supports mark-read and memory-only clear', async (t) => {
+  const { base, token, eventEngine } = await setup(t);
+  const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base };
+  const listed = await fetch(base + '/api/events', { headers });
+  assert.equal(listed.status, 200);
+  const data = await listed.json();
+  assert.equal(data.events[0].id, 'event-test-1');
+  assert.equal(data.events[0].unread, true);
+  const marked = await fetch(base + '/api/events/read', { method: 'POST', headers, body: JSON.stringify({}) });
+  assert.equal(marked.status, 200);
+  assert.equal((await marked.json()).updated, 1);
+  assert.equal(eventEngine.getHealth().unread, 0);
+  const cleared = await fetch(base + '/api/events/clear', { method: 'POST', headers, body: JSON.stringify({}) });
+  assert.equal(cleared.status, 200);
+  const result = await cleared.json();
+  assert.equal(result.storage, 'memory-only');
+  assert.equal(result.cleared, 1);
 });
