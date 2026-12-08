@@ -56,9 +56,12 @@ function createNativeNotificationBridge({
       }
     }, (response) => {
       response.resume();
-      if (response.statusCode !== 200) {
+      if (response.statusCode === 200) {
+        logger.info?.('Native Aster notification accepted by Companion.');
+      } else {
         logger.warn('Native Aster notification rejected by Companion (HTTP ' + response.statusCode + ').');
       }
+      response.on('error', (error) => logger.warn('Native Aster notification response failed: ' + error.message));
     });
     request.on('timeout', () => request.destroy(new Error('Native notification bridge timed out.')));
     request.on('error', (error) => logger.warn('Native Aster notification unavailable: ' + error.message));
