@@ -36,6 +36,15 @@
             <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
         </service>
         <receiver
+            android:name=".AsterControlReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.aster.floating.control.START" />
+                <action android:name="com.aster.floating.control.STOP" />
+                <action android:name="com.aster.floating.control.RESTART" />
+            </intent-filter>
+        </receiver>
+        <receiver
             android:name=".AsterWidgetProvider"
             android:exported="true">
             <intent-filter>
