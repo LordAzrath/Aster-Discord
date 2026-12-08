@@ -3,6 +3,7 @@ package com.aster.floating
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.app.PendingIntent
 import android.content.pm.PackageManager
 
 object TermuxBridge {
