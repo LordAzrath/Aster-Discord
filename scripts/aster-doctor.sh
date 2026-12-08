@@ -25,7 +25,7 @@ else
 fi
 if [ -x "$HOME/.shortcuts/Aster Start" ]; then ok "Termux:Widget shortcuts installed"; else warn "Termux:Widget shortcuts not installed"; fi
 if declare -F Aster >/dev/null 2>&1; then
-  if grep -q 'Diagnose)' "$HOME/.bashrc" 2>/dev/null || grep -q 'Doctor|Diagnose)' "$HOME/.bashrc" 2>/dev/null; then ok "Aster Diagnose command dispatcher installed"; else warn "Aster function exists but Diagnose alias is missing; reinstall shortcuts"; fi
+  if grep -q 'Doctor|Diagnose)' "$HOME/.bashrc" 2>/dev/null && grep -q 'Diagnose()' "$HOME/.bashrc" 2>/dev/null; then ok "Aster Diagnose command and alias installed"; else warn "Aster function exists but Diagnose alias is missing; reinstall shortcuts"; fi
 else
   warn "Aster shell function is not loaded; run: source ~/.bashrc"
 fi
