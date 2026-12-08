@@ -57,7 +57,7 @@ class AsterNotificationListener : NotificationListenerService() {
         val notification = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "aster-activity") else Notification.Builder(this)
         manager.notify(
             800000 + (sourceId % 100000),
-            notification.setSmallIcon(android.R.drawable.ic_dialog_info)
+            notification.setSmallIcon(R.drawable.aster_notification_icon)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(Notification.BigTextStyle().bigText(text))
