@@ -545,7 +545,7 @@ class MainActivity : Activity() {
                         } else if (dialog.isShowing && checks++ < 360) {
                             handler.postDelayed(this, 500)
                         } else if (dialog.isShowing) {
-                            output.text = "Still running or no response received within ${timeoutMs / 60000} minutes. Check Termux notifications and run Health Checkup."
+                            output.text = "Still running or no response received after 3 minutes. Check Termux notifications and run Health Checkup."
                         }
                     }
                 }
