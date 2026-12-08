@@ -38,7 +38,7 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
             .remove("pending_$id")
             .apply()
 
-        if (!operation.isNullOrBlank() && exitCode == 0 && internalError == 0) {
+        if (!operation.isNullOrBlank() && exitCode == 0 && internalError == 0 && error.isBlank()) {
             context.getSharedPreferences("aster_controls", Context.MODE_PRIVATE).edit()
                 .putString("last_operation", operation)
                 .putLong("last_success_at", System.currentTimeMillis())
