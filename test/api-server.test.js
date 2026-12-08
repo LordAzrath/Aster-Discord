@@ -167,5 +167,10 @@ test('REST and MCP use separate proposal credentials while Companion alone can a
     body: JSON.stringify({ channelId: CHANNEL_ID, content: 'REST proposal' })
   });
   assert.equal(proposal.status, 202);
+  const actionId = (await proposal.json()).action.id;
+  const denied = await fetch(base + '/api/v1/actions/' + actionId + '/approve', {
+    method: 'POST', headers: { ...rest, 'Content-Type': 'application/json' }, body: '{}'
+  });
+  assert.equal(denied.status, 403);
   assert.equal(calls.length, 0);
 });
