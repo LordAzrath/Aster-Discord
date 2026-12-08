@@ -765,7 +765,8 @@ class MainActivity : Activity() {
         val isDelete = action.optString("type") == "delete_own_message"
         val message = buildString {
             append("Requested by: ").append(action.optString("client")).append("\n")
-            append("Target channel: ").append(action.optString("targetId")).append("\n")
+            append("Destination: ").append(action.optString("targetName", action.optString("targetId"))).append("\n")
+            append("Channel ID: ").append(action.optString("targetId")).append("\n")
             if (action.optString("messageId").isNotBlank()) append("Message: ").append(action.optString("messageId")).append("\n")
             append("Expires: ").append(action.optString("expiresAt")).append("\n\n")
             append(action.optString("preview", "(No preview)"))
