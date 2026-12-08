@@ -8,7 +8,7 @@ const { PermissionFlagsBits } = require('discord.js');
 const { createDiscordService } = require('./services/discord-service');
 const { spawn } = require('node:child_process');
 
-function startDashboard({ client, config, discordService = createDiscordService({ client, config }), getActivity, accessFilePath = null, logDirectory = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
+function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, accessFilePath = null, logDirectory = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('ASTER_DASHBOARD_PORT must be an integer from 0 to 65535.');
   const token = crypto.randomBytes(32).toString('hex');
   const root = path.join(__dirname, '..');
@@ -91,7 +91,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
       status: client.isReady() ? 'online' : 'offline', username: client.user?.tag || null, userId: client.user?.id || null,
       latency: client.isReady() ? client.ws.ping : null, provider: config.aiProvider, aiEnabled: false, memoryEnabled: false,
       uptimeSeconds: client.isReady() ? Math.floor(process.uptime()) : null, nodeVersion: process.version, platform: process.platform,
-      servers, channels, activity: getActivity(), authorisedUsers: config.authorisedUserIds.slice(),
+      servers, channels, activity: getActivity(), eventHealth: eventEngine?.getHealth?.() || null, authorisedUsers: config.authorisedUserIds.slice(),
       ownerUserIds: config.ownerUserIds.slice(), allowedGuildIds: config.allowedGuildIds.slice()
     };
   }
@@ -124,6 +124,14 @@ function startDashboard({ client, config, discordService = createDiscordService(
       try { sendJson(res, 200, snapshot()); } catch { sendJson(res, 500, { error: 'Could not read Aster status.' }); }
       return;
     }
+    if (req.method === 'GET' && url.pathname === '/api/events') {
+      if (!eventEngine) { sendJson(res, 200, { events: [], health: null }); return; }
+      const limit = Math.min(250, Math.max(1, Number(url.searchParams.get('limit')) || 100));
+      const unreadOnly = url.searchParams.get('unread') === 'true';
+      const category = url.searchParams.get('category') || null;
+      sendJson(res, 200, { events: eventEngine.getEvents({ limit, unreadOnly, category }), health: eventEngine.getHealth() });
+      return;
+    }
     if (req.method === 'GET' && url.pathname === '/api/diagnostics') {
       try {
         const state = snapshot();
@@ -147,7 +155,8 @@ function startDashboard({ client, config, discordService = createDiscordService(
           },
           activity: {
             bufferedEventCount: state.activity.length,
-            alertCount: state.activity.filter((item) => item.alert).length
+            alertCount: state.activity.filter((item) => item.alert).length,
+            eventEngine: eventEngine?.getHealth?.() || null
           },
           privacy: {
             includesMessageContent: false,
@@ -244,6 +253,20 @@ function startDashboard({ client, config, discordService = createDiscordService(
         }));
         sendJson(res, 200, { channelId, messages: items });
       })().catch((error) => sendJson(res, 400, { error: error.message || 'Could not load channel messages.' }));
+      return;
+    }
+    if (req.method === 'POST' && ['/api/events/read','/api/events/clear'].includes(url.pathname)) {
+      if (!validOrigin(req)) { sendJson(res, 403, { error: 'Request origin rejected.' }); return; }
+      if (!rateLimit(req, res)) return;
+      if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) { sendJson(res, 415, { error: 'Requests must use application/json.' }); return; }
+      readBody(req).then(body => {
+        if (!eventEngine) return sendJson(res, 503, { error: 'Activity history is unavailable.' });
+        if (url.pathname === '/api/events/read') {
+          const ids = Array.isArray(body.ids) ? body.ids.slice(0, 250) : null;
+          return sendJson(res, 200, { ok: true, updated: eventEngine.markRead(ids) });
+        }
+        return sendJson(res, 200, { ok: true, cleared: eventEngine.clear(), storage: 'memory-only' });
+      }).catch(error => sendJson(res, 400, { error: error.message || 'Activity action failed.' }));
       return;
     }
     if (req.method === 'POST' && ['/api/send','/api/reply','/api/react','/api/admin/access','/api/forum/post','/api/thread/create','/api/thread/manage','/api/message/edit'].includes(url.pathname)) {
