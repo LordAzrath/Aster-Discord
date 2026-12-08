@@ -1,4 +1,4 @@
-# Aster Companion App 0.9.4
+# Aster Companion App 0.9.5
 
 The Android app is named **Aster Companion App**. It can start the local Discord bot in Termux and open the live dashboard as a draggable floating panel.
 
@@ -68,3 +68,23 @@ The app's RUN_COMMAND integration requires the Android permission `com.termux.pe
 Run `bash scripts/setup-android-signing.sh` once from Termux after installing Java 17 and authenticating GitHub CLI. It creates a permanent keystore at `~/.config/aster/aster-companion-release.jks` and uploads the required values as encrypted GitHub Actions secrets. Back up the keystore and password privately. Never commit or share them.
 
 For future updates, run `Aster App Update`. GitHub builds a signed APK, Termux downloads it, and Android opens its installer. You must approve installation. If an older debug-signed version is installed, uninstall it before installing the first permanently signed release; subsequent updates can install over it.
+
+
+## 0.9.5 command and notification improvements
+
+- Termux:Widget shortcut filenames are now prefix-free (Start, Stop, Status, Logs, Diagnose, etc.). The installer deletes the legacy `Aster *` widget shortcut files.
+- The shell installer registers standalone command functions and case-insensitive `Aster <command>` dispatch, including useful synonyms such as Launch, On, Off, State, Dash, Health, Diag, Test and Sync.
+- Companion adds **Connect alerts**. Grant Android notification access and POST_NOTIFICATIONS permission, then tap Connect alerts. Companion generates a random 256-bit token and sends it to Termux using RUN_COMMAND. The token is saved privately by Companion and to `~/Aster/.aster-notify-token` with mode 600.
+- The Android notification listener opens a loopback-only authenticated endpoint on `127.0.0.1:8789`. The Node bot posts mention/reply alerts directly to that endpoint; Android displays them as notifications from Aster Companion. Termux notification mirroring is disabled to avoid delayed duplicate alerts.
+- The local bridge enforces bearer-token authentication, request-size bounds, a short socket timeout and a 20-per-minute notification limit. It is not bound to Wi-Fi/LAN interfaces.
+- Shizuku is not required; the existing Termux RUN_COMMAND integration remains the supported command path.
+
+### Native alert setup
+
+1. Update Aster and install the new Termux command functions.
+2. Open Companion and tap **Access**. Enable notification access for Aster Companion in Android settings.
+3. Return to Companion and tap **Connect alerts**. Grant Android notification permission if prompted.
+4. Confirm the dialog reports that the notification setup command completed successfully.
+5. Start/restart Aster. Mention or reply to Aster in the allowlisted Discord server to test direct delivery.
+
+If the listener service is not active, notifications cannot be delivered until Android reconnects it. Reopen Companion, confirm notification access remains enabled, and tap Connect alerts again. Aster logs a local bridge connection error rather than falling back to Termux notifications.
