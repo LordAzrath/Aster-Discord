@@ -55,8 +55,8 @@ class FloatingDashboardService : Service() {
             return PendingIntent.getBroadcast(this, requestCode, control, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
         val notification = builder.setSmallIcon(R.drawable.aster_notification_icon)
-            .setContentTitle("Aster dashboard is open")
-            .setContentText("Your floating Discord control panel is active.")
+            .setContentTitle("Aster floating panel is active")
+            .setContentText("Android shows an ongoing-service indicator while the panel is open. Close the panel to remove it.")
             .setContentIntent(dashboardPending)
             .addAction(Notification.Action.Builder(null, "Start Aster", controlPending(AsterControlReceiver.ACTION_START, 73)).build())
             .addAction(Notification.Action.Builder(null, "Stop Aster", controlPending(AsterControlReceiver.ACTION_STOP, 74)).build())
