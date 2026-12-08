@@ -13,6 +13,9 @@ test('API credentials are generated separately for MCP and Companion with restri
   const file = path.join(directory, 'data', 'api-credentials.json');
   const first = ensureApiCredentials(file);
   assert.match(first.mcp.token, /^[a-f0-9]{64}$/);
+  assert.match(first.rest.token, /^[a-f0-9]{64}$/);
+  assert.notEqual(first.rest.token, first.mcp.token);
+  assert.deepEqual(first.rest.scopes, ['read', 'propose']);
   assert.match(first.companion.tokenHash, /^[a-f0-9]{64}$/);
   const bootstrapFile = path.join(directory, 'data', 'api-companion-bootstrap');
   const bootstrapToken = fs.readFileSync(bootstrapFile, 'utf8').trim();
@@ -27,6 +30,7 @@ test('API credentials are generated separately for MCP and Companion with restri
   assert.equal(fs.statSync(path.dirname(file)).mode & 0o777, 0o700);
   const second = ensureApiCredentials(file);
   assert.equal(second.mcp.token, first.mcp.token);
+  assert.equal(second.rest.token, first.rest.token);
   assert.equal(second.companion.tokenHash, first.companion.tokenHash);
 });
 
@@ -54,5 +58,7 @@ test('existing Companion credentials gain review scope without token rotation', 
   assert.equal(fs.readFileSync(path.join(directory, 'api-companion-bootstrap'), 'utf8').trim(), original.companion.token);
   assert.ok(migrated.companion.scopes.includes('review'));
   assert.equal(migrated.mcp.token, original.mcp.token);
+  assert.match(migrated.rest.token, /^[a-f0-9]{64}$/);
+  assert.deepEqual(migrated.rest.scopes, ['read', 'propose']);
   assert.equal(migrated.mcp.scopes.includes('review'), false);
 });
