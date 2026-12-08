@@ -310,7 +310,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
       }).catch(error => sendJson(res, 400, { error: error.message || 'Activity action failed.' }));
       return;
     }
-    if (req.method === 'POST' && ['/api/send','/api/reply','/api/react','/api/admin/access','/api/forum/post','/api/thread/create','/api/thread/manage','/api/message/edit'].includes(url.pathname)) {
+    if (req.method === 'POST' && ['/api/send','/api/reply','/api/react','/api/admin/access','/api/forum/post','/api/thread/create','/api/thread/manage','/api/message/edit','/api/message/delete'].includes(url.pathname)) {
       if (!validOrigin(req)) { sendJson(res, 403, { error: 'Request origin rejected.' }); return; }
       if (!rateLimit(req, res)) return;
       if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) { sendJson(res, 415, { error: 'Requests must use application/json.' }); return; }
@@ -366,6 +366,11 @@ function startDashboard({ client, config, discordService = createDiscordService(
         if (url.pathname === '/api/message/edit') {
           if(!messageId||!channel.isTextBased?.()||!channel.messages)return sendJson(res,400,{error:'Choose a message in a text channel.'});
           const result = await discordService.editOwnMessage({ channelId, messageId, content });
+          return sendJson(res,200,{ok:true,messageId:result.messageId});
+        }
+        if (url.pathname === '/api/message/delete') {
+          if(!messageId||!channel.isTextBased?.()||!channel.messages)return sendJson(res,400,{error:'Choose a message in a text channel.'});
+          const result = await discordService.deleteOwnMessage({ channelId, messageId });
           return sendJson(res,200,{ok:true,messageId:result.messageId});
         }
         if (!channel.isTextBased?.()) return sendJson(res,400,{error:'This channel does not support text messages.'});
