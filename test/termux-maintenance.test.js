@@ -25,7 +25,7 @@ test('Termux Widget exposes standalone operational and maintenance shortcuts', (
 
 test('service manager serializes operations and detects duplicate Aster processes', () => {
   assert.ok(service.includes('acquire_control_lock'));
-  assert.ok(service.includes('Multiple Aster processes'));
+  assert.match(service, /multiple Aster processes/i);
   assert.ok(service.includes('mapfile -t pids'));
   assert.ok(service.includes('kill -TERM'));
 });
