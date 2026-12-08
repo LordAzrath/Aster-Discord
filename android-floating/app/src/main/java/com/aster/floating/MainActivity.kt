@@ -34,6 +34,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
@@ -185,6 +186,8 @@ class MainActivity : Activity() {
         tools.addView(toolbarButton("Termux") { showTermuxSetupHelp("Use this setup guide to reconnect the Companion to Termux.") })
         tools.addView(toolbarButton("Terminal") { showTerminal() })
         tools.addView(toolbarButton("Inbox") { showNotificationInbox() })
+        tools.addView(toolbarButton("Connect API") { connectApi() })
+        tools.addView(toolbarButton("Actions") { showPendingActions() })
         tools.addView(toolbarButton("Connect alerts") { connectNativeAlerts() })
         tools.addView(toolbarButton("Stop alerts") { stopCompanionNotificationPolling() })
         tools.addView(toolbarButton("Test alerts") { runControl("notifications-test") })
@@ -686,6 +689,127 @@ class MainActivity : Activity() {
         watchCommandResult(requestId, "notifications", output, dialog)
     }
 
+    private fun connectApi() {
+        if (!TermuxBridge.isInstalled(this)) { showTermuxSetupHelp("Termux is required to connect the local Aster API."); return }
+        if (!TermuxBridge.hasPermission(this)) { showTermuxSetupHelp("Grant Run commands in Termux before connecting the API."); return }
+        runControl("api-connect")
+    }
+
+    private fun companionApiToken(): String =
+        getSharedPreferences("aster_api_bridge", MODE_PRIVATE).getString("token", "").orEmpty()
+
+    private fun apiRequest(method: String, path: String, token: String, body: JSONObject? = null): Pair<Int, String> {
+        val connection = (java.net.URL("http://127.0.0.1:8788" + path).openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 3000
+            readTimeout = 5000
+            useCaches = false
+            setRequestProperty("Authorization", "Bearer " + token)
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Connection", "close")
+            if (body != null) { doOutput = true; setRequestProperty("Content-Type", "application/json") }
+        }
+        return try {
+            if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(16000) }.orEmpty()
+            code to response
+        } finally { connection.disconnect() }
+    }
+
+    private fun showPendingActions() {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) {
+            AlertDialog.Builder(this).setTitle("Connect Aster API")
+                .setMessage("Connect the Companion to Aster local API first. This credential is separate from notification delivery.")
+                .setNegativeButton("Close", null).setPositiveButton("Connect API") { _, _ -> connectApi() }.show()
+            return
+        }
+        status.text = "Loading pending Aster actions…"
+        Thread {
+            val result = try { apiRequest("GET", "/api/v1/actions/pending", token) } catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first != 200) {
+                    status.text = "Aster API is unavailable or the Companion credential needs reconnecting."
+                    AlertDialog.Builder(this).setTitle("Aster actions unavailable")
+                        .setMessage("Could not load pending actions. Confirm Aster is running, then reconnect the local API. HTTP " + result.first)
+                        .setPositiveButton("Reconnect") { _, _ -> connectApi() }.setNegativeButton("Close", null).show()
+                    return@runOnUiThread
+                }
+                try {
+                    val actions = JSONObject(result.second).optJSONArray("actions") ?: JSONArray()
+                    if (actions.length() == 0) {
+                        status.text = "Aster API connected · no pending actions."
+                        AlertDialog.Builder(this).setTitle("Pending Aster actions").setMessage("There are no actions waiting for your approval.").setPositiveButton("Close", null).show()
+                        return@runOnUiThread
+                    }
+                    val labels = Array(actions.length()) { index ->
+                        val action = actions.getJSONObject(index)
+                        action.optString("title", action.optString("type", "Action")) + " · " + action.optString("client", "local client") + " · " + action.optString("targetId", "unknown target")
+                    }
+                    val items = Array(actions.length()) { index -> actions.getJSONObject(index) }
+                    status.text = "Aster API connected · " + actions.length() + " pending action(s)."
+                    AlertDialog.Builder(this).setTitle("Pending Aster actions")
+                        .setItems(labels) { _, which -> showActionDetails(items[which]) }
+                        .setNegativeButton("Close", null).setNeutralButton("Refresh") { _, _ -> showPendingActions() }.show()
+                } catch (_: Exception) {
+                    status.text = "Aster returned an unreadable pending-action list."
+                    Toast.makeText(this, "Could not read pending actions.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun showActionDetails(action: JSONObject) {
+        val isDelete = action.optString("type") == "delete_own_message"
+        val message = buildString {
+            append("Requested by: ").append(action.optString("client")).append("\n")
+            append("Target channel: ").append(action.optString("targetId")).append("\n")
+            if (action.optString("messageId").isNotBlank()) append("Message: ").append(action.optString("messageId")).append("\n")
+            append("Expires: ").append(action.optString("expiresAt")).append("\n\n")
+            append(action.optString("preview", "(No preview)"))
+        }
+        AlertDialog.Builder(this).setTitle(action.optString("title", "Aster action")).setMessage(message)
+            .setNegativeButton("Reject") { _, _ -> resolvePendingAction(action, false) }
+            .setNeutralButton("Back", null)
+            .setPositiveButton(if (isDelete) "Review deletion" else "Approve") { _, _ ->
+                if (isDelete) {
+                    AlertDialog.Builder(this).setTitle("Confirm permanent deletion")
+                        .setMessage("This permanently deletes the Aster-authored Discord message and cannot be undone.\n\nMessage ID: " + action.optString("messageId"))
+                        .setNegativeButton("Cancel", null).setPositiveButton("Delete permanently") { _, _ -> resolvePendingAction(action, true) }.show()
+                } else {
+                    AlertDialog.Builder(this).setTitle("Approve this action?")
+                        .setMessage("Aster will perform exactly the action shown above. This approval can be used only once.")
+                        .setNegativeButton("Cancel", null).setPositiveButton("Approve once") { _, _ -> resolvePendingAction(action, true) }.show()
+                }
+            }.show()
+    }
+
+    private fun resolvePendingAction(action: JSONObject, approve: Boolean) {
+        val token = companionApiToken()
+        val id = action.optString("id")
+        if (!id.matches(Regex("[a-f0-9-]{36}", RegexOption.IGNORE_CASE))) { Toast.makeText(this, "Invalid action identifier.", Toast.LENGTH_LONG).show(); return }
+        val route = "/api/v1/actions/" + id + if (approve) "/approve" else "/reject"
+        val body = JSONObject()
+        if (approve && action.optString("type") == "delete_own_message") body.put("confirmation", "DELETE " + action.optString("messageId"))
+        status.text = if (approve) "Submitting approval to Aster…" else "Rejecting Aster action…"
+        Thread {
+            val result = try { apiRequest("POST", route, token, body) } catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first in 200..299) {
+                    status.text = if (approve) "Aster action approved and executed." else "Aster action rejected."
+                    Toast.makeText(this, if (approve) "Action approved." else "Action rejected.", Toast.LENGTH_SHORT).show()
+                    showPendingActions()
+                } else {
+                    status.text = "Aster could not resolve that action."
+                    AlertDialog.Builder(this).setTitle("Action was not completed")
+                        .setMessage("Aster rejected the approval or the action is no longer pending. HTTP " + result.first + "\n" + result.second.take(400))
+                        .setPositiveButton("Refresh") { _, _ -> showPendingActions() }.setNegativeButton("Close", null).show()
+                }
+            }
+        }.start()
+    }
     private fun stopCompanionNotificationPolling() {
         stopService(Intent(this, CompanionNotificationPollingService::class.java))
         status.text = "Aster alert polling stopped."
