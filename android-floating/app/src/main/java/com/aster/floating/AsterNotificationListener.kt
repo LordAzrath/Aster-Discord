@@ -51,12 +51,13 @@ class AsterNotificationListener : NotificationListenerService() {
                 while (bridgeRunning.get()) {
                     var server: ServerSocket? = null
                     try {
-                        server = ServerSocket(8789, 8, InetAddress.getByName("127.0.0.1"))
-                        bridgeSocket = server
+                        val activeServer = ServerSocket(8789, 8, InetAddress.getByName("127.0.0.1"))
+                        server = activeServer
+                        bridgeSocket = activeServer
                         Log.i("AsterNotify", "Local notification bridge listening on 127.0.0.1:8789.")
                         while (bridgeRunning.get()) {
                             try {
-                                val socket = server.accept()
+                                val socket = activeServer.accept()
                                 Thread({ handleRequest(socket) }, "AsterNotifyRequest").start()
                             } catch (error: Exception) {
                                 if (bridgeRunning.get()) Log.w("AsterNotify", "Local notification bridge accept failed; retrying.", error)
