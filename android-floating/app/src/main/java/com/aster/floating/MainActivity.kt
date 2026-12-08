@@ -181,6 +181,7 @@ class MainActivity : Activity() {
         tools.addView(toolbarButton("Termux") { showTermuxSetupHelp("Use this setup guide to reconnect the Companion to Termux.") })
         tools.addView(toolbarButton("Terminal") { showTerminal() })
         tools.addView(toolbarButton("Inbox") { showNotificationInbox() })
+        tools.addView(toolbarButton("Connect alerts") { connectNativeAlerts() })
         tools.addView(toolbarButton("Access") { openNotificationAccess() })
         tools.addView(toolbarButton("Send alert") { showNotificationComposer() })
         tools.addView(toolbarButton("Browser") { openDashboardInBrowser() })
@@ -536,7 +537,7 @@ class MainActivity : Activity() {
             val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.optLong("postedAt")))
             lines.add("[$source] " + item.optString("title") + "\n" + item.optString("text") + "\n" + date)
         }
-        val message = if (lines.isEmpty()) "No notifications captured yet. Enable notification access and allow Discord and Termux notifications." else lines.joinToString("\n\n")
+        val message = if (lines.isEmpty()) "No notifications captured yet. Enable notification access for the private inbox. For fast native Aster alerts, use Connect alerts." else lines.joinToString("\n\n")
         AlertDialog.Builder(this).setTitle("Aster notification inbox")
             .setMessage(message)
             .setNeutralButton("Clear inbox") { _, _ ->
@@ -601,12 +602,54 @@ class MainActivity : Activity() {
     private fun openNotificationAccess() {
         AlertDialog.Builder(this)
             .setTitle("Notification access")
-            .setMessage("Aster can collect notifications from Discord and Termux into its private inbox. Android requires notification access. The app filters to those two packages and keeps at most 100 recent entries on this device. It does not upload them.")
+            .setMessage("Enable notification access for Aster Companion, then return and tap Connect alerts. This enables direct Android notifications from Aster; it no longer mirrors Termux notifications. The private inbox can still collect Discord and Aster-related Termux notices locally.")
             .setNegativeButton("Not now", null)
             .setPositiveButton("Open settings") { _, _ ->
                 try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
                 catch (_: Exception) { Toast.makeText(this, "Open Android Settings → Notifications → Device & app notifications → Aster Companion.", Toast.LENGTH_LONG).show() }
             }.show()
+    }
+
+    private fun connectNativeAlerts() {
+        val manager = getSystemService(NotificationManager::class.java)
+        val component = ComponentName(this, AsterNotificationListener::class.java)
+        if (!manager.isNotificationListenerAccessGranted(component)) {
+            openNotificationAccess()
+            return
+        }
+        if (!TermuxBridge.hasPermission(this)) {
+            showTermuxSetupHelp("Grant Run commands in Termux before connecting native notifications.")
+            return
+        }
+        val bytes = ByteArray(32)
+        java.security.SecureRandom().nextBytes(bytes)
+        val token = bytes.joinToString("") { "%02x".format(it) }
+        getSharedPreferences("aster_notification_bridge", MODE_PRIVATE).edit()
+            .putString("token", token)
+            .apply()
+        val requestId = TermuxBridge.configureNativeAlerts(this, token)
+        if (requestId == null) {
+            getSharedPreferences("aster_notification_bridge", MODE_PRIVATE).edit().remove("token").apply()
+            status.text = "Could not connect native notifications."
+            Toast.makeText(this, "Termux rejected notification setup. Check its RUN_COMMAND permission.", Toast.LENGTH_LONG).show()
+            return
+        }
+        status.text = "Connecting direct Aster notifications…"
+        val output = TextView(this).apply {
+            text = "Saving the local notification bridge token in ~/Aster…"
+            textSize = 12f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextColor(0xFFDCEBFF.toInt())
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        val scroll = android.widget.ScrollView(this).apply {
+            addView(output, android.widget.FrameLayout.LayoutParams(-1, -2))
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("Connect native alerts")
+            .setView(scroll).setPositiveButton("Close", null).create()
+        dialog.show()
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), dp(300))
+        watchCommandResult(requestId, "notifications", output, dialog)
     }
 
     private fun startFloatingDashboard() {
