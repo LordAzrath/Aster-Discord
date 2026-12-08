@@ -706,10 +706,10 @@ class MainActivity : Activity() {
             .setMessage("This creates a new Companion-only API credential, restarts Aster, and replaces the saved credential in Android Keystore. It does not change the notification token.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Reset API") { _, _ ->
-                AsterSecretStore.remove(this, "companion_api_token")
                 if (!TermuxBridge.isInstalled(this) || !TermuxBridge.hasPermission(this)) {
                     showTermuxSetupHelp("Grant Run commands in Termux before rotating the API credential.")
                 } else {
+                    AsterSecretStore.remove(this, "companion_api_token")
                     runControl("api-rotate")
                 }
             }.show()
