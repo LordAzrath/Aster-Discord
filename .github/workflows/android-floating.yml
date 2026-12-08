@@ -2,6 +2,11 @@ name: Build Aster Companion App
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "android-floating/**"
+      - ".github/workflows/android-floating.yml"
 
 permissions:
   contents: read
