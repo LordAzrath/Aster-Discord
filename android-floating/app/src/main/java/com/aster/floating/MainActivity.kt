@@ -26,6 +26,8 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.graphics.drawable.GradientDrawable
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -36,6 +38,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private val handler = Handler(Looper.getMainLooper())
     private var attempts = 0
+    private var dashboardRetry: Runnable? = null
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
@@ -54,48 +57,123 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(5, 11, 25))
+            setPadding(dp(10), dp(8), dp(10), 0)
         }
-        val toolbar = LinearLayout(this).apply {
+
+        val hero = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(7), dp(12), dp(7))
-            setBackgroundColor(Color.rgb(10, 24, 48))
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF183967.toInt(), 0xFF0B1B36.toInt(), 0xFF071226.toInt())
+            ).apply {
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), 0xFF315B91.toInt())
+            }
+            elevation = dp(3).toFloat()
         }
-        val brand = TextView(this).apply {
-            text = "✦  ASTER"
-            textSize = 18f
+        val mark = ImageView(this).apply {
+            setImageResource(R.drawable.aster_launcher_foreground)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xFF08172F.toInt())
+                setStroke(dp(1), 0xFF477FC1.toInt())
+            }
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+            contentDescription = "Aster star"
+        }
+        hero.addView(mark, LinearLayout.LayoutParams(dp(54), dp(54)))
+        val brandText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(13), 0, 0, 0)
+        }
+        brandText.addView(TextView(this).apply {
+            text = "ASTER"
+            textSize = 21f
+            letterSpacing = 0.14f
             setTextColor(Color.WHITE)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
+        })
+        brandText.addView(TextView(this).apply {
+            text = "COMPANION  ·  LOCAL CONTROL CENTRE"
+            textSize = 9f
+            letterSpacing = 0.09f
+            setTextColor(0xFF9CCBFF.toInt())
+        })
+        hero.addView(brandText, LinearLayout.LayoutParams(0, -2, 1f))
+        hero.addView(TextView(this).apply {
+            text = "✧"
+            textSize = 24f
+            setTextColor(0xFF9CCBFF.toInt())
+            gravity = Gravity.CENTER
+            contentDescription = "Aster"
+        }, LinearLayout.LayoutParams(dp(30), dp(42)))
+        root.addView(hero, LinearLayout.LayoutParams(-1, dp(82)).apply { bottomMargin = dp(8) })
+
+        status = TextView(this).apply {
+            text = "Connecting to Aster…"
+            textSize = 12f
+            letterSpacing = 0.01f
+            setTextColor(0xFFC5D9F4.toInt())
+            setPadding(dp(13), dp(9), dp(13), dp(9))
+            background = roundedSurface(0xFF0D1B31.toInt(), 0xFF233D60.toInt(), 13)
+        }
+        root.addView(status, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+
+        val controls = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(0, dp(1), 0, dp(4))
+        }
+        val controlRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        toolbar.addView(brand, LinearLayout.LayoutParams(dp(112), dp(44)))
-        toolbar.addView(toolbarButton("Device") { showDeviceStatus() })
-        toolbar.addView(toolbarButton("Terminal") { showTerminal() })
-        toolbar.addView(toolbarButton("Inbox") { showNotificationInbox() })
-        toolbar.addView(toolbarButton("Access") { openNotificationAccess() })
-        toolbar.addView(toolbarButton("Send alert") { showNotificationComposer() })
-        toolbar.addView(toolbarButton("Browser") { openDashboardInBrowser() })
-        toolbar.addView(toolbarButton("Floating") { startFloatingDashboard() })
-        val toolbarScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(toolbar) }
-        root.addView(toolbarScroll)
-
-        val controls = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; setBackgroundColor(Color.rgb(8, 19, 38)) }
-        val controlRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(5), dp(8), dp(5)) }
-        controlRow.addView(controlButton("Start") { runControl("start") })
+        controlRow.addView(controlButton("Start", true) { runControl("start") })
         controlRow.addView(controlButton("Stop") { runControl("stop") })
         controlRow.addView(controlButton("Restart") { runControl("restart") })
         controlRow.addView(controlButton("Update") { confirmUpdate() })
         controlRow.addView(controlButton("Check") { runControl("check") })
         controls.addView(controlRow)
-        root.addView(controls)
-        status = TextView(this).apply {
-            text = "Connecting to Aster…"
-            textSize = 12f
-            setTextColor(Color.rgb(166, 183, 211))
-            setPadding(dp(14), dp(5), dp(14), dp(5))
-            setBackgroundColor(Color.rgb(13, 25, 48))
+        root.addView(controls, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(3) })
+
+        val toolsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(5))
         }
-        root.addView(status)
+        val tools = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        tools.addView(toolbarButton("Device") { showDeviceStatus() })
+        tools.addView(toolbarButton("Terminal") { showTerminal() })
+        tools.addView(toolbarButton("Inbox") { showNotificationInbox() })
+        tools.addView(toolbarButton("Access") { openNotificationAccess() })
+        tools.addView(toolbarButton("Send alert") { showNotificationComposer() })
+        tools.addView(toolbarButton("Browser") { openDashboardInBrowser() })
+        tools.addView(toolbarButton("Floating") { startFloatingDashboard() })
+        toolsScroll.addView(tools)
+        root.addView(toolsScroll, LinearLayout.LayoutParams(-1, dp(47)).apply { bottomMargin = dp(5) })
+
+        val dashboardFrame = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedSurface(0xFF071226.toInt(), 0xFF28466D.toInt(), 17)
+            clipToOutline = true
+            elevation = dp(2).toFloat()
+        }
+        val dashboardLabel = TextView(this).apply {
+            text = "LIVE DASHBOARD"
+            textSize = 9f
+            letterSpacing = 0.16f
+            setTextColor(0xFF8DBEFF.toInt())
+            setPadding(dp(13), dp(9), dp(13), dp(7))
+        }
+        dashboardFrame.addView(dashboardLabel, LinearLayout.LayoutParams(-1, -2))
+
         webView = WebView(this).apply {
             setBackgroundColor(Color.rgb(5, 11, 25))
             settings.javaScriptEnabled = true
@@ -111,8 +189,9 @@ class MainActivity : Activity() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val uri = request.url
                     val localDashboard = uri.scheme == "http" &&
+                        uri.userInfo == null &&
                         (uri.host == "127.0.0.1" || uri.host == "localhost") &&
-                        (uri.port == -1 || uri.port == 8787)
+                        uri.port == 8787
                     if (localDashboard) return false
                     if (uri.scheme != "https" && uri.scheme != "http") return true
                     return try {
@@ -124,7 +203,10 @@ class MainActivity : Activity() {
                     status.text = "Opening local Aster dashboard…"
                 }
                 override fun onPageFinished(view: WebView, url: String) {
-                    status.text = "Aster dashboard · local connection"
+                    status.text = "Aster dashboard  ·  local connection"
+                    dashboardRetry?.let { handler.removeCallbacks(it) }
+                    dashboardRetry = null
+                    attempts = 0
                 }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                     if (request.isForMainFrame) {
@@ -134,27 +216,59 @@ class MainActivity : Activity() {
                 }
             }
         }
-        root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
+        dashboardFrame.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(dashboardFrame, LinearLayout.LayoutParams(-1, 0, 1f).apply { bottomMargin = dp(8) })
         setContentView(root)
         webView.loadUrl("http://127.0.0.1:8787")
+    }
+
+    private fun roundedSurface(fill: Int, stroke: Int, radiusDp: Int) = GradientDrawable().apply {
+        setColor(fill)
+        cornerRadius = dp(radiusDp).toFloat()
+        setStroke(dp(1), stroke)
     }
 
     private fun toolbarButton(text: String, click: () -> Unit) = Button(this).apply {
         this.text = text
         textSize = 11f
         isAllCaps = false
-        setTextColor(Color.WHITE)
-        setPadding(dp(8), 0, dp(8), 0)
+        letterSpacing = 0.01f
+        setTextColor(0xFFD9E9FF.toInt())
+        backgroundTintList = null
+        background = roundedSurface(0xFF122541.toInt(), 0xFF29466B.toInt(), 12)
+        setPadding(dp(11), 0, dp(11), 0)
+        minHeight = dp(39)
+        minimumHeight = dp(39)
+        stateListAnimator = null
+        elevation = 0f
         setOnClickListener { click() }
+        layoutParams = LinearLayout.LayoutParams(-2, dp(40)).apply {
+            marginEnd = dp(6)
+        }
     }
 
-    private fun controlButton(text: String, click: () -> Unit) = Button(this).apply {
+    private fun controlButton(text: String, primary: Boolean = false, click: () -> Unit) = Button(this).apply {
         this.text = text
-        textSize = 11f
+        textSize = 12f
         isAllCaps = false
+        setTypeface(typeface, android.graphics.Typeface.BOLD)
         setTextColor(Color.WHITE)
-        setPadding(dp(10), 0, dp(10), 0)
+        backgroundTintList = null
+        background = if (primary) {
+            GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFF398BFF.toInt(), 0xFF1755B5.toInt())).apply {
+                cornerRadius = dp(13).toFloat()
+                setStroke(dp(1), 0xFF6CB4FF.toInt())
+            }
+        } else roundedSurface(0xFF10213B.toInt(), 0xFF31527B.toInt(), 13)
+        setPadding(dp(14), 0, dp(14), 0)
+        minHeight = dp(41)
+        minimumHeight = dp(41)
+        stateListAnimator = null
+        elevation = if (primary) dp(3).toFloat() else 0f
         setOnClickListener { click() }
+        layoutParams = LinearLayout.LayoutParams(-2, dp(41)).apply {
+            marginEnd = dp(7)
+        }
     }
 
     private fun runControl(operation: String) {
@@ -347,15 +461,16 @@ class MainActivity : Activity() {
     }
 
     private fun scheduleDashboardRetry() {
-        handler.removeCallbacksAndMessages(null)
+        dashboardRetry?.let { handler.removeCallbacks(it) }
         attempts = 0
         val retry = object : Runnable {
             override fun run() {
                 attempts++
                 webView.loadUrl("http://127.0.0.1:8787")
-                if (attempts < 12) handler.postDelayed(this, 1200)
+                if (attempts < 12) handler.postDelayed(this, 1200) else dashboardRetry = null
             }
         }
+        dashboardRetry = retry
         handler.postDelayed(retry, 1000)
     }
 
