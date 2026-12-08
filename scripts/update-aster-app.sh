@@ -2,29 +2,41 @@
 set -Eeuo pipefail
 REPO="LordAzrath/Aster-Discord"
 WORKFLOW="android-floating.yml"
-DEST="$HOME/Aster/downloads/companion-update"
 ARTIFACT="aster-companion-app"
+DEST="$HOME/storage/downloads"
+OUTPUT="$DEST/Aster-Companion-latest.apk"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
 
 echo "=== Aster Companion App Update ==="
 if ! command -v gh >/dev/null 2>&1; then echo "GitHub CLI (gh) is required."; exit 1; fi
 gh auth status >/dev/null
 
-echo "[1/4] Checking the latest Android app build..."
+# Use Android's shared Downloads directory, not Termux's private home.
+if [ ! -d "$DEST" ]; then
+  echo "Requesting shared storage access..."
+  termux-setup-storage
+fi
+if [ ! -d "$DEST" ]; then
+  echo "Shared Downloads is unavailable."
+  echo "Grant Termux storage permission, then run App Update again."
+  exit 1
+fi
+
+echo "[1/4] Checking whether a build for the latest source already exists..."
 LATEST_SHA="$(gh api "repos/$REPO/commits/main" --jq '.sha')"
-RUN_JSON="$(gh run list --repo "$REPO" --workflow "$WORKFLOW" --branch main --status success --limit 20 --json databaseId,headSha,createdAt)"
-RUN_ID="$(printf '%s' "$RUN_JSON" | jq -r --arg sha "$LATEST_SHA" '[.[] | select(.headSha == $sha)] | sort_by(.createdAt) | last | .databaseId // empty')"
+RUN_ID="$(gh run list --repo "$REPO" --workflow "$WORKFLOW" --branch main --status success --limit 30 --json databaseId,headSha,createdAt --jq "[.[] | select(.headSha == \"$LATEST_SHA\")] | sort_by(.createdAt) | last | .databaseId // empty")"
 
 download_artifact() {
   local run_id="$1"
-  local target="$DEST/$run_id"
+  local target="$TMP/$run_id"
   mkdir -p "$target"
   if gh run download "$run_id" --repo "$REPO" --name "$ARTIFACT" --dir "$target" >/dev/null 2>&1; then
     local apk
     apk="$(find "$target" -type f -name '*.apk' -print -quit)"
     if [ -n "$apk" ]; then
-      mkdir -p "$DEST"
-      cp "$apk" "$DEST/Aster-Companion-latest.apk"
-      printf '%s\n' "$DEST/Aster-Companion-latest.apk"
+      cp "$apk" "$OUTPUT"
+      printf '%s' "$OUTPUT"
       return 0
     fi
   fi
@@ -33,12 +45,12 @@ download_artifact() {
 
 APK=""
 if [ -n "$RUN_ID" ]; then
-  echo "A successful build already exists for the latest source ($RUN_ID)."
+  echo "Reusing successful build $RUN_ID for the latest source."
   APK="$(download_artifact "$RUN_ID" || true)"
 fi
 
 if [ -z "$APK" ]; then
-  echo "[2/4] No reusable current APK found. Starting a new signed build..."
+  echo "[2/4] No reusable build found. Starting a new signed build..."
   gh workflow run "$WORKFLOW" --repo "$REPO" --ref main
   RUN_ID=""
   for _ in $(seq 1 30); do
@@ -57,7 +69,7 @@ if [ -z "$APK" ] || [ ! -f "$APK" ]; then
   exit 1
 fi
 
-echo "[4/4] Opening Android package installer..."
-echo "Review the installer and approve the update. Android requires your confirmation."
+echo "[4/4] APK saved to your phone's Downloads folder:"
+echo "$APK"
+echo "Opening Android's installer. Confirm the update there."
 termux-open "$APK"
-echo "APK ready: $APK"
