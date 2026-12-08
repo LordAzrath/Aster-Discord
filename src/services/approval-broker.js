@@ -93,6 +93,7 @@ function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = ()
       data: Object.freeze(data),
       title: details.title,
       targetId: details.targetId,
+      targetName: details.targetName,
       preview: details.preview,
       status: 'pending',
       createdAtMs,
