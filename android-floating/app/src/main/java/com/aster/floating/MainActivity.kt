@@ -487,7 +487,7 @@ class MainActivity : Activity() {
                 }
                 val requestId = TermuxBridge.runShellCommand(this, text)
                 if (requestId == null) {
-                    output.text = "Could not submit command. Check Termux RUN_COMMAND permission and allow-external-apps setting."
+                    output.text = "Termux rejected the command. Check RUN_COMMAND permission, allow-external-apps=true and that Termux is version 0.109 or newer."
                     return@setOnClickListener
                 }
                 output.text = "Running…"
@@ -497,10 +497,10 @@ class MainActivity : Activity() {
                         val result = getSharedPreferences("aster_terminal", MODE_PRIVATE).getString("result_$requestId", null)
                         if (result != null) {
                             output.text = result
-                        } else if (dialog.isShowing && checks++ < 120) {
+                        } else if (dialog.isShowing && checks++ < 360) {
                             handler.postDelayed(this, 500)
                         } else if (dialog.isShowing) {
-                            output.text = "Still running or no response received. Check Termux notifications and try again."
+                            output.text = "Still running or no response received after 3 minutes. Check Termux notifications and run Aster Doctor."
                         }
                     }
                 }
@@ -571,12 +571,9 @@ class MainActivity : Activity() {
             showTermuxSetupHelp("Aster needs the Android Run commands in Termux permission.")
             return
         }
-        if (!TermuxBridge.run(this, "start")) {
-            status.text = "Could not start Aster. Check Termux command permission and setup."
-        } else {
-            status.text = "Starting Aster in the background… · enable Notifications to mirror Termux alerts"
-            scheduleDashboardRetry()
-        }
+        status.text = "Starting Aster in Termux…"
+        runControl("start", false)
+        scheduleDashboardRetry()
     }
 
     private fun scheduleDashboardRetry() {
