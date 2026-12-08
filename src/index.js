@@ -11,45 +11,16 @@ const {
 const { loadConfig } = require('./config');
 const readline = require('node:readline');
 const { startDashboard } = require('./dashboard');
+const { createNativeNotificationBridge } = require('./services/native-notification-bridge');
 
 const activity = [];
 const replyTargetCache = new Map();
 
-function sendNativeAlert(title, body, messageId) {
-  const tokenPath = require('node:path').join(__dirname, '..', '.aster-notify-token');
-  let token;
-  try { token = require('node:fs').readFileSync(tokenPath, 'utf8').trim(); }
-  catch {
-    console.warn('Native notifications are not connected. Open Companion → Connect alerts.');
-    return;
-  }
-  if (!/^[a-f0-9]{64}$/.test(token)) {
-    console.warn('Native notification token is invalid. Reconnect alerts in Companion.');
-    return;
-  }
-  const payload = JSON.stringify({ title, body, id: String(messageId || '') });
-  const request = require('node:http').request({
-    hostname: '127.0.0.1',
-    port: 8789,
-    path: '/notify',
-    method: 'POST',
-    timeout: 1800,
-    headers: {
-      Authorization: 'Bearer ' + token,
-      'Content-Type': 'application/json',
-      'Content-Length': Buffer.byteLength(payload),
-      Connection: 'close'
-    }
-  }, (response) => {
-    response.resume();
-    if (response.statusCode !== 200) console.warn('Native Aster notification rejected by Companion (HTTP ' + response.statusCode + ').');
-  });
-  request.on('timeout', () => request.destroy(new Error('Native notification bridge timed out.')));
-  request.on('error', (error) => console.warn('Native Aster notification unavailable: ' + error.message));
-  request.end(payload);
-}
-
 const config = loadConfig();
+const notificationBridge = createNativeNotificationBridge({
+  tokenPath: require('node:path').join(__dirname, '..', '.aster-notify-token')
+});
+const sendNativeAlert = (title, body, eventId) => notificationBridge.send(title, body, eventId);
 
 if (!config.token) {
   throw new Error('DISCORD_TOKEN is missing. Set it as an environment secret; never commit it.');
