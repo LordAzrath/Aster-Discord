@@ -129,6 +129,26 @@ function startApiServer({
     }));
   }
 
+  async function attachTargetName(input) {
+    if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
+    const channel = await client.channels.fetch(String(input.channelId || ''));
+    if (!channel || !channel.guildId || !config.allowedGuildIds.includes(channel.guildId)) {
+      throw new Error('This channel is not in an allowlisted server.');
+    }
+    const guild = client.guilds.cache.get(channel.guildId);
+    input.targetName = (guild?.name || 'Allowlisted server') + ' / #' + (channel.name || channel.id);
+    return input;
+  }
+
+  function publishPendingAction(proposal) {
+    eventEngine?.publish?.({
+      source: 'api', category: 'diagnostic', severity: 'warning',
+      title: 'Aster action awaiting approval',
+      body: proposal.title + ' requested for ' + proposal.targetName + '. Review it in Companion → Actions.',
+      dedupeKey: 'api-action:' + proposal.id
+    });
+  }
+
   function activitySummary() {
     const items = Array.isArray(getActivity()) ? getActivity().slice(0, 50) : [];
     return {
@@ -228,7 +248,8 @@ function startApiServer({
             return send(res, 200, broker.reject(approveMatch[1], { actor: clientName }));
           } else return send(res, 404, { error: 'Unknown action route.' });
         }
-        const proposal = broker.propose({ client: clientName, type, input });
+        const proposal = broker.propose({ client: clientName, type, input: await attachTargetName(input) });
+        publishPendingAction(proposal);
         return send(res, 202, { action: proposal });
       }
 
@@ -238,8 +259,9 @@ function startApiServer({
         const type = req.method === 'PATCH' ? 'edit_own_message' : 'delete_own_message';
         const proposal = broker.propose({
           client: clientName, type,
-          input: { ...body, messageId: messageMatch[1] }
+          input: await attachTargetName({ ...body, messageId: messageMatch[1] })
         });
+        publishPendingAction(proposal);
         return send(res, 202, { action: proposal });
       }
 
