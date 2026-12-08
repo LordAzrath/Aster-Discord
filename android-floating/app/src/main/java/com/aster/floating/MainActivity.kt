@@ -166,6 +166,9 @@ class MainActivity : Activity() {
         statusLine("Floating overlay", if (Settings.canDrawOverlays(this)) "Allowed" else "Not yet allowed")
         statusLine("Termux:API", if (apiInstalled) "Installed" else "Optional")
         statusLine("Shizuku", if (shizukuInstalled) "Installed · optional" else "Not installed · optional")
+        statusLine("Quick Settings", "Add Aster from Edit tiles")
+        statusLine("Home-screen widget", "Long-press home screen → Widgets → Aster")
+        statusLine("Auto-start", "Optional · Termux:Boot")
         device.addView(action("Open Termux") { try { val launch = packageManager.getLaunchIntentForPackage("com.termux"); if (launch != null) startActivity(launch) else Toast.makeText(this, "Termux is not installed.", Toast.LENGTH_LONG).show() } catch (_: Exception) { Toast.makeText(this, "Could not open Termux.", Toast.LENGTH_LONG).show() } }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
         root.addView(device)
 
