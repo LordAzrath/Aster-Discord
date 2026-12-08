@@ -746,7 +746,7 @@ class MainActivity : Activity() {
                     }
                     val labels = Array(actions.length()) { index ->
                         val action = actions.getJSONObject(index)
-                        action.optString("title", action.optString("type", "Action")) + " · " + action.optString("client", "local client") + " · " + action.optString("targetId", "unknown target")
+                        action.optString("title", action.optString("type", "Action")) + " · " + action.optString("client", "local client") + " · " + action.optString("targetName", action.optString("targetId", "unknown target"))
                     }
                     val items = Array(actions.length()) { index -> actions.getJSONObject(index) }
                     status.text = "Aster API connected · " + actions.length() + " pending action(s)."
