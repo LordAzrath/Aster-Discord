@@ -10,8 +10,170 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
 
 class AsterNotificationListener : NotificationListenerService() {
+    @Volatile private var bridgeSocket: ServerSocket? = null
+    private val bridgeRunning = AtomicBoolean(false)
+    private var bridgeThread: Thread? = null
+    private val rateWindow = ArrayDeque<Long>()
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        startLocalNotificationBridge()
+    }
+
+    override fun onListenerDisconnected() {
+        stopLocalNotificationBridge()
+        super.onListenerDisconnected()
+    }
+
+    override fun onDestroy() {
+        stopLocalNotificationBridge()
+        super.onDestroy()
+    }
+
+    private fun startLocalNotificationBridge() {
+        if (!bridgeRunning.compareAndSet(false, true)) return
+        bridgeThread = Thread({
+            try {
+                ServerSocket(8789, 8, InetAddress.getByName("127.0.0.1")).use { server ->
+                    bridgeSocket = server
+                    while (bridgeRunning.get()) {
+                        try {
+                            val socket = server.accept()
+                            Thread({ handleRequest(socket) }, "AsterNotifyRequest").start()
+                        } catch (_: Exception) {
+                            if (bridgeRunning.get()) continue
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // A port collision or listener shutdown leaves notifications unavailable;
+                // Aster logs the failed local delivery rather than falling back to Termux.
+            } finally {
+                bridgeSocket = null
+                bridgeRunning.set(false)
+            }
+        }, "AsterNativeNotificationBridge").apply { isDaemon = true; start() }
+    }
+
+    private fun stopLocalNotificationBridge() {
+        bridgeRunning.set(false)
+        try { bridgeSocket?.close() } catch (_: Exception) { }
+        bridgeSocket = null
+        bridgeThread = null
+    }
+
+    private fun handleRequest(socket: Socket) {
+        socket.use { client ->
+            try {
+                client.soTimeout = 2500
+                val input = client.getInputStream()
+                val requestLine = readLine(input) ?: return
+                if (!requestLine.startsWith("POST /notify HTTP/")) {
+                    respond(client, 404, "Not found")
+                    return
+                }
+                val headers = mutableMapOf<String, String>()
+                while (true) {
+                    val line = readLine(input) ?: return
+                    if (line.isEmpty()) break
+                    val split = line.indexOf(':')
+                    if (split > 0) headers[line.substring(0, split).trim().lowercase()] = line.substring(split + 1).trim()
+                }
+                val length = headers["content-length"]?.toIntOrNull() ?: 0
+                if (length !in 1..8192) {
+                    respond(client, 413, "Invalid body size")
+                    return
+                }
+                val body = ByteArray(length)
+                var offset = 0
+                while (offset < length) {
+                    val count = input.read(body, offset, length - offset)
+                    if (count <= 0) return
+                    offset += count
+                }
+                val supplied = headers["authorization"].orEmpty().removePrefix("Bearer ").toByteArray(Charsets.UTF_8)
+                val expected = getSharedPreferences("aster_notification_bridge", MODE_PRIVATE)
+                    .getString("token", "").orEmpty().toByteArray(Charsets.UTF_8)
+                if (expected.size != 64 || !MessageDigest.isEqual(supplied, expected)) {
+                    respond(client, 401, "Unauthorized")
+                    return
+                }
+                synchronized(rateWindow) {
+                    val now = System.currentTimeMillis()
+                    while (rateWindow.isNotEmpty() && now - rateWindow.first() > 60_000L) rateWindow.removeFirst()
+                    if (rateWindow.size >= 20) {
+                        respond(client, 429, "Rate limit")
+                        return
+                    }
+                    rateWindow.addLast(now)
+                }
+                val payload = JSONObject(body.toString(Charsets.UTF_8))
+                val title = payload.optString("title", "Aster").take(120).ifBlank { "Aster" }
+                val text = payload.optString("body", "").take(1200)
+                if (text.isBlank()) {
+                    respond(client, 400, "Empty notification")
+                    return
+                }
+                postAsterNotification(title, text)
+                respond(client, 200, "OK")
+            } catch (_: Exception) {
+                try { respond(client, 400, "Bad request") } catch (_: Exception) { }
+            }
+        }
+    }
+
+    private fun readLine(input: java.io.InputStream): String? {
+        val output = ByteArrayOutputStream()
+        while (output.size() <= 4096) {
+            val value = input.read()
+            if (value < 0) return if (output.size() == 0) null else output.toString(Charsets.US_ASCII.name()).trimEnd('\r')
+            if (value == 10) return output.toString(Charsets.US_ASCII.name()).trimEnd('\r')
+            output.write(value)
+        }
+        return null
+    }
+
+    private fun respond(socket: Socket, code: Int, message: String) {
+        val reason = when (code) { 200 -> "OK"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 404 -> "Not Found"; 413 -> "Payload Too Large"; 429 -> "Too Many Requests"; else -> "Error" }
+        val bytes = message.toByteArray(Charsets.UTF_8)
+        val header = "HTTP/1.1 $code $reason\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+        socket.getOutputStream().apply { write(header.toByteArray(Charsets.US_ASCII)); write(bytes); flush() }
+    }
+
+    private fun postAsterNotification(title: String, text: String) {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(NotificationChannel("aster-native-alerts", "Aster alerts", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Direct alerts sent by the Aster Discord agent."
+                enableVibration(true)
+            })
+        }
+        val open = PendingIntent.getActivity(
+            this, 801,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "aster-native-alerts") else Notification.Builder(this)
+        manager.notify(
+            (System.currentTimeMillis() % Int.MAX_VALUE).toInt(),
+            builder.setSmallIcon(R.drawable.aster_notification_icon)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(Notification.BigTextStyle().bigText(text))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build()
+        )
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.isOngoing || sbn.packageName !in setOf("com.termux", "com.discord")) return
         val extras = sbn.notification.extras ?: return
@@ -20,12 +182,9 @@ class AsterNotificationListener : NotificationListenerService() {
             ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty().take(1200)
         if (title.isBlank() && text.isBlank()) return
         if (sbn.packageName == "com.termux" && !title.startsWith("Aster", ignoreCase = true)) return
-
         saveToInbox(sbn.packageName, title.ifBlank { "Notification" }, text, sbn.postTime)
-
-        // Mirror Aster service alerts into the Companion channel. Discord's own
-        // notifications stay in the system shade and are only indexed in the inbox.
-        if (sbn.packageName == "com.termux") mirrorAsterAlert(title, text, sbn.id)
+        // Deliberately do not mirror Termux notifications. Aster now posts directly
+        // through the authenticated localhost bridge as Aster Companion.
     }
 
     private fun saveToInbox(packageName: String, title: String, text: String, postedAt: Long) {
@@ -42,28 +201,5 @@ class AsterNotificationListener : NotificationListenerService() {
             next.put(old)
         }
         prefs.edit().putString("items", next.toString()).apply()
-    }
-
-    private fun mirrorAsterAlert(title: String, text: String, sourceId: Int) {
-        val manager = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(NotificationChannel("aster-activity", "Aster activity", NotificationManager.IMPORTANCE_HIGH))
-        }
-        val open = PendingIntent.getActivity(
-            this, sourceId,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "aster-activity") else Notification.Builder(this)
-        manager.notify(
-            800000 + (sourceId % 100000),
-            notification.setSmallIcon(R.drawable.aster_notification_icon)
-                .setContentTitle(title)
-                .setContentText(text)
-                .setStyle(Notification.BigTextStyle().bigText(text))
-                .setContentIntent(open)
-                .setAutoCancel(true)
-                .build()
-        )
     }
 }
