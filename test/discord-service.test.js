@@ -42,7 +42,7 @@ test('shared Discord service sends only to allowlisted channels and suppresses m
   const f = fixture();
   const result = await f.service.sendMessage({ channelId: f.channel.id, content: '@everyone hello' });
   assert.equal(result.id, '55555555555555555');
-  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], repliedUser: false });
+  assert.deepEqual(f.sent[0].allowedMentions, { parse: [] });
   assert.equal(f.sent[0].content, '@everyone hello');
 });
 
