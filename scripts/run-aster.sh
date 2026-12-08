@@ -2,8 +2,25 @@
 set -Eeuo pipefail
 ROOT="$HOME/Aster"
 cd "$ROOT" || { echo "Aster folder not found at $ROOT"; exit 1; }
+
 echo "=== Aster Run ==="
-bash "$ROOT/scripts/update-aster.sh"
+echo "Using the code and dependencies already installed."
+echo "Run does not fetch GitHub changes or install/update packages."
+
+if [ ! -d "$ROOT/node_modules" ]; then
+  echo "Dependencies are missing. Run Update first:"
+  echo "  bash $ROOT/scripts/update-aster.sh"
+  exit 1
+fi
+if [ ! -f "$ROOT/.env" ]; then
+  echo "Missing $ROOT/.env. Configure the Discord token locally first."
+  exit 1
+fi
+if ! command -v node >/dev/null 2>&1; then
+  echo "Node.js is not installed."
+  exit 1
+fi
+
 echo
 echo "Starting Aster..."
 bash "$ROOT/scripts/aster-service.sh" start
