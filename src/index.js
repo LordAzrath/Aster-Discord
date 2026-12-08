@@ -9,11 +9,44 @@ const {
 } = require('discord.js');
 const { loadConfig } = require('./config');
 const readline = require('node:readline');
-const { spawn } = require('node:child_process');
 const { startDashboard } = require('./dashboard');
 
 const activity = [];
 const replyTargetCache = new Map();
+
+function sendNativeAlert(title, body, messageId) {
+  const tokenPath = require('node:path').join(__dirname, '..', '.aster-notify-token');
+  let token;
+  try { token = require('node:fs').readFileSync(tokenPath, 'utf8').trim(); }
+  catch {
+    console.warn('Native notifications are not connected. Open Companion → Connect alerts.');
+    return;
+  }
+  if (!/^[a-f0-9]{64}$/.test(token)) {
+    console.warn('Native notification token is invalid. Reconnect alerts in Companion.');
+    return;
+  }
+  const payload = JSON.stringify({ title, body, id: String(messageId || '') });
+  const request = require('node:http').request({
+    hostname: '127.0.0.1',
+    port: 8789,
+    path: '/notify',
+    method: 'POST',
+    timeout: 1800,
+    headers: {
+      Authorization: 'Bearer ' + token,
+      'Content-Type': 'application/json',
+      'Content-Length': Buffer.byteLength(payload),
+      Connection: 'close'
+    }
+  }, (response) => {
+    response.resume();
+    if (response.statusCode !== 200) console.warn('Native Aster notification rejected by Companion (HTTP ' + response.statusCode + ').');
+  });
+  request.on('timeout', () => request.destroy(new Error('Native notification bridge timed out.')));
+  request.on('error', (error) => console.warn('Native Aster notification unavailable: ' + error.message));
+  request.end(payload);
+}
 
 const config = loadConfig();
 
@@ -153,12 +186,11 @@ client.on(Events.MessageCreate, async (message) => {
   process.stdout.write('\x07');
   if (process.stdin.isTTY) process.stdout.write('Aster> ');
 
-  const notification = spawn('termux-notification', [
-    '--title', 'Aster — new message',
-    '--content', author + ' in #' + channelName + ': ' + preview,
-    '--id', 'aster-' + message.id
-  ], { stdio: 'ignore' });
-  notification.on('error', () => {});
+  sendNativeAlert(
+    'Aster · new message',
+    author + ' in #' + channelName + ': ' + preview,
+    message.id
+  );
 });
 
 function startTerminalConsole() {
