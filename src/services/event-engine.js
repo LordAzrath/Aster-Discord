@@ -2,16 +2,19 @@
 
 const DEFAULT_LIMIT = 250;
 const DEFAULT_DEDUPE_MS = 15000;
+const DEFAULT_PREFERENCES = Object.freeze({ 'direct-message': true, mention: true, reply: true, reaction: true, error: true, warning: true, connection: true, diagnostic: true });
 
 function clean(value, max = 1200) {
   return String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, max);
 }
 
-function createEventEngine({ notify = () => false, logger = console, now = () => Date.now(), maxEvents = DEFAULT_LIMIT, dedupeMs = DEFAULT_DEDUPE_MS, notificationLimit = 12 } = {}) {
+function createEventEngine({ notify = () => false, logger = console, now = () => Date.now(), maxEvents = DEFAULT_LIMIT, dedupeMs = DEFAULT_DEDUPE_MS, notificationLimit = 12, initialPreferences = {} } = {}) {
   const events = [];
   const dedupe = new Map();
   const notificationTimes = [];
   const counters = { detected: 0, accepted: 0, filtered: 0, deduplicated: 0, queued: 0, delivered: 0, failed: 0, rateLimited: 0 };
+  const preferences = { ...DEFAULT_PREFERENCES };
+  for (const [key, value] of Object.entries(initialPreferences || {})) if (Object.hasOwn(DEFAULT_PREFERENCES, key) && typeof value === 'boolean') preferences[key] = value;
 
   function trim() {
     while (events.length > maxEvents) events.pop();
@@ -40,7 +43,7 @@ function createEventEngine({ notify = () => false, logger = console, now = () =>
     }
     if (dedupeKey) dedupe.set(dedupeKey, now());
 
-    const alert = input.notify !== false;
+    const alert = input.notify !== false && preferences[category] !== false;
     const event = {
       id: clean(input.id || (source + ':' + now() + ':' + Math.random().toString(36).slice(2, 8)), 128),
       source, category, severity, title, body,
@@ -123,11 +126,22 @@ function createEventEngine({ notify = () => false, logger = console, now = () =>
     return getEvents({ limit: 100 });
   }
 
+  function getPreferences() {
+    return { ...preferences };
+  }
+
+  function setPreferences(next = {}) {
+    for (const [key, value] of Object.entries(next)) {
+      if (Object.hasOwn(DEFAULT_PREFERENCES, key) && typeof value === 'boolean') preferences[key] = value;
+    }
+    return getPreferences();
+  }
+
   function getHealth() {
     return { ...counters, buffered: events.length, unread: events.filter(event => event.unread).length, notificationQueue: notificationTimes.length };
   }
 
-  return Object.freeze({ publish, filtered, markRead, clear, getEvents, getActivity, getHealth });
+  return Object.freeze({ publish, filtered, markRead, clear, getEvents, getActivity, getHealth, getPreferences, setPreferences });
 }
 
-module.exports = { createEventEngine };
+module.exports = { createEventEngine, DEFAULT_PREFERENCES };
