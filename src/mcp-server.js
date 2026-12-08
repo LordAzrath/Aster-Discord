@@ -54,6 +54,9 @@ async function main() {
   registerRead('aster_list_guilds', 'List only servers explicitly allowlisted in Aster.', z.object({}), () => '/api/v1/guilds');
   registerRead('aster_get_guild', 'Read metadata for one allowlisted Discord server.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId);
   registerRead('aster_list_channels', 'List channels visible to Aster in one allowlisted server.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/channels');
+  registerRead('aster_list_roles', 'List roles and permission bitfields in one allowlisted server.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/roles');
+  registerRead('aster_get_guild_member', 'Look up one member by ID in an allowlisted server, including username, nickname and avatar URLs. Bulk member listing is not enabled.', z.object({ guildId: id, userId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/members/' + a.userId);
+  registerRead('aster_get_channel_permissions', 'Read channel permission overwrites and effective permissions for Aster or a specified member.', z.object({ guildId: id, channelId: id, memberId: id.optional() }), (a) => '/api/v1/guilds/' + a.guildId + '/channels/' + a.channelId + '/permissions' + (a.memberId ? '?memberId=' + encodeURIComponent(a.memberId) : ''));
   registerRead('aster_activity_summary', 'Read a privacy-limited activity summary without message bodies.', z.object({}), () => '/api/v1/activity');
   registerRead('aster_capabilities', 'List Aster API/MCP capabilities and write approval rules.', z.object({}), () => '/api/v1/capabilities');
 
