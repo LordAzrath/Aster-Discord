@@ -87,6 +87,7 @@ Only the Companion credential has these scopes. A deletion approval additionally
 - Rate limits are enforced per client credential.
 - A proposal expires after 10 minutes and can be resolved once.
 - A proposal is immutable after creation. A changed payload requires a new proposal.
+- Write clients may send an `Idempotency-Key` header (8–128 safe characters); identical retries return the original proposal, while a changed payload with the same key is rejected.
 - Execution rechecks the guild allowlist and the bot's current Discord permissions.
 - Message edit/delete is restricted to messages authored by Aster.
 
