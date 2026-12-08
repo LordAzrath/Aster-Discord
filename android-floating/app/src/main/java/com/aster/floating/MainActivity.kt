@@ -155,6 +155,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         controlRow.addView(controlButton("Start", true) { runControl("start") })
+        controlRow.addView(controlButton("Status") { runControl("status") })
         controlRow.addView(controlButton("Stop") { runControl("stop") })
         controlRow.addView(controlButton("Restart") { runControl("restart") })
         controlRow.addView(controlButton("Update") { confirmUpdate() })
