@@ -175,6 +175,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         tools.addView(toolbarButton("Device") { showDeviceStatus() })
+        tools.addView(toolbarButton("Termux") { showTermuxSetupHelp("Use this setup guide to reconnect the Companion to Termux.") })
         tools.addView(toolbarButton("Terminal") { showTerminal() })
         tools.addView(toolbarButton("Inbox") { showNotificationInbox() })
         tools.addView(toolbarButton("Access") { openNotificationAccess() })
@@ -376,7 +377,7 @@ class MainActivity : Activity() {
     private fun showTermuxSetupHelp(reason: String) {
         val command = "cd ~/Aster && bash scripts/configure-termux-companion.sh"
         AlertDialog.Builder(this).setTitle("Termux connection needs attention")
-            .setMessage("$reason\n\n1. Open Termux and run:\n$command\n\n2. In Android Settings → Apps → Aster Companion App → Permissions → Additional permissions, grant Run commands in Termux environment.\n\n3. Reopen Aster Companion and run Diagnose.\n\nTermux must be version 0.109 or newer for command results.")
+            .setMessage("$reason\n\n1. Open Termux and run:\n$command\n\n2. In Android Settings → Apps → Aster Companion App → Permissions → Additional permissions, grant Run commands in Termux environment.\n\n3. In Android Settings → Apps → Termux → Permissions, allow any required notification/background operation and disable battery restrictions for reliable background execution.\n\n4. Reopen Aster Companion and tap Diagnose.\n\nBoth Android permission and allow-external-apps=true are required. Termux 0.109 or newer is required for execution results.")
             .setNegativeButton("Close", null)
             .setNeutralButton("Open app permissions") { _, _ ->
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
@@ -421,7 +422,9 @@ class MainActivity : Activity() {
             "Android ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT}",
             "Battery: $batteryText${if (charging) " · Charging" else ""}",
             "Termux: ${if (termux) "Installed" else "Not detected"}",
-            "RUN_COMMAND: ${if (TermuxBridge.hasPermission(this)) "Granted" else "Not granted"}",
+            "RUN_COMMAND permission: ${if (TermuxBridge.hasPermission(this)) "Granted" else "Not granted"}",
+            "Termux bridge: ${if (TermuxBridge.isInstalled(this) && TermuxBridge.hasPermission(this)) "Ready to test" else "Needs setup"}",
+            "Termux allow-external-apps: run Aster Doctor to verify",
             "Notification access: ${if (notificationAccess) "Enabled" else "Not enabled"}",
             "Post notifications: ${if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) "Allowed" else "Not allowed"}",
             "Floating overlay: ${if (Settings.canDrawOverlays(this)) "Allowed" else "Not allowed"}",
