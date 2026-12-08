@@ -201,3 +201,8 @@ Discord's ordinary bot API does not expose a member's private About Me/user bio,
 - The dashboard and terminal share a permission-enforcing Discord service for message sends/replies, Aster-authored message edits, and reactions. Each write rechecks the server allowlist and current bot permissions.
 - Server Explorer now shows category membership, server banner, and the names of channel-level allow/deny permission overwrites.
 - The AI provider remains `mock`; no remote API/MCP server, model calls, or paid services are enabled.
+
+
+## Aster 1.1.0 local API and MCP
+
+Aster 1.1.0 adds a loopback-only REST API on `127.0.0.1:8788`, an interactive OpenAPI 3.1 reference at `/docs`, and a local MCP stdio server. REST/MCP write tools create expiring proposals; Aster Companion is the approval surface. Existing dashboard and notification polling remain separate. See [the Aster 1.1.0 technical guide](docs/ASTER-1.1.0.md) for setup, credentials, MCP client configuration, routes, permissions and troubleshooting.
