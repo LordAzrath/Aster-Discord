@@ -74,6 +74,7 @@ object TermuxBridge {
         }
 
         val requestId = requestCounter.updateAndGet { if (it >= Int.MAX_VALUE - 1) 1 else it + 1 }
+        val prefs = context.getSharedPreferences("aster_terminal", Context.MODE_PRIVATE)
         val resultIntent = Intent(context, AsterCommandResultReceiver::class.java)
             .putExtra("command_id", requestId)
             .putExtra("operation", operation)
@@ -95,16 +96,26 @@ object TermuxBridge {
             putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION", description.take(240))
             putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", resultPending)
         }
+        // Store pending metadata before dispatch. Termux can finish very quickly;
+        // writing this after startService created a race with the result receiver.
+        prefs.edit()
+            .putString("pending_$requestId", label)
+            .putLong("submitted_$requestId", System.currentTimeMillis())
+            .remove("result_$requestId")
+            .remove("exit_$requestId")
+            .remove("internal_error_$requestId")
+            .apply()
         return try {
-            if (context.startService(intent) == null) return null
-            context.getSharedPreferences("aster_terminal", Context.MODE_PRIVATE).edit()
-                .putString("pending_$requestId", label)
-                .putLong("submitted_$requestId", System.currentTimeMillis())
-                .apply()
+            if (context.startService(intent) == null) {
+                prefs.edit().remove("pending_$requestId").remove("submitted_$requestId").apply()
+                return null
+            }
             requestId
         } catch (_: SecurityException) {
+            prefs.edit().remove("pending_$requestId").remove("submitted_$requestId").apply()
             null
         } catch (_: Exception) {
+            prefs.edit().remove("pending_$requestId").remove("submitted_$requestId").apply()
             null
         }
     }
