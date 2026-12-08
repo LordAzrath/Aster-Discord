@@ -48,7 +48,7 @@ function startApiServer({
   function authenticate(req, scope) {
     const header = String(req.headers.authorization || '');
     if (!/^Bearer\s+[a-f0-9]{64}$/i.test(header)) return null;
-    const suppliedToken = header.replace(/^Bearer\\s+/i, '').toLowerCase();
+    const suppliedToken = header.replace(/^Bearer\s+/i, '').toLowerCase();
     for (const [clientName, entry] of Object.entries(auth)) {
       if (!entry) continue;
       const expectedValue = typeof entry.token === 'string' ? entry.token : entry.tokenHash;
