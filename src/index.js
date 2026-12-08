@@ -404,7 +404,7 @@ async function shutdownAster(signal) {
 process.on('SIGINT', () => { shutdownAster('SIGINT').catch(() => process.exit(1)); });
 process.on('SIGTERM', () => { shutdownAster('SIGTERM').catch(() => process.exit(1)); });
 
-const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: () => [...eventEngine.getActivity(), ...activity.filter(item => !item.alert)].slice(0, 100) });
+const dashboard = startDashboard({ client, config, discordService, eventEngine, getNotificationHealth: () => notificationBridge.checkHealth(), getActivity: () => [...eventEngine.getActivity(), ...activity.filter(item => !item.alert)].slice(0, 100) });
 
 startTerminalConsole();
 client.login(config.token).catch((error) => {
