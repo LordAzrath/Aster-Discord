@@ -61,6 +61,7 @@ function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = ()
   if (!discordService) throw new TypeError('discordService is required.');
   const pending = new Map();
   const idempotency = new Map();
+  const destinationLimits = new Map();
   const audit = [];
 
   function record(entry) {
@@ -99,6 +100,19 @@ function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = ()
         return publicAction(previous);
       }
     }
+    const current = now();
+    for (const [destination, bucket] of destinationLimits) {
+      if (current - bucket.start >= 60000) destinationLimits.delete(destination);
+    }
+    const destinationKey = clientName + ':' + data.channelId;
+    const destinationBucket = destinationLimits.get(destinationKey) || { start: current, count: 0 };
+    if (current - destinationBucket.start >= 60000) {
+      destinationBucket.start = current;
+      destinationBucket.count = 0;
+    }
+    if (destinationBucket.count >= 8) throw new Error('Per-destination write rate limit exceeded. Retry after the current minute.');
+    destinationBucket.count++;
+    destinationLimits.set(destinationKey, destinationBucket);
     const activeCount = [...pending.values()].filter((item) => item.status === 'pending' || item.status === 'executing').length;
     if (activeCount >= MAX_PENDING) throw new Error('The pending action queue is full. Resolve existing actions first.');
     const details = describe(type, data);
