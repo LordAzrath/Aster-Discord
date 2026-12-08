@@ -2,6 +2,7 @@ package com.aster.floating
 
 import android.app.Notification
 import android.app.NotificationChannel
+import android.app.PendingIntent
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
@@ -43,9 +44,16 @@ class FloatingDashboardService : Service() {
             })
         }
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, channelId) else Notification.Builder(this)
+        val dashboardIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("http://127.0.0.1:8787")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val dashboardPending = PendingIntent.getActivity(this, 71, dashboardIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val closeIntent = Intent(this, FloatingDashboardService::class.java).setAction(ACTION_CLOSE)
+        val closePending = PendingIntent.getService(this, 72, closeIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = builder.setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle("Aster dashboard is open")
             .setContentText("Your floating Discord control panel is active.")
+            .setContentIntent(dashboardPending)
+            .addAction(Notification.Action.Builder(null, "Dashboard", dashboardPending).build())
+            .addAction(Notification.Action.Builder(null, "Close panel", closePending).build())
             .setOngoing(true).build()
         startForeground(7, notification)
     }
@@ -138,7 +146,13 @@ class FloatingDashboardService : Service() {
         catch (_: Exception) { browser.destroy(); panel = null; webView = null; stopSelf() }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_CLOSE) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        return START_NOT_STICKY
+    }
 
     override fun onDestroy() {
         panel?.let { try { windowManager.removeView(it) } catch (_: Exception) { } }
@@ -149,4 +163,8 @@ class FloatingDashboardService : Service() {
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        const val ACTION_CLOSE = "com.aster.floating.action.CLOSE_PANEL"
+    }
 }
