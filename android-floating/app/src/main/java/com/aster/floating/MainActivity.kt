@@ -70,13 +70,14 @@ class MainActivity : Activity() {
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER_VERTICAL
         }
-        toolbar.addView(brand, LinearLayout.LayoutParams(0, dp(44), 1f))
+        toolbar.addView(brand, LinearLayout.LayoutParams(dp(112), dp(44)))
         toolbar.addView(toolbarButton("Inbox") { showNotificationInbox() })
         toolbar.addView(toolbarButton("Access") { openNotificationAccess() })
         toolbar.addView(toolbarButton("Send alert") { showNotificationComposer() })
         toolbar.addView(toolbarButton("Browser") { openDashboardInBrowser() })
         toolbar.addView(toolbarButton("Floating") { startFloatingDashboard() })
-        root.addView(toolbar)
+        val toolbarScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(toolbar) }
+        root.addView(toolbarScroll)
 
         val controls = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; setBackgroundColor(Color.rgb(8, 19, 38)) }
         val controlRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(5), dp(8), dp(5)) }
