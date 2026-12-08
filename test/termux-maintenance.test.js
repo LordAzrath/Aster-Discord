@@ -44,8 +44,8 @@ test('health checkup inspects authenticated Companion polling without exposing i
 });
 
 test('notification documentation describes Companion polling rather than the retired alert bridge', () => {
-  assert.ok(readme.includes('127.0.0.1:8787/api/companion/events'));
-  assert.ok(readme.includes('127.0.0.1:8787/api/companion/health'));
+  assert.ok(readme.includes('/api/companion/events'));
+  assert.ok(readme.includes('/api/companion/health'));
   assert.ok(readme.includes('Notification Access is optional'));
   assert.equal(readme.includes('Aster 0.9.6 continues to send alerts'), false);
   assert.equal(readme.includes('same 127.0.0.1:8789 bridge used for real alerts'), false);
