@@ -1,65 +1,111 @@
 package com.aster.floating
 
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.app.PendingIntent
 import android.content.pm.PackageManager
+import android.os.Build
+import java.util.concurrent.atomic.AtomicInteger
 
 object TermuxBridge {
     const val RUN_PERMISSION = "com.termux.permission.RUN_COMMAND"
     const val ACTION_START = "com.aster.floating.START"
     const val ACTION_STOP = "com.aster.floating.STOP"
 
+    private const val TERMUX_PACKAGE = "com.termux"
+    private const val TERMUX_SERVICE = "com.termux.app.RunCommandService"
+    private const val TERMUX_HOME = "/data/data/com.termux/files/home"
+    private const val BASH = "/data/data/com.termux/files/usr/bin/bash"
+    private val requestCounter = AtomicInteger((System.currentTimeMillis() and 0x7fffffff).toInt())
+
+    private val operations = setOf(
+        "start", "stop", "restart", "status", "logs",
+        "update", "check", "doctor", "app-update", "shortcuts", "setup"
+    )
+
     fun hasPermission(context: Context): Boolean =
         context.checkSelfPermission(RUN_PERMISSION) == PackageManager.PERMISSION_GRANTED
 
-    fun run(context: Context, operation: String): Boolean {
-        if (!hasPermission(context)) return false
-        if (context.packageManager.getLaunchIntentForPackage("com.termux") == null) return false
-        val allowed = setOf("start", "stop", "restart", "status", "update", "check")
-        if (operation !in allowed) return false
-        val intent = Intent("com.termux.RUN_COMMAND").apply {
-            component = ComponentName("com.termux", "com.termux.app.RunCommandService")
-            putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
-            putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-lc", "cd \"/data/data/com.termux/files/home/Aster\" && case \"$operation\" in start|stop|restart|status) bash scripts/aster-service.sh \"$operation\" ;; update) bash scripts/update-aster.sh ;; check) npm test && npm run check ;; esac >> logs/companion-maintenance.log 2>&1"))
-            putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
-            putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
-            putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", "Aster $operation")
-            putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION", "Runs the Aster $operation service command.")
+    fun isInstalled(context: Context): Boolean = try {
+        if (Build.VERSION.SDK_INT >= 33) {
+            context.packageManager.getPackageInfo(TERMUX_PACKAGE, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(TERMUX_PACKAGE, 0)
         }
-        return try {
-            context.startService(intent)
-            context.getSharedPreferences("aster_controls", Context.MODE_PRIVATE).edit().putString("last_operation", operation).apply()
-            true
-        } catch (_: SecurityException) {
-            false
-        } catch (_: Exception) {
-            false
-        }
+        true
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
     }
 
-    fun runShellCommand(context: Context, command: String): Int? {
+    fun run(context: Context, operation: String): Int? {
+        if (operation !in operations) return null
+        val command = when (operation) {
+            "start", "stop", "restart", "status", "logs" ->
+                "bash scripts/aster-service.sh $operation"
+            "update" -> "bash scripts/update-aster.sh"
+            "check" -> "npm test && npm run check"
+            "doctor" -> "bash scripts/aster-doctor.sh"
+            "app-update" -> "bash scripts/update-aster-app.sh"
+            "shortcuts" -> "bash scripts/install-termux-shortcuts.sh"
+            "setup" -> "bash scripts/configure-termux-companion.sh"
+            else -> return null
+        }
+        val wrapped = "cd \"\$HOME/Aster\" || { echo 'Aster folder not found at ~/Aster'; exit 20; }; $command"
+        return runShellCommand(context, wrapped, "Aster $operation", "Runs the Aster $operation task in Termux.", operation)
+    }
+
+    fun runShellCommand(
+        context: Context,
+        command: String,
+        label: String = "Aster Companion terminal",
+        description: String = "Runs a command explicitly entered by the device owner in Aster Companion.",
+        operation: String? = null
+    ): Int? {
         if (!hasPermission(context) || command.isBlank() || command.length > 4000) return null
-        if (context.packageManager.getLaunchIntentForPackage("com.termux") == null) return null
-        val requestId = (System.currentTimeMillis() and 0x7fffffff).toInt()
-        val resultIntent = Intent(context, AsterCommandResultReceiver::class.java).putExtra("command_id", requestId)
-        val flags = PendingIntent.FLAG_ONE_SHOT or if (android.os.Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-        val resultPending = PendingIntent.getBroadcast(context, requestId, resultIntent, flags)
+        if (!isInstalled(context)) return null
+        val service = ComponentName(TERMUX_PACKAGE, TERMUX_SERVICE)
+        try {
+            context.packageManager.getServiceInfo(service, 0)
+        } catch (_: Exception) {
+            return null
+        }
+
+        val requestId = requestCounter.updateAndGet { if (it >= Int.MAX_VALUE - 1) 1 else it + 1 }
+        val resultIntent = Intent(context, AsterCommandResultReceiver::class.java)
+            .putExtra("command_id", requestId)
+            .putExtra("operation", operation)
+        val flags = PendingIntent.FLAG_ONE_SHOT or
+            if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+        val resultPending = try {
+            PendingIntent.getBroadcast(context, requestId, resultIntent, flags)
+        } catch (_: Exception) {
+            return null
+        }
+
         val intent = Intent("com.termux.RUN_COMMAND").apply {
-            component = ComponentName("com.termux", "com.termux.app.RunCommandService")
-            putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
+            component = service
+            putExtra("com.termux.RUN_COMMAND_PATH", BASH)
             putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-lc", command))
-            putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
+            putExtra("com.termux.RUN_COMMAND_WORKDIR", TERMUX_HOME)
             putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
-            putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", "Aster Companion terminal")
-            putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION", "Runs a command explicitly entered by the device owner in Aster Companion.")
+            putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", label.take(80))
+            putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION", description.take(240))
             putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", resultPending)
         }
         return try {
             context.startService(intent)
+            context.getSharedPreferences("aster_terminal", Context.MODE_PRIVATE).edit()
+                .putString("pending_$requestId", label)
+                .putLong("submitted_$requestId", System.currentTimeMillis())
+                .apply()
             requestId
-        } catch (_: Exception) { null }
+        } catch (_: SecurityException) {
+            null
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun openCompanionForPermission(context: Context) {
