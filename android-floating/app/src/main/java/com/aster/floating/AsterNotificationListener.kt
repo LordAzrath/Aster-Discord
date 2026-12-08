@@ -48,22 +48,34 @@ class AsterNotificationListener : NotificationListenerService() {
         if (!bridgeRunning.compareAndSet(false, true)) return
         bridgeThread = Thread({
             try {
-                ServerSocket(8789, 8, InetAddress.getByName("127.0.0.1")).use { server ->
-                    bridgeSocket = server
-                    while (bridgeRunning.get()) {
-                        try {
-                            val socket = server.accept()
-                            Thread({ handleRequest(socket) }, "AsterNotifyRequest").start()
-                        } catch (_: Exception) {
-                            if (bridgeRunning.get()) continue
+                while (bridgeRunning.get()) {
+                    var server: ServerSocket? = null
+                    try {
+                        server = ServerSocket(8789, 8, InetAddress.getByName("127.0.0.1"))
+                        bridgeSocket = server
+                        Log.i("AsterNotify", "Local notification bridge listening on 127.0.0.1:8789.")
+                        while (bridgeRunning.get()) {
+                            try {
+                                val socket = server.accept()
+                                Thread({ handleRequest(socket) }, "AsterNotifyRequest").start()
+                            } catch (error: Exception) {
+                                if (bridgeRunning.get()) Log.w("AsterNotify", "Local notification bridge accept failed; retrying.", error)
+                            }
                         }
+                    } catch (error: Exception) {
+                        if (bridgeRunning.get()) Log.e("AsterNotify", "Could not bind the local notification bridge; retrying in 2 seconds.", error)
+                    } finally {
+                        try { server?.close() } catch (_: Exception) { }
+                        if (bridgeSocket === server) bridgeSocket = null
+                    }
+                    if (bridgeRunning.get()) {
+                        try { Thread.sleep(2000) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); break }
                     }
                 }
-            } catch (error: Exception) {
-                Log.e("AsterNotify", "Could not start the local notification bridge on 127.0.0.1:8789.", error)
             } finally {
                 bridgeSocket = null
                 bridgeRunning.set(false)
+                Log.i("AsterNotify", "Local notification bridge stopped.")
             }
         }, "AsterNativeNotificationBridge").apply { isDaemon = true; start() }
     }
@@ -102,12 +114,13 @@ class AsterNotificationListener : NotificationListenerService() {
                     return
                 }
                 if (isHealthCheck) {
+                    ensureNotificationChannel()
                     val manager = getSystemService(NotificationManager::class.java)
                     val enabled = manager.areNotificationsEnabled()
-                    val channelEnabled = if (Build.VERSION.SDK_INT >= 26) {
-                        manager.getNotificationChannel("aster-native-alerts")?.importance != NotificationManager.IMPORTANCE_NONE
-                    } else true
-                    if (!enabled || !channelEnabled) respond(client, 503, "Aster Companion notifications are disabled in Android settings.")
+                    val channel = if (Build.VERSION.SDK_INT >= 26) manager.getNotificationChannel("aster-native-alerts") else null
+                    val channelEnabled = if (Build.VERSION.SDK_INT >= 26) channel != null && channel.importance != NotificationManager.IMPORTANCE_NONE else true
+                    if (!enabled) respond(client, 503, "Android has disabled notifications for Aster Companion.")
+                    else if (!channelEnabled) respond(client, 503, "The Aster alerts notification channel is blocked.")
                     else respond(client, 200, "Aster Companion notification bridge is ready.")
                     return
                 }
@@ -166,14 +179,20 @@ class AsterNotificationListener : NotificationListenerService() {
         socket.getOutputStream().apply { write(header.toByteArray(Charsets.US_ASCII)); write(bytes); flush() }
     }
 
-    private fun postAsterNotification(title: String, text: String) {
-        val manager = getSystemService(NotificationManager::class.java)
+    private fun ensureNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(NotificationChannel("aster-native-alerts", "Aster alerts", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Direct alerts sent by the Aster Discord agent."
-                enableVibration(true)
-            })
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel("aster-native-alerts", "Aster alerts", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Direct alerts sent by the Aster Discord agent."
+                    enableVibration(true)
+                }
+            )
         }
+    }
+
+    private fun postAsterNotification(title: String, text: String) {
+        ensureNotificationChannel()
+        val manager = getSystemService(NotificationManager::class.java)
         val open = PendingIntent.getActivity(
             this, 801,
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
