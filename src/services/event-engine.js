@@ -5,7 +5,7 @@ const DEFAULT_DEDUPE_MS = 15000;
 const DEFAULT_PREFERENCES = Object.freeze({ 'direct-message': true, mention: true, reply: true, reaction: true, error: true, warning: true, connection: true, diagnostic: true });
 
 function clean(value, max = 1200) {
-  return String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, max);
+  return String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').replace(/\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{20,}\b/g, '[REDACTED_TOKEN]').replace(/(Bearer\s+)[^\s]+/gi, '$1[REDACTED]').replace(/(DISCORD_TOKEN\s*=\s*)[^\s]+/gi, '$1[REDACTED]').trim().slice(0, max);
 }
 
 function createEventEngine({ notify = () => false, logger = console, now = () => Date.now(), maxEvents = DEFAULT_LIMIT, dedupeMs = DEFAULT_DEDUPE_MS, notificationLimit = 12, initialPreferences = {} } = {}) {
