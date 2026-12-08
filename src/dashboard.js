@@ -8,7 +8,7 @@ const { PermissionFlagsBits } = require('discord.js');
 const { createDiscordService } = require('./services/discord-service');
 const { spawn } = require('node:child_process');
 
-function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, accessFilePath = null, logDirectory = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
+function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, getNotificationHealth = null, accessFilePath = null, logDirectory = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('ASTER_DASHBOARD_PORT must be an integer from 0 to 65535.');
   const token = crypto.randomBytes(32).toString('hex');
   const root = path.join(__dirname, '..');
@@ -122,6 +122,20 @@ function startDashboard({ client, config, discordService = createDiscordService(
 
     if (req.method === 'GET' && url.pathname === '/api/state') {
       try { sendJson(res, 200, snapshot()); } catch { sendJson(res, 500, { error: 'Could not read Aster status.' }); }
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/health') {
+      (async () => {
+        const notifications = getNotificationHealth ? await getNotificationHealth() : { connected: false, reason: 'not-configured' };
+        const memory = process.memoryUsage();
+        sendJson(res, 200, {
+          status: client.isReady() ? 'online' : 'offline',
+          gateway: { connected: client.isReady(), latencyMs: client.isReady() ? client.ws.ping : null },
+          notifications,
+          runtime: { uptimeSeconds: Math.floor(process.uptime()), memoryBytes: memory.rss, heapUsedBytes: memory.heapUsed, nodeVersion: process.version },
+          events: eventEngine?.getHealth?.() || null
+        });
+      })().catch(() => sendJson(res, 500, { error: 'Could not collect Aster health status.' }));
       return;
     }
     if (req.method === 'GET' && url.pathname === '/api/events') {
