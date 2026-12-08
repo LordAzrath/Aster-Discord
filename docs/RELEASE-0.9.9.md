@@ -38,6 +38,8 @@ Event history is intentionally memory-only and bounded. Clearing the event histo
 
 - Authenticated /api/health reports Gateway state, local Companion notification bridge status, Node runtime memory/uptime and event counters.
 - Authenticated /api/events supports bounded event listing and category/unread filters.
+- Authenticated /api/notification-settings reads and saves category preferences to a private local JSON file under the ignored data directory.
+- Message routing is isolated in a tested policy module; only authorised DMs and allowlisted-server mentions/replies are eligible for alerts.
 - Message browsing fetches up to 100 messages per page and supports cursor-based paging backwards through channel history. The dashboard can search messages already loaded into memory.
 
 All server/channel access remains allowlist- and permission-scoped.
