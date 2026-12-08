@@ -98,6 +98,19 @@ Shortcuts() { bash "$HOME/Aster/scripts/install-termux-shortcuts.sh"; }
 AppUpdate() { bash "$HOME/Aster/scripts/update-aster-app.sh"; }
 CompanionSetup() { bash "$HOME/Aster/scripts/configure-termux-companion.sh"; }
 BootSetup() { bash "$HOME/Aster/scripts/setup-termux-boot.sh"; }
+# Lowercase standalone variants for quick typing and shell completion.
+aster() { Aster "$@"; }
+start() { Start "$@"; }
+stop() { Stop "$@"; }
+restart() { Restart "$@"; }
+status() { Status "$@"; }
+logs() { Logs "$@"; }
+dashboard() { Dashboard "$@"; }
+diagnose() { Diagnose "$@"; }
+doctor() { Doctor "$@"; }
+check() { Check "$@"; }
+shortcuts() { Shortcuts "$@"; }
+appupdate() { AppUpdate "$@"; }
 # <<< ASTER COMMANDS <<<
 EOF
 mv "$TMP" "$BASHRC"
