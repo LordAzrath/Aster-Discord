@@ -22,7 +22,6 @@ const config = loadConfig();
 const notificationBridge = createNativeNotificationBridge({
   tokenPath: require('node:path').join(__dirname, '..', '.aster-notify-token')
 });
-const sendNativeAlert = (title, body, eventId) => notificationBridge.send(title, body, eventId);
 const eventEngine = createEventEngine({ notify: (title, body, eventId) => notificationBridge.sendAsync(title, body, eventId) });
 
 if (!config.token) {
@@ -56,7 +55,7 @@ function isAuthorised(interaction) {
 
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Aster connected as ${readyClient.user.tag}`);
-  eventEngine.publish({ source: 'gateway', category: 'connection', severity: 'success', title: 'Aster connected', body: 'Aster is connected to Discord.', notify: false, dedupeKey: 'gateway-ready' });
+  eventEngine.publish({ source: 'gateway', category: 'connection', severity: 'success', title: 'Aster is online', body: 'Aster has connected to Discord and is ready.', notify: true, dedupeKey: 'gateway-ready:' + Math.floor(Date.now() / 30000) });
   for (const guildId of config.allowedGuildIds) {
     try { const guild = await client.guilds.fetch(guildId); await guild.channels.fetch(); }
     catch (error) { console.warn('Could not hydrate channels for allowlisted server ' + guildId + ': ' + error.message); }
@@ -84,7 +83,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   const subcommand = interaction.options.getSubcommand();
 
   if (subcommand === 'ping') {
-    sendNativeAlert('Aster ping test', 'The /aster ping command reached Aster successfully.', interaction.id);
+    eventEngine.publish({ id: 'ping:' + interaction.id, source: 'discord', category: 'diagnostic', severity: 'success', title: 'Aster ping test', body: 'The /aster ping command reached Aster successfully.', dedupeKey: 'ping:' + interaction.id });
     await interaction.editReply({
       content: `Pong. Aster is connected. Gateway latency: ${client.ws.ping} ms.`
     });
@@ -126,6 +125,7 @@ client.on(Events.MessageReactionAdd, async (reaction, user) => {
     if (!message.guild || !config.allowedGuildIds.includes(message.guild.id)) return;
     const emoji = reaction.emoji.id ? '<:' + reaction.emoji.name + ':' + reaction.emoji.id + '>' : reaction.emoji.name;
     console.log('Reaction added: ' + user.username + ' reacted ' + emoji + ' to message ' + message.id + ' in #' + (message.channel.name || 'channel'));
+    if (message.author?.id === client.user.id) eventEngine.publish({ id: 'reaction:' + message.id + ':' + user.id + ':' + emoji, source: 'discord', category: 'reaction', severity: 'info', title: 'Reaction to Aster message', body: user.username + ' reacted ' + emoji + ' to Aster in #' + (message.channel.name || 'channel') + '.', guildName: message.guild.name, channelName: message.channel.name || 'channel', channelId: message.channel.id, messageId: message.id, dedupeKey: 'reaction:' + message.id + ':' + user.id + ':' + emoji });
     activity.push({ id: message.id + ':reaction:' + user.id, channelId: message.channel.id, channelName: message.channel.name || 'channel', guildName: message.guild.name, author: user.username, content: 'Reacted ' + emoji + ' to a message', time: new Date().toLocaleString(), alert: false, eventType: 'reaction-add' });
     if (activity.length > 100) activity.shift();
   } catch (error) { console.warn('Could not process reaction add:', error.message); }
@@ -390,19 +390,19 @@ process.on('warning', (warning) => {
   eventEngine.publish({ source: 'runtime', category: 'warning', severity: 'warning', title: 'Node.js runtime warning', body: String(warning?.name || 'Warning') + ': ' + String(warning?.message || warning).slice(0, 240), dedupeKey: 'runtime-warning:' + String(warning?.code || warning?.message || 'unknown') });
 });
 
-process.on('SIGINT', () => {
-  console.log('Shutting down Aster...');
+let shuttingDown = false;
+async function shutdownAster(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log('Shutting down Aster (' + signal + ')...');
+  await notificationBridge.sendAsync('Aster is stopping', 'Aster is shutting down on this device.', 'shutdown:' + signal + ':' + Date.now()).catch(() => false);
   dashboard.close();
   client.destroy();
   process.exit(0);
-});
+}
 
-process.on('SIGTERM', () => {
-  console.log('Shutting down Aster...');
-  dashboard.close();
-  client.destroy();
-  process.exit(0);
-});
+process.on('SIGINT', () => { shutdownAster('SIGINT').catch(() => process.exit(1)); });
+process.on('SIGTERM', () => { shutdownAster('SIGTERM').catch(() => process.exit(1)); });
 
 const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: () => [...eventEngine.getActivity(), ...activity.filter(item => !item.alert)].slice(0, 100) });
 
