@@ -220,6 +220,7 @@ function startApiServer({
         });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/actions/pending') return send(res, 200, { actions: broker.listPending() });
+      if (req.method === 'GET' && url.pathname === '/api/v1/actions/audit') return send(res, 200, { entries: broker.getAudit() });
 
       const guildMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})(?:\/(channels))?$/);
       if (req.method === 'GET' && guildMatch) {
