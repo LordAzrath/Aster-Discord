@@ -158,3 +158,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .stat .value{font-size:17px}
  .panel{padding:11px}
 }
+
+
+/* Android Companion: use one page-level vertical scroll surface on phones. */
+@media(max-width:700px){
+ html,body{scroll-behavior:auto;overscroll-behavior-y:auto}
+ #discordMessages{max-height:none;overflow:visible}
+ #serviceLogs{max-height:none!important;overflow:visible!important}
+ #activity,#discordMessages,#serviceLogs{overscroll-behavior:auto;-webkit-overflow-scrolling:auto}
+}
