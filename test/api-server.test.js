@@ -24,7 +24,8 @@ function harness() {
   };
   const client = {
     isReady: () => true, user: { tag: 'Aster#0001', id: 'bot-id' }, ws: { ping: 24 },
-    guilds: { cache: new Map([[GUILD_ID, guild]]), fetch: async (id) => id === GUILD_ID ? guild : null }
+    guilds: { cache: new Map([[GUILD_ID, guild]]), fetch: async (id) => id === GUILD_ID ? guild : null },
+    channels: { fetch: async (id) => id === CHANNEL_ID ? channel : null }
   };
   const discordService = {
     sendMessage: async (value) => { calls.push(['sendMessage', value]); return { id: 'sent-1' }; },
