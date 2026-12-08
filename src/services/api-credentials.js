@@ -8,44 +8,69 @@ function createToken() {
   return crypto.randomBytes(32).toString('hex');
 }
 
+function hashToken(token) {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function writePrivate(filePath, value) {
+  const temporary = filePath + '.' + process.pid + '.tmp';
+  fs.writeFileSync(temporary, value, { mode: 0o600, flag: 'wx' });
+  fs.chmodSync(temporary, 0o600);
+  fs.renameSync(temporary, filePath);
+}
+
 function validateCredentials(value) {
   if (!value || typeof value !== 'object') throw new Error('API credentials file is invalid.');
-  for (const name of ['mcp', 'companion']) {
-    const entry = value[name];
-    if (!entry || typeof entry.token !== 'string' || !/^[a-f0-9]{64}$/.test(entry.token) || !Array.isArray(entry.scopes)) {
-      throw new Error('API credentials file is invalid.');
-    }
+  const mcp = value.mcp;
+  const companion = value.companion;
+  if (!mcp || typeof mcp.token !== 'string' || !/^[a-f0-9]{64}$/.test(mcp.token) || !Array.isArray(mcp.scopes)) {
+    throw new Error('API credentials file is invalid.');
+  }
+  const hasLegacyToken = typeof companion?.token === 'string' && /^[a-f0-9]{64}$/.test(companion.token);
+  const hasHash = typeof companion?.tokenHash === 'string' && /^[a-f0-9]{64}$/.test(companion.tokenHash);
+  if (!companion || (!hasLegacyToken && !hasHash) || !Array.isArray(companion.scopes)) {
+    throw new Error('API credentials file is invalid.');
   }
   return value;
 }
 
-function ensureApiCredentials(filePath = path.join(__dirname, '..', '..', 'data', 'api-credentials.json')) {
+function ensureApiCredentials(
+  filePath = path.join(__dirname, '..', '..', 'data', 'api-credentials.json'),
+  bootstrapPath = path.join(path.dirname(filePath), 'api-companion-bootstrap')
+) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
   try {
     const value = validateCredentials(JSON.parse(fs.readFileSync(filePath, 'utf8')));
+    let changed = false;
+    if (value.companion.token) {
+      const legacyToken = value.companion.token;
+      value.companion.tokenHash = hashToken(legacyToken);
+      delete value.companion.token;
+      if (!fs.existsSync(bootstrapPath)) writePrivate(bootstrapPath, legacyToken + '\n');
+      changed = true;
+    }
     if (!value.companion.scopes.includes('review')) {
       value.companion.scopes.push('review');
-      const temporary = filePath + '.' + process.pid + '.tmp';
-      fs.writeFileSync(temporary, JSON.stringify(value, null, 2) + '\\n', { mode: 0o600, flag: 'wx' });
-      fs.chmodSync(temporary, 0o600);
-      fs.renameSync(temporary, filePath);
+      changed = true;
     }
+    if (changed) writePrivate(filePath, JSON.stringify(value, null, 2) + '\n');
     try { fs.chmodSync(filePath, 0o600); } catch { /* Best effort on filesystems without POSIX modes. */ }
+    try { fs.chmodSync(path.dirname(filePath), 0o700); } catch { /* Best effort. */ }
     return value;
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
+
+  const companionToken = createToken();
   const credentials = {
-    version: 1,
+    version: 2,
     mcp: { token: createToken(), scopes: ['read', 'propose'] },
-    companion: { token: createToken(), scopes: ['read', 'review', 'approve', 'reject'] }
+    companion: { tokenHash: hashToken(companionToken), scopes: ['read', 'review', 'approve', 'reject'] }
   };
-  const temporary = filePath + '.' + process.pid + '.tmp';
-  fs.writeFileSync(temporary, JSON.stringify(credentials, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
-  fs.chmodSync(temporary, 0o600);
-  fs.renameSync(temporary, filePath);
+  writePrivate(filePath, JSON.stringify(credentials, null, 2) + '\n');
+  writePrivate(bootstrapPath, companionToken + '\n');
   try { fs.chmodSync(path.dirname(filePath), 0o700); } catch { /* Best effort. */ }
   return credentials;
 }
 
-module.exports = { ensureApiCredentials, validateCredentials };
+module.exports = { ensureApiCredentials, validateCredentials, hashToken };
