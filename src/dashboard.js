@@ -192,13 +192,16 @@ function startDashboard({ client, config, getActivity, accessFilePath = null, lo
           id: message.id, author: message.member?.displayName || message.author?.username || 'Unknown',
           authorId: message.author?.id || null, bot: Boolean(message.author?.bot),
           content: String(message.content || '').slice(0, 4000), time: new Date(message.createdTimestamp || Date.now()).toLocaleString(),
-          attachments: [...(message.attachments?.values?.() || [])].slice(0, 5).map((item) => ({ name: item.name, url: item.url }))
+          attachments: [...(message.attachments?.values?.() || [])].slice(0, 5).map((item) => ({ name: item.name, url: item.url, contentType: item.contentType || null })),
+          embeds: [...(message.embeds || [])].slice(0, 5).map((embed) => ({ title: embed.title || '', description: String(embed.description || '').slice(0, 1200), url: embed.url || '', type: embed.data?.type || 'rich', image: embed.image?.url || embed.thumbnail?.url || '' })),
+          reactions: [...(message.reactions?.cache?.values?.() || [])].slice(0, 20).map((reaction) => ({ emoji: reaction.emoji.id ? '<:' + reaction.emoji.name + ':' + reaction.emoji.id + '>' : reaction.emoji.name, count: reaction.count || 0, me: Boolean(reaction.me) })),
+          stickers: [...(message.stickers?.values?.() || [])].slice(0, 5).map((sticker) => ({ id: sticker.id, name: sticker.name, format: sticker.format }))
         }));
         sendJson(res, 200, { channelId, messages: items });
       })().catch((error) => sendJson(res, 400, { error: error.message || 'Could not load channel messages.' }));
       return;
     }
-    if (req.method === 'POST' && (url.pathname === '/api/send' || url.pathname === '/api/reply' || url.pathname === '/api/admin/access')) {
+    if (req.method === 'POST' && ['/api/send','/api/reply','/api/react','/api/admin/access'].includes(url.pathname)) {
       if (!validOrigin(req)) { sendJson(res, 403, { error: 'Request origin rejected.' }); return; }
       if (!rateLimit(req, res)) return;
       if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) { sendJson(res, 415, { error: 'Requests must use application/json.' }); return; }
@@ -222,17 +225,46 @@ function startDashboard({ client, config, getActivity, accessFilePath = null, lo
           return sendJson(res, 200, { ok: true, authorisedUsers: config.authorisedUserIds, allowedGuildIds: config.allowedGuildIds });
         }
         const channelId = String(body.channelId || ''), content = String(body.content || '').trim(), messageId = String(body.messageId || '');
-        if (!channelId || !content) return sendJson(res, 400, { error: 'Choose a channel and enter a message.' });
-        if (content.length > 2000) return sendJson(res, 400, { error: 'Discord messages must be 2,000 characters or fewer.' });
-        if (!client.isReady()) return sendJson(res, 503, { error: 'Aster is not connected to Discord.' });
+        if (!channelId || !client.isReady()) return sendJson(res, 400, { error: 'Choose a channel while Aster is connected.' });
         const channel = await client.channels.fetch(channelId);
-        if (!channel || !channel.isTextBased() || !channel.isSendable() || !channel.guildId || !config.allowedGuildIds.includes(channel.guildId) || !channel.permissionsFor(client.user)?.has(PermissionFlagsBits.SendMessages)) return sendJson(res, 403, { error: 'Sending is blocked for this channel.' });
+        if (!channel || !channel.isTextBased() || !channel.guildId || !config.allowedGuildIds.includes(channel.guildId)) return sendJson(res, 403, { error: 'This channel is not in an allowlisted server.' });
+        if (url.pathname === '/api/react') {
+          const emoji = String(body.emoji || '').trim();
+          if (!messageId || !emoji || emoji.length > 100 || !channel.messages) return sendJson(res, 400, { error: 'Choose a message and a valid emoji.' });
+          if (!channel.permissionsFor(client.user)?.has(PermissionFlagsBits.AddReactions)) return sendJson(res, 403, { error: 'Aster needs Add Reactions permission in this channel.' });
+          const target = await channel.messages.fetch(messageId);
+          await target.react(emoji);
+          return sendJson(res, 200, { ok: true, messageId, emoji });
+        }
+        if (!channel.isSendable() || !channel.permissionsFor(client.user)?.has(PermissionFlagsBits.SendMessages)) return sendJson(res, 403, { error: 'Aster cannot send messages in this channel.' });
+        if (content.length > 2000) return sendJson(res, 400, { error: 'Discord messages must be 2,000 characters or fewer.' });
+        const embedInput = body.embed && typeof body.embed === 'object' ? body.embed : null;
+        const mediaUrl = String(body.mediaUrl || '').trim();
+        const stickerIds = Array.isArray(body.stickerIds) ? body.stickerIds.map(String).slice(0, 3) : [];
+        if (mediaUrl && (!/^https:\/\//i.test(mediaUrl) || mediaUrl.length > 1500)) return sendJson(res, 400, { error: 'Media URL must be a valid HTTPS URL.' });
+        const payload = { content, allowedMentions: { parse: [] } };
+        if (embedInput) {
+          const embed = {};
+          if (typeof embedInput.title === 'string') embed.title = embedInput.title.slice(0, 256);
+          if (typeof embedInput.description === 'string') embed.description = embedInput.description.slice(0, 4000);
+          if (typeof embedInput.url === 'string' && /^https:\/\//i.test(embedInput.url)) embed.url = embedInput.url;
+          if (Number.isInteger(embedInput.color) && embedInput.color >= 0 && embedInput.color <= 0xFFFFFF) embed.color = embedInput.color;
+          if (mediaUrl) embed.image = { url: mediaUrl };
+          if (Object.keys(embed).length) payload.embeds = [embed];
+        } else if (mediaUrl) payload.embeds = [{ image: { url: mediaUrl } }];
+        if (stickerIds.length) {
+          if (!channel.guild) return sendJson(res, 400, { error: 'Stickers can only be sent in a server channel.' });
+          const available = await channel.guild.stickers.fetch();
+          const valid = stickerIds.filter(id => available.has(id));
+          if (valid.length !== stickerIds.length) return sendJson(res, 400, { error: 'One or more stickers are unavailable in this server.' });
+          payload.stickers = valid;
+        }
         let sent;
         if (url.pathname === '/api/reply') {
           if (!messageId || !channel.messages) return sendJson(res, 400, { error: 'Select a message to reply to.' });
           const target = await channel.messages.fetch(messageId);
-          sent = await channel.send({ content, reply: { messageReference: target.id }, allowedMentions: { parse: [], repliedUser: false } });
-        } else sent = await channel.send({ content, allowedMentions: { parse: [] } });
+          sent = await channel.send({ ...payload, reply: { messageReference: target.id }, allowedMentions: { parse: [], repliedUser: false } });
+        } else sent = await channel.send(payload);
         sendJson(res, 200, { ok: true, messageId: sent.id });
       }).catch((error) => sendJson(res, 400, { error: error.message || 'Dashboard action failed.' }));
       return;
