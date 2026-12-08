@@ -3,7 +3,7 @@ set -Eeuo pipefail
 REPO="LordAzrath/Aster-Discord"
 WORKFLOW="android-floating.yml"
 ARTIFACT="aster-companion-app"
-SHARED="$HOME/storage/shared"
+SHARED="/storage/emulated/0"
 DEST="$SHARED/Aster"
 OUTPUT="$DEST/Aster-Companion-latest.apk"
 TMP="$(mktemp -d)"
@@ -14,18 +14,18 @@ if ! command -v gh >/dev/null 2>&1; then echo "GitHub CLI (gh) is required."; ex
 gh auth status >/dev/null
 
 # Keep all user-facing Aster files together in shared internal storage.
-if [ ! -d "$SHARED" ]; then
+if [ ! -d "$SHARED" ] || [ ! -w "$SHARED" ]; then
   echo "Requesting Android shared-storage access..."
   termux-setup-storage
 fi
-if [ ! -d "$SHARED" ]; then
-  echo "Android shared storage is unavailable."
+if [ ! -d "$SHARED" ] || [ ! -w "$SHARED" ]; then
+  echo "Android shared internal storage is unavailable or not writable."
   echo "Grant Termux file access in Android Settings, then run termux-setup-storage."
   exit 1
 fi
 mkdir -p "$DEST/Companion" "$DEST/Logs" "$DEST/Exports"
 cat > "$DEST/README.txt" <<'EOF'
-ASTER — PHONE STORAGE
+ASTER — PHONE INTERNAL STORAGE
 =====================
 Aster-Companion-latest.apk  Latest downloaded companion app installer.
 Companion/                 Companion app release notes and support files.
@@ -92,6 +92,6 @@ if [ -z "$APK" ] || [ ! -f "$APK" ]; then
   exit 1
 fi
 
-echo "[4/4] APK saved in internal storage: $OUTPUT"
+echo "[4/4] APK saved in your phone storage: $OUTPUT"
 echo "Open the Aster folder in your file manager if Android does not open the installer automatically."
 termux-open "$OUTPUT" || true
