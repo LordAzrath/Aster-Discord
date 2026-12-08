@@ -405,7 +405,17 @@ process.on('SIGTERM', () => { shutdownAster('SIGTERM').catch(() => process.exit(
 
 const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter(item => !item.alert)].slice(0, 100);
 const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity });
-const apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity });
+let apiServer = { close() {} };
+try {
+  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity });
+  apiServer.ready.catch((error) => {
+    console.error('Aster local API could not start:', error.message);
+    eventEngine.publish({ source: 'runtime', category: 'warning', severity: 'warning', title: 'Aster API unavailable', body: 'The local API could not bind to its configured loopback port. The Discord bot and dashboard remain available.', dedupeKey: 'api-start-failed' });
+  });
+} catch (error) {
+  console.error('Aster local API could not initialise:', error.message);
+  eventEngine.publish({ source: 'runtime', category: 'warning', severity: 'warning', title: 'Aster API unavailable', body: 'The local API could not initialise its private credentials or services. The Discord bot and dashboard remain available.', dedupeKey: 'api-init-failed' });
+}
 
 startTerminalConsole();
 client.login(config.token).catch((error) => {
