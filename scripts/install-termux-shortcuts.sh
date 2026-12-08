@@ -16,6 +16,7 @@ EOF
 
 # Termux:Widget displays shortcut filenames. Keep these labels short and
 # deliberately omit the "Aster " prefix from every widget entry.
+write_shortcut "Open" 'cd "$HOME/Aster"; exec bash -i'
 write_shortcut "Update" 'bash "$HOME/Aster/scripts/update-aster.sh"; exec bash -i'
 write_shortcut "Run" 'bash "$HOME/Aster/scripts/run-aster.sh"; exec bash -i'
 write_shortcut "Start" 'bash "$HOME/Aster/scripts/aster-service.sh" start; exec bash -i'
@@ -116,7 +117,7 @@ EOF
 mv "$TMP" "$BASHRC"
 
 echo "Installed standalone commands: Aster, Update, Run, Start, Stop, Restart, Status, Logs, Dashboard, Diagnose, Doctor, Check, Shortcuts, AppUpdate, CompanionSetup and BootSetup."
-echo "Termux:Widget shortcuts (no Aster prefix): Update, Run, Start, Stop, Restart, Status, Logs, Dashboard, Diagnose, Check, App Update, Companion Setup, Boot Setup and Shortcuts."
+echo "Termux:Widget shortcuts (no Aster prefix): Open, Update, Run, Start, Stop, Restart, Status, Logs, Dashboard, Diagnose, Check, App Update, Companion Setup, Boot Setup and Shortcuts."
 echo "Legacy 'Aster *' widget entries have been removed."
 echo "Apply shell commands now with: source ~/.bashrc"
 echo "Refresh the Termux:Widget home-screen widget."
