@@ -67,10 +67,17 @@ Aster() {
     setup|termux-setup) bash "$HOME/Aster/scripts/configure-termux-companion.sh" ;;
     app-update|apk-update) bash "$HOME/Aster/scripts/update-aster-app.sh" ;;
     app-setup|signing-setup) bash "$HOME/Aster/scripts/setup-android-signing.sh" ;;
-    companion-setup) bash "$HOME/Aster/scripts/configure-termux-companion.sh" ;;
-    boot-setup) bash "$HOME/Aster/scripts/setup-termux-boot.sh" ;;
+    app)
+      local sub="${1:-}"; shift || true
+      case "${sub,,}" in update|upgrade) bash "$HOME/Aster/scripts/update-aster-app.sh" ;; setup|signing) bash "$HOME/Aster/scripts/setup-android-signing.sh" ;; *) echo "Usage: Aster App [Update|Setup]"; return 2 ;; esac ;;
+    companion)
+      local sub="${1:-}"; shift || true
+      if [[ "${sub,,}" == "setup" ]]; then bash "$HOME/Aster/scripts/configure-termux-companion.sh"; else echo "Usage: Aster Companion Setup"; return 2; fi ;;
+    boot)
+      local sub="${1:-}"; shift || true
+      if [[ "${sub,,}" == "setup" ]]; then bash "$HOME/Aster/scripts/setup-termux-boot.sh"; else echo "Usage: Aster Boot Setup"; return 2; fi ;;
     help|-h|--help)
-      echo "Aster [Run|Start|Stop|Restart|Status|Logs|Dashboard|Update|Check|Diagnose|Shortcuts|Setup|App-Update|App-Setup|Boot-Setup]"
+      echo "Aster [Run|Start|Stop|Restart|Status|Logs|Dashboard|Update|Check|Diagnose|Shortcuts|Setup|App Update|App Setup|Companion Setup|Boot Setup]"
       echo "Standalone aliases: Start Stop Restart Status Logs Dashboard Update Run Check Diagnose Doctor"
       ;;
     *) echo "Unknown Aster command: $command. Use 'Aster Help'."; return 2 ;;
