@@ -171,7 +171,7 @@ function startApiServer({
     if (!config.allowedGuildIds.includes(guildId)) return null;
     const guild = await client.guilds.fetch(guildId);
     const channel = await client.channels.fetch(channelId);
-    if (!channel || channel.guildId !== guildId) return null;
+    if (!channel || channel.guildId !== guildId || !channel.permissionsFor(client.user)?.has('ViewChannel')) return null;
     const subject = memberId ? await guild.members.fetch(memberId) : client.user;
     const effective = channel.permissionsFor(subject);
     const overwrites = [...(channel.permissionOverwrites?.cache?.values?.() || [])].map((overwrite) => ({
