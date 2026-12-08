@@ -159,6 +159,8 @@ class MainActivity : Activity() {
         controlRow.addView(controlButton("Restart") { runControl("restart") })
         controlRow.addView(controlButton("Update") { confirmUpdate() })
         controlRow.addView(controlButton("Check") { runControl("check") })
+        controlRow.addView(controlButton("Setup") { runControl("setup") })
+        controlRow.addView(controlButton("Shortcuts") { runControl("shortcuts") })
         controlRow.addView(controlButton("Logs") { runControl("logs") })
         controlRow.addView(controlButton("Diagnose") { runControl("doctor") })
         controlRow.addView(controlButton("APK update") { confirmAppUpdate() })
