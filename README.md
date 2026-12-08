@@ -72,7 +72,7 @@ Logs are stored at `~/Aster/logs/aster.log`. The process manager uses a Termux w
 
 ## Android app
 
-The companion app is version 0.9.5 (version code 18). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
+The companion app is version 0.9.6 (version code 19). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
 
 The Android companion is named **Aster Companion App**. Opening the app no longer starts or restarts Aster automatically; use **Start** when you want to run the bot. Its floating dashboard button opens the same local dashboard in a draggable overlay.
 
@@ -149,3 +149,23 @@ Termux:Widget entries deliberately use prefix-free labels: Open, Update, Run, St
 Aster mention/reply alerts are now sent from the Aster Companion Android app, not through `termux-notification`. The Android notification listener hosts a loopback-only HTTP endpoint on 127.0.0.1:8789, authenticated with a random 256-bit token. The token is stored in Companion private preferences and in `~/Aster/.aster-notify-token` with owner-only file permissions. The Node bot sends a small local HTTP request directly when an alert occurs; the Android app posts the notification under its own app identity. The bridge rate-limits notifications, caps request size, and does not expose a LAN interface.
 
 One-time setup: grant Aster Companion notification access and Android notification permission, then tap **Connect alerts** in Companion. This sends the random token to Termux through the existing RUN_COMMAND permission. Aster must be running and Companion's notification listener must be enabled for direct delivery. If the bridge is unavailable, Aster logs the delivery failure instead of silently falling back to a slow Termux notification. No Shizuku permission is required for these functions.
+
+
+## Discord reactions and rich messages (0.9.6)
+
+Aster now subscribes to Discord message reaction add/remove gateway events in allowlisted servers using the GuildMessageReactions intent and message/channel/reaction partials. Reaction events are added to the short in-memory activity feed. The dashboard message browser displays current reaction counts and lets the operator add a Unicode or custom emoji reaction (including by tapping an existing reaction).
+
+The dashboard composer supports:
+- Standard Unicode emoji and Discord custom emoji markup in message text.
+- Rich embeds with title, description and HTTPS image/GIF URL.
+- Image/GIF-only embed posts.
+- Server stickers by sticker ID (up to three; the server's available sticker collection is checked before sending).
+- Replies that include the same rich content.
+
+The message browser now exposes message embeds, image previews, attachment links, sticker names and embedded component labels/status. Discord does not permit bots to click another user's or bot's interactive message-component buttons/select menus as though they were a human account. Aster can inspect and display the available component metadata and open normal HTTPS links, but cannot press those controls or bypass Discord's interaction ownership rules. The native Discord client remains the place to use those interactive components.
+
+All message/reaction operations remain limited to allowlisted guilds and are subject to the bot's actual Discord permissions. The bot needs View Channel, Read Message History, Send Messages, Embed Links, Attach Files where applicable, Add Reactions, and Use External Emojis/stickers where the server requires them. No additional privileged intent toggle is required for GuildMessageReactions. Reactions on older uncached messages are fetched through partials.
+
+### Native notification troubleshooting
+
+Aster 0.9.6 continues to send alerts directly to Companion over the authenticated local 127.0.0.1:8789 bridge; there is no Termux:API notification fallback in the current bot alert path. If a notification still appears as Termux/Termux:API, it is not being posted by the current direct Companion code path: the phone may still be running an older Aster Node process, or the notification bridge has not connected. Pull the latest code, fully restart Aster, open Companion → Access and confirm notification access is enabled, then tap Connect alerts. Use Companion's Send alert button to distinguish app-native notification delivery from Aster bot delivery. Do not disable Termux notifications globally because Termux may still need to show command/service status.
