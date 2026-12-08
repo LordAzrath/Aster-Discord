@@ -83,7 +83,9 @@ function startApiServer({
         if (Buffer.byteLength(body, 'utf8') > 16000) {
           tooLarge = true;
           reject(new Error('Request body exceeds 16 KB.'));
-          req.destroy();
+          req.pause();
+          req.removeAllListeners('data');
+          req.resume();
         }
       });
       req.on('end', () => {
@@ -173,7 +175,7 @@ function startApiServer({
       const html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aster API</title><link rel="stylesheet" href="/docs/swagger-ui.css"></head><body><div id="swagger-ui"></div><script src="/docs/swagger-ui-bundle.js"></script><script src="/docs/swagger-ui-standalone-preset.js"></script><script src="/docs/swagger-init.js"></script></body></html>';
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'"
+        'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'"
       });
       return res.end(html);
     }
@@ -194,6 +196,9 @@ function startApiServer({
     if (clientName === null) return send(res, 401, { error: 'A valid Aster API credential is required.' });
     if (clientName === false) return send(res, 403, { error: 'This API credential does not have the required scope.' });
     if (!limited(req, res, clientName, isWrite)) return;
+    if (isWrite && !String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
+      return send(res, 415, { error: 'Write requests must use application/json.' });
+    }
 
     try {
       if (req.method === 'GET' && url.pathname === '/api/v1/health') {
@@ -270,11 +275,16 @@ function startApiServer({
     } catch (error) {
       const message = String(error?.message || 'Request failed').slice(0, 240);
       const statusCode = /no longer pending|expired/.test(message) ? 409
-        : /allowlisted|not found|unavailable/.test(message) ? 404 : 400;
+        : /exceeds 16 KB/.test(message) ? 413
+          : /allowlisted|not found|unavailable/.test(message) ? 404 : 400;
       return send(res, statusCode, { error: message });
     }
   });
 
+  server.requestTimeout = 10000;
+  server.headersTimeout = 12000;
+  server.keepAliveTimeout = 5000;
+  server.on('error', (error) => console.error('Aster API server error:', error.message));
   server.on('clientError', (_error, socket) => { if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'); });
   const ready = new Promise((resolve, reject) => {
     server.once('error', reject);
