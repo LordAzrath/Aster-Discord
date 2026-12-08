@@ -31,3 +31,20 @@ test('invalid existing API credentials fail closed rather than silently rotating
   fs.writeFileSync(file, JSON.stringify({ mcp: { token: 'bad' } }));
   assert.throws(() => ensureApiCredentials(file), /invalid/);
 });
+
+test('existing Companion credentials gain review scope without token rotation', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-api-migrate-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const file = path.join(directory, 'api-credentials.json');
+  const original = {
+    version: 1,
+    mcp: { token: 'd'.repeat(64), scopes: ['read', 'propose'] },
+    companion: { token: 'e'.repeat(64), scopes: ['read', 'approve', 'reject'] }
+  };
+  fs.writeFileSync(file, JSON.stringify(original), { mode: 0o600 });
+  const migrated = ensureApiCredentials(file);
+  assert.equal(migrated.companion.token, original.companion.token);
+  assert.ok(migrated.companion.scopes.includes('review'));
+  assert.equal(migrated.mcp.token, original.mcp.token);
+  assert.equal(migrated.mcp.scopes.includes('review'), false);
+});
