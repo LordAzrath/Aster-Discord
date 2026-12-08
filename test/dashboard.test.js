@@ -336,4 +336,10 @@ test('notification preferences reject malformed payloads instead of silently sav
   });
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /must be an object/);
+  const unknown = await fetch(base + '/api/notification-settings', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base },
+    body: JSON.stringify({ categories: { unknownCategory: true } })
+  });
+  assert.equal(unknown.status, 400);
 });
