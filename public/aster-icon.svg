@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<defs><radialGradient id="bg"><stop stop-color="#142A55"/><stop offset="1" stop-color="#01040B"/></radialGradient><filter id="glow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+<rect width="128" height="128" rx="28" fill="url(#bg)"/>
+<path d="M64 10 C70 45 83 58 118 64 C83 70 70 83 64 118 C58 83 45 70 10 64 C45 58 58 45 64 10Z" fill="none" stroke="#fff" stroke-width="4" filter="url(#glow)"/>
+<path d="M64 46 C68 60 68 60 82 64 C68 68 68 68 64 82 C60 68 60 68 46 64 C60 60 60 60 64 46Z" fill="#B9E7FF"/>
+</svg>
