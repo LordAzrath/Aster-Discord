@@ -27,14 +27,12 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
-    private lateinit var progress: ProgressBar
     private lateinit var status: TextView
     private val handler = Handler(Looper.getMainLooper())
     private var attempts = 0
@@ -96,10 +94,6 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.rgb(13, 25, 48))
         }
         root.addView(status)
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = true
-        }
-        root.addView(progress, LinearLayout.LayoutParams(-1, dp(2)))
         webView = WebView(this).apply {
             setBackgroundColor(Color.rgb(5, 11, 25))
             settings.javaScriptEnabled = true
@@ -121,16 +115,13 @@ class MainActivity : Activity() {
                     } catch (_: Exception) { true }
                 }
                 override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                    progress.setVisibility(View.VISIBLE)
                     status.text = "Opening local Aster dashboard…"
                 }
                 override fun onPageFinished(view: WebView, url: String) {
-                    progress.setVisibility(View.GONE)
                     status.text = "Aster dashboard · local connection"
                 }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                     if (request.isForMainFrame) {
-                        progress.setVisibility(View.GONE)
                         status.text = "Aster is starting or unavailable. Retrying…"
                         scheduleDashboardRetry()
                     }
