@@ -15,8 +15,8 @@ class AsterWidgetActionReceiver : BroadcastReceiver() {
                     Toast.makeText(context, "Open Aster Companion to grant Termux command permission.", Toast.LENGTH_LONG).show()
                     TermuxBridge.openCompanionForPermission(context)
                 } else {
-                    val ok = TermuxBridge.run(context, operation)
-                    Toast.makeText(context, if (ok) "Aster $operation requested." else "Termux command failed. Check setup.", Toast.LENGTH_LONG).show()
+                    val requestId = TermuxBridge.run(context, operation)
+                    Toast.makeText(context, if (requestId != null) "Aster $operation sent to Termux." else "Termux rejected the command. Check setup.", Toast.LENGTH_LONG).show()
                 }
             }
             AsterWidgetProvider.ACTION_DASHBOARD -> {
