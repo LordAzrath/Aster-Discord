@@ -67,7 +67,8 @@ object TermuxBridge {
         if (!isInstalled(context)) return null
         val service = ComponentName(TERMUX_PACKAGE, TERMUX_SERVICE)
         try {
-            context.packageManager.getServiceInfo(service, 0)
+            val serviceInfo = context.packageManager.getServiceInfo(service, 0)
+            if (!serviceInfo.exported) return null
         } catch (_: Exception) {
             return null
         }
@@ -95,7 +96,7 @@ object TermuxBridge {
             putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", resultPending)
         }
         return try {
-            context.startService(intent)
+            val started = context.startService(intent) ?: return null
             context.getSharedPreferences("aster_terminal", Context.MODE_PRIVATE).edit()
                 .putString("pending_$requestId", label)
                 .putLong("submitted_$requestId", System.currentTimeMillis())
