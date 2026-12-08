@@ -18,8 +18,8 @@ class AsterControlReceiver : BroadcastReceiver() {
             TermuxBridge.openCompanionForPermission(context)
             return
         }
-        val ok = TermuxBridge.run(context, operation)
-        Toast.makeText(context, if (ok) "Aster $operation requested." else "Aster command failed. Check Termux setup.", Toast.LENGTH_LONG).show()
+        val requestId = TermuxBridge.run(context, operation)
+        Toast.makeText(context, if (requestId != null) "Aster $operation sent to Termux. Waiting for execution result." else "Termux rejected the command. Check setup.", Toast.LENGTH_LONG).show()
     }
 
     companion object {
