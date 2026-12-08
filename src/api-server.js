@@ -283,7 +283,7 @@ function startApiServer({
     }
   });
 
-  server.requestTimeout = 10000;
+  server.requestTimeout = 15000;
   server.headersTimeout = 12000;
   server.keepAliveTimeout = 5000;
   server.on('error', (error) => console.error('Aster API server error:', error.message));
