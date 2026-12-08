@@ -315,7 +315,8 @@ function startDashboard({ client, config, getActivity, accessFilePath = null, lo
           await target.react(emoji);
           return sendJson(res, 200, { ok: true, messageId, emoji });
         }
-        if (!channel.isSendable() || !channel.permissionsFor(client.user)?.has(PermissionFlagsBits.SendMessages)) return sendJson(res, 403, { error: 'Aster cannot send messages in this channel.' });
+        const sendPermission = channel.isThread?.() ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages;
+        if (!channel.isSendable?.() || !channel.permissionsFor(client.user)?.has(sendPermission)) return sendJson(res, 403, { error: 'Aster cannot send messages in this channel or thread.' });
         if (content.length > 2000) return sendJson(res, 400, { error: 'Discord messages must be 2,000 characters or fewer.' });
         const embedInput = body.embed && typeof body.embed === 'object' ? body.embed : null;
         const mediaUrl = String(body.mediaUrl || '').trim();
