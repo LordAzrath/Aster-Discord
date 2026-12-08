@@ -82,8 +82,8 @@ const openApiDocument = {
     },
     '/api/v1/activity': { get: { tags: ['Status'], summary: 'Privacy-limited activity summary without message bodies', 'x-required-scope': 'read', responses: { '200': ok('Activity summary') } } },
     '/api/v1/capabilities': { get: { tags: ['Status'], summary: 'Available API capabilities and write approval rules', 'x-required-scope': 'read', responses: { '200': ok('Capabilities') } } },
-    '/api/v1/actions/audit': { get: { tags: ['Actions'], summary: 'Read redacted in-memory action audit metadata', 'x-required-scope': 'read', responses: { '200': ok('Audit metadata') } } },
-    '/api/v1/actions/pending': { get: { tags: ['Actions'], summary: 'List pending actions for Companion review', 'x-required-scope': 'read', responses: { '200': ok('Pending proposals', { '$ref': '#/components/schemas/PendingActions' }) } } },
+    '/api/v1/actions/audit': { get: { tags: ['Actions'], summary: 'Read redacted in-memory action audit metadata', 'x-required-scope': 'review', responses: { '200': ok('Audit metadata') } } },
+    '/api/v1/actions/pending': { get: { tags: ['Actions'], summary: 'List pending actions for Companion review', 'x-required-scope': 'review', responses: { '200': ok('Pending proposals', { '$ref': '#/components/schemas/PendingActions' }) } } },
     '/api/v1/actions/messages': {
       post: { tags: ['Actions'], summary: 'Propose sending a message; Companion approval required', 'x-required-scope': 'propose',
         requestBody: json({ '$ref': '#/components/schemas/MessageInput' }),
