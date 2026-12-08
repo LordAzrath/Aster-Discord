@@ -56,6 +56,7 @@ All API routes except `/docs`, `/openapi.json`, and the self-hosted documentatio
 - `GET /api/v1/activity`
 - `GET /api/v1/capabilities`
 - `GET /api/v1/actions/pending`
+- `GET /api/v1/actions/audit` — redacted in-memory proposal/decision metadata
 
 Guild and channel results are limited to configured allowlists and channels visible to the bot. Activity summaries deliberately omit message bodies.
 
