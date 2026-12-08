@@ -68,6 +68,7 @@ function makeHarness() {
     client,
     config,
     eventEngine,
+    notificationSettingsPath: path.join(testDir, 'notification-settings.json'),
     getNotificationHealth: async () => ({ connected: true, reason: 'ready' }),
     accessFilePath: path.join(testDir, 'access-control.json'),
     logDirectory: logDir,
@@ -293,4 +294,19 @@ test('health endpoint reports Gateway, Companion bridge and runtime status', asy
   assert.equal(health.notifications.reason, 'ready');
   assert.equal(typeof health.runtime.memoryBytes, 'number');
   assert.ok(health.events.buffered >= 1);
+});
+
+test('notification preference API persists category settings and keeps event access authenticated', async (t) => {
+  const { base, token, eventEngine } = await setup(t);
+  const denied = await fetch(base + '/api/notification-settings');
+  assert.equal(denied.status, 401);
+  const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base };
+  const saved = await fetch(base + '/api/notification-settings', { method: 'POST', headers, body: JSON.stringify({ categories: { mention: false, error: true } }) });
+  assert.equal(saved.status, 200);
+  const result = await saved.json();
+  assert.equal(result.categories.mention, false);
+  assert.equal(result.categories.error, true);
+  assert.equal(eventEngine.getPreferences().mention, false);
+  const readback = await fetch(base + '/api/notification-settings', { headers: { Authorization: 'Bearer ' + token } });
+  assert.equal((await readback.json()).categories.mention, false);
 });
