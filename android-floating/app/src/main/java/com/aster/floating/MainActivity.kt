@@ -19,8 +19,9 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -46,7 +47,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, true)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.rgb(5, 11, 25)
         window.navigationBarColor = Color.rgb(5, 11, 25)
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
@@ -60,6 +61,13 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(5, 11, 25))
             setPadding(dp(10), dp(8), dp(10), dp(8))
+            ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+                val bars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+                )
+                view.setPadding(dp(10), bars.top + dp(8), dp(10), bars.bottom + dp(8))
+                insets
+            }
         }
 
         val topScroll = android.widget.ScrollView(this).apply {
@@ -270,6 +278,7 @@ class MainActivity : Activity() {
         dashboardFrame.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(dashboardFrame, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        ViewCompat.requestApplyInsets(root)
         webView.loadUrl("http://127.0.0.1:8787")
     }
 
