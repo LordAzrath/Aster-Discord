@@ -47,7 +47,7 @@ else
 fi
 
 if declare -F Aster >/dev/null 2>&1; then
-  if grep -q 'Diagnose|diag|health' "$HOME/.bashrc" 2>/dev/null && grep -q 'Diagnose()' "$HOME/.bashrc" 2>/dev/null; then
+  if grep -qi 'doctor|diagnose|diag|health' "$HOME/.bashrc" 2>/dev/null && grep -q 'Diagnose()' "$HOME/.bashrc" 2>/dev/null; then
     ok "Aster command dispatcher and Diagnose alias installed"
   else
     warn "Aster function exists but command aliases may be outdated; run Shortcuts"
