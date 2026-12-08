@@ -4,6 +4,7 @@ const {
   Client,
   Events,
   GatewayIntentBits,
+  Partials,
   MessageFlags,
   PermissionFlagsBits
 } = require('discord.js');
@@ -58,8 +59,10 @@ const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.GuildMessageReactions,
     GatewayIntentBits.MessageContent
-  ]
+  ],
+  partials: [Partials.Message, Partials.Channel, Partials.Reaction]
 });
 
 function isAuthorised(interaction) {
@@ -127,6 +130,34 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 });
 
+
+
+
+// Reaction activity is deliberately scoped to allowlisted guilds. Fetch partial
+// objects on demand so reactions on older, uncached messages are still visible.
+client.on(Events.MessageReactionAdd, async (reaction, user) => {
+  try {
+    if (user.bot) return;
+    if (reaction.partial) await reaction.fetch();
+    const message = reaction.message;
+    if (!message.guild || !config.allowedGuildIds.includes(message.guild.id)) return;
+    const emoji = reaction.emoji.id ? '<:' + reaction.emoji.name + ':' + reaction.emoji.id + '>' : reaction.emoji.name;
+    console.log('Reaction added: ' + user.username + ' reacted ' + emoji + ' to message ' + message.id + ' in #' + (message.channel.name || 'channel'));
+    activity.push({ id: message.id + ':reaction:' + user.id, channelId: message.channel.id, channelName: message.channel.name || 'channel', guildName: message.guild.name, author: user.username, content: 'Reacted ' + emoji + ' to a message', time: new Date().toLocaleString(), alert: false, eventType: 'reaction-add' });
+    if (activity.length > 100) activity.shift();
+  } catch (error) { console.warn('Could not process reaction add:', error.message); }
+});
+client.on(Events.MessageReactionRemove, async (reaction, user) => {
+  try {
+    if (user.bot) return;
+    if (reaction.partial) await reaction.fetch();
+    const message = reaction.message;
+    if (!message.guild || !config.allowedGuildIds.includes(message.guild.id)) return;
+    const emoji = reaction.emoji.id ? '<:' + reaction.emoji.name + ':' + reaction.emoji.id + '>' : reaction.emoji.name;
+    activity.push({ id: message.id + ':reaction-remove:' + user.id, channelId: message.channel.id, channelName: message.channel.name || 'channel', guildName: message.guild.name, author: user.username, content: 'Removed reaction ' + emoji + ' from a message', time: new Date().toLocaleString(), alert: false, eventType: 'reaction-remove' });
+    if (activity.length > 100) activity.shift();
+  } catch (error) { console.warn('Could not process reaction removal:', error.message); }
+});
 
 // Keep a short local activity feed and alert the operator when Aster is addressed.
 client.on(Events.MessageCreate, async (message) => {
