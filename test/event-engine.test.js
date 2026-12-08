@@ -72,3 +72,14 @@ test('event engine preferences suppress selected categories without hiding their
   assert.equal(next.alert, true);
   assert.equal(sent.length, 1);
 });
+
+test('event engine redacts credential-like strings before storing or notifying them', () => {
+  const sent = [];
+  const engine = createEventEngine({ notify: (...args) => sent.push(args) });
+  const token = 'abcdefghijklmnopqrst.abcdefghi.abcdefghijklmnopqrstuv';
+  const event = engine.publish({ id: 'redaction', title: 'Error', body: 'Bearer secret-value DISCORD_TOKEN=another-secret ' + token });
+  assert.equal(event.body.includes('secret-value'), false);
+  assert.equal(event.body.includes('another-secret'), false);
+  assert.equal(event.body.includes(token), false);
+  assert.equal(sent[0][1].includes(token), false);
+});
