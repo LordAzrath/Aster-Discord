@@ -14,6 +14,7 @@ const { startDashboard } = require('./dashboard');
 const { createNativeNotificationBridge } = require('./services/native-notification-bridge');
 const { createDiscordService } = require('./services/discord-service');
 const { createEventEngine } = require('./services/event-engine');
+const { classifyIncomingMessage } = require('./services/message-event-router');
 
 const activity = [];
 const replyTargetCache = new Map();
@@ -144,14 +145,14 @@ client.on(Events.MessageReactionRemove, async (reaction, user) => {
 
 // Keep a short local activity feed and alert the operator when Aster is addressed.
 client.on(Events.MessageCreate, async (message) => {
-  if (!client.isReady() || message.author.bot) { eventEngine.filtered('bot-message-or-gateway-not-ready'); return; }
   const isDirectMessage = !message.guild;
-  if (isDirectMessage) {
-    if (!config.authorisedUserIds.includes(message.author.id)) { eventEngine.filtered('unauthorised-direct-message'); return; }
-  } else if (!config.allowedGuildIds.includes(message.guild.id)) {
-    eventEngine.filtered('server-not-allowlisted');
-    return;
-  }
+  const messageContext = {
+    ready: client.isReady(), authorIsBot: message.author.bot, isDirectMessage,
+    authorId: message.author.id, guildId: message.guild?.id || '',
+    authorisedUserIds: config.authorisedUserIds, allowedGuildIds: config.allowedGuildIds
+  };
+  const initialDecision = classifyIncomingMessage(messageContext);
+  if (!initialDecision.accepted) { eventEngine.filtered(initialDecision.reason); return; }
 
   let isReplyToAster = false;
   const referencedId = message.reference?.messageId;
@@ -175,12 +176,13 @@ client.on(Events.MessageCreate, async (message) => {
   }
 
   const isMention = message.mentions.users.has(client.user.id);
-  const alert = isDirectMessage || isMention || isReplyToAster;
+  const decision = classifyIncomingMessage({ ...messageContext, isMention, isReplyToAster });
+  const alert = decision.alert;
   const author = message.member?.displayName || message.author.username;
   const channelName = isDirectMessage ? 'Direct message' : (message.channel?.name || 'channel');
   const fullContent = (message.content || '[no text content]').slice(0, 2000);
   const preview = fullContent.replace(/\s+/g, ' ').slice(0, 180);
-  const reason = isDirectMessage ? 'direct message' : isMention && isReplyToAster ? 'mention + reply' : isMention ? 'mention' : 'reply to Aster';
+  const reason = decision.reason;
 
   activity.push({
     id: message.id,
@@ -194,7 +196,7 @@ client.on(Events.MessageCreate, async (message) => {
   });
   if (activity.length > 100) activity.shift();
 
-  if (!alert) { eventEngine.filtered('message-not-addressed-to-aster'); return; }
+  if (!alert) { eventEngine.filtered(decision.reason); return; }
 
   console.log('');
   console.log('🔔 INCOMING MESSAGE FOR ASTER');
@@ -210,7 +212,7 @@ client.on(Events.MessageCreate, async (message) => {
     id: 'discord-message:' + message.id,
     dedupeKey: 'discord-message:' + message.id,
     source: 'discord',
-    category: isDirectMessage ? 'direct-message' : isMention ? 'mention' : 'reply',
+    category: decision.category,
     severity: 'info',
     title: isDirectMessage ? 'New direct message' : isMention ? 'Aster was mentioned' : 'New reply to Aster',
     body: isDirectMessage ? author + ' sent Aster a direct message: ' + preview : author + ' in #' + channelName + ': ' + preview,
