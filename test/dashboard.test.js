@@ -7,10 +7,12 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { startDashboard } = require('../src/dashboard');
+const { createEventEngine } = require('../src/services/event-engine');
 
 function makeHarness() {
   const sent = [];
-  const target = { id: 'target-message' };
+  const deleted = [];
+  const target = { id: 'target-message', author: { id: 'bot-id' }, delete: async () => deleted.push(true) };
   const channel = {
     id: 'channel-allowed',
     guildId: 'guild-allowed',
@@ -61,15 +63,20 @@ function makeHarness() {
   const logDir = path.join(testDir, 'logs');
   fs.mkdirSync(logDir, { recursive: true });
   fs.writeFileSync(path.join(logDir, 'aster.log'), 'Aster started\\nDISCORD_TOKEN=super-secret-value\\n');
+  const eventEngine = createEventEngine({ notify: () => true });
+  eventEngine.publish({ id: 'event-test-1', source: 'runtime', category: 'error', severity: 'error', title: 'Test error', body: 'A safe diagnostic event.' });
   const dashboard = startDashboard({
     client,
     config,
+    eventEngine,
+    notificationSettingsPath: path.join(testDir, 'notification-settings.json'),
+    getNotificationHealth: async () => ({ connected: true, reason: 'ready' }),
     accessFilePath: path.join(testDir, 'access-control.json'),
     logDirectory: logDir,
     getActivity: () => [{ id: 'message-1', content: 'hello', alert: true }],
     port: 0
   });
-  return { dashboard, sent, testDir };
+  return { dashboard, sent, deleted, testDir, eventEngine };
 }
 
 async function setup(t) {
@@ -222,6 +229,8 @@ test('dashboard can browse recent messages from an allowlisted channel', async (
   assert.equal(response.status, 200);
   const data = await response.json();
   assert.equal(data.messages[0].content, 'Recent Discord message');
+  assert.equal(data.nextBefore, 'history-1');
+  assert.equal(data.hasMore, false);
 });
 
 test('owner-only access controls add an authorised user', async (t) => {
@@ -255,4 +264,61 @@ test('dashboard log viewer is authenticated and redacts credentials', async (t) 
   assert.match(result.logs[0].lines, /Aster started/);
   assert.match(result.logs[0].lines, /DISCORD_TOKEN=\[REDACTED\]/);
   assert.equal(result.logs[0].lines.includes('super-secret-value'), false);
+});
+
+test('Activity Centre API lists events and supports mark-read and memory-only clear', async (t) => {
+  const { base, token, eventEngine } = await setup(t);
+  const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base };
+  const listed = await fetch(base + '/api/events', { headers });
+  assert.equal(listed.status, 200);
+  const data = await listed.json();
+  assert.equal(data.events[0].id, 'event-test-1');
+  assert.equal(data.events[0].unread, true);
+  const marked = await fetch(base + '/api/events/read', { method: 'POST', headers, body: JSON.stringify({}) });
+  assert.equal(marked.status, 200);
+  assert.equal((await marked.json()).updated, 1);
+  assert.equal(eventEngine.getHealth().unread, 0);
+  const cleared = await fetch(base + '/api/events/clear', { method: 'POST', headers, body: JSON.stringify({}) });
+  assert.equal(cleared.status, 200);
+  const result = await cleared.json();
+  assert.equal(result.storage, 'memory-only');
+  assert.equal(result.cleared, 1);
+});
+
+test('health endpoint reports Gateway, Companion bridge and runtime status', async (t) => {
+  const { base, token } = await setup(t);
+  const response = await fetch(base + '/api/health', { headers: { Authorization: 'Bearer ' + token } });
+  assert.equal(response.status, 200);
+  const health = await response.json();
+  assert.equal(health.gateway.connected, true);
+  assert.equal(health.notifications.connected, true);
+  assert.equal(health.notifications.reason, 'ready');
+  assert.equal(typeof health.runtime.memoryBytes, 'number');
+  assert.ok(health.events.buffered >= 1);
+});
+
+test('notification preference API persists category settings and keeps event access authenticated', async (t) => {
+  const { base, token, eventEngine } = await setup(t);
+  const denied = await fetch(base + '/api/notification-settings');
+  assert.equal(denied.status, 401);
+  const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base };
+  const saved = await fetch(base + '/api/notification-settings', { method: 'POST', headers, body: JSON.stringify({ categories: { mention: false, error: true } }) });
+  assert.equal(saved.status, 200);
+  const result = await saved.json();
+  assert.equal(result.categories.mention, false);
+  assert.equal(result.categories.error, true);
+  assert.equal(eventEngine.getPreferences().mention, false);
+  const readback = await fetch(base + '/api/notification-settings', { headers: { Authorization: 'Bearer ' + token } });
+  assert.equal((await readback.json()).categories.mention, false);
+});
+
+test('dashboard can delete only an Aster-authored message through the shared service', async (t) => {
+  const { base, token, deleted } = await setup(t);
+  const response = await fetch(base + '/api/message/delete', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base },
+    body: JSON.stringify({ channelId: 'channel-allowed', messageId: 'target-message' })
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(deleted, [true]);
 });

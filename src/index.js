@@ -13,6 +13,8 @@ const readline = require('node:readline');
 const { startDashboard } = require('./dashboard');
 const { createNativeNotificationBridge } = require('./services/native-notification-bridge');
 const { createDiscordService } = require('./services/discord-service');
+const { createEventEngine } = require('./services/event-engine');
+const { classifyIncomingMessage } = require('./services/message-event-router');
 
 const activity = [];
 const replyTargetCache = new Map();
@@ -21,7 +23,7 @@ const config = loadConfig();
 const notificationBridge = createNativeNotificationBridge({
   tokenPath: require('node:path').join(__dirname, '..', '.aster-notify-token')
 });
-const sendNativeAlert = (title, body, eventId) => notificationBridge.send(title, body, eventId);
+const eventEngine = createEventEngine({ notify: (title, body, eventId) => notificationBridge.sendAsync(title, body, eventId) });
 
 if (!config.token) {
   throw new Error('DISCORD_TOKEN is missing. Set it as an environment secret; never commit it.');
@@ -54,6 +56,7 @@ function isAuthorised(interaction) {
 
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Aster connected as ${readyClient.user.tag}`);
+  eventEngine.publish({ source: 'gateway', category: 'connection', severity: 'success', title: 'Aster is online', body: 'Aster has connected to Discord and is ready.', notify: true, dedupeKey: 'gateway-ready:' + Math.floor(Date.now() / 30000) });
   for (const guildId of config.allowedGuildIds) {
     try { const guild = await client.guilds.fetch(guildId); await guild.channels.fetch(); }
     catch (error) { console.warn('Could not hydrate channels for allowlisted server ' + guildId + ': ' + error.message); }
@@ -81,7 +84,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   const subcommand = interaction.options.getSubcommand();
 
   if (subcommand === 'ping') {
-    sendNativeAlert('Aster ping test', 'The /aster ping command reached Aster successfully.', interaction.id);
+    eventEngine.publish({ id: 'ping:' + interaction.id, source: 'discord', category: 'diagnostic', severity: 'success', title: 'Aster ping test', body: 'The /aster ping command reached Aster successfully.', dedupeKey: 'ping:' + interaction.id });
     await interaction.editReply({
       content: `Pong. Aster is connected. Gateway latency: ${client.ws.ping} ms.`
     });
@@ -101,6 +104,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
   } catch (error) {
     console.error('Slash command failed:', error);
+    eventEngine.publish({ source: 'discord', category: 'error', severity: 'error', title: 'Slash command failed', body: 'Aster could not complete the /aster command. Check the Activity Centre and service logs.', dedupeKey: 'interaction-error:' + interaction.id });
     if (interaction.deferred || interaction.replied) {
       await interaction.editReply({ content: 'Aster encountered an internal error while handling that command.' }).catch(() => {});
     } else {
@@ -122,6 +126,7 @@ client.on(Events.MessageReactionAdd, async (reaction, user) => {
     if (!message.guild || !config.allowedGuildIds.includes(message.guild.id)) return;
     const emoji = reaction.emoji.id ? '<:' + reaction.emoji.name + ':' + reaction.emoji.id + '>' : reaction.emoji.name;
     console.log('Reaction added: ' + user.username + ' reacted ' + emoji + ' to message ' + message.id + ' in #' + (message.channel.name || 'channel'));
+    if (message.author?.id === client.user.id) eventEngine.publish({ id: 'reaction:' + message.id + ':' + user.id + ':' + emoji, source: 'discord', category: 'reaction', severity: 'info', title: 'Reaction to Aster message', body: user.username + ' reacted ' + emoji + ' to Aster in #' + (message.channel.name || 'channel') + '.', guildName: message.guild.name, channelName: message.channel.name || 'channel', channelId: message.channel.id, messageId: message.id, dedupeKey: 'reaction:' + message.id + ':' + user.id + ':' + emoji });
     activity.push({ id: message.id + ':reaction:' + user.id, channelId: message.channel.id, channelName: message.channel.name || 'channel', guildName: message.guild.name, author: user.username, content: 'Reacted ' + emoji + ' to a message', time: new Date().toLocaleString(), alert: false, eventType: 'reaction-add' });
     if (activity.length > 100) activity.shift();
   } catch (error) { console.warn('Could not process reaction add:', error.message); }
@@ -140,13 +145,14 @@ client.on(Events.MessageReactionRemove, async (reaction, user) => {
 
 // Keep a short local activity feed and alert the operator when Aster is addressed.
 client.on(Events.MessageCreate, async (message) => {
-  if (!client.isReady() || message.author.bot) return;
   const isDirectMessage = !message.guild;
-  if (isDirectMessage) {
-    if (!config.authorisedUserIds.includes(message.author.id)) return;
-  } else if (!config.allowedGuildIds.includes(message.guild.id)) {
-    return;
-  }
+  const messageContext = {
+    ready: client.isReady(), authorIsBot: message.author.bot, isDirectMessage,
+    authorId: message.author.id, guildId: message.guild?.id || '',
+    authorisedUserIds: config.authorisedUserIds, allowedGuildIds: config.allowedGuildIds
+  };
+  const initialDecision = classifyIncomingMessage(messageContext);
+  if (!initialDecision.accepted) { eventEngine.filtered(initialDecision.reason); return; }
 
   let isReplyToAster = false;
   const referencedId = message.reference?.messageId;
@@ -170,12 +176,13 @@ client.on(Events.MessageCreate, async (message) => {
   }
 
   const isMention = message.mentions.users.has(client.user.id);
-  const alert = isDirectMessage || isMention || isReplyToAster;
+  const decision = classifyIncomingMessage({ ...messageContext, isMention, isReplyToAster });
+  const alert = decision.alert;
   const author = message.member?.displayName || message.author.username;
   const channelName = isDirectMessage ? 'Direct message' : (message.channel?.name || 'channel');
   const fullContent = (message.content || '[no text content]').slice(0, 2000);
   const preview = fullContent.replace(/\s+/g, ' ').slice(0, 180);
-  const reason = isDirectMessage ? 'direct message' : isMention && isReplyToAster ? 'mention + reply' : isMention ? 'mention' : 'reply to Aster';
+  const reason = decision.reason;
 
   activity.push({
     id: message.id,
@@ -189,7 +196,7 @@ client.on(Events.MessageCreate, async (message) => {
   });
   if (activity.length > 100) activity.shift();
 
-  if (!alert) return;
+  if (!alert) { eventEngine.filtered(decision.reason); return; }
 
   console.log('');
   console.log('🔔 INCOMING MESSAGE FOR ASTER');
@@ -201,11 +208,17 @@ client.on(Events.MessageCreate, async (message) => {
   process.stdout.write('\x07');
   if (process.stdin.isTTY) process.stdout.write('Aster> ');
 
-  sendNativeAlert(
-    'Aster · new message',
-    isDirectMessage ? author + ' sent Aster a direct message: ' + preview : author + ' in #' + channelName + ': ' + preview,
-    message.id
-  );
+  eventEngine.publish({
+    id: 'discord-message:' + message.id,
+    dedupeKey: 'discord-message:' + message.id,
+    source: 'discord',
+    category: decision.category,
+    severity: 'info',
+    title: isDirectMessage ? 'New direct message' : isMention ? 'Aster was mentioned' : 'New reply to Aster',
+    body: isDirectMessage ? author + ' sent Aster a direct message: ' + preview : author + ' in #' + channelName + ': ' + preview,
+    author, guildName: message.guild?.name || 'Direct message', channelName,
+    channelId: message.channel.id, messageId: message.id
+  });
 });
 
 function startTerminalConsole() {
@@ -339,27 +352,61 @@ function startTerminalConsole() {
 
 client.on(Events.Error, (error) => {
   console.error('Discord client error:', error);
+  eventEngine.publish({ source: 'discord', category: 'error', severity: 'error', title: 'Discord client error', body: 'Aster encountered a Discord client error: ' + String(error?.message || 'Unknown error').slice(0, 220), dedupeKey: 'discord-client-error:' + String(error?.code || error?.message || 'unknown') });
+});
+
+client.on(Events.Warn, (warning) => {
+  console.warn('Discord warning:', warning);
+  eventEngine.publish({ source: 'discord', category: 'warning', severity: 'warning', title: 'Discord warning', body: String(warning).slice(0, 300), dedupeKey: 'discord-warning:' + String(warning).slice(0, 100) });
+});
+
+client.on(Events.ShardDisconnect, (closeEvent, shardId) => {
+  const code = closeEvent?.code || 'unknown';
+  console.warn('Discord Gateway disconnected. Shard:', shardId, 'Code:', code);
+  eventEngine.publish({ source: 'gateway', category: 'connection', severity: 'warning', title: 'Discord disconnected', body: 'Aster lost its Discord Gateway connection (shard ' + shardId + ', code ' + code + '). Reconnection will be attempted automatically.', dedupeKey: 'gateway-disconnect:' + shardId + ':' + code });
+});
+
+client.on(Events.ShardReconnecting, (shardId) => {
+  eventEngine.publish({ source: 'gateway', category: 'connection', severity: 'warning', title: 'Reconnecting to Discord', body: 'Aster is reconnecting to the Discord Gateway (shard ' + shardId + ').', dedupeKey: 'gateway-reconnecting:' + shardId });
+});
+
+client.on(Events.ShardResume, (shardId, replayedEvents) => {
+  eventEngine.publish({ source: 'gateway', category: 'connection', severity: 'success', title: 'Discord connection restored', body: 'Aster reconnected to Discord (shard ' + shardId + '). Replayed events: ' + replayedEvents + '.', dedupeKey: 'gateway-resumed:' + shardId + ':' + Math.floor(Date.now() / 30000), notify: false });
+});
+
+client.on(Events.ShardError, (error, shardId) => {
+  console.error('Discord shard error:', shardId, error);
+  eventEngine.publish({ source: 'gateway', category: 'error', severity: 'error', title: 'Discord Gateway error', body: 'Aster encountered a Gateway error on shard ' + shardId + ': ' + String(error?.message || 'Unknown error').slice(0, 220), dedupeKey: 'gateway-error:' + shardId + ':' + String(error?.code || error?.message || 'unknown') });
 });
 
 process.on('unhandledRejection', (error) => {
   console.error('Unhandled promise rejection:', error);
+  eventEngine.publish({ source: 'runtime', category: 'error', severity: 'error', title: 'Unhandled promise rejection', body: 'An internal Aster operation failed unexpectedly. Check the service logs for details.', dedupeKey: 'unhandled-rejection:' + String(error?.message || error).slice(0, 120) });
 });
 
-process.on('SIGINT', () => {
-  console.log('Shutting down Aster...');
+process.on('uncaughtExceptionMonitor', (error) => {
+  eventEngine.publish({ source: 'runtime', category: 'error', severity: 'critical', title: 'Aster process exception', body: 'Aster encountered an uncaught exception and may be shutting down. Check the service logs immediately.', dedupeKey: 'uncaught-exception:' + String(error?.message || error).slice(0, 120) });
+});
+
+process.on('warning', (warning) => {
+  eventEngine.publish({ source: 'runtime', category: 'warning', severity: 'warning', title: 'Node.js runtime warning', body: String(warning?.name || 'Warning') + ': ' + String(warning?.message || warning).slice(0, 240), dedupeKey: 'runtime-warning:' + String(warning?.code || warning?.message || 'unknown') });
+});
+
+let shuttingDown = false;
+async function shutdownAster(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log('Shutting down Aster (' + signal + ')...');
+  await notificationBridge.sendAsync('Aster is stopping', 'Aster is shutting down on this device.', 'shutdown:' + signal + ':' + Date.now()).catch(() => false);
   dashboard.close();
   client.destroy();
   process.exit(0);
-});
+}
 
-process.on('SIGTERM', () => {
-  console.log('Shutting down Aster...');
-  dashboard.close();
-  client.destroy();
-  process.exit(0);
-});
+process.on('SIGINT', () => { shutdownAster('SIGINT').catch(() => process.exit(1)); });
+process.on('SIGTERM', () => { shutdownAster('SIGTERM').catch(() => process.exit(1)); });
 
-const dashboard = startDashboard({ client, config, discordService, getActivity: () => activity.slice(-100).reverse() });
+const dashboard = startDashboard({ client, config, discordService, eventEngine, getNotificationHealth: () => notificationBridge.checkHealth(), getActivity: () => [...eventEngine.getActivity(), ...activity.filter(item => !item.alert)].slice(0, 100) });
 
 startTerminalConsole();
 client.login(config.token).catch((error) => {

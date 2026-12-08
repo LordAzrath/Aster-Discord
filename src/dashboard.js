@@ -8,7 +8,7 @@ const { PermissionFlagsBits } = require('discord.js');
 const { createDiscordService } = require('./services/discord-service');
 const { spawn } = require('node:child_process');
 
-function startDashboard({ client, config, discordService = createDiscordService({ client, config }), getActivity, accessFilePath = null, logDirectory = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
+function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, getNotificationHealth = null, notificationSettingsPath = null, accessFilePath = null, logDirectory = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('ASTER_DASHBOARD_PORT must be an integer from 0 to 65535.');
   const token = crypto.randomBytes(32).toString('hex');
   const root = path.join(__dirname, '..');
@@ -16,6 +16,10 @@ function startDashboard({ client, config, discordService = createDiscordService(
   const manifestPath = path.join(root, 'public', 'manifest.webmanifest');
   const accessPath = accessFilePath || path.join(root, 'data', 'access-control.json');
   const logsPath = logDirectory || path.join(root, 'logs');
+  const notificationSettingsFile = notificationSettingsPath || path.join(root, 'data', 'notification-settings.json');
+  if (eventEngine) {
+    try { eventEngine.setPreferences(JSON.parse(fs.readFileSync(notificationSettingsFile, 'utf8'))); } catch { /* Use safe defaults when no settings file exists. */ }
+  }
   const staticAssets = new Map([
     ['/dashboard.css', { path: path.join(root, 'public', 'dashboard.css'), type: 'text/css; charset=utf-8' }],
     ['/dashboard.js', { path: path.join(root, 'public', 'dashboard.js'), type: 'text/javascript; charset=utf-8' }],
@@ -91,7 +95,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
       status: client.isReady() ? 'online' : 'offline', username: client.user?.tag || null, userId: client.user?.id || null,
       latency: client.isReady() ? client.ws.ping : null, provider: config.aiProvider, aiEnabled: false, memoryEnabled: false,
       uptimeSeconds: client.isReady() ? Math.floor(process.uptime()) : null, nodeVersion: process.version, platform: process.platform,
-      servers, channels, activity: getActivity(), authorisedUsers: config.authorisedUserIds.slice(),
+      servers, channels, activity: getActivity(), eventHealth: eventEngine?.getHealth?.() || null, authorisedUsers: config.authorisedUserIds.slice(),
       ownerUserIds: config.ownerUserIds.slice(), allowedGuildIds: config.allowedGuildIds.slice()
     };
   }
@@ -124,6 +128,32 @@ function startDashboard({ client, config, discordService = createDiscordService(
       try { sendJson(res, 200, snapshot()); } catch { sendJson(res, 500, { error: 'Could not read Aster status.' }); }
       return;
     }
+    if (req.method === 'GET' && url.pathname === '/api/health') {
+      (async () => {
+        const notifications = getNotificationHealth ? await getNotificationHealth() : { connected: false, reason: 'not-configured' };
+        const memory = process.memoryUsage();
+        sendJson(res, 200, {
+          status: client.isReady() ? 'online' : 'offline',
+          gateway: { connected: client.isReady(), latencyMs: client.isReady() ? client.ws.ping : null },
+          notifications,
+          runtime: { uptimeSeconds: Math.floor(process.uptime()), memoryBytes: memory.rss, heapUsedBytes: memory.heapUsed, nodeVersion: process.version },
+          events: eventEngine?.getHealth?.() || null
+        });
+      })().catch(() => sendJson(res, 500, { error: 'Could not collect Aster health status.' }));
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/notification-settings') {
+      sendJson(res, 200, { categories: eventEngine?.getPreferences?.() || {} });
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/api/events') {
+      if (!eventEngine) { sendJson(res, 200, { events: [], health: null }); return; }
+      const limit = Math.min(250, Math.max(1, Number(url.searchParams.get('limit')) || 100));
+      const unreadOnly = url.searchParams.get('unread') === 'true';
+      const category = url.searchParams.get('category') || null;
+      sendJson(res, 200, { events: eventEngine.getEvents({ limit, unreadOnly, category }), health: eventEngine.getHealth() });
+      return;
+    }
     if (req.method === 'GET' && url.pathname === '/api/diagnostics') {
       try {
         const state = snapshot();
@@ -147,7 +177,8 @@ function startDashboard({ client, config, discordService = createDiscordService(
           },
           activity: {
             bufferedEventCount: state.activity.length,
-            alertCount: state.activity.filter((item) => item.alert).length
+            alertCount: state.activity.filter((item) => item.alert).length,
+            eventEngine: eventEngine?.getHealth?.() || null
           },
           privacy: {
             includesMessageContent: false,
@@ -231,22 +262,55 @@ function startDashboard({ client, config, discordService = createDiscordService(
         if (!channel || !channel.guildId || !config.allowedGuildIds.includes(channel.guildId) || !channel.isTextBased?.() || !channel.messages) return sendJson(res, 403, { error: 'This channel is not available for browsing.' });
         const permissions = channel.permissionsFor(client.user);
         if (!permissions?.has(PermissionFlagsBits.ViewChannel) || !permissions?.has(PermissionFlagsBits.ReadMessageHistory)) return sendJson(res, 403, { error: 'Aster needs View Channel and Read Message History permissions.' });
-        const messages = await channel.messages.fetch({ limit: 30 });
+        const requestedLimit = Number(url.searchParams.get('limit')) || 100;
+        const limit = Math.max(1, Math.min(100, requestedLimit));
+        const before = url.searchParams.get('before') || null;
+        if (before && !isSnowflake(before)) return sendJson(res, 400, { error: 'The message cursor is invalid.' });
+        const messages = await channel.messages.fetch({ limit, ...(before ? { before } : {}) });
         const items = [...messages.values()].reverse().map((message) => ({
           id: message.id, author: message.member?.displayName || message.author?.username || 'Unknown',
           authorId: message.author?.id || null, bot: Boolean(message.author?.bot),
-          content: String(message.content || '').slice(0, 4000), time: new Date(message.createdTimestamp || Date.now()).toLocaleString(),
+          content: String(message.content || '').slice(0, 4000), createdAt: new Date(message.createdTimestamp || Date.now()).toISOString(), time: new Date(message.createdTimestamp || Date.now()).toLocaleString(),
           attachments: [...(message.attachments?.values?.() || [])].slice(0, 5).map((item) => ({ name: item.name, url: item.url, contentType: item.contentType || null })),
           embeds: [...(message.embeds || [])].slice(0, 5).map((embed) => ({ title: embed.title || '', description: String(embed.description || '').slice(0, 1200), url: embed.url || '', type: embed.data?.type || 'rich', image: embed.image?.url || embed.thumbnail?.url || '' })),
           reactions: [...(message.reactions?.cache?.values?.() || [])].slice(0, 20).map((reaction) => ({ emoji: reaction.emoji.id ? '<:' + reaction.emoji.name + ':' + reaction.emoji.id + '>' : reaction.emoji.name, count: reaction.count || 0, me: Boolean(reaction.me) })),
           stickers: [...(message.stickers?.values?.() || [])].slice(0, 5).map((sticker) => ({ id: sticker.id, name: sticker.name, format: sticker.format })),
           components: (message.components || []).slice(0, 5).map((row) => ({ components: (row.components || []).slice(0, 5).map((component) => ({ type: component.type, label: component.label || '', style: component.style || 0, disabled: Boolean(component.disabled), url: component.url || null })) }))
         }));
-        sendJson(res, 200, { channelId, messages: items });
+        sendJson(res, 200, { channelId, messages: items, nextBefore: items[0]?.id || null, hasMore: items.length === limit });
       })().catch((error) => sendJson(res, 400, { error: error.message || 'Could not load channel messages.' }));
       return;
     }
-    if (req.method === 'POST' && ['/api/send','/api/reply','/api/react','/api/admin/access','/api/forum/post','/api/thread/create','/api/thread/manage','/api/message/edit'].includes(url.pathname)) {
+    if (req.method === 'POST' && url.pathname === '/api/notification-settings') {
+      if (!validOrigin(req)) { sendJson(res, 403, { error: 'Request origin rejected.' }); return; }
+      if (!rateLimit(req, res)) return;
+      if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) { sendJson(res, 415, { error: 'Requests must use application/json.' }); return; }
+      readBody(req).then(body => {
+        if (!eventEngine) return sendJson(res, 503, { error: 'Notification preferences are unavailable.' });
+        const categories = eventEngine.setPreferences(body.categories || {});
+        fs.mkdirSync(path.dirname(notificationSettingsFile), { recursive: true });
+        const temporary = notificationSettingsFile + '.tmp';
+        fs.writeFileSync(temporary, JSON.stringify(categories, null, 2) + '\n', { mode: 0o600 });
+        fs.renameSync(temporary, notificationSettingsFile);
+        sendJson(res, 200, { ok: true, categories });
+      }).catch(error => sendJson(res, 400, { error: error.message || 'Could not save notification preferences.' }));
+      return;
+    }
+    if (req.method === 'POST' && ['/api/events/read','/api/events/clear'].includes(url.pathname)) {
+      if (!validOrigin(req)) { sendJson(res, 403, { error: 'Request origin rejected.' }); return; }
+      if (!rateLimit(req, res)) return;
+      if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) { sendJson(res, 415, { error: 'Requests must use application/json.' }); return; }
+      readBody(req).then(body => {
+        if (!eventEngine) return sendJson(res, 503, { error: 'Activity history is unavailable.' });
+        if (url.pathname === '/api/events/read') {
+          const ids = Array.isArray(body.ids) ? body.ids.slice(0, 250) : null;
+          return sendJson(res, 200, { ok: true, updated: eventEngine.markRead(ids) });
+        }
+        return sendJson(res, 200, { ok: true, cleared: eventEngine.clear(), storage: 'memory-only' });
+      }).catch(error => sendJson(res, 400, { error: error.message || 'Activity action failed.' }));
+      return;
+    }
+    if (req.method === 'POST' && ['/api/send','/api/reply','/api/react','/api/admin/access','/api/forum/post','/api/thread/create','/api/thread/manage','/api/message/edit','/api/message/delete'].includes(url.pathname)) {
       if (!validOrigin(req)) { sendJson(res, 403, { error: 'Request origin rejected.' }); return; }
       if (!rateLimit(req, res)) return;
       if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) { sendJson(res, 415, { error: 'Requests must use application/json.' }); return; }
@@ -302,6 +366,11 @@ function startDashboard({ client, config, discordService = createDiscordService(
         if (url.pathname === '/api/message/edit') {
           if(!messageId||!channel.isTextBased?.()||!channel.messages)return sendJson(res,400,{error:'Choose a message in a text channel.'});
           const result = await discordService.editOwnMessage({ channelId, messageId, content });
+          return sendJson(res,200,{ok:true,messageId:result.messageId});
+        }
+        if (url.pathname === '/api/message/delete') {
+          if(!messageId||!channel.isTextBased?.()||!channel.messages)return sendJson(res,400,{error:'Choose a message in a text channel.'});
+          const result = await discordService.deleteOwnMessage({ channelId, messageId });
           return sendJson(res,200,{ok:true,messageId:result.messageId});
         }
         if (!channel.isTextBased?.()) return sendJson(res,400,{error:'This channel does not support text messages.'});
