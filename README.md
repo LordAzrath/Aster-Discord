@@ -49,7 +49,9 @@ It installs these shell commands and Termux:Widget shortcuts:
 | `Aster App Setup` | Creates the permanent Android signing key and stores it in GitHub Actions secrets. One-time setup. |
 | `Aster App Update` | Builds and downloads the signed Companion App APK, then opens Android's installer for approval. |
 
-The installer also creates an Aster App Update shortcut and service shortcuts for Start, Stop, Restart, Status, Logs, and Dashboard. Refresh the Termux:Widget home-screen widget after installation.
+The installer also creates an Aster App Update and Aster Doctor shortcut, plus service shortcuts for Start, Stop, Restart, Status, Logs, and Dashboard. Refresh the Termux:Widget home-screen widget after installation.
+
+For a local health check, run `Doctor` or `Aster Doctor`. It checks the Aster folder, local environment file presence (never prints secrets), Node/npm, dependencies, service files, Termux external-command setting, Widget shortcuts and optional GitHub CLI authentication.
 
 Use `Aster` to enter the project folder, `Update` to update without starting, `Run` to update and start, or `Aster Update` / `Aster Run` as equivalent commands.
 
@@ -89,7 +91,9 @@ One-time setup is required because Termux blocks external app command execution 
 3. Grant Aster Companion App **Display over other apps** when asked to use the floating panel.
 4. Aster must already be installed in `~/Aster` and have a valid local `.env`.
 
-The RUN_COMMAND permission is powerful: it lets Aster execute its fixed startup command in Termux. Only grant it to this app if you trust the installed APK. The companion app does not contain the Discord bot token.
+The RUN_COMMAND integration requires both the Android **Run commands in Termux environment** permission and `allow-external-apps=true` in Termux's `~/.termux/termux.properties`. Run `bash scripts/configure-termux-companion.sh` inside Termux to set the property and reload settings. The Companion now waits for Termux's result callback and displays the actual exit code/output instead of treating Android accepting an intent as proof the command ran. Termux 0.109 or newer is required for result callbacks.
+
+The RUN_COMMAND permission is powerful: it allows Aster to execute commands inside Termux with Termux's access rights. Only grant it to this app if you trust the installed APK. The companion app does not contain the Discord bot token.
 
 See [Android companion instructions](android-floating/README.md). The signed APK is a personal install, not a Play Store release. The current launcher source includes automatic Aster startup through Termux RUN_COMMAND.
 
