@@ -74,7 +74,8 @@ function Start-Aster {
   if (Get-AsterProcess) {Write-Host "Aster is already running."; return}
   if (!(Test-Path (Join-Path $Root ".env"))) {throw "Missing .env. Run Aster.cmd setup first."}
   if (!(Test-Path (Join-Path $Root "node_modules"))) {throw "Dependencies missing. Run Aster.cmd update first."}
-  Assert-Node; New-Item -ItemType Directory -Force -Path $Logs,$State | Out-Null
+  Assert-Node; New-Item -ItemType Directory -Force -Path $Logs,$State,(Join-Path $Root 'Memory') | Out-Null
+  Set-PrivateDirectory (Join-Path $Root 'Memory')
   $p=Start-Process -FilePath $Node -ArgumentList @('"' + (Join-Path $Root "src\index.js") + '"' ) -WorkingDirectory $Root -WindowStyle Hidden -PassThru -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
   Set-Content -Path $PidFile -Value $p.Id -NoNewline
   Start-Sleep -Seconds 2
@@ -110,7 +111,7 @@ function Backup-Aster {
   Compress-Archive -Path $items.FullName -DestinationPath $temp -CompressionLevel Optimal
   if(!(Test-Path $temp) -or (Get-Item $temp).Length -lt 1024){Remove-Item $temp -Force -ErrorAction SilentlyContinue;throw "Backup verification failed."}
   Move-Item $temp $archive
-  Write-Warning "Backup contains .env and API credentials. Keep it private."
+  Write-Warning "Backup includes Memory, message transcripts, .env and API credentials. Keep it private."
   Write-Host "Verified backup: $archive"
 }
 function Show-Help {

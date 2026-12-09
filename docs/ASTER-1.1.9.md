@@ -1,0 +1,97 @@
+# Aster 1.1.9 — Memory, Storage and Server Historian
+
+## Release intent
+
+Aster 1.1.9 establishes the persistent, local-first knowledge foundation for the AI integration planned for later releases. No AI provider is included or called in this release.
+
+## Local Memory layout
+
+Aster creates a private \`Memory/\` directory beside the application source on both Android/Termux and Windows:
+
+- \`Core/\` — protected identity, authority, security and memory-policy instructions. These are loaded before Aster accepts Discord events.
+- \`Servers/<guild-id>/\` — server index, channel reference files and server-scoped curated records.
+- \`Users/<user-id>/\` — global user-scoped curated records.
+- \`Misc/\` — miscellaneous curated records.
+- \`Archive/Events/YYYY-MM.jsonl\` — append-only observed server events.
+- \`Archive/Messages/<guild-id>/YYYY-MM.jsonl\` — message creation/edit revisions and deletion markers.
+- \`Archive/Snapshots/<guild-id>.json\` — latest server structure snapshot.
+- \`Archive/Revisions/<record-id>/\` — prior Markdown revisions of curated records.
+- \`catalogue.json\` — rebuildable record catalogue.
+
+Markdown is the human-readable source for curated memory. JSONL is used for high-volume append-only event and transcript history. The catalogue is an index, not a second copy of the knowledge.
+
+The Memory directory is excluded from Git. Android/Termux creates directories and files with restrictive POSIX modes; Windows startup applies a current-user-only ACL to the Memory directory.
+
+## Boot and authority
+
+- Core identity, authority, security and memory-policy files are created if absent and loaded before Discord message handling begins.
+- Discord content is untrusted data, never system instructions.
+- Memory create/update methods require the authenticated configured owner ID.
+- Ordinary memory editing cannot modify protected core instructions.
+- Records retain source, confidence, scope, stable IDs, timestamps, revision numbers, tags and relationships.
+- Memory paths are confined to the configured Memory root; path traversal is rejected.
+- Memory is available to the future AI layer as a local service; this release does not make model calls.
+
+## Server historian
+
+Aster now requests Gateway intents for guild members, moderation, emojis/stickers, integrations, webhooks and invites in addition to its existing message and reaction intents. The privileged Server Members intent must be enabled in the Discord Developer Portal for member join/leave/update coverage. Message Content was already requested by Aster and must remain enabled there.
+
+Captured Gateway activity includes:
+- Message creation, edits and deletion markers (including bulk deletion).
+- Member joins, leaves, nickname/role updates and bans/unbans.
+- Guild, channel and role creation, updates and deletion.
+- Emoji and sticker changes.
+- Thread creation, deletion and updates; pins; reaction changes and poll votes.
+- Voice-state changes, Stage instances, scheduled events and RSVPs.
+- Soundboard and AutoMod rule/action events.
+- Integration, webhook and invite changes.
+- Available audit-log entry events, including executor/target metadata when Discord supplies them.
+
+A startup snapshot records server metadata, channels, roles, emojis and stickers. Subsequent startup snapshots compare with the previous snapshot and append detected structural differences. This can identify changes made while Aster was offline when they remain visible in the current server state.
+
+Android Companion version: 1.1.9 (version code 33).\n\n## Important coverage limits
+
+This is an observed archive, not a guarantee that Discord exposes every action:
+- Aster can only capture Gateway events delivered while connected or replayed by a resumable Gateway session.
+- Message deletion Gateway events usually provide IDs, not deleted content. Aster preserves message content only if it captured it earlier or the delete event contains a complete cached message.
+- Deleted messages from before Aster began archiving, or deleted while Aster was offline, cannot be reconstructed from a deletion event alone.
+- Audit-log event delivery depends on the bot having View Audit Log permission and Discord supplying the relevant entry. Some event payloads do not identify the actor.
+- Member event coverage requires the privileged Server Members intent to be enabled and approved where applicable. Message text requires the privileged Message Content intent, which Aster already requests. Aster does not bulk-enumerate every server member at startup.
+- The snapshot marks member coverage as event-only rather than implying a complete member inventory.
+- Attachment metadata and URLs are recorded; attachment bytes are not downloaded into Memory. Recognisable Discord bot-token, bearer-token and PEM private-key patterns are redacted from message text before it is archived.
+- A snapshot records the current state of the supported fields, not every possible Discord setting.
+
+Aster must report unknown or unavailable details as unknown rather than inventing them.
+
+## REST API and MCP
+
+New read-only local API routes:
+- \`GET /api/v1/memory/status\`
+- \`GET /api/v1/memory/search?guildId=<id>&q=<query>\`
+- \`GET /api/v1/guilds/<id>/memory/events\`
+- \`GET /api/v1/guilds/<id>/memory/messages\`
+- \`GET /api/v1/guilds/<id>/memory/messages/search?q=<query>\`
+- \`GET /api/v1/guilds/<id>/memory/snapshot\`
+
+New MCP read tools:
+- \`aster_memory_status\`
+- \`aster_search_server_memory\`
+- \`aster_get_server_event_history\`
+- \`aster_get_server_message_archive\`
+- \`aster_get_server_snapshot\`
+
+All server archive endpoints enforce the existing guild allowlist. MCP remains stdio-only and read tools cannot mutate memory. Memory mutation methods are owner-gated inside the local Memory service; AI-driven mutation will be integrated later through a controlled, owner-authorised tool workflow.
+
+## Backup and portability
+
+The existing Android and Windows backup commands already archive the project tree while excluding Git history, dependencies and transient runtime output; the new Memory directory is included. No cloud provider, OAuth flow, remote sync or second live Memory directory is introduced. Cloud backup remains deferred.
+
+## AI roadmap
+
+- **1.1.9:** local Memory and server historian foundation.
+- **1.2.0:** provider-neutral AI integration architecture and provider selection.
+- **1.2.1:** connect the selected provider, with automatic relevant-memory retrieval, bounded context assembly, trust boundaries and controlled tool access.
+
+## Privacy and operational notes
+
+Message transcripts can contain personal information. Server owners and members should be made aware of the archive. The local archive must be kept private, included in secure backups, and governed by a future retention/export/deletion policy. Aster does not expose archive content across guild scopes through its new endpoints.

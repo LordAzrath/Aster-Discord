@@ -83,7 +83,7 @@ test('MCP stdio registers read and proposal tools and never executes a write dir
   assert.ok(names.includes('aster_health'));
   assert.ok(names.includes('aster_send_message'));
   assert.ok(names.includes('aster_delete_own_message'));
-  for (const name of ['aster_get_server_explorer', 'aster_list_guild_emojis', 'aster_list_guild_stickers', 'aster_get_channel_details', 'aster_get_channel_messages', 'aster_get_channel_message', 'aster_list_active_threads', 'aster_add_reaction']) assert.ok(names.includes(name), name);
+  for (const name of ['aster_memory_status', 'aster_search_server_memory', 'aster_get_server_event_history', 'aster_search_server_messages', 'aster_get_server_message_archive', 'aster_get_server_snapshot', 'aster_get_server_explorer', 'aster_list_guild_emojis', 'aster_list_guild_stickers', 'aster_get_channel_details', 'aster_get_channel_messages', 'aster_get_channel_message', 'aster_list_active_threads', 'aster_add_reaction']) assert.ok(names.includes(name), name);
 
   const health = await rpc(3, 'tools/call', { name: 'aster_health', arguments: {} });
   assert.equal(health.error, undefined);
@@ -135,5 +135,12 @@ test('MCP stdio registers read and proposal tools and never executes a write dir
   assert.equal(reaction.error, undefined);
   assert.ok(requests.some((item) => item.url === '/api/v1/actions/reactions'));
 
+
+  const memoryStatus = await rpc(11, 'tools/call', { name: 'aster_memory_status', arguments: {} });
+  assert.equal(memoryStatus.error, undefined);
+  const memorySearch = await rpc(12, 'tools/call', { name: 'aster_search_server_memory', arguments: { guildId: '12345678901234567', query: 'welcome' } });
+  assert.equal(memorySearch.error, undefined);
+  const archiveSearch = await rpc(13, 'tools/call', { name: 'aster_search_server_messages', arguments: { guildId: '12345678901234567', query: 'hello' } });
+  assert.equal(archiveSearch.error, undefined);
 
 });

@@ -9,7 +9,7 @@ const { createApprovalBroker } = require('./services/approval-broker');
 const { openApiDocument } = require('./services/openapi');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [],
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -108,9 +108,9 @@ function startApiServer({
 
   function status() {
     return {
-      name: 'Aster', version: '1.1.8', status: client.isReady() ? 'online' : 'offline',
+      name: 'Aster', version: '1.1.9', status: client.isReady() ? 'online' : 'offline',
       uptimeSeconds: Math.floor(process.uptime()), nodeVersion: process.version,
-      provider: config.aiProvider || 'mock', aiEnabled: false, persistentMemoryEnabled: false,
+      provider: config.aiProvider || 'mock', aiEnabled: false, persistentMemoryEnabled: Boolean(memoryStore), memory: memoryStore?.getStatus?.() || null,
       eventHealth: eventEngine?.getHealth?.() || null
     };
   }
@@ -502,11 +502,43 @@ function startApiServer({
         const result = await channelPermissions(permissionsMatch[1], permissionsMatch[2], memberId);
         return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested allowlisted guild.' });
       }
+      if (req.method === 'GET' && url.pathname === '/api/v1/memory/status') return send(res, 200, memoryStore?.getStatus?.() || { enabled: false });
+      if (req.method === 'GET' && url.pathname === '/api/v1/memory/search') {
+        if (!memoryStore) return send(res, 503, { error: 'Memory is unavailable.' });
+        const guildId = url.searchParams.get('guildId');
+        const query = url.searchParams.get('q') || '';
+        if (!guildId || !config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+        return send(res, 200, { guildId, results: memoryStore.search(query, { scope: 'server', guildId }) });
+      }
+      const memoryEventsMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/events$/);
+      if (req.method === 'GET' && memoryEventsMatch) {
+        const guildId = memoryEventsMatch[1];
+        if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+        return send(res, 200, { guildId, events: memoryStore?.getEventHistory?.({ guildId, type: url.searchParams.get('type'), limit: Number(url.searchParams.get('limit') || 100), before: url.searchParams.get('before') }) || [] });
+      }
+      const memoryMessageSearchMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/messages\/search$/);
+      if (req.method === 'GET' && memoryMessageSearchMatch) {
+        const guildId = memoryMessageSearchMatch[1];
+        if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+        return send(res, 200, { guildId, results: memoryStore?.searchMessages?.({ guildId, channelId: url.searchParams.get('channelId'), query: url.searchParams.get('q') || '', limit: Number(url.searchParams.get('limit') || 100) }) || [] });
+      }
+      const memoryMessagesMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/messages$/);
+      if (req.method === 'GET' && memoryMessagesMatch) {
+        const guildId = memoryMessagesMatch[1];
+        if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+        return send(res, 200, { guildId, messages: memoryStore?.getMessageHistory?.({ guildId, channelId: url.searchParams.get('channelId'), messageId: url.searchParams.get('messageId'), limit: Number(url.searchParams.get('limit') || 100) }) || [] });
+      }
+      const memorySnapshotMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/snapshot$/);
+      if (req.method === 'GET' && memorySnapshotMatch) {
+        const guildId = memorySnapshotMatch[1];
+        if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+        return send(res, 200, { snapshot: memoryStore?.getSnapshot?.(guildId) || null });
+      }
       if (req.method === 'GET' && url.pathname === '/api/v1/activity') return send(res, 200, activitySummary());
       if (req.method === 'GET' && url.pathname === '/api/v1/capabilities') {
         return send(res, 200, {
-          version: '1.1.8', transports: ['rest', 'mcp-stdio'],
-          reads: ['health', 'status', 'discord-status', 'guilds', 'guild-explorer', 'channels', 'channel-details', 'roles', 'emojis', 'stickers', 'channel-permissions', 'guild-member-by-id', 'enriched-message-history', 'single-message', 'active-threads', 'activity', 'capabilities'],
+          version: '1.1.9', transports: ['rest', 'mcp-stdio'],
+          reads: ['health', 'status', 'memory-status', 'memory-search', 'server-event-history', 'server-message-archive', 'server-snapshots', 'discord-status', 'guilds', 'guild-explorer', 'channels', 'channel-details', 'roles', 'emojis', 'stickers', 'channel-permissions', 'guild-member-by-id', 'enriched-message-history', 'single-message', 'active-threads', 'activity', 'capabilities'],
           memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
           writes: ['send-message', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message'],
           writeMode: 'approval-required', approvalSurface: 'Aster Companion',
