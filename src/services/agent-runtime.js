@@ -31,7 +31,7 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
   async function respond(input = {}) {
     const context = prepare(input);
     if (!active) return { status: 'disabled', reason: 'AI is not enabled. No provider request was made.', context };
-    if (!router || typeof router.select !== 'function') return { status: 'unavailable', reason: 'No approved free provider is configured.', context };
+    if (!router || (typeof router.select !== 'function' && typeof router.selectCandidates !== 'function')) return { status: 'unavailable', reason: 'No approved free provider is configured.', context };
     const routeInput = { taskType: input.taskType || 'general', preferredProvider: input.preferredProvider || null, preferredModel: input.preferredModel || null };
     const selections = typeof router.selectCandidates === 'function'
       ? router.selectCandidates(routeInput).slice(0, 2)
