@@ -108,7 +108,7 @@ function startApiServer({
 
   function status() {
     return {
-      name: 'Aster', version: '1.1.0', status: client.isReady() ? 'online' : 'offline',
+      name: 'Aster', version: '1.1.5', status: client.isReady() ? 'online' : 'offline',
       uptimeSeconds: Math.floor(process.uptime()), nodeVersion: process.version,
       provider: config.aiProvider || 'mock', aiEnabled: false, persistentMemoryEnabled: false,
       eventHealth: eventEngine?.getHealth?.() || null
@@ -137,6 +137,141 @@ function startApiServer({
       parentId: channel.parentId || null, isThread: Boolean(channel.isThread?.()),
       nsfw: Boolean(channel.nsfw), rateLimitPerUser: channel.rateLimitPerUser || 0
     }));
+  }
+
+
+  function valuesOf(collection) {
+    if (!collection) return [];
+    if (typeof collection.values === 'function') return [...collection.values()];
+    return Array.isArray(collection) ? collection : [];
+  }
+
+  function serializeMessage(message) {
+    const author = message.author;
+    return {
+      id: message.id, channelId: message.channelId || message.channel?.id || null,
+      guildId: message.guildId || message.guild?.id || null, content: message.content || '',
+      createdAt: message.createdAt?.toISOString?.() || (message.createdTimestamp ? new Date(message.createdTimestamp).toISOString() : null),
+      editedAt: message.editedAt?.toISOString?.() || null,
+      author: author ? { id: author.id, username: author.username, globalName: author.globalName || null, bot: Boolean(author.bot), avatarUrl: author.displayAvatarURL?.({ size: 128 }) || null } : null,
+      memberDisplayName: message.member?.displayName || null, pinned: Boolean(message.pinned),
+      tts: Boolean(message.tts), type: message.type ?? null, webhookId: message.webhookId || null,
+      reference: message.reference ? { messageId: message.reference.messageId || null, channelId: message.reference.channelId || null, guildId: message.reference.guildId || null } : null,
+      mentions: {
+        userIds: valuesOf(message.mentions?.users).map((user) => user.id),
+        roleIds: valuesOf(message.mentions?.roles).map((role) => role.id),
+        everyone: Boolean(message.mentions?.everyone)
+      },
+      embeds: valuesOf(message.embeds).map((embed) => ({
+        title: embed.title || null, description: embed.description || null, url: embed.url || null,
+        type: embed.data?.type || embed.type || null, color: embed.hexColor || null, timestamp: embed.timestamp || null,
+        author: embed.author ? { name: embed.author.name || null, url: embed.author.url || null, iconUrl: embed.author.iconURL || null } : null,
+        footer: embed.footer ? { text: embed.footer.text || null, iconUrl: embed.footer.iconURL || null } : null,
+        image: embed.image?.url ? { url: embed.image.url, width: embed.image.width || null, height: embed.image.height || null } : null,
+        thumbnail: embed.thumbnail?.url ? { url: embed.thumbnail.url, width: embed.thumbnail.width || null, height: embed.thumbnail.height || null } : null,
+        fields: valuesOf(embed.fields).slice(0, 25).map((field) => ({ name: field.name, value: field.value, inline: Boolean(field.inline) }))
+      })),
+      attachments: valuesOf(message.attachments).map((file) => ({
+        id: file.id, name: file.name || null, description: file.description || null,
+        contentType: file.contentType || null, size: file.size || null, url: file.url || null,
+        proxyUrl: file.proxyURL || null, width: file.width || null, height: file.height || null, ephemeral: Boolean(file.ephemeral)
+      })),
+      stickers: valuesOf(message.stickers).map((sticker) => ({ id: sticker.id, name: sticker.name || null, format: sticker.format || sticker.formatType || null, description: sticker.description || null, url: sticker.url || null })),
+      reactions: valuesOf(message.reactions?.cache).map((reaction) => ({
+        count: reaction.count || 0, me: Boolean(reaction.me),
+        emoji: { id: reaction.emoji?.id || null, name: reaction.emoji?.name || null, animated: Boolean(reaction.emoji?.animated) }
+      })),
+      components: valuesOf(message.components).slice(0, 5).map((row) => ({
+        type: row.type,
+        components: valuesOf(row.components).slice(0, 5).map((component) => ({
+          type: component.type, style: component.style ?? null, label: component.label || null,
+          emoji: component.emoji ? { id: component.emoji.id || null, name: component.emoji.name || null } : null,
+          disabled: Boolean(component.disabled), url: component.url || null
+        }))
+      }))
+    };
+  }
+
+  async function guildExplorer(guildId) {
+    if (!config.allowedGuildIds.includes(guildId)) return null;
+    const guild = await client.guilds.fetch(guildId);
+    const [channels, roles, emojis, stickers] = await Promise.all([
+      guild.channels.fetch(), guild.roles.fetch(),
+      guild.emojis?.fetch ? guild.emojis.fetch().catch(() => null) : Promise.resolve(null),
+      guild.stickers?.fetch ? guild.stickers.fetch().catch(() => null) : Promise.resolve(null)
+    ]);
+    const visible = valuesOf(channels).filter((channel) => channel && channel.permissionsFor(client.user)?.has('ViewChannel'));
+    const roleList = valuesOf(roles).map((role) => ({
+      id: role.id, name: role.name, position: role.position, color: role.hexColor,
+      hoist: Boolean(role.hoist), mentionable: Boolean(role.mentionable), managed: Boolean(role.managed),
+      permissions: role.permissions?.bitfield?.toString?.() || '0', permissionNames: role.permissions?.toArray?.() || []
+    })).sort((a, b) => b.position - a.position);
+    const emojiList = valuesOf(emojis).map((emoji) => ({
+      id: emoji.id, name: emoji.name, animated: Boolean(emoji.animated), available: emoji.available ?? true,
+      managed: Boolean(emoji.managed), requireColons: Boolean(emoji.requireColons),
+      url: emoji.imageURL?.({ size: 128 }) || null, roleIds: emoji.roles?.cache ? [...emoji.roles.cache.keys()] : []
+    }));
+    const stickerList = valuesOf(stickers).map((sticker) => ({
+      id: sticker.id, name: sticker.name, description: sticker.description || null,
+      tags: sticker.tags || null, format: sticker.format || null, available: sticker.available ?? true, url: sticker.url || null
+    }));
+    return {
+      guild: {
+        id: guild.id, name: guild.name, description: guild.description || null,
+        iconUrl: guild.iconURL?.({ size: 512 }) || null, bannerUrl: guild.bannerURL?.({ size: 1024 }) || null,
+        splashUrl: guild.splashURL?.({ size: 1024 }) || null, ownerId: guild.ownerId || null,
+        memberCount: Number.isInteger(guild.memberCount) ? guild.memberCount : null,
+        verificationLevel: guild.verificationLevel ?? null, premiumTier: guild.premiumTier ?? null,
+        premiumSubscriptionCount: guild.premiumSubscriptionCount ?? null, preferredLocale: guild.preferredLocale || null,
+        features: guild.features || []
+      },
+      counts: { channels: visible.length, roles: roleList.length, emojis: emojiList.length, stickers: stickerList.length },
+      categories: visible.filter((channel) => channel.type === 4).map((channel) => ({ id: channel.id, name: channel.name, position: channel.position })),
+      channels: visible.map((channel) => ({
+        id: channel.id, name: channel.name || 'channel', type: channel.type, topic: channel.topic || null,
+        position: Number.isInteger(channel.position) ? channel.position : null, parentId: channel.parentId || null,
+        isThread: Boolean(channel.isThread?.()), nsfw: Boolean(channel.nsfw), rateLimitPerUser: channel.rateLimitPerUser || 0,
+        permissions: channel.permissionsFor(client.user)?.toArray?.() || [],
+        permissionOverwrites: valuesOf(channel.permissionOverwrites?.cache).map((overwrite) => ({
+          id: overwrite.id, type: overwrite.type, allow: overwrite.allow?.toArray?.() || [], deny: overwrite.deny?.toArray?.() || []
+        }))
+      })),
+      roles: roleList, emojis: emojiList, stickers: stickerList
+    };
+  }
+
+  async function channelMessages(guildId, channelId, limit = 25) {
+    if (!config.allowedGuildIds.includes(guildId)) return null;
+    const channel = await client.channels.fetch(channelId);
+    if (!channel || channel.guildId !== guildId || !channel.messages) return null;
+    const permissions = channel.permissionsFor(client.user);
+    if (!permissions?.has('ViewChannel') || !permissions?.has('ReadMessageHistory')) {
+      throw new Error('Aster needs View Channel and Read Message History to browse this channel.');
+    }
+    const messages = await channel.messages.fetch({ limit });
+    const items = valuesOf(messages);
+    return {
+      guildId, channelId, channelName: channel.name || null, limit, count: items.length,
+      messages: items.sort((a, b) => Number(a.createdTimestamp || 0) - Number(b.createdTimestamp || 0)).map(serializeMessage)
+    };
+  }
+
+  async function channelThreads(guildId, channelId) {
+    if (!config.allowedGuildIds.includes(guildId)) return null;
+    const channel = await client.channels.fetch(channelId);
+    if (!channel || channel.guildId !== guildId || !channel.threads) return null;
+    if (!channel.permissionsFor(client.user)?.has('ViewChannel')) throw new Error('Aster cannot view this channel.');
+    const result = await channel.threads.fetchActive();
+    const threads = valuesOf(result?.threads).filter((thread) =>
+      thread.guildId === guildId && thread.permissionsFor(client.user)?.has('ViewChannel')
+    ).map((thread) => ({
+      id: thread.id, name: thread.name, parentId: thread.parentId || channelId, ownerId: thread.ownerId || null,
+      archived: Boolean(thread.archived), locked: Boolean(thread.locked),
+      archivedAt: thread.archiveTimestamp ? new Date(thread.archiveTimestamp).toISOString() : null,
+      autoArchiveDuration: thread.autoArchiveDuration || null, messageCount: thread.messageCount ?? null,
+      memberCount: thread.memberCount ?? null, createdAt: thread.createdAt?.toISOString?.() || null
+    }));
+    return { guildId, channelId, count: threads.length, threads };
   }
 
   async function guildRoles(guildId) {
@@ -262,13 +397,31 @@ function startApiServer({
 
     try {
       if (req.method === 'GET' && url.pathname === '/api/v1/health') {
-        return send(res, 200, { ok: true, api: '1.1.0', gatewayConnected: client.isReady(), uptimeSeconds: Math.floor(process.uptime()) });
+        return send(res, 200, { ok: true, api: '1.1.5', gatewayConnected: client.isReady(), uptimeSeconds: Math.floor(process.uptime()) });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/status') return send(res, 200, status());
       if (req.method === 'GET' && url.pathname === '/api/v1/discord/status') {
         return send(res, 200, { connected: client.isReady(), username: client.user?.tag || null, latencyMs: client.isReady() ? client.ws.ping : null });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/guilds') return send(res, 200, { guilds: listGuilds() });
+
+      const explorerMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/explorer$/);
+      if (req.method === 'GET' && explorerMatch) {
+        const result = await guildExplorer(explorerMatch[1]);
+        return result ? send(res, 200, result) : send(res, 404, { error: 'Guild is not allowlisted.' });
+      }
+      const messagesMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/channels\\/([0-9]{17,20})\\/messages$/);
+      if (req.method === 'GET' && messagesMatch) {
+        const limit = Number(url.searchParams.get('limit') || 25);
+        if (!Number.isInteger(limit) || limit < 1 || limit > 50) return send(res, 400, { error: 'limit must be an integer from 1 to 50.' });
+        const result = await channelMessages(messagesMatch[1], messagesMatch[2], limit);
+        return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested allowlisted guild.' });
+      }
+      const threadsMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/channels\\/([0-9]{17,20})\\/threads$/);
+      if (req.method === 'GET' && threadsMatch) {
+        const result = await channelThreads(threadsMatch[1], threadsMatch[2]);
+        return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested allowlisted guild.' });
+      }
       const rolesMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/roles$/);
       if (req.method === 'GET' && rolesMatch) {
         const roles = await guildRoles(rolesMatch[1]);
@@ -289,8 +442,8 @@ function startApiServer({
       if (req.method === 'GET' && url.pathname === '/api/v1/activity') return send(res, 200, activitySummary());
       if (req.method === 'GET' && url.pathname === '/api/v1/capabilities') {
         return send(res, 200, {
-          version: '1.1.0', transports: ['rest', 'mcp-stdio'],
-          reads: ['health', 'status', 'discord-status', 'guilds', 'channels', 'roles', 'channel-permissions', 'guild-member-by-id', 'activity', 'capabilities'],
+          version: '1.1.5', transports: ['rest', 'mcp-stdio'],
+          reads: ['health', 'status', 'discord-status', 'guilds', 'guild-explorer', 'channels', 'roles', 'channel-permissions', 'guild-member-by-id', 'enriched-message-history', 'active-threads', 'activity', 'capabilities'],
           memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
           writes: ['send-message', 'reply', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message'],
           writeMode: 'approval-required', approvalSurface: 'Aster Companion',
