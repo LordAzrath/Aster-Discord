@@ -194,7 +194,7 @@ function createMemoryStore({root=process.env.ASTER_MEMORY_DIR||path.join(__dirna
     ensureInitialized();if(!/^\d{17,20}$/.test(String(guildId||'')))return [];
     const t=terms(query);if(!t.length)return [];let ids=null;
     if(ftsAvailable){try{ids=new Set(all('SELECT id FROM message_revisions_fts WHERE message_revisions_fts MATCH ? AND guild_id=?'+(channelId?' AND channel_id=?':'')+' LIMIT 1000',...(channelId?[ftsQuery(t,'AND'),String(guildId),String(channelId)]:[ftsQuery(t,'AND'),String(guildId)])).map(x=>x.id));}catch{ids=null;}}
-    const rows=all('SELECT * FROM message_revisions WHERE guild_id=? AND content IS NOT NULL'+(channelId?' AND channel_id=?':'')+' ORDER BY recorded_at DESC LIMIT 5000',...(channelId?[String(guildId),String(channelId)]:[String(guildId)])),out=[];
+    const rows=all('SELECT * FROM message_revisions WHERE guild_id=? AND content IS NOT NULL'+(channelId?' AND channel_id=?':'')+' ORDER BY recorded_at DESC,rowid DESC LIMIT 5000',...(channelId?[String(guildId),String(channelId)]:[String(guildId)])),out=[];
     for(const row of rows){if(ids&&!ids.has(row.id))continue;const author=parseJson(row.author_json,{}),hay=norm([row.content,author.username,author.globalName].join(' '));if(!t.every(x=>hay.includes(x)))continue;out.push(msgRow(row));if(out.length>=Math.max(1,Math.min(500,Number(limit)||100)))break;}return out;
   }
   function getEventHistory({guildId=null,type=null,limit=100,before=null}={}){
@@ -203,7 +203,7 @@ function createMemoryStore({root=process.env.ASTER_MEMORY_DIR||path.join(__dirna
   }
   function getMessageHistory({guildId,channelId=null,messageId=null,limit=100}={}){
     ensureInitialized();if(!/^\d{17,20}$/.test(String(guildId||'')))return [];const w=['guild_id=?'],p=[String(guildId)];if(channelId){w.push('channel_id=?');p.push(String(channelId));}if(messageId){w.push('message_id=?');p.push(String(messageId));}p.push(Math.max(1,Math.min(500,Number(limit)||100)));
-    return all('SELECT * FROM message_revisions WHERE '+w.join(' AND ')+' ORDER BY recorded_at DESC LIMIT ?',...p).map(msgRow);
+    return all('SELECT * FROM message_revisions WHERE '+w.join(' AND ')+' ORDER BY recorded_at DESC,rowid DESC LIMIT ?',...p).map(msgRow);
   }
   function upsertSystemRecord(input){
     const current=rowRecord(recordRow(input.id)),time=stamp(),r={schemaVersion:SCHEMA_VERSION,id:safeId(input.id),title:String(input.title||input.id).slice(0,180),type:String(input.type||'note').slice(0,40),scope:input.scope,guildId:input.guildId||null,userId:input.userId||null,parentId:input.parentId||null,relatedIds:current?.relatedIds||[],tags:input.tags||[],source:input.source||'discord-observation',confidence:input.confidence||'observed',status:'active',body:String(input.body||''),createdAt:current?.createdAt||time,updatedAt:time,revision:current?current.revision+1:1};
@@ -217,7 +217,7 @@ function createMemoryStore({root=process.env.ASTER_MEMORY_DIR||path.join(__dirna
       upsertSystemRecord({id:'server-user-'+guildId+'-'+userId,title:display,type:'server-user-profile',scope:'server',guildId,userId,tags:['server-member'],source:'discord-gateway',confidence:'observed',body:['User ID: '+userId,'Server ID: '+guildId,'Username: '+username,'Display name: '+display,'Current nickname: '+String(member.nickname||'None').replace(/[\r\n]/g,' ').slice(0,100),'Current role IDs: '+[...(member.roles?.cache?.keys?.()||[])].join(', '),'Membership status: '+action,'Last observed: '+time].join('\n')});
     });return {guildId,userId,action,recordedAt:time};
   }
-  function getSnapshot(guildId){ensureInitialized();if(!/^\d{17,20}$/.test(String(guildId||'')))return null;return parseJson(get('SELECT payload_json FROM guild_snapshots WHERE guild_id=? ORDER BY captured_at DESC LIMIT 1',String(guildId))?.payload_json);}
+  function getSnapshot(guildId){ensureInitialized();if(!/^\d{17,20}$/.test(String(guildId||'')))return null;return parseJson(get('SELECT payload_json FROM guild_snapshots WHERE guild_id=? ORDER BY captured_at DESC,rowid DESC LIMIT 1',String(guildId))?.payload_json);}
   function captureGuildSnapshot(guild,{reason='startup'}={}){
     ensureInitialized();const guildId=String(guild.id);if(!/^\d{17,20}$/.test(guildId))throw new Error('Invalid guild ID for snapshot.');const capturedAt=stamp();
     const channels=Array.from(guild.channels?.cache?.values?.()||[]).map(c=>({id:c.id,name:c.name||null,type:c.type,parentId:c.parentId||null,topic:c.topic||null,position:c.position??null,nsfw:Boolean(c.nsfw),rateLimitPerUser:c.rateLimitPerUser||0,permissionOverwrites:Array.from(c.permissionOverwrites?.cache?.values?.()||[]).map(x=>({id:x.id,type:x.type,allow:x.allow.bitfield.toString(),deny:x.deny.bitfield.toString()})).sort((a,b)=>a.id.localeCompare(b.id))})).sort((a,b)=>a.id.localeCompare(b.id));
