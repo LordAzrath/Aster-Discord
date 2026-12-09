@@ -18,6 +18,8 @@ Run Aster.exe for the graphical Windows Companion, or Aster.cmd start to start t
 |---|---|
 | Aster.cmd setup | First-time configuration |
 | Aster.cmd update | Fast-forward source update, install dependencies and run tests |
+| Aster.cmd deploy | Register/update Discord slash commands |
+| Aster.cmd api-docs | Open the local OpenAPI/Swagger documentation (while Aster is running) |
 | Aster.cmd run | Start the installed version without updating packages |
 | Aster.cmd start/stop/restart/status | Manage the local bot process |
 | Aster.cmd dashboard | Open the dashboard |

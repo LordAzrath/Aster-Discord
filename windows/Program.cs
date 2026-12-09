@@ -33,10 +33,12 @@ internal sealed class CompanionForm : Form
         AddButton(buttons,"Restart",async()=>await Execute("restart"));
         AddButton(buttons,"Status",async()=>await Execute("status"));
         AddButton(buttons,"Update",async()=>await Execute("update"));
+        AddButton(buttons,"Deploy commands",async()=>await Execute("deploy"));
         AddButton(buttons,"Backup",async()=>await Execute("backup"));
         AddButton(buttons,"Doctor",async()=>await Execute("doctor"));
         AddButton(buttons,"Logs",async()=>await Execute("logs"));
         AddButton(buttons,"Dashboard",async()=>await Execute("dashboard"));
+        AddButton(buttons,"API docs",async()=>await Execute("api-docs"));
         AddButton(buttons,"Setup",OpenSetup);
         AddButton(buttons,"Connect / Actions",RefreshActions);
         AddButton(buttons,"Approve selected",()=>ResolveSelected(true));

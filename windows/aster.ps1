@@ -116,7 +116,7 @@ function Backup-Aster {
 function Show-Help {
   Write-Host "Aster Windows commands:"
   Write-Host "  Aster.cmd setup | update | run | start | stop | restart | status"
-  Write-Host "  Aster.cmd dashboard | logs | backup | doctor | mcp | companion"
+  Write-Host "  Aster.cmd deploy | api-docs | dashboard | logs | backup | doctor | mcp | companion"
   Write-Host "PowerShell: .\windows\aster.ps1 <command>"
 }
 try {
@@ -124,6 +124,8 @@ try {
     {$_ -in @("help","-h","--help")} {Show-Help}
     "setup" {Setup-Aster}
     "update" {Update-Aster}
+    "deploy" {Assert-Node;Push-Location $Root;try{& $Node "src/deploy-commands.js";if($LASTEXITCODE -ne 0){throw "Discord slash-command deployment failed."}}finally{Pop-Location}}
+    "api-docs" {Start-Process "http://127.0.0.1:8788/docs"}
     "start" {Start-Aster}
     "run" {Start-Aster}
     "stop" {Stop-Aster}
