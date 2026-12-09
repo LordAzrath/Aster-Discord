@@ -22,6 +22,67 @@ function validateAction(type, input) {
     if (!value || value.length > 2000) throw new Error('Message content must contain 1–2,000 characters.');
     data.content = value;
   };
+  const requireMessagePayload = () => {
+    const value = typeof data.content === 'string' ? data.content.trim() : '';
+    if (value.length > 2000) throw new Error('Message content cannot exceed 2,000 characters.');
+    if (data.embeds !== undefined) {
+      if (!Array.isArray(data.embeds) || data.embeds.length < 1 || data.embeds.length > 5) throw new Error('Provide 1–5 embeds.');
+      const safeUrl = (value, field) => {
+        if (value === undefined || value === null || value === '') return undefined;
+        if (typeof value !== 'string' || value.length > 2048) throw new Error(field + ' must be a valid HTTPS URL.');
+        let parsed;
+        try { parsed = new URL(value); } catch { throw new Error(field + ' must be a valid HTTPS URL.'); }
+        if (parsed.protocol !== 'https:') throw new Error(field + ' must use HTTPS.');
+        return value;
+      };
+      data.embeds = data.embeds.map((embed) => {
+        if (!embed || typeof embed !== 'object' || Array.isArray(embed)) throw new Error('Each embed must be an object.');
+        const out = {};
+        const copyText = (key, max) => {
+          if (embed[key] === undefined) return;
+          if (typeof embed[key] !== 'string' || embed[key].length > max) throw new Error('Embed ' + key + ' exceeds its length limit.');
+          out[key] = embed[key];
+        };
+        copyText('title', 256); copyText('description', 4096);
+        const url = safeUrl(embed.url, 'Embed URL'); if (url) out.url = url;
+        if (embed.color !== undefined) {
+          if (!Number.isInteger(embed.color) || embed.color < 0 || embed.color > 0xFFFFFF) throw new Error('Embed color must be an integer from 0 to 16777215.');
+          out.color = embed.color;
+        }
+        for (const key of ['image', 'thumbnail']) {
+          if (embed[key] !== undefined) {
+            if (!embed[key] || typeof embed[key] !== 'object') throw new Error('Embed ' + key + ' must contain a URL.');
+            const imageUrl = safeUrl(embed[key].url, 'Embed ' + key);
+            if (!imageUrl) throw new Error('Embed ' + key + ' must contain a URL.');
+            out[key] = { url: imageUrl };
+          }
+        }
+        if (embed.footer !== undefined) {
+          if (!embed.footer || typeof embed.footer.text !== 'string' || embed.footer.text.length > 2048) throw new Error('Embed footer text is invalid.');
+          out.footer = { text: embed.footer.text };
+          const icon = safeUrl(embed.footer.icon_url, 'Embed footer icon'); if (icon) out.footer.icon_url = icon;
+        }
+        if (embed.author !== undefined) {
+          if (!embed.author || typeof embed.author.name !== 'string' || !embed.author.name || embed.author.name.length > 256) throw new Error('Embed author name is invalid.');
+          out.author = { name: embed.author.name };
+          const icon = safeUrl(embed.author.icon_url, 'Embed author icon'); if (icon) out.author.icon_url = icon;
+          const authorUrl = safeUrl(embed.author.url, 'Embed author URL'); if (authorUrl) out.author.url = authorUrl;
+        }
+        if (embed.fields !== undefined) {
+          if (!Array.isArray(embed.fields) || embed.fields.length > 10) throw new Error('Embed fields must contain at most 10 entries.');
+          out.fields = embed.fields.map((field) => {
+            if (!field || typeof field.name !== 'string' || !field.name || field.name.length > 256 || typeof field.value !== 'string' || !field.value || field.value.length > 1024) throw new Error('Embed field name/value is invalid.');
+            return { name: field.name, value: field.value, inline: Boolean(field.inline) };
+          });
+        }
+        if (!Object.keys(out).length) throw new Error('Each embed must contain at least one supported field.');
+        return out;
+      });
+    }
+    if (!value && !data.embeds?.length) throw new Error('Provide message content or at least one embed.');
+    if (value) data.content = value;
+    else delete data.content;
+  };
   if (type === 'send_message') {
     requireId('channelId'); requireContent();
   } else if (type === 'reply_to_message') {
@@ -47,13 +108,13 @@ function describe(type, data) {
     create_thread: 'Create thread',
     create_forum_post: 'Create forum post',
     edit_own_message: 'Edit Aster message',
-    delete_own_message: 'Delete Aster message'
+    delete_own_message: 'Delete Aster message',\n    add_reaction: 'Add reaction'
   };
   return {
     title: labels[type],
     targetId: data.channelId,
     targetName: data.targetName || data.channelId,
-    preview: type === 'delete_own_message' ? 'Delete message ' + data.messageId : data.content
+    preview: type === 'delete_own_message' ? 'Delete message ' + data.messageId : type === 'add_reaction' ? 'Add reaction ' + data.emoji : (data.content || '[rich embed]')
   };
 }
 
@@ -169,7 +230,7 @@ function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = ()
       else if (action.type === 'create_thread') result = await discordService.createThread({ channelId: action.data.channelId, name: action.data.name, content: action.data.content });
       else if (action.type === 'create_forum_post') result = await discordService.createForumPost({ channelId: action.data.channelId, name: action.data.name, content: action.data.content });
       else if (action.type === 'edit_own_message') result = await discordService.editOwnMessage({ channelId: action.data.channelId, messageId: action.data.messageId, content: action.data.content });
-      else if (action.type === 'delete_own_message') result = await discordService.deleteOwnMessage({ channelId: action.data.channelId, messageId: action.data.messageId });
+      else if (action.type === 'delete_own_message') result = await discordService.deleteOwnMessage({ channelId: action.data.channelId, messageId: action.data.messageId });\n      else if (action.type === 'add_reaction') result = await discordService.addReaction({ channelId: action.data.channelId, messageId: action.data.messageId, emoji: action.data.emoji });
       action.status = 'completed';
       record({ id: action.id, client: action.client, actor, type: action.type, status: 'completed', targetId: action.targetId });
       return { id: action.id, status: action.status, result: result && { id: result.id || result.messageId || result.threadId || null } };
