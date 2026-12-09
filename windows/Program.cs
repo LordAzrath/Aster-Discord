@@ -52,8 +52,11 @@ internal sealed class CompanionForm : Form
         AddButton(buttons,"API docs",async()=>await Execute("api-docs"));
         AddButton(buttons,"Setup",OpenSetup);
         activityMode.Items.AddRange(new object[]{"balanced","focused","creative","quiet"});activityMode.SelectedItem="balanced";
-        buttons.Controls.Add(activityMode);\n        AddButton(buttons,"Save mode",SaveActivityMode);
-        buttons.Controls.Add(chatInput);\n        AddButton(buttons,"Send private chat",SendChat);\n        AddButton(buttons,"Refresh identity",RefreshIdentity);
+        buttons.Controls.Add(activityMode);
+        AddButton(buttons,"Save mode",SaveActivityMode);
+        buttons.Controls.Add(chatInput);
+        AddButton(buttons,"Send private chat",SendChat);
+        AddButton(buttons,"Refresh identity",RefreshIdentity);
         AddButton(buttons,"Connect / Actions",async()=>await RefreshActions());
         AddButton(buttons,"Approve selected",()=>ResolveSelected(true));
         AddButton(buttons,"Reject selected",()=>ResolveSelected(false));
