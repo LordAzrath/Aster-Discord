@@ -18,7 +18,8 @@ const { classifyIncomingMessage } = require('./services/message-event-router');
 const { createMemoryStore } = require('./services/memory-store');
 const { createContextAssembler } = require('./services/context-assembler');
 const { createAgentRuntime } = require('./services/agent-runtime');
-const { createAgentConversationStore } = require('./services/agent-conversation-store');\nconst { createIdentityProfile } = require('./services/identity-profile');
+const { createAgentConversationStore } = require('./services/agent-conversation-store');
+const { createIdentityProfile } = require('./services/identity-profile');
 
 const activity = [];
 const replyTargetCache = new Map();
