@@ -205,6 +205,8 @@ test('API serves OpenAPI and interactive docs without exposing credentials', asy
   assert.equal(document.openapi, '3.1.0');
   assert.equal(document.info.version, packageInfo.version);
   assert.equal(JSON.stringify(document).includes(MCP_TOKEN), false);
+  assert.ok(document.paths['/api/v1/identity/mode']);
+  assert.ok(document.paths['/api/v1/identity/server-profile']);
   assert.equal((await fetch(base + '/docs')).status, 200);
   assert.equal((await fetch(base + '/docs/swagger-ui-bundle.js')).status, 200);
 });
