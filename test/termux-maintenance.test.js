@@ -11,6 +11,12 @@ const service = fs.readFileSync(path.join(root, 'scripts/aster-service.sh'), 'ut
 const health = fs.readFileSync(path.join(root, 'scripts/aster-health.sh'), 'utf8');
 const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
 
+test('Aster-prefixed commands switch into the project directory before dispatch', () => {
+  const body = shortcuts.slice(shortcuts.indexOf('Aster() {'), shortcuts.indexOf('# Standalone command functions'));
+  assert.match(body, /cd "\$ASTER_ROOT" \|\| return 1/);
+  assert.ok(body.indexOf('cd "$ASTER_ROOT" || return 1') < body.indexOf('aster_dispatch "$@"'));
+});
+
 test('Termux commands expose standalone and Aster-prefixed app update synonyms', () => {
   for (const value of ['Aster()', 'Update()', 'App()', 'Companion()', 'Boot()', 'UpdateApp()', 'aster_dispatch', 'Aster Update App', 'Aster App Update', 'Update App', 'App Update']) {
     assert.ok(shortcuts.includes(value), 'missing command alias: ' + value);
