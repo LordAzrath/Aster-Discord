@@ -2,6 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { createIdentityProfile } = require('../src/services/identity-profile');
 
 const OWNER = '12345678901234567';
@@ -40,4 +43,31 @@ test('untrusted server profile text cannot replace protected identity rules', ()
   const instructions = identity.buildInstructions({ guildId: GUILD_A });
   assert.match(instructions, /You are Aster/);
   assert.match(instructions, /never override protected Core/);
+});
+
+test('identity mode and server profiles persist safely across restarts', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-identity-'));
+  const storagePath = path.join(directory, 'Identity', 'settings.json');
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const first = createIdentityProfile({ ownerUserIds: [OWNER], creatorUserIds: [CREATOR], storagePath });
+  first.setMode('creative', { actorId: OWNER });
+  first.setServerProfile(GUILD_A, { purpose: 'Guild A only', style: 'Thoughtful and immersive.' }, { actorId: CREATOR });
+  const restarted = createIdentityProfile({ ownerUserIds: [OWNER], creatorUserIds: [CREATOR], storagePath });
+  assert.equal(restarted.getStatus().mode, 'creative');
+  assert.equal(restarted.getStatus().persistent, true);
+  assert.equal(restarted.getServerProfile(GUILD_A).purpose, 'Guild A only');
+  assert.equal(restarted.getServerProfile(GUILD_B), null);
+  assert.match(restarted.buildInstructions({ guildId: GUILD_A }), /Guild A only/);
+  assert.doesNotMatch(restarted.buildInstructions({ guildId: GUILD_B }), /Guild A only/);
+  restarted.clearServerProfile(GUILD_A, { actorId: CREATOR });
+  assert.equal(createIdentityProfile({ ownerUserIds: [OWNER], creatorUserIds: [CREATOR], storagePath }).getServerProfile(GUILD_A), null);
+});
+
+test('identity settings refuse malformed persisted files instead of overwriting them', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-identity-invalid-'));
+  const storagePath = path.join(directory, 'settings.json');
+  fs.writeFileSync(storagePath, '{not-json');
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  assert.throws(() => createIdentityProfile({ ownerUserIds: [OWNER], storagePath }), /invalid JSON/);
+  assert.equal(fs.readFileSync(storagePath, 'utf8'), '{not-json');
 });
