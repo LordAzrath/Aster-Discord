@@ -12,7 +12,7 @@ function makeService() {
     createThread: async (value) => { calls.push(['createThread', value]); return { threadId: 'thread-1' }; },
     createForumPost: async (value) => { calls.push(['createForumPost', value]); return { threadId: 'forum-1' }; },
     editOwnMessage: async (value) => { calls.push(['editOwnMessage', value]); return { messageId: value.messageId }; },
-    deleteOwnMessage: async (value) => { calls.push(['deleteOwnMessage', value]); return { messageId: value.messageId }; }
+    deleteOwnMessage: async (value) => { calls.push(['deleteOwnMessage', value]); return { messageId: value.messageId }; },\n    addReaction: async (value) => { calls.push(['addReaction', value]); return { messageId: value.messageId }; }
   };
 }
 
@@ -55,6 +55,36 @@ test('proposal validation rejects malformed IDs and unsupported actions', () => 
   const broker = createApprovalBroker({ discordService: makeService() });
   assert.throws(() => broker.propose({ type: 'send_message', input: { channelId: 'bad', content: 'Hello' } }), /valid Discord ID/);
   assert.throws(() => broker.propose({ type: 'unknown', input: {} }), /Unsupported action/);
+});
+
+
+test('rich embed proposals are sanitized and only sent after approval', async () => {
+  const service = makeService();
+  const broker = createApprovalBroker({ discordService: service });
+  const proposal = broker.propose({
+    client: 'mcp', type: 'send_message',
+    input: { channelId, embeds: [{ title: 'Aster update', description: 'A rich message', image: { url: 'https://cdn.example/image.png' }, fields: [{ name: 'Status', value: 'Ready' }] }] }
+  });
+  assert.equal(proposal.status, 'pending');
+  assert.equal(service.calls.length, 0);
+  await broker.approve(proposal.id);
+  assert.equal(service.calls[0][0], 'sendMessage');
+  assert.equal(service.calls[0][1].payload.embeds[0].title, 'Aster update');
+  assert.throws(() => broker.propose({
+    client: 'mcp', type: 'send_message',
+    input: { channelId, embeds: [{ image: { url: 'http://insecure.example/image.png' } }] }
+  }), /HTTPS/);
+});
+
+test('reaction proposals require Companion approval', async () => {
+  const service = makeService();
+  const broker = createApprovalBroker({ discordService: service });
+  const proposal = broker.propose({ client: 'mcp', type: 'add_reaction', input: { channelId, messageId, emoji: '👍' } });
+  assert.equal(proposal.status, 'pending');
+  assert.equal(service.calls.length, 0);
+  await broker.approve(proposal.id);
+  assert.equal(service.calls[0][0], 'addReaction');
+  assert.equal(service.calls[0][1].emoji, '👍');
 });
 
 test('expired proposals cannot execute', async () => {
