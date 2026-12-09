@@ -44,12 +44,12 @@ const openApiDocument = {
         }
       },
       MessageInput: {
-        type: 'object', required: ['channelId', 'content'],
-        properties: { channelId: { '$ref': '#/components/schemas/Snowflake' }, content: { type: 'string', minLength: 1, maxLength: 2000 } }
+        type: 'object', required: ['channelId'],
+        properties: { channelId: { '$ref': '#/components/schemas/Snowflake' }, content: { type: 'string', maxLength: 2000 }, embeds: { type: 'array', minItems: 1, maxItems: 5, items: { '$ref': '#/components/schemas/EmbedInput' } } }
       },
       ReplyInput: {
-        type: 'object', required: ['channelId', 'content'],
-        properties: { channelId: { '$ref': '#/components/schemas/Snowflake' }, content: { type: 'string', minLength: 1, maxLength: 2000 } }
+        type: 'object', required: ['channelId'],
+        properties: { channelId: { '$ref': '#/components/schemas/Snowflake' }, content: { type: 'string', maxLength: 2000 }, embeds: { type: 'array', minItems: 1, maxItems: 5, items: { '$ref': '#/components/schemas/EmbedInput' } } }
       },
       ThreadInput: {
         type: 'object', required: ['channelId', 'name', 'content'],
