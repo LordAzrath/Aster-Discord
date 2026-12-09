@@ -58,7 +58,7 @@ internal sealed class CompanionForm : Form
     {
         var cmd=Path.Combine(root,"Aster.cmd");
         if(!File.Exists(cmd)){Append("Aster.cmd is missing from this package.");return Task.CompletedTask;}
-        Process.Start(new ProcessStartInfo("cmd.exe"){Arguments="/k \\""+cmd+"\\" setup",WorkingDirectory=root,UseShellExecute=true});
+        Process.Start(new ProcessStartInfo("cmd.exe"){Arguments="/k \""+cmd+"\" setup",WorkingDirectory=root,UseShellExecute=true});
         return Task.CompletedTask;
     }
 
