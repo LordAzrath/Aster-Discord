@@ -12,7 +12,11 @@ function fixture() {
   const memoryStore = {
     search: (query, filters) => { calls.push(['search', query, filters]); return [{ id: 'note', score: 12 }]; },
     getRecord: (id, filters) => id === 'note' && filters.guildId === GUILD ? { id, scope: 'server', guildId: GUILD, body: 'private' } : null,
-    getStatus: () => ({ enabled: true, root: '/private/path', records: 2 })
+    getStatus: () => ({ enabled: true, root: '/private/path', records: 2 }),
+    getEventHistory: args => [{ guildId: args.guildId, type: args.type || 'message.created' }],
+    searchMessages: args => [{ guildId: args.guildId, content: args.query }],
+    getMessageHistory: args => [{ guildId: args.guildId, messageId: args.messageId || null }],
+    getSnapshot: guildId => ({ guildId, channels: 3 })
   };
   const client = { isReady: () => true, user: { tag: 'Aster#0001' }, ws: { ping: 20 } };
   return { calls, registry: createToolRegistry({ memoryStore, client, allowedGuildIds: [GUILD] }) };
@@ -21,7 +25,7 @@ function fixture() {
 test('registry exposes bounded schemas and metadata without handlers or secrets', () => {
   const { registry } = fixture();
   const tools = registry.list();
-  assert.deepEqual(tools.map(item => item.name), ['memory.search', 'memory.get', 'memory.status', 'discord.status']);
+  assert.deepEqual(tools.map(item => item.name), ['memory.search', 'memory.get', 'memory.status', 'memory.events', 'memory.messages.search', 'memory.messages.list', 'memory.snapshot', 'discord.status']);
   assert.ok(tools.every(item => item.risk === 'read-only'));
   assert.equal(JSON.stringify(tools).includes('/private/path'), false);
 });
@@ -66,4 +70,16 @@ test('audit entries record only metadata and are bounded', async () => {
   assert.equal(audit.length, 1);
   assert.equal(audit[0].tool, 'memory.status');
   assert.equal(JSON.stringify(audit).includes('private'), false);
+});
+
+test('Historian tools expose bounded events, message search, message listing and snapshots', async () => {
+  const { registry } = fixture();
+  const events = await registry.execute('memory.events', { guildId: GUILD, limit: 10 }, { scope: 'read' });
+  assert.equal(events.result.events[0].guildId, GUILD);
+  const messages = await registry.execute('memory.messages.search', { guildId: GUILD, query: 'hello' }, { scope: 'read' });
+  assert.equal(messages.result.results[0].content, 'hello');
+  const history = await registry.execute('memory.messages.list', { guildId: GUILD, messageId: '32345678901234567' }, { scope: 'read' });
+  assert.equal(history.result.messages[0].messageId, '32345678901234567');
+  const snapshot = await registry.execute('memory.snapshot', { guildId: GUILD }, { scope: 'read' });
+  assert.equal(snapshot.result.snapshot.channels, 3);
 });
