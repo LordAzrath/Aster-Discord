@@ -166,7 +166,7 @@ function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = ()
 
   function restore() {
     if (!stateFile || !fs.existsSync(stateFile)) return;
-    if (fs.lstatSync(stateFile).isSymbolicLink() || !fs.statSync(stateFile).isFile()) throw new Error('Approval state must be a regular file.');
+    if (fs.lstatSync(stateFile).isSymbolicLink() || !fs.statSync(stateFile).isFile()) throw new Error('Approval state cannot be a symbolic link or non-regular file.');
     let saved;
     try { saved = JSON.parse(fs.readFileSync(stateFile, 'utf8')); }
     catch { throw new Error('Approval state file is invalid JSON; it was not overwritten.'); }
