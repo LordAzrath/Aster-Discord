@@ -51,3 +51,9 @@ MCP uses stdio. Configure a local MCP host to launch powershell.exe with -NoProf
 ## API and MCP hardening (1.1.8)
 
 The shared MCP client enforces a local-only API origin, a 10-second request timeout, and a 1 MiB response ceiling. Read tools advertise read-only protocol metadata; write tools create approval proposals only. Discord rate limits and upstream service failures are surfaced as appropriate API status codes. These protections apply equally to Windows and Android/Termux.
+
+## Private Aster Chat (1.2.3)
+
+The Windows desktop Companion includes a **Private Aster Chat** tab alongside Control Centre and Approvals. It sends messages to the authenticated loopback-only Aster API using the Windows Companion's independent DPAPI-protected credential. Each new chat receives a fresh temporary session ID. Sessions are held in process memory, expire after inactivity, and are cleared when Aster stops; they are not written into durable Memory or the Server Historian and are not sent to Discord.
+
+When the provider-neutral agent runtime is disabled, the UI explicitly reports that context can be prepared but no generated response is available. No model request is made. The Companion does not enable providers, choose models, or change the £0 provider policy. Chat requests have a bounded 30-second desktop request timeout. The Companion remains a local desktop client and does not create a new network listener.
