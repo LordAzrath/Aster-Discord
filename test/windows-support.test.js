@@ -51,3 +51,14 @@ test('Windows Companion includes private chat and owner activity mode controls',
   assert.match(api,/identity-mode/);
   assert.match(api,/windows-companion/);
 });
+
+test('Windows Companion API helper has complete identity command dispatch',()=>{
+  const api=read('windows/companion-api.ps1');
+  for(const command of ['actions','approve','reject','agent-status','agent-chat','identity-status','identity-mode','server-profile-get','server-profile','server-profile-clear']){
+    assert.match(api,new RegExp('"' + command + '"'));
+  }
+  assert.equal((api.match(/"server-profile-clear"\s*\{/g)||[]).length,1);
+  assert.doesNotMatch(api,/if\s*\(\$ActionId\s+-notmatch\s+'\^\\d\{17,20\}\s*$/m);
+  assert.match(api,/ConvertFrom-Json -InputObject \$Confirmation/);
+  assert.match(api,/127\.0\.0\.1:8788/);
+});
