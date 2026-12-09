@@ -53,7 +53,7 @@ The installer also creates Aster App Update, Aster Doctor, Diagnose, Aster Diagn
 
 For a local health check, run `Doctor`, `Diagnose`, `Aster Doctor` or `Aster Diagnose`. It checks the Aster folder, local environment file presence (never prints secrets), Node/npm, dependencies, service files, Termux external-command setting, Widget shortcuts and optional GitHub CLI authentication.
 
-Use `Aster` to enter the project folder, `Update` to update code/dependencies and run checks without starting, and `Run` to start the installed version only.
+Use `Aster` to enter the project folder. Any prefixed command such as `Aster Start`, `Aster Update` or `Aster Backup` now enters `~/Aster` first, even when launched from another working directory, then runs the requested command. Use `Update` to update code/dependencies and run checks without starting, and `Run` to start the installed version only.
 
 ## Running Aster
 
