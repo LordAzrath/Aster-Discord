@@ -8,7 +8,7 @@ Windows 10/11 x64. Source checkouts need Node.js 20.11+ and Git for Windows for 
 
 ## Install
 
-Extract the complete Aster-Windows-x64 package into a user-writable folder such as %LOCALAPPDATA%\Programs\Aster. Run Aster.cmd setup in Command Prompt or PowerShell. Setup asks for the Discord Application ID and bot token using hidden input, writes .env, attempts to restrict its ACL to the current user and installs dependencies. Never share .env or commit it.
+Extract the complete Aster-Windows-x64 package into a user-writable folder such as %LOCALAPPDATA%\Programs\Aster. Run Aster.cmd setup in Command Prompt or PowerShell. Setup asks for the Discord Application ID and bot token using hidden input, writes .env, restricts .env plus the data and log directories to the current Windows account, and installs dependencies. Never share .env or commit it.
 
 Run Aster.exe for the graphical Windows Companion, or Aster.cmd start to start the bot. After Aster is running, open the desktop Companion and click Connect / Actions; it consumes the Windows-only bootstrap token and stores it with DPAPI. This does not sign out the Android Companion. The executable is portable; extract the complete package before launching it.
 

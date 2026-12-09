@@ -20,6 +20,15 @@ function Get-AsterProcess {
   if (!$p -or !$p.CommandLine -or $p.CommandLine -notmatch [regex]::Escape((Join-Path $Root "src\index.js"))) { Remove-Item $PidFile -Force -ErrorAction SilentlyContinue; return $null }
   return $p
 }
+function Set-PrivateDirectory([string]$Path) {
+  $acl=Get-Acl $Path
+  $acl.SetAccessRuleProtection($true,$false)
+  foreach($entry in @($acl.Access)){[void]$acl.RemoveAccessRuleSpecific($entry)}
+  $identity=[Security.Principal.WindowsIdentity]::GetCurrent().Name
+  $rule=New-Object Security.AccessControl.FileSystemAccessRule($identity,"FullControl","ContainerInherit,ObjectInherit","None","Allow")
+  $acl.SetAccessRule($rule)
+  Set-Acl -Path $Path -AclObject $acl
+}
 function Setup-Aster {
   Assert-Node
   Write-Host "Aster Windows setup" -ForegroundColor Cyan
@@ -40,6 +49,8 @@ function Setup-Aster {
     $acl.SetAccessRule($rule); Set-Acl -Path $envPath -AclObject $acl
   } catch {Write-Warning "Could not restrict .env ACL automatically. Review its Windows file permissions."}
   New-Item -ItemType Directory -Force -Path $Data,$Logs,$State | Out-Null
+  Set-PrivateDirectory $Data
+  Set-PrivateDirectory $Logs
   if (!(Test-Path (Join-Path $Root "node_modules"))) {
     if (!(Get-Command npm.cmd -ErrorAction SilentlyContinue)) { throw "npm is not available. Install Node.js LTS or use the complete packaged build." }
     Push-Location $Root
