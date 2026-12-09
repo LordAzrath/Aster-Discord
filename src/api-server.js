@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const { ensureApiCredentials } = require('./services/api-credentials');
 const { createApprovalBroker } = require('./services/approval-broker');
 const { openApiDocument } = require('./services/openapi');
+const packageInfo = require('../package.json');
 
 function startApiServer({
   client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null,
@@ -108,7 +109,7 @@ function startApiServer({
 
   function status() {
     return {
-      name: 'Aster', version: '1.1.9', status: client.isReady() ? 'online' : 'offline',
+      name: 'Aster', version: packageInfo.version, status: client.isReady() ? 'online' : 'offline',
       uptimeSeconds: Math.floor(process.uptime()), nodeVersion: process.version,
       provider: config.aiProvider || 'mock', aiEnabled: false, persistentMemoryEnabled: Boolean(memoryStore), memory: memoryStore?.getStatus?.() || null,
       eventHealth: eventEngine?.getHealth?.() || null

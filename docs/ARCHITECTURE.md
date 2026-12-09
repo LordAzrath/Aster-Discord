@@ -119,3 +119,19 @@ Security requirements for any future API/MCP transport:
 - Keep the provider at `mock` until the user deliberately chooses and configures a provider. No model calls or paid services are part of 0.9.8.
 
 No remote API or MCP server is being added in 0.9.8. The local service layer is a foundation only; any remote transport still requires independent authentication, narrow scopes, rate limits, and explicit user approval.
+
+
+## Aster 1.2.0 agent architecture foundations
+
+The 1.2.0 foundation separates four responsibilities:
+
+1. **Identity and policy** — protected Core instructions, autonomy classification, creator/owner authority and trust boundaries.
+2. **Memory and context** — existing Markdown and JSONL remain authoritative; the context assembler retrieves scoped curated records, bounded active conversation and relevant archived messages with provenance.
+3. **Intelligence** — a provider adapter contract, registry and model router separate model vendors from the agent runtime. Providers and models must both be explicitly declared free.
+4. **Execution** — Discord, local API, MCP, Companion and future tools remain behind permission-enforcing application services.
+
+The agent runtime is disabled by default and is not connected to Discord message handling in 1.2.0. It can prepare context without making a model request. Enabling generation requires an explicit owner-authorised configuration change and an eligible free provider/model. No live provider adapter is included.
+
+The autonomy policy classifies low-impact reversible operations, owner-approval operations, creator-only changes and unknown actions. Unknown actions fail closed. Policy decisions do not replace execution-time checks: every tool must still verify the target scope, current platform permissions and filesystem confinement immediately before acting.
+
+Memory migration is deliberately non-destructive. The existing Core, curated Markdown records, JSONL archives, snapshots, revisions and catalogue remain the source of truth. A future search index may be introduced only as a rebuildable derived artifact after lossless migration, backup/restore and Android/Windows tests pass.

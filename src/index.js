@@ -146,8 +146,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
         '**Aster — Discord Agent**',
         'Status: connected',
         'Conversation engine: not configured',
-        'Memory: not configured',
-        'Mode: safe shell; no external AI API calls are made.'
+        'Memory: local curated memory and Server Historian active',
+        'AI: disabled; no external model calls are made.'
       ].join('\n')
     });
   }
