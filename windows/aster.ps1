@@ -41,9 +41,9 @@ function Setup-Aster {
   } catch {Write-Warning "Could not restrict .env ACL automatically. Review its Windows file permissions."}
   New-Item -ItemType Directory -Force -Path $Data,$Logs,$State | Out-Null
   if (!(Test-Path (Join-Path $Root "node_modules"))) {
-    if (!(Get-Command npm -ErrorAction SilentlyContinue)) { throw "npm is not available. Install Node.js LTS or use the complete packaged build." }
+    if (!(Get-Command npm.cmd -ErrorAction SilentlyContinue)) { throw "npm is not available. Install Node.js LTS or use the complete packaged build." }
     Push-Location $Root
-    try {npm install; if($LASTEXITCODE -ne 0){throw "npm install failed."}} finally {Pop-Location}
+    try {npm.cmd install; if($LASTEXITCODE -ne 0){throw "npm install failed."}} finally {Pop-Location}
   } else { Write-Host "Production dependencies are already present; skipping installation." }
   Write-Host "Setup complete. Run Aster.cmd start."
 }
@@ -73,8 +73,8 @@ function Update-Aster {
   Push-Location $Root
   try {
     git pull --ff-only origin main; if($LASTEXITCODE -ne 0){throw "Git update failed. Resolve local changes before retrying."}
-    Assert-Node; npm install; if($LASTEXITCODE -ne 0){throw "npm install failed."}
-    npm test; if($LASTEXITCODE -ne 0){throw "Tests failed; Aster remains stopped."}
+    Assert-Node; npm.cmd install; if($LASTEXITCODE -ne 0){throw "npm install failed."}
+    npm.cmd test; if($LASTEXITCODE -ne 0){throw "Tests failed; Aster remains stopped."}
   } finally {Pop-Location}
   if($wasRunning){Start-Aster}; Write-Host "Update complete."
 }

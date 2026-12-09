@@ -26,3 +26,7 @@ android-floating/local.properties
 # Local Windows packaging output
 artifacts/
 runtime/
+
+# Windows desktop build output
+windows/bin/
+windows/obj/

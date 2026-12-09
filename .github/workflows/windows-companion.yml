@@ -40,6 +40,7 @@ jobs:
           $exclude=@(".git","node_modules","logs","data","runtime","artifacts","android-floating")
           Get-ChildItem -Force | Where-Object {$_.Name -notin $exclude} | Copy-Item -Destination $root -Recurse -Force
           Copy-Item windows/aster.ps1,windows/run-aster-mcp.ps1,windows/companion-api.ps1 -Destination (Join-Path $root "windows") -Force
+          Remove-Item (Join-Path $root "windows/bin"),(Join-Path $root "windows/obj") -Recurse -Force -ErrorAction SilentlyContinue
           Copy-Item artifacts/companion/Aster.exe -Destination (Join-Path $root "Aster.exe") -Force
           npm install --omit=dev
           Copy-Item node_modules -Destination (Join-Path $root "node_modules") -Recurse -Force
