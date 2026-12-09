@@ -219,6 +219,15 @@ test('dashboard serves separate static assets with a strict content policy', asy
   assert.equal(style.status, 200);
   assert.match(script.headers.get('content-type') || '', /javascript/);
   assert.match(style.headers.get('content-type') || '', /text\/css/);
+  const scriptText = await script.text();
+  const styleText = await style.text();
+  assert.match(scriptText, /installAsterNavigation/);
+  assert.match(scriptText, /data-aster-view/);
+  assert.match(scriptText, /activate\('overview'\)/);
+  assert.match(styleText, /\.aster-navigation/);
+  assert.match(styleText, /\.aster-view-heading/);
+  assert.match(styleText, /\.layout main,\.layout aside\{display:grid/);
+  assert.doesNotMatch(styleText, /\.layout main,\.layout aside\{display:contents/);
 });
 
 test('diagnostics export contains operational metrics but no private content or identifiers', async (t) => {

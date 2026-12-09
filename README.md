@@ -1,6 +1,6 @@
 # Aster
 
-Aster is an independent Discord bot and local control centre. It runs on your Android phone through Termux. The current build provides Discord connectivity, a dashboard, message browsing, owner-managed access lists, and local startup tools.
+Aster is an independent Discord bot and local control centre. It runs on your Android phone through Termux. The current build provides Discord connectivity, a responsive multi-workspace dashboard, message browsing, owner-managed access lists, and local startup tools.
 
 ## Current status
 
@@ -12,6 +12,16 @@ Aster is an independent Discord bot and local control centre. It runs on your An
 - Android app named **Aster Companion App**, with a dashboard-first main screen, collapsible native controls, and optional draggable dashboard overlay
 - No configured AI provider and no paid model calls
 - Discord token remains in Termux's local `.env`
+
+## Aster 1.1.2 — command, UI and graphics overhaul
+
+- Aster-prefixed commands enter `~/Aster` before dispatch, regardless of the shell's starting directory.
+- Dashboard navigation is grouped into Overview, Discord, Access and System workspaces.
+- Responsive dashboard visual system refreshed with improved contrast, spacing, panel hierarchy and mobile navigation.
+- Native Companion control drawer now has clearer command/tool group labels and refreshed surfaces.
+- Updated adaptive launcher mark and app palette.
+- Companion version: **1.1.2** (version code **26**).
+- Existing local-only API, MCP stdio, Companion approval, backup and no-paid-AI boundaries are preserved.
 
 ## Install or update in Termux
 
@@ -53,7 +63,7 @@ The installer also creates Aster App Update, Aster Doctor, Diagnose, Aster Diagn
 
 For a local health check, run `Doctor`, `Diagnose`, `Aster Doctor` or `Aster Diagnose`. It checks the Aster folder, local environment file presence (never prints secrets), Node/npm, dependencies, service files, Termux external-command setting, Widget shortcuts and optional GitHub CLI authentication.
 
-Use `Aster` to enter the project folder, `Update` to update code/dependencies and run checks without starting, and `Run` to start the installed version only.
+Use `Aster` to enter the project folder. Any prefixed command such as `Aster Start`, `Aster Update` or `Aster Backup` now enters `~/Aster` first, even when launched from another working directory, then runs the requested command. Use `Update` to update code/dependencies and run checks without starting, and `Run` to start the installed version only.
 
 ## Running Aster
 
@@ -74,7 +84,7 @@ Logs are stored at `~/Aster/logs/aster.log`. The process manager uses a Termux w
 
 The companion app is version 1.0.1 (version code 23). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
 
-The Android companion is named **Aster Companion App**. Opening the app no longer starts or restarts Aster automatically; use **Start** when you want to run the bot. The main app now gives the embedded dashboard the full available space by default; open **Show controls** to access the native control panel. The browser and floating dashboard remain optional.
+The Android companion is named **Aster Companion App**. Opening the app no longer starts or restarts Aster automatically; use **Start** when you want to run the bot. The main app gives the embedded dashboard the full available space by default; open **Command & Tools** to access the grouped native control panel. The dashboard is organised into Overview, Discord, Access and System workspaces, with a refreshed responsive visual system. The browser and floating dashboard remain optional.
 
 One-time setup is required because Termux blocks external app command execution by default:
 

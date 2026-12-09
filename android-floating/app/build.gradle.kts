@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.1.0: local API connection and approval inbox
+// 1.1.2: Companion UI and Aster visual-system overhaul
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 24
-        versionName = "1.1.0"
+        versionCode = 26
+        versionName = "1.1.2"
     }
 
     signingConfigs {

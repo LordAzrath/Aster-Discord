@@ -48,8 +48,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = Color.rgb(5, 11, 25)
-        window.navigationBarColor = Color.rgb(5, 11, 25)
+        window.statusBarColor = Color.rgb(7, 14, 24)
+        window.navigationBarColor = Color.rgb(7, 14, 24)
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         createNotificationChannel()
         buildInterface()
@@ -59,7 +59,7 @@ class MainActivity : Activity() {
     private fun buildInterface() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(5, 11, 25))
+            setBackgroundColor(Color.rgb(7, 14, 24))
             setPadding(dp(10), dp(8), dp(10), dp(8))
             ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
                 val bars = insets.getInsets(
@@ -88,10 +88,10 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF183967.toInt(), 0xFF0B1B36.toInt(), 0xFF071226.toInt())
+                intArrayOf(0xFF24445A.toInt(), 0xFF102B40.toInt(), 0xFF091725.toInt())
             ).apply {
                 cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), 0xFF315B91.toInt())
+                setStroke(dp(1), 0xFF527D8D.toInt())
             }
             elevation = dp(3).toFloat()
         }
@@ -100,8 +100,8 @@ class MainActivity : Activity() {
             scaleType = ImageView.ScaleType.FIT_CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(0xFF08172F.toInt())
-                setStroke(dp(1), 0xFF477FC1.toInt())
+                setColor(0xFF0A1B29.toInt())
+                setStroke(dp(1), 0xFF8ABBC2.toInt())
             }
             setPadding(dp(5), dp(5), dp(5), dp(5))
             contentDescription = "Aster star"
@@ -120,10 +120,10 @@ class MainActivity : Activity() {
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         })
         brandText.addView(TextView(this).apply {
-            text = "COMPANION  ·  LOCAL CONTROL CENTRE"
+            text = "COMPANION  /  LOCAL COMMAND DECK"
             textSize = 9f
             letterSpacing = 0.09f
-            setTextColor(0xFF9CCBFF.toInt())
+            setTextColor(0xFFAAD8D8.toInt())
         })
         hero.addView(brandText, LinearLayout.LayoutParams(0, -2, 1f))
         hero.addView(TextView(this).apply {
@@ -131,9 +131,9 @@ class MainActivity : Activity() {
             textSize = 9f
             letterSpacing = 0.1f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(0xFFB9DFFF.toInt())
+            setTextColor(0xFFE7C994.toInt())
             gravity = Gravity.CENTER
-            background = roundedSurface(0xFF0B1C35.toInt(), 0xFF315B91.toInt(), 9)
+            background = roundedSurface(0xFF102638.toInt(), 0xFF527D8D.toInt(), 9)
             contentDescription = "Local device service"
         }, LinearLayout.LayoutParams(dp(52), dp(30)))
         topContent.addView(hero, LinearLayout.LayoutParams(-1, dp(82)).apply { bottomMargin = dp(8) })
@@ -142,11 +142,13 @@ class MainActivity : Activity() {
             text = "Connecting to Aster…"
             textSize = 12f
             letterSpacing = 0.01f
-            setTextColor(0xFFC5D9F4.toInt())
+            setTextColor(0xFFD2E3E8.toInt())
             setPadding(dp(13), dp(9), dp(13), dp(9))
-            background = roundedSurface(0xFF0D1B31.toInt(), 0xFF233D60.toInt(), 13)
+            background = roundedSurface(0xFF102438.toInt(), 0xFF36576A.toInt(), 13)
         }
         topContent.addView(status, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+
+        topContent.addView(sectionLabel("BOT COMMANDS"), LinearLayout.LayoutParams(-1, dp(24)))
 
         val controls = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -172,6 +174,8 @@ class MainActivity : Activity() {
         controlRow.addView(controlButton("Update App") { confirmAppUpdate() })
         controls.addView(controlRow)
         topContent.addView(controls, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(3) })
+
+        topContent.addView(sectionLabel("COMPANION & DEVICE TOOLS"), LinearLayout.LayoutParams(-1, dp(24)))
 
         val toolsScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -201,17 +205,17 @@ class MainActivity : Activity() {
 
         var compactControls = true
         val dockToggle = Button(this).apply {
-            text = "⌃  Show controls"
+            text = "⌃  COMMAND & TOOLS"
             textSize = 11f
             isAllCaps = false
-            setTextColor(0xFFDCEBFF.toInt())
+            setTextColor(0xFFE3EEF0.toInt())
             backgroundTintList = null
-            background = roundedSurface(0xFF10213B.toInt(), 0xFF31527B.toInt(), 12)
+            background = roundedSurface(0xFF142B3D.toInt(), 0xFF426579.toInt(), 12)
             stateListAnimator = null
             setOnClickListener {
                 compactControls = !compactControls
                 topScroll.visibility = if (compactControls) View.GONE else View.VISIBLE
-                text = if (compactControls) "⌃  Show controls" else "⌄  Hide controls"
+                text = if (compactControls) "⌃  COMMAND & TOOLS" else "⌄  HIDE COMMANDS"
                 val controlsParams = topScroll.layoutParams as LinearLayout.LayoutParams
                 controlsParams.weight = 0.34f
                 topScroll.layoutParams = controlsParams
@@ -227,14 +231,14 @@ class MainActivity : Activity() {
         root.addView(topScroll, LinearLayout.LayoutParams(-1, 0, 0.34f))
         val dashboardFrame = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundedSurface(0xFF071226.toInt(), 0xFF28466D.toInt(), 17)
+            background = roundedSurface(0xFF081725.toInt(), 0xFF36586B.toInt(), 17)
             clipToOutline = true
             elevation = dp(2).toFloat()
         }
         // Keep the WebView as the primary surface; the native controls are an optional drawer above it.
 
         webView = WebView(this).apply {
-            setBackgroundColor(Color.rgb(5, 11, 25))
+            setBackgroundColor(Color.rgb(7, 14, 24))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = false
@@ -288,6 +292,16 @@ class MainActivity : Activity() {
         webView.loadUrl("http://127.0.0.1:8787")
     }
 
+    private fun sectionLabel(value: String) = TextView(this).apply {
+        text = value
+        textSize = 9f
+        letterSpacing = 0.16f
+        setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setTextColor(0xFFA6C1C8.toInt())
+        setPadding(dp(4), dp(5), dp(4), dp(2))
+        contentDescription = value
+    }
+
     private fun roundedSurface(fill: Int, stroke: Int, radiusDp: Int) = GradientDrawable().apply {
         setColor(fill)
         cornerRadius = dp(radiusDp).toFloat()
@@ -299,9 +313,9 @@ class MainActivity : Activity() {
         textSize = 11f
         isAllCaps = false
         letterSpacing = 0.01f
-        setTextColor(0xFFD9E9FF.toInt())
+        setTextColor(0xFFDCE9EA.toInt())
         backgroundTintList = null
-        background = roundedSurface(0xFF122541.toInt(), 0xFF29466B.toInt(), 12)
+        background = roundedSurface(0xFF152C3D.toInt(), 0xFF426579.toInt(), 12)
         setPadding(dp(11), 0, dp(11), 0)
         minHeight = dp(39)
         minimumHeight = dp(39)
@@ -321,11 +335,11 @@ class MainActivity : Activity() {
         setTextColor(Color.WHITE)
         backgroundTintList = null
         background = if (primary) {
-            GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFF398BFF.toInt(), 0xFF1755B5.toInt())).apply {
+            GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFF5AA7B5.toInt(), 0xFF2D6D88.toInt())).apply {
                 cornerRadius = dp(13).toFloat()
-                setStroke(dp(1), 0xFF6CB4FF.toInt())
+                setStroke(dp(1), 0xFFA2D9D8.toInt())
             }
-        } else roundedSurface(0xFF10213B.toInt(), 0xFF31527B.toInt(), 13)
+        } else roundedSurface(0xFF142B3D.toInt(), 0xFF426579.toInt(), 13)
         setPadding(dp(14), 0, dp(14), 0)
         minHeight = dp(41)
         minimumHeight = dp(41)
@@ -358,9 +372,9 @@ class MainActivity : Activity() {
                 text = "Waiting for Termux to execute the command…"
                 textSize = 12f
                 typeface = android.graphics.Typeface.MONOSPACE
-                setTextColor(0xFFDCEBFF.toInt())
+                setTextColor(0xFFE3EEF0.toInt())
                 setPadding(dp(12), dp(12), dp(12), dp(12))
-                setBackgroundColor(0xFF071226.toInt())
+                setBackgroundColor(0xFF091725.toInt())
             }
             val scroll = android.widget.ScrollView(this).apply {
                 addView(output, android.widget.FrameLayout.LayoutParams(-1, -2))
@@ -501,9 +515,9 @@ class MainActivity : Activity() {
             text = "Command output will appear here."
             textSize = 12f
             typeface = android.graphics.Typeface.MONOSPACE
-            setTextColor(0xFFDCEBFF.toInt())
+            setTextColor(0xFFE3EEF0.toInt())
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            setBackgroundColor(0xFF071226.toInt())
+            setBackgroundColor(0xFF091725.toInt())
         }
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -669,7 +683,7 @@ class MainActivity : Activity() {
             text = "Saving the Companion polling token in ~/Aster…"
             textSize = 12f
             typeface = android.graphics.Typeface.MONOSPACE
-            setTextColor(0xFFDCEBFF.toInt())
+            setTextColor(0xFFE3EEF0.toInt())
             setPadding(dp(12), dp(12), dp(12), dp(12))
         }
         val scroll = android.widget.ScrollView(this).apply {
