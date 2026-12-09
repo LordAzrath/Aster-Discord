@@ -13,6 +13,16 @@ Aster is an independent Discord bot and local control centre. It runs on your An
 - No configured AI provider and no paid model calls
 - Discord token remains in Termux's local `.env`
 
+## Aster 1.1.2 — command, UI and graphics overhaul
+
+- Aster-prefixed commands enter `~/Aster` before dispatch, regardless of the shell's starting directory.
+- Dashboard navigation is grouped into Overview, Discord, Access and System workspaces.
+- Responsive dashboard visual system refreshed with improved contrast, spacing, panel hierarchy and mobile navigation.
+- Native Companion control drawer now has clearer command/tool group labels and refreshed surfaces.
+- Updated adaptive launcher mark and app palette.
+- Companion version: **1.1.2** (version code **26**).
+- Existing local-only API, MCP stdio, Companion approval, backup and no-paid-AI boundaries are preserved.
+
 ## Install or update in Termux
 
 Clone the repository into `~/Aster`, install dependencies, configure `.env`, and deploy the slash commands once:
