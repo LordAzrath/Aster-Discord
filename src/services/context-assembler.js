@@ -55,7 +55,7 @@ function createContextAssembler({ memoryStore, limits = {} } = {}) {
       if (accepted.length) memoryGroups.push({ kind: group.kind, records: accepted });
     }
     const memoryChars = JSON.stringify(memoryGroups).length;
-    remaining = Math.max(0, budget - systemInstructionChars - memoryChars);
+    remaining = Math.max(0, budget - systemInstructionChars - memoryChars - 4); // Reserve the conversation and history arrays.
 
     const current = [];
     for (const item of (Array.isArray(conversation) ? conversation : []).slice(-config.conversationMessages)) {
@@ -71,7 +71,7 @@ function createContextAssembler({ memoryStore, limits = {} } = {}) {
         source: item.source || 'active-conversation',
         trust: role === 'assistant' ? 'assistant-output' : 'untrusted-user-content'
       };
-      const size = JSON.stringify(candidate).length;
+      const size = JSON.stringify(candidate).length + (current.length ? 1 : 0);
       if (size > remaining) continue;
       current.push(candidate);
       remaining -= size;
@@ -96,15 +96,15 @@ function createContextAssembler({ memoryStore, limits = {} } = {}) {
           source: 'archived-discord-message',
           trust: 'untrusted-archived-content'
         };
-        const size = JSON.stringify(candidate).length;
+        const size = JSON.stringify(candidate).length + (history.length ? 1 : 0);
         if (size > remaining) continue;
         history.push(candidate);
         remaining -= size;
       }
     }
 
-    const conversationChars = current.reduce((sum, item) => sum + JSON.stringify(item).length, 0);
-    const historyChars = history.reduce((sum, item) => sum + JSON.stringify(item).length, 0);
+    const conversationChars = JSON.stringify(current).length;
+    const historyChars = JSON.stringify(history).length;
     return {
       schemaVersion: 1,
       scope: { guildId: safeGuildId, userId: safeUserId, channelId: safeChannelId },
