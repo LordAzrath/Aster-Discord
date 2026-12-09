@@ -106,7 +106,7 @@ while IFS= read -r word; do
       printf '%s() { cd "$ASTER_ROOT"; }\n' "$word" >> "$TMP"
       if [ "$title" != "$word" ]; then printf '%s() { cd "$ASTER_ROOT"; }\n' "$title" >> "$TMP"; fi
       ;;
-    help|test|history|find|install|enable|sync|service|log)
+    help|test|history|find|install|enable|sync|service|log|reboot|shutdown)
       printf '%s() { aster_invoke %q "$@"; }\n' "$title" "$word" >> "$TMP"
       ;;
     *)
@@ -129,6 +129,8 @@ NODE
 
 cat >> "$TMP" <<'EOF'
 # Legacy camel-case spellings retained for existing shell habits.
+OpenProject() { cd "$ASTER_ROOT"; }
+EnterProject() { cd "$ASTER_ROOT"; }
 BackUp() { aster_invoke BackUp "$@"; }
 SaveAster() { aster_invoke SaveAster "$@"; }
 ArchiveAster() { aster_invoke ArchiveAster "$@"; }
