@@ -147,7 +147,7 @@ source ~/.bashrc
 
 Standalone shell commands include `Aster` (enter the project folder), `Aster Run`, `Aster Start`, `Aster Stop`, `Aster Restart`, `Aster Status`, `Aster Logs`, `Aster Dashboard`, `Aster Diagnose`, `Aster Check`, `Aster Update`, plus standalone `Run`, `Start`, `Stop`, `Restart`, `Status`, `Logs`, `Dashboard`, `Diagnose`, `Doctor`, `Check`, `Update`, `AppUpdate`, `CompanionSetup` and `BootSetup`. Common synonyms include `Aster Launch`, `Aster On`, `Aster Off`, `Aster State`, `Aster Log`, `Aster Dash`, `Aster Health`, `Aster Diag`, `Aster Test` and `Aster Sync`. Lowercase standalone variants (for example `start`, `status`, `diagnose`, `doctor`, `check`, `logs` and `dashboard`) are also installed.
 
-Termux:Widget entries deliberately use prefix-free labels: Open, Update, Run, Start, Stop, Restart, Status, Logs, Dashboard, Diagnose, Check, App Update, Companion Setup, Boot Setup and Shortcuts. The installer removes legacy `Aster *` filenames from `~/.shortcuts`; refresh the Termux:Widget widget after installation.
+Termux:Widget entries deliberately use prefix-free labels: Open, Update, Run, Start, Stop, Restart, Status, Logs, Dashboard, Diagnose, Check, Update App, Companion Setup, Boot Setup and Shortcuts. The app updater appears only once in the Widget; both `Update App` and `App Update` remain available as shell-command aliases. The installer removes legacy `Aster *` filenames from `~/.shortcuts`; refresh the Termux:Widget widget after installation.
 
 ## Companion polling notifications
 
