@@ -149,6 +149,8 @@ test('health checkup inspects authenticated Companion polling without exposing i
   assert.equal(health.includes('127.0.0.1:8789/health'), false);
   assert.ok(health.includes('Companion → Connect alerts'));
   assert.ok(health.includes('notification-settings.json'));
+  assert.ok(health.includes('Unified command registry is valid'));
+  assert.ok(health.includes('aster-command-map.json'));
   assert.equal(health.includes('echo "$token"'), false);
 });
 
