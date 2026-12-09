@@ -18,12 +18,20 @@ if [ -f package-lock.json ] && ! git ls-files --error-unmatch package-lock.json 
 fi
 
 echo "[1/4] Checking GitHub..."
-git fetch origin
-BRANCH="$(git branch --show-current)"
-BRANCH="${BRANCH:-main}"
+git fetch origin main
+CURRENT_BRANCH="$(git branch --show-current)"
+if [ "$CURRENT_BRANCH" != "main" ]; then
+  echo "Switching the installation to the supported main branch (currently on $CURRENT_BRANCH)..."
+  if git show-ref --verify --quiet refs/heads/main; then
+    git switch main
+  else
+    git switch --track -c main origin/main
+  fi
+fi
+BRANCH="main"
 LOCAL="$(git rev-parse HEAD)"
-REMOTE="$(git rev-parse "origin/$BRANCH" 2>/dev/null || true)"
-if [ -z "$REMOTE" ]; then echo "Could not find origin/$BRANCH."; exit 1; fi
+REMOTE="$(git rev-parse origin/main 2>/dev/null || true)"
+if [ -z "$REMOTE" ]; then echo "Could not find origin/main."; exit 1; fi
 if [ "$LOCAL" = "$REMOTE" ]; then
   echo "Aster code is already up to date."
 else
