@@ -274,7 +274,7 @@ function startApiServer({
     return serializeMessage(message);
   }
 
-  async function channelMessages(guildId, channelId, limit = 25) {
+  async function channelMessages(guildId, channelId, limit = 25, before = null, after = null) {
     if (!config.allowedGuildIds.includes(guildId)) return null;
     const channel = await client.channels.fetch(channelId);
     if (!channel || channel.guildId !== guildId || !channel.messages) return null;
@@ -282,10 +282,13 @@ function startApiServer({
     if (!permissions?.has('ViewChannel') || !permissions?.has('ReadMessageHistory')) {
       throw new Error('Aster needs View Channel and Read Message History to browse this channel.');
     }
-    const messages = await channel.messages.fetch({ limit });
+    const messages = await channel.messages.fetch({ limit, ...(before ? { before } : {}), ...(after ? { after } : {}) });
     const items = valuesOf(messages);
     return {
       guildId, channelId, channelName: channel.name || null, limit, count: items.length,
+      hasMorePotential: items.length === limit,
+      nextBefore: items.length ? items.reduce((oldest, item) => !oldest || BigInt(item.id) < BigInt(oldest) ? item.id : oldest, null) : null,
+      nextAfter: items.length ? items.reduce((newest, item) => !newest || BigInt(item.id) > BigInt(newest) ? item.id : newest, null) : null,
       messages: items.sort((a, b) => Number(a.createdTimestamp || 0) - Number(b.createdTimestamp || 0)).map(serializeMessage)
     };
   }
@@ -468,8 +471,13 @@ function startApiServer({
       const messagesMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/channels\/([0-9]{17,20})\/messages$/);
       if (req.method === 'GET' && messagesMatch) {
         const limit = Number(url.searchParams.get('limit') || 25);
+        const before = url.searchParams.get('before');
+        const after = url.searchParams.get('after');
         if (!Number.isInteger(limit) || limit < 1 || limit > 50) return send(res, 400, { error: 'limit must be an integer from 1 to 50.' });
-        const result = await channelMessages(messagesMatch[1], messagesMatch[2], limit);
+        if (before && !/^[0-9]{17,20}$/.test(before)) return send(res, 400, { error: 'before must be a valid Discord message ID.' });
+        if (after && !/^[0-9]{17,20}$/.test(after)) return send(res, 400, { error: 'after must be a valid Discord message ID.' });
+        if (before && after) return send(res, 400, { error: 'Use before or after, not both.' });
+        const result = await channelMessages(messagesMatch[1], messagesMatch[2], limit, before, after);
         return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested allowlisted guild.' });
       }
       const threadsMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/channels\/([0-9]{17,20})\/threads$/);
