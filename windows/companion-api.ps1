@@ -65,7 +65,7 @@ switch($Command){
   "server-profile" {
     if($ActionId -notmatch '^\d{17,20}$'){throw "A valid server ID is required."}
     if([string]::IsNullOrWhiteSpace($Confirmation)){throw "A JSON server profile is required."}
-    $profile=ConvertFrom-Json -InputObject $Confirmation -AsHashtable
+    $profile=ConvertFrom-Json -InputObject $Confirmation
     $result=Invoke-AsterApi "POST" "/identity/server-profile" @{guildId=$ActionId;profile=$profile}
     ConvertTo-Json -InputObject $result -Depth 12 -Compress
   }
