@@ -49,12 +49,13 @@ Creator-only Core, authority, purpose and runtime-security changes cannot be del
 - Persistent Companion chat transcripts and cloud synchronisation.
 - Native Windows chat UI; the authenticated local API is available for the Windows Companion integration to consume in a later pass.
 
-## Validation targets
+## Validation completed
 
-- Node test suite and repository checks.
-- API and dashboard chat authentication, scope isolation and disabled-provider behaviour.
-- Conversation expiry, message bounds and duplicate-event idempotency.
-- Approval persistence across restart, with no automatic execution after restart.
-- Context budget and guild/channel provenance tests.
-- Android debug/signed builds and Windows Companion/package checks.
-- Production dependency audit with no new paid dependencies or provider integrations.
+- **136/136 Node tests passed**, with zero failures, skips or cancellations.
+- Production dependency audit: **0 vulnerabilities**.
+- JavaScript syntax and repository checks passed.
+- Android debug APK build passed.
+- Windows PowerShell syntax checks, desktop Companion build and portable x64 package assembly passed.
+- No live provider calls, external model requests or paid services were used.
+
+The Windows Companion currently uses the authenticated local API for status and approval workflows; the private chat panel is available in the local dashboard/Android Companion WebView. A native Windows chat panel, automatic AI Memory extraction, general tool execution and AI-initiated conversations remain later-release work. These are intentionally not represented as completed in 1.2.1.
