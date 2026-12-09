@@ -132,7 +132,7 @@ function createToolRegistry({ memoryStore, client = null, allowedGuildIds = [], 
       handler: args => {
         const record = memoryStore.getRecord(args.id, { guildId: args.guildId });
         if (!record || record.scope !== 'server' || record.guildId !== args.guildId) throw new Error('Memory record was not found in the requested server scope.');
-        return { guildId: args.guildId, recordId: args.id, revisions: memoryStore.getRecordHistory(args.id, args.limit || 20) };
+        return { guildId: args.guildId, recordId: args.id, revisions: memoryStore.getRecordHistory(args.id, args.limit || 20).filter(item => item.scope === 'server' && item.guildId === args.guildId) };
       }
     });
     register({
