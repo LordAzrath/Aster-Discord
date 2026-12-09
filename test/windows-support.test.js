@@ -31,7 +31,7 @@ test('Windows Companion supports opt-in tray residency and private pending-actio
   assert.match(ui,/Exit Aster Companion/);
   assert.match(ui,/System\.Windows\.Forms\.Timer/);
   assert.match(ui,/Interval=60_000/);
-  assert.match(ui,/Height=230/);
+  assert.match(ui,/Height=275/);
   assert.match(ui,/ShowBalloonTip/);
   assert.match(ui,/newCount/);
   assert.match(ui,/CloseReason\.UserClosing/);
@@ -60,5 +60,13 @@ test('Windows Companion API helper has complete identity command dispatch',()=>{
   assert.equal((api.match(/"server-profile-clear"\s*\{/g)||[]).length,1);
   assert.doesNotMatch(api,/if\s*\(\$ActionId\s+-notmatch\s+'\^\\d\{17,20\}\s*$/m);
   assert.match(api,/ConvertFrom-Json -InputObject \$Confirmation/);
+  assert.match(api,/127\.0\.0\.1:8788/);
+});
+
+test('Windows Companion exposes SQLite Memory status, verification and optimization',()=>{
+  const ui=read('windows/Program.cs');
+  const api=read('windows/companion-api.ps1');
+  for(const label of ['Memory status','Verify Memory','Optimize Memory'])assert.ok(ui.includes(label));
+  for(const command of ['memory-status','memory-verify','memory-optimize'])assert.ok(api.includes(command));
   assert.match(api,/127\.0\.0\.1:8788/);
 });
