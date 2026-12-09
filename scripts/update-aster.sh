@@ -17,18 +17,24 @@ if [ -f package-lock.json ] && ! git ls-files --error-unmatch package-lock.json 
   echo "Keeping your existing untracked package-lock.json; it will not be overwritten."
 fi
 
-echo "[1/4] Checking GitHub..."
-git fetch origin
+# Aster releases are published on main. Never silently follow a stale feature branch.
+echo "[1/4] Checking GitHub main..."
+git fetch origin main
 BRANCH="$(git branch --show-current)"
-BRANCH="${BRANCH:-main}"
+if [ "$BRANCH" != "main" ]; then
+  if git show-ref --verify --quiet refs/heads/main; then
+    git switch main
+  else
+    git switch --track -c main origin/main
+  fi
+fi
 LOCAL="$(git rev-parse HEAD)"
-REMOTE="$(git rev-parse "origin/$BRANCH" 2>/dev/null || true)"
-if [ -z "$REMOTE" ]; then echo "Could not find origin/$BRANCH."; exit 1; fi
+REMOTE="$(git rev-parse origin/main)"
 if [ "$LOCAL" = "$REMOTE" ]; then
-  echo "Aster code is already up to date."
+  echo "Aster main is already at the latest GitHub commit ($(git rev-parse --short origin/main))."
 else
-  echo "Updates found. Pulling fast-forward changes..."
-  git pull --ff-only origin "$BRANCH"
+  echo "Updates found on origin/main. Pulling fast-forward changes..."
+  git pull --ff-only origin main
 fi
 
 echo "[2/4] Installing/updating Node dependencies..."
