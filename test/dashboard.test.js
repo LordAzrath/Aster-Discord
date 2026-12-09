@@ -87,10 +87,10 @@ function makeHarness() {
     accessFilePath: path.join(testDir, 'access-control.json'),
     logDirectory: logDir,
     getActivity: () => [{ id: 'message-1', content: 'hello', alert: true }],
-    memoryStore, agentRuntime, agentConversationStore,
+    memoryStore, agentRuntime, agentConversationStore, identityProfile,
     port: 0
   });
-  return { dashboard, sent, deleted, testDir, eventEngine, agentConversationStore };
+  return { dashboard, sent, deleted, testDir, eventEngine, agentConversationStore, identityProfile };
 }
 
 async function setup(t) {
