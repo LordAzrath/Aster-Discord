@@ -1,5 +1,7 @@
 'use strict';
 
+const packageInfo = require('../package.json');
+
 // MCP stdio must remain protocol-clean: never write diagnostics to stdout.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -28,7 +30,7 @@ async function main() {
   const baseUrl = process.env.ASTER_API_URL || 'http://127.0.0.1:8788';
   const api = createMcpApiClient({ baseUrl, token });
 
-  const server = new McpServer({ name: 'aster-local', version: '1.1.9' });
+  const server = new McpServer({ name: 'aster-local', version: packageInfo.version });
   const output = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
   const failure = (error) => ({ content: [{ type: 'text', text: String(error?.message || 'Aster request failed.').slice(0, 500) }], isError: true });
   const readAnnotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };

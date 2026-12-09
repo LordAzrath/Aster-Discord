@@ -1,5 +1,7 @@
 'use strict';
 
+const packageInfo = require('../../package.json');
+
 const snowflake = { type: 'string', pattern: '^[0-9]{17,20}$', example: '12345678901234567' };
 const json = (schema) => ({ required: true, content: { 'application/json': { schema } } });
 const ok = (description, schema = { type: 'object' }) => ({ description, content: { 'application/json': { schema } } });
@@ -14,7 +16,7 @@ const openApiDocument = {
   openapi: '3.1.0',
   info: {
     title: 'Aster Local API',
-    version: '1.1.9',
+    version: packageInfo.version,
     description: 'Loopback-only API for Aster. Discord writes create pending proposals and require explicit approval in Aster Companion. No API or MCP write tool executes a Discord mutation directly.'
   },
   servers: [{ url: 'http://127.0.0.1:8788', description: 'Local device only; never expose this listener to a LAN or public network.' }],

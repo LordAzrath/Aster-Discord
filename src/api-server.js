@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const { ensureApiCredentials } = require('./services/api-credentials');
 const { createApprovalBroker } = require('./services/approval-broker');
 const { openApiDocument } = require('./services/openapi');
+const packageInfo = require('../package.json');
 
 function startApiServer({
   client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null,
@@ -108,7 +109,7 @@ function startApiServer({
 
   function status() {
     return {
-      name: 'Aster', version: '1.1.9', status: client.isReady() ? 'online' : 'offline',
+      name: 'Aster', version: packageInfo.version, status: client.isReady() ? 'online' : 'offline',
       uptimeSeconds: Math.floor(process.uptime()), nodeVersion: process.version,
       provider: config.aiProvider || 'mock', aiEnabled: false, persistentMemoryEnabled: Boolean(memoryStore), memory: memoryStore?.getStatus?.() || null,
       eventHealth: eventEngine?.getHealth?.() || null
@@ -434,7 +435,7 @@ function startApiServer({
 
     try {
       if (req.method === 'GET' && url.pathname === '/api/v1/health') {
-        return send(res, 200, { ok: true, api: '1.1.9', gatewayConnected: client.isReady(), uptimeSeconds: Math.floor(process.uptime()) });
+        return send(res, 200, { ok: true, api: packageInfo.version, gatewayConnected: client.isReady(), uptimeSeconds: Math.floor(process.uptime()) });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/status') return send(res, 200, status());
       if (req.method === 'GET' && url.pathname === '/api/v1/discord/status') {
@@ -537,7 +538,7 @@ function startApiServer({
       if (req.method === 'GET' && url.pathname === '/api/v1/activity') return send(res, 200, activitySummary());
       if (req.method === 'GET' && url.pathname === '/api/v1/capabilities') {
         return send(res, 200, {
-          version: '1.1.9', transports: ['rest', 'mcp-stdio'],
+          version: packageInfo.version, transports: ['rest', 'mcp-stdio'],
           reads: ['health', 'status', 'memory-status', 'memory-search', 'server-event-history', 'server-message-archive', 'server-snapshots', 'discord-status', 'guilds', 'guild-explorer', 'channels', 'channel-details', 'roles', 'emojis', 'stickers', 'channel-permissions', 'guild-member-by-id', 'enriched-message-history', 'single-message', 'active-threads', 'activity', 'capabilities'],
           memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
           writes: ['send-message', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message'],

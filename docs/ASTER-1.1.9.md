@@ -86,11 +86,13 @@ All server archive endpoints enforce the existing guild allowlist. MCP remains s
 
 The existing Android and Windows backup commands already archive the project tree while excluding Git history, dependencies and transient runtime output; the new Memory directory is included. No cloud provider, OAuth flow, remote sync or second live Memory directory is introduced. Cloud backup remains deferred.
 
-## AI roadmap
+## AI and agent roadmap
 
-- **1.1.9:** local Memory and server historian foundation.
-- **1.2.0:** provider-neutral AI integration architecture and provider selection.
-- **1.2.1:** connect the selected provider, with automatic relevant-memory retrieval, bounded context assembly, trust boundaries and controlled tool access.
+- **1.1.9:** local Memory and Server Historian foundation; no AI provider calls.
+- **1.2.0:** provider-neutral agent foundations: adapter contract, free-only registry/router, disabled runtime, bounded context assembly and tiered autonomy policy. No live provider is selected or connected.
+- **1.2.x:** expand Memory retrieval, personality/identity foundations, Companion communication, approvals, tool registry and reliability. Evaluate free providers and their privacy/usage terms without enabling paid calls.
+- **1.2.1–1.3.0:** provider integration may be prototyped only after an explicit provider and privacy decision; no provider is pre-authorised by the architecture work.
+- **1.3.x:** target a properly configured AI conversation and tool-use system using an approved free provider, with bounded memory retrieval, trust boundaries, fallback and owner-controlled activation.
 
 ## Privacy and operational notes
 
