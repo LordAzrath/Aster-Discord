@@ -424,7 +424,8 @@ function startApiServer({
     const isWrite = ['POST', 'PATCH', 'DELETE'].includes(req.method) && !isToolExecution;
     const isAgentChat = req.method === 'POST' && url.pathname === '/api/v1/agent/chat';
     const isIdentityControl = req.method === 'POST' && url.pathname.startsWith('/api/v1/identity/');
-    const requiredScope = (isAgentChat || isToolExecution || isIdentityControl) ? 'read' : url.pathname.includes('/approve') ? 'approve'
+    const isMemoryMaintenance = req.method === 'POST' && url.pathname === '/api/v1/memory/optimize';
+    const requiredScope = (isAgentChat || isToolExecution || isIdentityControl || isMemoryMaintenance) ? 'read' : url.pathname.includes('/approve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
         : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' || url.pathname === '/api/v1/tools/audit' ? 'review'
           : isWrite ? 'propose' : 'read';
@@ -605,6 +606,19 @@ function startApiServer({
         return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested allowlisted guild.' });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/memory/status') return send(res, 200, memoryStore?.getStatus?.() || { enabled: false });
+      if (req.method === 'GET' && url.pathname === '/api/v1/memory/verify') {
+        if (!memoryStore?.verifyIntegrity) return send(res, 503, { error: 'Memory integrity verification is unavailable.' });
+        return send(res, 200, memoryStore.verifyIntegrity());
+      }
+      if (req.method === 'POST' && url.pathname === '/api/v1/memory/optimize') {
+        const ownerId = String(config.ownerUserIds?.[0] || '');
+        if (!/^companion(?:Windows)?$/i.test(clientName) || !/^\d{17,20}$/.test(ownerId) || !config.authorisedUserIds?.includes(ownerId)) {
+          return send(res, 403, { error: 'Memory maintenance requires an authenticated owner in Aster Companion.' });
+        }
+        if (!memoryStore?.optimize) return send(res, 503, { error: 'Memory optimization is unavailable.' });
+        await readBody(req);
+        return send(res, 200, memoryStore.optimize());
+      }
       if (req.method === 'GET' && url.pathname === '/api/v1/memory/search') {
         if (!memoryStore) return send(res, 503, { error: 'Memory is unavailable.' });
         const guildId = url.searchParams.get('guildId');
