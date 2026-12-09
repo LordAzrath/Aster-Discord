@@ -12,7 +12,8 @@ function makeService() {
     createThread: async (value) => { calls.push(['createThread', value]); return { threadId: 'thread-1' }; },
     createForumPost: async (value) => { calls.push(['createForumPost', value]); return { threadId: 'forum-1' }; },
     editOwnMessage: async (value) => { calls.push(['editOwnMessage', value]); return { messageId: value.messageId }; },
-    deleteOwnMessage: async (value) => { calls.push(['deleteOwnMessage', value]); return { messageId: value.messageId }; },\n    addReaction: async (value) => { calls.push(['addReaction', value]); return { messageId: value.messageId }; }
+    deleteOwnMessage: async (value) => { calls.push(['deleteOwnMessage', value]); return { messageId: value.messageId }; },
+    addReaction: async (value) => { calls.push(['addReaction', value]); return { messageId: value.messageId }; }
   };
 }
 
