@@ -13,7 +13,6 @@ on:
         required: false
         type: string
   pull_request:
-    branches: [main]
     paths:
       - "android-floating/**"
       - ".github/workflows/android-floating.yml"

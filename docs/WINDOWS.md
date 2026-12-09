@@ -1,6 +1,6 @@
 # Aster on Windows
 
-Aster 1.1.6 introduces a Windows runtime and desktop Companion while retaining the Android/Termux implementation. Both platforms use the same Node.js bot, local REST API, MCP stdio server, dashboard, Discord allowlists and approval broker.
+Aster 1.1.7 improves the Windows desktop Companion with optional tray residency and privacy-preserving approval notifications. Aster 1.1.6 introduced the Windows runtime while retaining the Android/Termux implementation. Both platforms use the same Node.js bot, local REST API, MCP stdio server, dashboard, Discord allowlists and approval broker.
 
 ## Requirements
 
@@ -29,6 +29,14 @@ Run Aster.exe for the graphical Windows Companion, or Aster.cmd start to start t
 | Aster.cmd mcp | Run MCP over stdio |
 
 PowerShell can run .\Aster.ps1 <command> or .\windows\aster.ps1 <command>. The desktop Companion includes service, update, backup, diagnostics, log and dashboard controls, plus its own authenticated pending-action inbox with explicit approve/reject and the extra deletion confirmation. Its token is protected with Windows DPAPI for the current Windows account.
+
+## Windows tray and approval notifications (1.1.7)
+
+The Companion displays an Aster icon in the Windows notification area. **Keep running in tray when window closes** is opt-in and unchecked by default; when enabled, closing the window hides it instead of exiting. Use the tray icon's context menu to reopen the Companion, refresh pending actions, or exit completely.
+
+After the first successful **Connect / Actions** request, the Companion checks for new proposals every 60 seconds while it remains open or in the tray. Notifications are enabled by default but can be disabled independently for the current session. A notification contains only the number of new proposals and a generic instruction to open the Companion; it never includes message text, previews, server names, or other proposal contents. The first successful connection establishes a baseline and does not notify about old pending proposals.
+
+The tray feature does not keep the Discord bot alive by itself. Aster's bot process is managed separately with Aster.cmd start/stop/restart. Exiting the Companion stops its polling timer; it does not stop Aster.
 
 ## API, MCP and security
 

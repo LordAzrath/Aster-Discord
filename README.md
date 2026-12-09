@@ -83,7 +83,7 @@ Logs are stored at `~/Aster/logs/aster.log`. The process manager uses a Termux w
 
 ## Android app
 
-The Android Companion app is version 1.1.6 (version code 30). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
+The Android Companion app is version 1.1.7 (version code 31). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
 
 The Android companion is named **Aster Companion App**. Opening the app no longer starts or restarts Aster automatically; use **Start** when you want to run the bot. The main app gives the embedded dashboard the full available space by default; open **Command & Tools** to access the grouped native control panel. The dashboard is organised into Overview, Discord, Access and System workspaces, with a refreshed responsive visual system. The browser and floating dashboard remain optional.
 
@@ -240,6 +240,11 @@ Aster 1.1.5 expands the local API and MCP stdio surface for richer server inspec
 New REST routes are documented in the local OpenAPI 3.1 reference at `http://127.0.0.1:8788/docs`. Message history requires both **View Channel** and **Read Message History**. Every read remains restricted to allowlisted guilds and channels visible to Aster; message history is capped at 50 per request. The MCP server remains stdio/local-only. Rich embed sends (up to five validated embeds) and Unicode/custom emoji reactions are now available as proposal tools; they still require explicit Companion approval. No privileged Server Members intent, bulk member enumeration, remote listener, model calls or direct MCP write execution are introduced.
 
 
-## Windows desktop support (1.1.6)
+## Windows desktop support (1.1.7)
 
 See [Windows installation and usage](docs/WINDOWS.md). Windows 10/11 x64 is supported through Aster.exe (desktop Companion), Aster.cmd (Command Prompt and PowerShell), and the windows PowerShell command runner. The packaged build includes a private Node.js runtime and production dependencies. REST API and dashboard remain loopback-only; MCP remains stdio-only. Android/Termux support is retained.
+
+
+## Aster 1.1.7 — Windows Companion tray support
+
+The Windows desktop Companion can optionally remain in the system tray when its window is closed. The option is unchecked by default and applies to the current session. The tray menu can reopen the app, refresh pending actions, or exit completely. After the first successful Companion connection, it checks for new approval proposals every 60 seconds. Notifications show only the number of new proposals and a generic prompt; they never expose message contents or previews. Notifications can be disabled independently for the current session. The first successful connection establishes a baseline without notifying about older pending proposals. Android/Termux behavior is unchanged.

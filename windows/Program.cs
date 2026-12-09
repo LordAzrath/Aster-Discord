@@ -22,12 +22,21 @@ internal sealed class CompanionForm : Form
     private readonly TextBox output=new(){Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.Gainsboro,Font=new Font("Consolas",9)};
     private readonly ListView actions=new(){View=View.Details,FullRowSelect=true,GridLines=true,Dock=DockStyle.Top,Height=170,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.Gainsboro};
     private readonly List<PendingAction> pending=new();
+    private readonly HashSet<string> knownActionIds=new(StringComparer.OrdinalIgnoreCase);
+    private readonly NotifyIcon trayIcon=new(){Icon=SystemIcons.Application,Text="Aster Companion",Visible=true};
+    private readonly System.Windows.Forms.Timer pollTimer=new(){Interval=60_000};
+    private readonly CheckBox keepInTray=new(){Text="Keep running in tray when window closes",AutoSize=true,Checked=false,ForeColor=Color.Gainsboro,BackColor=Color.Transparent,Margin=new Padding(8,12,8,4)};
+    private readonly CheckBox notifyNewActions=new(){Text="Notify about new proposals",AutoSize=true,Checked=true,ForeColor=Color.Gainsboro,BackColor=Color.Transparent,Margin=new Padding(8,12,8,4)};
+    private bool actionsConnected;
+    private bool isRefreshing;
+    private bool exiting;
+    private bool trayCloseNoticeShown;
 
     public CompanionForm()
     {
         Text="Aster Companion";MinimumSize=new Size(780,580);Size=new Size(1020,720);BackColor=Color.FromArgb(11,16,26);ForeColor=Color.White;StartPosition=FormStartPosition.CenterScreen;
         var header=new Label{Text="ASTER  /  WINDOWS COMPANION",Dock=DockStyle.Top,Height=58,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(18,0,0,0),Font=new Font("Segoe UI Semibold",15),ForeColor=Color.White,BackColor=Color.FromArgb(22,31,47)};
-        var buttons=new FlowLayoutPanel{Dock=DockStyle.Top,Height=108,Padding=new Padding(10),BackColor=Color.FromArgb(15,22,35),WrapContents=true};
+        var buttons=new FlowLayoutPanel{Dock=DockStyle.Top,Height=180,Padding=new Padding(10),BackColor=Color.FromArgb(15,22,35),WrapContents=true};
         AddButton(buttons,"Start",async()=>await Execute("start"));
         AddButton(buttons,"Stop",async()=>await Execute("stop"));
         AddButton(buttons,"Restart",async()=>await Execute("restart"));
@@ -40,11 +49,24 @@ internal sealed class CompanionForm : Form
         AddButton(buttons,"Dashboard",async()=>await Execute("dashboard"));
         AddButton(buttons,"API docs",async()=>await Execute("api-docs"));
         AddButton(buttons,"Setup",OpenSetup);
-        AddButton(buttons,"Connect / Actions",RefreshActions);
+        AddButton(buttons,"Connect / Actions",async()=>await RefreshActions());
         AddButton(buttons,"Approve selected",()=>ResolveSelected(true));
         AddButton(buttons,"Reject selected",()=>ResolveSelected(false));
+        buttons.Controls.Add(keepInTray);
+        buttons.Controls.Add(notifyNewActions);
         actions.Columns.Add("Type",130);actions.Columns.Add("Proposal",190);actions.Columns.Add("Target",160);actions.Columns.Add("Preview",430);
         Controls.Add(output);Controls.Add(actions);Controls.Add(buttons);Controls.Add(header);
+
+        var trayMenu=new ContextMenuStrip();
+        trayMenu.Items.Add("Open Aster Companion",null,(_,_)=>ShowFromTray());
+        trayMenu.Items.Add("Refresh pending actions",null,async(_,_)=>await RefreshActions());
+        trayMenu.Items.Add(new ToolStripSeparator());
+        trayMenu.Items.Add("Exit Aster Companion",null,(_,_)=>ExitFromTray());
+        trayIcon.ContextMenuStrip=trayMenu;
+        trayIcon.DoubleClick+=(_,_)=>ShowFromTray();
+        trayIcon.BalloonTipClicked+=(_,_)=>ShowFromTray();
+        pollTimer.Tick+=async(_,_)=>await RefreshActions(true);
+        FormClosing+=HandleFormClosing;
         Shown+=async(_,_)=>await Execute("status");
     }
 
@@ -75,24 +97,38 @@ internal sealed class CompanionForm : Form
         Append("> Aster "+command+"\r\n"+result.Output+"\r\n"+result.Error+"\r\nExit code: "+result.Code);
     }
 
-    private async Task RefreshActions()
+    private async Task RefreshActions(bool notifyOnNew = false)
     {
-        var script=Path.Combine(root,"windows","companion-api.ps1");
-        if(!File.Exists(script)){Append("Windows Companion API helper is missing.");return;}
-        var result=await RunPowerShell(script,"actions");
-        if(result.Code!=0){Append("Actions error: "+result.Error);return;}
+        if(isRefreshing)return;
+        isRefreshing=true;
         try{
+            var script=Path.Combine(root,"windows","companion-api.ps1");
+            if(!File.Exists(script)){if(!notifyOnNew)Append("Windows Companion API helper is missing.");return;}
+            var result=await RunPowerShell(script,"actions");
+            if(result.Code!=0){if(!notifyOnNew)Append("Actions error: "+result.Error);return;}
             using var json=JsonDocument.Parse(result.Output);
-            var list=json.RootElement.GetProperty("actions");
-            pending.Clear();actions.Items.Clear();
+            if(!json.RootElement.TryGetProperty("actions",out var list)||list.ValueKind!=JsonValueKind.Array)throw new InvalidDataException("The pending-action response has no actions array.");
+            var incoming=new List<PendingAction>();
             foreach(var item in list.EnumerateArray()){
                 string Get(string key)=>item.TryGetProperty(key,out var v)&&v.ValueKind!=JsonValueKind.Null?v.ToString():"";
-                var action=new PendingAction(Get("id"),Get("type"),Get("title"),Get("targetName"),Get("preview"),Get("messageId"));
-                pending.Add(action);
+                incoming.Add(new PendingAction(Get("id"),Get("type"),Get("title"),Get("targetName"),Get("preview"),Get("messageId")));
+            }
+            var newCount=actionsConnected?incoming.Count(x=>!knownActionIds.Contains(x.Id)):0;
+            knownActionIds.Clear();
+            foreach(var item in incoming)knownActionIds.Add(item.Id);
+            pending.Clear();pending.AddRange(incoming);actions.Items.Clear();
+            foreach(var action in pending){
                 var row=new ListViewItem(action.Type);row.SubItems.Add(action.Title);row.SubItems.Add(action.Target);row.SubItems.Add(action.Preview);row.Tag=action;actions.Items.Add(row);
             }
-            Append("Loaded "+pending.Count+" pending proposal(s). First connection consumes the one-time bootstrap token and stores it using Windows DPAPI for this account.");
-        }catch(Exception ex){Append("Could not read pending actions: "+ex.Message+"\r\n"+result.Output);}
+            actionsConnected=true;
+            if(!pollTimer.Enabled)pollTimer.Start();
+            if(notifyOnNew&&notifyNewActions.Checked&&newCount>0){
+                trayIcon.ShowBalloonTip(5000,"Aster: new approval request",$"{newCount} new proposal(s) are waiting. Open Aster Companion to review them.",ToolTipIcon.Info);
+            }else if(!notifyOnNew){
+                Append("Loaded "+pending.Count+" pending proposal(s). Background checks run every 60 seconds while the Companion is open or in the tray.");
+            }
+        }catch(Exception ex){if(!notifyOnNew)Append("Could not read pending actions: "+ex.Message);}
+        finally{isRefreshing=false;}
     }
 
     private async Task ResolveSelected(bool approve)
@@ -121,6 +157,29 @@ internal sealed class CompanionForm : Form
             p.Start();var stdout=p.StandardOutput.ReadToEndAsync();var stderr=p.StandardError.ReadToEndAsync();await p.WaitForExitAsync();
             return(p.ExitCode,await stdout,await stderr);
         }catch(Exception ex){return(1,"",ex.Message);}
+    }
+
+    private void ShowFromTray()
+    {
+        Show();WindowState=FormWindowState.Normal;Activate();BringToFront();
+    }
+
+    private void ExitFromTray()
+    {
+        exiting=true;pollTimer.Stop();trayIcon.Visible=false;Close();
+    }
+
+    private void HandleFormClosing(object? sender,FormClosingEventArgs e)
+    {
+        if(e.CloseReason==CloseReason.UserClosing&&!exiting&&keepInTray.Checked){
+            e.Cancel=true;Hide();
+            if(!trayCloseNoticeShown){
+                trayIcon.ShowBalloonTip(3500,"Aster Companion is still running","Use the Aster tray icon to reopen the Companion or choose Exit.",ToolTipIcon.Info);
+                trayCloseNoticeShown=true;
+            }
+            return;
+        }
+        pollTimer.Stop();pollTimer.Dispose();trayIcon.Visible=false;trayIcon.Dispose();
     }
 
     private void Append(string text)
