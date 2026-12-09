@@ -243,7 +243,9 @@ internal sealed class CompanionForm : Form
         foreach(var arg in args)psi.ArgumentList.Add(arg);
         try{
             using var p=new Process{StartInfo=psi};
-            p.Start();var stdout=p.StandardOutput.ReadToEndAsync();var stderr=p.StandardError.ReadToEndAsync();await p.WaitForExitAsync();
+            p.Start();var stdout=p.StandardOutput.ReadToEndAsync();var stderr=p.StandardError.ReadToEndAsync();
+            try { await p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
+            catch (TimeoutException) { try { p.Kill(entireProcessTree:true); } catch { } return (1, "", "Aster local API request timed out after 30 seconds."); }
             return(p.ExitCode,await stdout,await stderr);
         }catch(Exception ex){return(1,"",ex.Message);}
     }
