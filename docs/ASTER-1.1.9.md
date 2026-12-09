@@ -95,3 +95,10 @@ The existing Android and Windows backup commands already archive the project tre
 ## Privacy and operational notes
 
 Message transcripts can contain personal information. Server owners and members should be made aware of the archive. The local archive must be kept private, included in secure backups, and governed by a future retention/export/deletion policy. Aster does not expose archive content across guild scopes through its new endpoints.
+
+
+## Local Memory commands
+
+- Termux: `Aster Memory Status`, `Aster Memory Search <terms>`, `Aster Memory Events <guild-id>`, `Aster Memory Messages <guild-id> [search terms]`, `Aster Memory Snapshot <guild-id>`; standalone `Memory ...` equivalents are also available.
+- Windows: `Aster.cmd memory status|search|events|messages|snapshot` (PowerShell: `./windows/aster.ps1 memory ...`).
+- These are local read-only inspection commands. Record mutations remain owner-gated in the Memory service and are not exposed to untrusted Discord speakers.

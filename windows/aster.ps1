@@ -117,7 +117,7 @@ function Backup-Aster {
 function Show-Help {
   Write-Host "Aster Windows commands:"
   Write-Host "  Aster.cmd setup | update | run | start | stop | restart | status"
-  Write-Host "  Aster.cmd deploy | api-docs | dashboard | logs | backup | doctor | mcp | companion"
+  Write-Host "  Aster.cmd deploy | api-docs | dashboard | logs | backup | memory | doctor | mcp | companion"
   Write-Host "PowerShell: .\windows\aster.ps1 <command>"
 }
 try {
@@ -135,6 +135,7 @@ try {
     "dashboard" {Start-Process "http://127.0.0.1:8787"}
     "logs" {if(Test-Path $OutLog){Get-Content $OutLog -Wait}else{Write-Host "No logs yet."}}
     "backup" {Backup-Aster}
+    "memory" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-memory.js" @args;if($LASTEXITCODE -ne 0){throw "Memory command failed."}}finally{Pop-Location}}
     "doctor" {try{Assert-Node;Write-Host "Node OK ($(& $Node --version))"}catch{Write-Warning $_};Write-Host "Project: $Root";Write-Host ".env: $(if(Test-Path (Join-Path $Root '.env')){'present'}else{'missing'})";Write-Host "Dependencies: $(if(Test-Path (Join-Path $Root 'node_modules')){'present'}else{'missing'})";Write-Host "API/dashboard are loopback-only."}
     "mcp" {Assert-Node;if(!(Test-Path (Join-Path $Data "api-credentials.json"))){throw "Start Aster once to initialise MCP credentials."};Push-Location $Root;try{& $Node "src/mcp-server.js"}finally{Pop-Location}}
     "companion" {$exe=Join-Path $Root "Aster.exe";if(Test-Path $exe){Start-Process $exe}else{Start-Process "http://127.0.0.1:8787"}}

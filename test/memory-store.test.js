@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { createMemoryStore, DEFAULT_CORE } = require('../src/services/memory-store');
 
 const GUILD = '12345678901234567';
@@ -53,6 +54,19 @@ test('Memory can link, move, archive and restore records with owner authority', 
   assert.equal(store.listRecords({ scope: 'server', guildId: GUILD }).length, 0);
   store.restoreRecord(first.id, OWNER);
   assert.equal(store.listRecords({ scope: 'server', guildId: GUILD }).length, 1);
+});
+
+
+test('local Memory CLI exposes status and search without requiring a Discord connection', (t) => {
+  const { root, store } = fixture(t);
+  store.createRecord({ id: 'cli-note', scope: 'misc', title: 'CLI note', body: 'Aster memory search works.' }, OWNER);
+  const env = { ...process.env, ASTER_MEMORY_DIR: root };
+  const status = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'aster-memory.js'), 'status'], { encoding: 'utf8', env });
+  assert.equal(status.status, 0, status.stderr);
+  assert.equal(JSON.parse(status.stdout).initialized, true);
+  const search = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'aster-memory.js'), 'search', 'memory search'], { encoding: 'utf8', env });
+  assert.equal(search.status, 0, search.stderr);
+  assert.equal(JSON.parse(search.stdout)[0].id, 'cli-note');
 });
 
 test('Memory refuses to traverse outside its root and cannot edit protected core documents as records', (t) => {
