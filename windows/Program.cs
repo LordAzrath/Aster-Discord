@@ -19,7 +19,7 @@ internal sealed record PendingAction(string Id,string Type,string Title,string T
 internal sealed class CompanionForm : Form
 {
     private readonly string root=AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
-    private readonly TextBox output=new(){Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.Gainsboro,Font=new Font("Consolas",9)};
+    private readonly TextBox output=new(){Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.Gainsboro,Font=new Font("Consolas",9)};\n    private readonly ComboBox activityMode=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=135,Margin=new Padding(5)};\n    private readonly TextBox chatInput=new(){Width=360,Height=30,PlaceholderText="Message Aster privately…",Margin=new Padding(5)};
     private readonly ListView actions=new(){View=View.Details,FullRowSelect=true,GridLines=true,Dock=DockStyle.Top,Height=170,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.Gainsboro};
     private readonly List<PendingAction> pending=new();
     private readonly HashSet<string> knownActionIds=new(StringComparer.OrdinalIgnoreCase);
@@ -36,7 +36,7 @@ internal sealed class CompanionForm : Form
     {
         Text="Aster Companion";MinimumSize=new Size(780,580);Size=new Size(1020,720);BackColor=Color.FromArgb(11,16,26);ForeColor=Color.White;StartPosition=FormStartPosition.CenterScreen;
         var header=new Label{Text="ASTER  /  WINDOWS COMPANION",Dock=DockStyle.Top,Height=58,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(18,0,0,0),Font=new Font("Segoe UI Semibold",15),ForeColor=Color.White,BackColor=Color.FromArgb(22,31,47)};
-        var buttons=new FlowLayoutPanel{Dock=DockStyle.Top,Height=180,Padding=new Padding(10),BackColor=Color.FromArgb(15,22,35),WrapContents=true};
+        var buttons=new FlowLayoutPanel{Dock=DockStyle.Top,Height=230,Padding=new Padding(10),BackColor=Color.FromArgb(15,22,35),WrapContents=true};
         AddButton(buttons,"Start",async()=>await Execute("start"));
         AddButton(buttons,"Stop",async()=>await Execute("stop"));
         AddButton(buttons,"Restart",async()=>await Execute("restart"));
@@ -48,7 +48,7 @@ internal sealed class CompanionForm : Form
         AddButton(buttons,"Logs",async()=>await Execute("logs"));
         AddButton(buttons,"Dashboard",async()=>await Execute("dashboard"));
         AddButton(buttons,"API docs",async()=>await Execute("api-docs"));
-        AddButton(buttons,"Setup",OpenSetup);
+        AddButton(buttons,"Setup",OpenSetup);\n        activityMode.Items.AddRange(new object[]{"balanced","focused","creative","quiet"});activityMode.SelectedItem="balanced";\n        buttons.Controls.Add(activityMode);\n        AddButton(buttons,"Save mode",SaveActivityMode);\n        buttons.Controls.Add(chatInput);\n        AddButton(buttons,"Send private chat",SendChat);\n        AddButton(buttons,"Refresh identity",RefreshIdentity);
         AddButton(buttons,"Connect / Actions",async()=>await RefreshActions());
         AddButton(buttons,"Approve selected",()=>ResolveSelected(true));
         AddButton(buttons,"Reject selected",()=>ResolveSelected(false));
@@ -67,7 +67,7 @@ internal sealed class CompanionForm : Form
         trayIcon.BalloonTipClicked+=(_,_)=>ShowFromTray();
         pollTimer.Tick+=async(_,_)=>await RefreshActions(true);
         FormClosing+=HandleFormClosing;
-        Shown+=async(_,_)=>await Execute("status");
+        Shown+=async(_,_)=>{await Execute("status");await RefreshIdentity();await RefreshActions();};
     }
 
     private static void AddButton(FlowLayoutPanel panel,string label,Func<Task> action)
@@ -95,6 +95,51 @@ internal sealed class CompanionForm : Form
         if(command=="setup"){Append("Run Aster.cmd setup in Command Prompt or PowerShell for hidden token input.");return;}
         var result=await RunPowerShell(script,command);
         Append("> Aster "+command+"\r\n"+result.Output+"\r\n"+result.Error+"\r\nExit code: "+result.Code);
+    }
+
+    private async Task RefreshIdentity()
+    {
+        var script=Path.Combine(root,"windows","companion-api.ps1");
+        if(!File.Exists(script))return;
+        var result=await RunPowerShell(script,"identity-status");
+        if(result.Code!=0){Append("Identity status unavailable: "+result.Error);return;}
+        try{
+            using var json=JsonDocument.Parse(result.Output);
+            var identity=json.RootElement.TryGetProperty("identity",out var value)?value:json.RootElement;
+            var mode=identity.TryGetProperty("mode",out var modeValue)?modeValue.GetString():null;
+            if(!string.IsNullOrWhiteSpace(mode)&&activityMode.Items.Contains(mode))activityMode.SelectedItem=mode;
+            Append("Aster activity mode: "+(mode??"unknown")+" · "+(identity.TryGetProperty("persistent",out var persistent)&&persistent.GetBoolean()?"saved locally":"not persistent"));
+        }catch(Exception ex){Append("Could not read identity status: "+ex.Message);}
+    }
+
+    private async Task SaveActivityMode()
+    {
+        var mode=activityMode.SelectedItem?.ToString()??"balanced";
+        var script=Path.Combine(root,"windows","companion-api.ps1");
+        var result=await RunPowerShell(script,"identity-mode",mode);
+        Append(result.Code==0?"Activity mode updated: "+mode:"Activity mode update failed: "+result.Error);
+        if(result.Code==0)await RefreshIdentity();
+    }
+
+    private async Task SendChat()
+    {
+        var message=chatInput.Text.Trim();
+        if(string.IsNullOrWhiteSpace(message)){Append("Enter a message for Aster first.");return;}
+        if(message.Length>12000){Append("Private chat messages are limited to 12,000 characters.");return;}
+        chatInput.Enabled=false;
+        try{
+            var script=Path.Combine(root,"windows","companion-api.ps1");
+            var result=await RunPowerShell(script,"agent-chat",message);
+            if(result.Code!=0){Append("Private chat failed: "+result.Error);return;}
+            using var json=JsonDocument.Parse(result.Output);
+            string Get(string key)=>json.RootElement.TryGetProperty(key,out var value)&&value.ValueKind!=JsonValueKind.Null?value.ToString():"";
+            Append("YOU: "+message);
+            var reply=Get("reply");
+            Append(reply.Length>0?"ASTER: "+reply:"ASTER: "+(Get("message") is string statusMessage&&statusMessage.Length>0?statusMessage:"Message received; no model response is configured."));
+            if(Get("status")=="disabled")Append("No model request was made. AI remains disabled.");
+            chatInput.Clear();
+        }catch(Exception ex){Append("Could not read Aster's chat response: "+ex.Message);}
+        finally{chatInput.Enabled=true;chatInput.Focus();}
     }
 
     private async Task RefreshActions(bool notifyOnNew = false)
