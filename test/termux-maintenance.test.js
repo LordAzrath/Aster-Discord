@@ -3,34 +3,154 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 
 const root = path.join(__dirname, '..');
 const shortcuts = fs.readFileSync(path.join(root, 'scripts/install-termux-shortcuts.sh'), 'utf8');
 const service = fs.readFileSync(path.join(root, 'scripts/aster-service.sh'), 'utf8');
 const health = fs.readFileSync(path.join(root, 'scripts/aster-health.sh'), 'utf8');
 const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+const commandMap = JSON.parse(fs.readFileSync(path.join(root, 'scripts/aster-command-map.json'), 'utf8'));
+const commandRunner = path.join(root, 'scripts/aster-command.js');
+const commandModule = require(commandRunner);
 
-test('Aster-prefixed commands switch into the project directory before dispatch', () => {
-  const body = shortcuts.slice(shortcuts.indexOf('Aster() {'), shortcuts.indexOf('# Standalone command functions'));
-  assert.match(body, /cd "\$ASTER_ROOT" \|\| return 1/);
-  assert.ok(body.indexOf('cd "$ASTER_ROOT" || return 1') < body.indexOf('aster_dispatch "$@"'));
+function normalize(value) {
+  return String(value).toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function titlePhrase(value) {
+  return value.split(/\s+/).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
+}
+
+function resolveCommand(tokens) {
+  return commandModule.resolve(tokens);
+}
+
+function createInstalledShell() {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-command-home-'));
+  const project = path.join(home, 'Aster');
+  fs.mkdirSync(path.join(project, 'scripts'), { recursive: true });
+  for (const file of ['install-termux-shortcuts.sh', 'aster-command.js', 'aster-command-map.json']) {
+    fs.copyFileSync(path.join(root, 'scripts', file), path.join(project, 'scripts', file));
+  }
+  const install = spawnSync('bash', [path.join(project, 'scripts', 'install-termux-shortcuts.sh')], {
+    encoding: 'utf8',
+    env: { ...process.env, HOME: home }
+  });
+  assert.equal(install.status, 0, install.stderr || install.stdout);
+  return home;
+}
+
+test('every registered command has at least three true synonyms and unique aliases', () => {
+  const aliases = new Map();
+  for (const entry of commandMap.commands) {
+    assert.ok(entry.synonyms.length >= 3, entry.command + ' needs at least three synonyms');
+    assert.ok(Array.isArray(entry.orientations), entry.command + ' must declare orientations separately');
+    for (const alias of [entry.command, ...entry.synonyms, ...entry.orientations]) {
+      const key = normalize(alias);
+      assert.ok(!aliases.has(key) || aliases.get(key) === entry.command, 'ambiguous alias: ' + alias);
+      aliases.set(key, entry.command);
+    }
+  }
+  assert.equal(commandMap.commands.length, 28);
 });
 
-test('Termux commands expose standalone and Aster-prefixed app update synonyms', () => {
-  for (const value of ['Aster()', 'Update()', 'App()', 'Companion()', 'Boot()', 'UpdateApp()', 'aster_dispatch', 'Aster Update App', 'Aster App Update', 'Update App', 'App Update']) {
-    assert.ok(shortcuts.includes(value), 'missing command alias: ' + value);
+test('every canonical command has a concrete dispatcher handler', () => {
+  const runner = fs.readFileSync(commandRunner, 'utf8');
+  for (const entry of commandMap.commands) {
+    assert.ok(runner.includes("'" + entry.command + "'"), 'missing dispatcher handler: ' + entry.command);
+  }
+  for (const script of [
+    'backup-aster.sh', 'update-aster.sh', 'update-aster-app.sh', 'run-aster.sh',
+    'aster-service.sh', 'aster-doctor.sh', 'aster-health.sh', 'aster-maintenance.sh',
+    'install-termux-shortcuts.sh', 'setup-android-signing.sh',
+    'configure-termux-companion.sh', 'setup-termux-boot.sh',
+    'test-native-notifications.sh', 'aster-memory.js'
+  ]) {
+    assert.ok(fs.existsSync(path.join(root, 'scripts', script)), 'missing command target: ' + script);
   }
 });
 
-test('Termux Widget exposes standalone operational and maintenance shortcuts', () => {
-  for (const value of ['"Health Checkup"', '"Maintenance"', '"Reliability"', '"Stability"', '"Security"', '"Feature Freeze"', '"Update App"', '"Notifications Test"']) {
-    assert.ok(shortcuts.includes(value), 'missing Widget shortcut: ' + value);
+test('every synonym and orientation resolves to the intended canonical command', () => {
+  for (const entry of commandMap.commands) {
+    for (const phrase of [entry.command, ...entry.synonyms, ...entry.orientations]) {
+      const result = resolveCommand(phrase.split(/\s+/));
+      assert.equal(result.command, entry.command, phrase + ' should resolve to ' + entry.command);
+      assert.equal(result.consumed, phrase.split(/\s+/).length, phrase + ' should consume its full phrase');
+    }
   }
+});
+
+test('installed shell exposes every standalone command word and dispatches standalone and Aster-prefixed forms', { skip: process.platform === 'win32' }, () => {
+  const home = createInstalledShell();
+  try {
+    const words = new Set();
+    for (const entry of commandMap.commands) {
+      for (const phrase of [entry.command, ...entry.synonyms, ...entry.orientations]) {
+        const first = phrase.split(/\s+/)[0];
+        if (/^[a-z][a-z0-9_]*$/i.test(first)) words.add(titlePhrase(first));
+      }
+    }
+    const functionNames = [...words];
+    const checkFunctions = spawnSync('bash', ['--noprofile', '--norc', '-c',
+      'source "$HOME/.bashrc"; for name in "$@"; do [ "$(type -t "$name")" = function ] || { echo "missing shell function: $name"; exit 1; }; done; [ "$(type -t Aster)" = function ] && [ "$(type -t aster)" = function ]',
+      'aster-test', ...functionNames
+    ], { encoding: 'utf8', env: { ...process.env, HOME: home } });
+    assert.equal(checkFunctions.status, 0, checkFunctions.stderr || checkFunctions.stdout);
+
+    const standalone = spawnSync('bash', ['--noprofile', '--norc', '-c',
+      'source "$HOME/.bashrc"; Backup; App Update; Test Notifications; Memory Search sample; Open Dashboard'
+    ], { encoding: 'utf8', env: { ...process.env, HOME: home, ASTER_COMMAND_RESOLVE_ONLY: '1' } });
+    assert.equal(standalone.status, 0, standalone.stderr || standalone.stdout);
+    const standaloneResults = standalone.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
+    assert.deepEqual(standaloneResults.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'dashboard']);
+
+    const prefixed = spawnSync('bash', ['--noprofile', '--norc', '-c',
+      'source "$HOME/.bashrc"; Aster Backup; Aster App Update; Aster Test Notifications; Aster Memory Search sample; Aster Open Dashboard'
+    ], { encoding: 'utf8', env: { ...process.env, HOME: home, ASTER_COMMAND_RESOLVE_ONLY: '1' } });
+    assert.equal(prefixed.status, 0, prefixed.stderr || prefixed.stdout);
+    const prefixedResults = prefixed.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
+    assert.deepEqual(prefixedResults.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'dashboard']);
+
+    const open = spawnSync('bash', ['--noprofile', '--norc', '-c',
+      'source "$HOME/.bashrc"; cd /; Open Project; printf "%s" "$PWD"'
+    ], { encoding: 'utf8', env: { ...process.env, HOME: home } });
+    assert.equal(open.status, 0, open.stderr || open.stdout);
+    assert.equal(open.stdout, path.join(home, 'Aster'));
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('Aster prefix enters the project before dispatch and Aster alone opens the project', () => {
+  assert.match(shortcuts, /cd "\$ASTER_ROOT" \|\| return 1/);
+  assert.match(shortcuts, /aster_invoke "\$@"|aster_invoke/);
+  assert.match(shortcuts, /if \[ "\$#" -eq 0 \]; then cd "\$ASTER_ROOT"; return; fi/);
+  assert.match(shortcuts, /aster\(\) \{ Aster "\$@"\; \}/);
+});
+
+test('generated aliases do not shadow critical Bash builtins', { skip: process.platform === 'win32' }, () => {
+  const home = createInstalledShell();
+  try {
+    const result = spawnSync('bash', ['--noprofile', '--norc', '-c',
+      'source "$HOME/.bashrc"; printf "%s %s %s %s %s\\n" "$(type -t command)" "$(type -t test)" "$(type -t history)" "$(type -t help)" "$(type -t enable)"'
+    ], { encoding: 'utf8', env: { ...process.env, HOME: home } });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), 'builtin builtin builtin builtin builtin');
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('Termux Widget has one prefix-free entry per action and no duplicate App Update entry', () => {
+  const labels = ['"Backup"', '"Update"', '"Update App"', '"Run"', '"Start"', '"Stop"', '"Restart"', '"Status"', '"Logs"', '"Dashboard"', '"Diagnose"', '"Health Checkup"', '"Check"', '"Maintenance"', '"Shortcuts"', '"App Setup"', '"Companion Setup"', '"Boot Setup"', '"Notifications Test"', '"Notifications Setup"', '"Memory Status"'];
+  for (const label of labels) assert.ok(shortcuts.includes('write_shortcut ' + label), 'missing Widget entry: ' + label);
   assert.match(shortcuts, /write_shortcut "Update App"/);
   assert.doesNotMatch(shortcuts, /write_shortcut "App Update"/);
   assert.match(shortcuts, /rm -f "\$SHORTCUTS\/App Update"/);
-  assert.match(shortcuts, /name without the "Aster " prefix|entries are intentionally standalone/i);
+  assert.match(shortcuts, /-name 'Aster \*' -delete/);
 });
 
 test('service manager serializes operations and detects duplicate Aster processes', () => {
@@ -45,11 +165,67 @@ test('health checkup inspects authenticated Companion polling without exposing i
   assert.ok(health.includes("p.connected?'connected':'waiting'"));
   assert.ok(health.includes('lastPollAt'));
   assert.equal(health.includes('127.0.0.1:8789/health'), false);
-  assert.ok(health.includes('token-missing') === false);
   assert.ok(health.includes('Companion → Connect alerts'));
-  assert.ok(health.includes('Connect alerts'));
   assert.ok(health.includes('notification-settings.json'));
+  assert.ok(health.includes('Unified command registry is valid'));
+  assert.ok(health.includes('aster-command-map.json'));
   assert.equal(health.includes('echo "$token"'), false);
+});
+
+test('backup runs end-to-end, includes Memory, and excludes generated and recursive data', { skip: process.platform === 'win32' }, () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-backup-home-'));
+  const project = path.join(home, 'Aster');
+  const storage = path.join(home, 'storage', 'shared');
+  const memory = path.join(project, 'Memory');
+  fs.mkdirSync(path.join(project, 'src'), { recursive: true });
+  fs.mkdirSync(memory, { recursive: true });
+  fs.mkdirSync(path.join(project, 'node_modules', 'large-package'), { recursive: true });
+  fs.mkdirSync(path.join(project, '.git', 'objects'), { recursive: true });
+  fs.mkdirSync(path.join(project, 'Aster-Backups'), { recursive: true });
+  fs.mkdirSync(storage, { recursive: true });
+  fs.writeFileSync(path.join(project, 'src', 'index.js'), '/* test */');
+  fs.writeFileSync(path.join(project, '.env'), 'TOKEN=not-a-real-token');
+  fs.writeFileSync(path.join(memory, 'core.md'), '# Core');
+  fs.writeFileSync(path.join(project, 'node_modules', 'large-package', 'ignored.js'), 'ignored');
+  fs.writeFileSync(path.join(project, '.git', 'objects', 'ignored'), 'ignored');
+  fs.writeFileSync(path.join(project, 'Aster-Backups', 'old.tar.gz'), 'ignored');
+
+  try {
+    const result = spawnSync('bash', [path.join(root, 'scripts', 'backup-aster.sh')], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: home, ASTER_ROOT: project, ASTER_STORAGE_ROOT: storage }
+    });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.match(result.stdout, /\[OK\] Backup created and gzip\/tar integrity verified/);
+    const destination = path.join(storage, 'Aster', 'Aster-Backups');
+    const archives = fs.readdirSync(destination).filter((name) => name.endsWith('.tar.gz'));
+    assert.equal(archives.length, 1);
+    const archive = path.join(destination, archives[0]);
+    const listing = spawnSync('tar', ['-tzf', archive], { encoding: 'utf8' });
+    assert.equal(listing.status, 0, listing.stderr);
+    assert.match(listing.stdout, /Memory\/core\.md/);
+    assert.match(listing.stdout, /src\/index\.js/);
+    assert.doesNotMatch(listing.stdout, /node_modules|\.git\/|Aster-Backups/);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('backup fails clearly when shared storage is unavailable', { skip: process.platform === 'win32' }, () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-backup-missing-'));
+  const project = path.join(home, 'Aster');
+  fs.mkdirSync(path.join(project, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(project, 'src', 'index.js'), '/* test */');
+  try {
+    const result = spawnSync('bash', [path.join(root, 'scripts', 'backup-aster.sh')], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: home, ASTER_ROOT: project, ASTER_STORAGE_ROOT: path.join(home, 'not-mounted') }
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stdout + result.stderr, /termux-setup-storage/i);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });
 
 test('notification documentation describes Companion polling rather than the retired alert bridge', () => {
@@ -59,29 +235,6 @@ test('notification documentation describes Companion polling rather than the ret
   assert.equal(readme.includes('Aster 0.9.6 continues to send alerts'), false);
   assert.equal(readme.includes('same 127.0.0.1:8789 bridge used for real alerts'), false);
 });
-
-test('Backup command has standalone and Aster-prefixed aliases, with one prefix-free Widget entry', () => {
-  for (const value of ['write_shortcut "Backup"', 'backup|save|snapshot|archive|bkup', 'Backup()', 'BackUp()', 'Bkup()', 'Aster Back Up', 'aster_backup']) {
-    assert.ok(shortcuts.includes(value), 'missing backup command alias: ' + value);
-  }
-  assert.match(shortcuts, /write_shortcut "Backup" 'bash scripts\/backup-aster\.sh/);
-});
-
-test('backup script verifies archives and excludes recursive backup contents and heavy generated folders', () => {
-  const backup = fs.readFileSync(path.join(root, 'scripts/backup-aster.sh'), 'utf8');
-  assert.ok(backup.includes('tar -tzf "$TEMP_ARCHIVE"'));
-  assert.ok(backup.includes("--exclude='./Aster Back Up'"));
-  assert.ok(backup.includes("--exclude='./Aster-Backups'"));
-  assert.ok(backup.includes('BACKUP_DIR="$STORAGE_ROOT/Aster/Aster-Backups"'));
-  assert.ok(backup.includes('Shared internal storage is not available to Termux.'));
-  assert.ok(backup.includes('termux-setup-storage'));
-  assert.ok(backup.includes("--exclude='./node_modules'"));
-  assert.ok(backup.includes("--exclude='./.git'"));
-  assert.equal(backup.includes('chmod 600 "$ARCHIVE"'), false);
-  assert.ok(backup.includes('Shared storage does not provide reliable per-file chmod isolation'));
-  assert.ok(backup.includes('mv "$TEMP_ARCHIVE" "$ARCHIVE"'));
-});
-
 
 test('App updater waits for the exact workflow dispatch it created', () => {
   const updater = fs.readFileSync(path.join(root, 'scripts/update-aster-app.sh'), 'utf8');
@@ -95,7 +248,7 @@ test('App updater waits for the exact workflow dispatch it created', () => {
   assert.equal(dispatchBlock.includes('--json databaseId'), false);
 });
 
-test('Android workflows use current Node 24 compatible action majors and avoid canceling dispatch builds', () => {
+test('Android workflows use current Node-compatible action majors and avoid canceling dispatch builds', () => {
   const releaseWorkflow = fs.readFileSync(path.join(root, '.github/workflows/android-floating.yml'), 'utf8');
   const checksWorkflow = fs.readFileSync(path.join(root, '.github/workflows/aster-checks.yml'), 'utf8');
   for (const workflow of [releaseWorkflow, checksWorkflow]) {

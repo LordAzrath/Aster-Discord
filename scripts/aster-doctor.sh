@@ -46,10 +46,10 @@ else
   warn "Native Aster notifications not connected; use Companion → Connect alerts"
 fi
 
-if grep -Fq 'Aster()' "$HOME/.bashrc" 2>/dev/null && grep -Fq 'HealthCheckup()' "$HOME/.bashrc" 2>/dev/null && grep -Fq 'UpdateApp()' "$HOME/.bashrc" 2>/dev/null; then
-  ok "Aster and standalone command aliases are installed"
+if grep -Fq 'Aster()' "$HOME/.bashrc" 2>/dev/null && grep -Fq 'aster_invoke()' "$HOME/.bashrc" 2>/dev/null && grep -Fq 'HealthCheckup()' "$HOME/.bashrc" 2>/dev/null && grep -Fq 'UpdateApp()' "$HOME/.bashrc" 2>/dev/null && [ -f "$ROOT/scripts/aster-command.js" ] && [ -f "$ROOT/scripts/aster-command-map.json" ]; then
+  ok "Unified Aster command registry and standalone aliases are installed"
 else
-  warn "Command aliases are missing or outdated; run Shortcuts, then source ~/.bashrc"
+  warn "Command registry or aliases are missing/outdated; run Update, then Shortcuts, then source ~/.bashrc"
 fi
 
 if [ -f "$HOME/.local/state/aster/aster.pid" ]; then

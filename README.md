@@ -42,29 +42,59 @@ If you already have Aster, use the new **Run** command or shortcut after updatin
 
 ## Termux commands and shortcuts
 
-Run the installer:
+Install or refresh the command registry:
 
-```sh
+```bash
 cd ~/Aster
 bash scripts/install-termux-shortcuts.sh
 source ~/.bashrc
 ```
 
-It installs these shell commands and Termux:Widget shortcuts:
+Aster uses one canonical command registry for standalone shell commands, `Aster <command>` forms and Termux:Widget shortcuts. Every registered command has at least three synonyms. Multiword commands also accept the listed alternate word orders; spaces, hyphens and underscores are interchangeable. Every synonym and word-order form can be prefixed with `Aster`, which enters `~/Aster` before dispatch. `Aster` by itself enters the project directory.
 
-| Name | What it does |
-|---|---|
-| `Aster` | In a normal Termux shell, changes directory to `~/Aster`. The Widget shortcut opens an interactive shell there. |
-| `Update` / `Aster Update` | Updates Aster code and Node dependencies, runs checks and tests, and does not start or restart the bot. |
-| `Run` / `Aster Run` | Starts the already-installed local version only. It does not fetch GitHub or update dependencies. |
-| `Aster App Setup` | Creates the permanent Android signing key and stores it in GitHub Actions secrets. One-time setup. |
-| `Aster App Update` | Builds and downloads the signed Companion App APK, then opens Android's installer for approval. |
+| Action | Canonical command | Examples of synonyms / orientations |
+|---|---|---|
+| Open project | `Open` | `Enter`, `Project`, `Root`, `Home`; `Open Project` / `Project Open` |
+| Backup | `Backup` | `Save`, `Snapshot`, `Archive`, `Bkup`; `Back Up` / `Up Back` |
+| Update code | `Update` | `Pull`, `Sync`, `Refresh`, `updatecode`; `Update Code` / `Code Update` |
+| Update Companion APK | `Update App` | `App Update`, `Companion Update`, `APK Update` |
+| Run | `Run` | `Launch`, `Execute`, `startbot`, `bringonline` |
+| Start / stop / restart | `Start`, `Stop`, `Restart` | `Activate`, `PowerOn`, `On`; `Halt`, `Disable`, `Off`; `Reload`, `Cycle`, `Relaunch`, `Reboot` |
+| Status / logs | `Status`, `Logs` | `State`, `Info`, `Report`; `Log`, `Output`, `viewlogs` |
+| Dashboard | `Dashboard` | `Dash`, `Web`, `controlpanel`; `Open Dashboard` / `Dashboard Open` |
+| Diagnose / health | `Diagnose`, `Health Checkup` | `Doctor`, `Diag`, `Troubleshoot`; `Health`, `System Health`, `Check Health` |
+| Check / maintenance | `Check`, `Maintenance` | `Test`, `Tests`, `Verify`, `Validate`; `Maintain`, `Reliability`, `Stability`, `Security`, `Feature Freeze` |
+| Shortcuts | `Shortcuts` | `Widgets`, `Widget`, `refreshshortcuts`, `setupwidgets` |
+| App / Companion / Boot setup | `App Setup`, `Companion Setup`, `Boot Setup` | `Setup App`, `Android Setup`; `Setup Companion`, `Termux Setup`; `Setup Boot`, `Startup Setup` |
+| Notifications | `Notifications Test`, `Notifications Setup` | `Alert Test`, `Test Alerts`; `Alert Setup`, `Connect Alerts` |
+| Memory | `Memory Status`, `Memory Reindex`, `Memory Search`, `Memory Events`, `Memory Messages`, `Memory Snapshot` | `Status Memory`, `Rebuild Memory`, `Search Memory`, `Event History`, `Message History`, `Server Snapshot` |
+| Help | `Help` | `Commands`, `Usage`, `Guide`, `Manual` |
 
-The installer also creates Aster App Update, Aster Doctor, Diagnose, Aster Diagnose, Aster Check and Aster Shortcuts shortcuts, plus service shortcuts for Start, Stop, Restart, Status, Logs, and Dashboard. Refresh the Termux:Widget home-screen widget after installation.
+Examples (all equivalent):
 
-For a local health check, run `Doctor`, `Diagnose`, `Aster Doctor` or `Aster Diagnose`. It checks the Aster folder, local environment file presence (never prints secrets), Node/npm, dependencies, service files, Termux external-command setting, Widget shortcuts and optional GitHub CLI authentication.
+```bash
+Backup
+Back Up
+Aster Backup
+Aster Back Up
+Aster Save
+Aster Create Backup
 
-Use `Aster` to enter the project folder. Any prefixed command such as `Aster Start`, `Aster Update` or `Aster Backup` now enters `~/Aster` first, even when launched from another working directory, then runs the requested command. Use `Update` to update code/dependencies and run checks without starting, and `Run` to start the installed version only.
+Update App
+App Update
+Aster Update App
+Aster App Update
+
+Health Checkup
+Checkup Health
+Aster Health Checkup
+Aster Checkup Health
+
+Memory Search dragon
+Aster Search Memory dragon
+```
+
+The Widget deliberately shows one prefix-free shortcut per action, not every synonym. It includes **Backup** and a single **Update App** entry (never a duplicate **App Update** entry). Refresh the Termux:Widget home-screen widget after installing the shortcuts.
 
 ## Running Aster
 
@@ -147,18 +177,18 @@ GitHub Actions runs syntax checks and tests on pushes and pull requests. Signed 
 This is still a Discord agent shell, not an AI chatbot. It does not make model API calls, incur AI API charges, or automatically reply to messages. AI reasoning and persistent memory remain future work requiring an explicit provider and privacy/cost decision.
 
 
-## Termux commands and widget labels
+## Aster 1.1.10 — command registry and backup reliability
 
-Run the shortcut installer after updating:
+- Replaced scattered command cases with one canonical, data-driven command registry shared by standalone shell functions, `Aster`-prefixed commands and Widget actions.
+- Every command has at least three synonyms; multiword commands accept explicit alternate word orders. All prefixed forms change into the Aster project before dispatch.
+- Added exhaustive alias-resolution tests, including actual generated Bash functions and prefixed dispatch.
+- Backup now performs a real shared-storage write probe, uses unique archive names, validates gzip and tar integrity, confirms Memory is included when present, and reports actionable storage failures.
+- The Widget has one prefix-free shortcut per action; the Companion APK updater appears only once.
+- AI provider, cloud sync, Discord permissions and Companion approval boundaries are unchanged.
 
-```bash
-cd ~/Aster && bash scripts/install-termux-shortcuts.sh
-source ~/.bashrc
-```
+## Termux command installation
 
-Standalone shell commands include `Aster` (enter the project folder), `Aster Run`, `Aster Start`, `Aster Stop`, `Aster Restart`, `Aster Status`, `Aster Logs`, `Aster Dashboard`, `Aster Diagnose`, `Aster Check`, `Aster Update`, plus standalone `Run`, `Start`, `Stop`, `Restart`, `Status`, `Logs`, `Dashboard`, `Diagnose`, `Doctor`, `Check`, `Update`, `AppUpdate`, `CompanionSetup` and `BootSetup`. Common synonyms include `Aster Launch`, `Aster On`, `Aster Off`, `Aster State`, `Aster Log`, `Aster Dash`, `Aster Health`, `Aster Diag`, `Aster Test` and `Aster Sync`. Lowercase standalone variants (for example `start`, `status`, `diagnose`, `doctor`, `check`, `logs` and `dashboard`) are also installed.
-
-Termux:Widget entries deliberately use prefix-free labels: Open, Update, Run, Start, Stop, Restart, Status, Logs, Dashboard, Diagnose, Check, Update App, Companion Setup, Boot Setup and Shortcuts. The app updater appears only once in the Widget; both `Update App` and `App Update` remain available as shell-command aliases. The installer removes legacy `Aster *` filenames from `~/.shortcuts`; refresh the Termux:Widget widget after installation.
+After updating, run `Shortcuts` or `Aster Shortcuts`, then `source ~/.bashrc`. The installer regenerates the command functions and Widget shortcuts from `scripts/aster-command-map.json`. Use `Help` or `Aster Help` to see the complete alias and orientation list.
 
 ## Companion polling notifications
 

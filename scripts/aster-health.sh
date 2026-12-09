@@ -20,6 +20,32 @@ command -v node >/dev/null 2>&1 && ok "Node $(node --version)" || bad "Node.js u
 [ -d "$ROOT/node_modules" ] && ok "Node dependencies installed" || bad "node_modules missing; run Update"
 [ -f "$ROOT/src/index.js" ] && ok "Bot entry point exists" || bad "Bot entry point missing"
 
+if [ -f "$ROOT/scripts/aster-command.js" ] && [ -f "$ROOT/scripts/aster-command-map.json" ]; then
+  if node - "$ROOT/scripts/aster-command-map.json" <<'NODE'
+const fs = require('node:fs');
+try {
+  const map = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+  if (!Array.isArray(map.commands) || map.commands.length < 20) process.exit(1);
+  if (map.commands.some((entry) => !entry.command || !Array.isArray(entry.synonyms) || entry.synonyms.length < 3 || !Array.isArray(entry.orientations))) process.exit(1);
+  const aliases = new Map();
+  for (const entry of map.commands) {
+    for (const phrase of [entry.command, ...entry.synonyms, ...entry.orientations]) {
+      const key = String(phrase).toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (aliases.has(key) && aliases.get(key) !== entry.command) process.exit(1);
+      aliases.set(key, entry.command);
+    }
+  }
+} catch { process.exit(1); }
+NODE
+  then
+    ok "Unified command registry is valid (all commands have at least three synonyms)"
+  else
+    bad "Aster command registry is invalid or contains ambiguous aliases; run Update, then Shortcuts"
+  fi
+else
+  bad "Unified command runner/registry is missing; run Update, then Shortcuts"
+fi
+
 # Inspect all matching processes instead of trusting a single PID file.
 pids=()
 for entry in /proc/[0-9]*; do
