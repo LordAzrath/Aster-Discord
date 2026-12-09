@@ -14,6 +14,7 @@ const health = fs.readFileSync(path.join(root, 'scripts/aster-health.sh'), 'utf8
 const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
 const commandMap = JSON.parse(fs.readFileSync(path.join(root, 'scripts/aster-command-map.json'), 'utf8'));
 const commandRunner = path.join(root, 'scripts/aster-command.js');
+const commandModule = require(commandRunner);
 
 function normalize(value) {
   return String(value).toLowerCase().replace(/[^a-z0-9]/g, '');
