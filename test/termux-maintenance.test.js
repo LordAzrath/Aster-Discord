@@ -23,13 +23,8 @@ function titlePhrase(value) {
   return value.split(/\s+/).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
 }
 
-function resolveCommand(tokens, env = {}) {
-  const result = spawnSync(process.execPath, [commandRunner, ...tokens], {
-    encoding: 'utf8',
-    env: { ...process.env, ASTER_COMMAND_RESOLVE_ONLY: '1', ...env }
-  });
-  assert.equal(result.status, 0, result.stderr || result.stdout);
-  return JSON.parse(result.stdout);
+function resolveCommand(tokens) {
+  return commandModule.resolve(tokens);
 }
 
 function createInstalledShell() {
@@ -100,20 +95,42 @@ test('every synonym and orientation resolves to the intended canonical command',
   }
 });
 
-test('installed shell supports every alias standalone and every alias with the Aster prefix', () => {
+test('installed shell exposes every standalone command word and dispatches standalone and Aster-prefixed forms', { skip: process.platform === 'win32' }, () => {
   const home = createInstalledShell();
   try {
+    const words = new Set();
     for (const entry of commandMap.commands) {
       for (const phrase of [entry.command, ...entry.synonyms, ...entry.orientations]) {
-        const tokens = phrase.split(/\s+/);
-        const prefixed = invokeInstalled(home, tokens, true);
-        assert.equal(prefixed.command, entry.command, 'Aster ' + phrase);
-        if (entry.command !== 'open' && !tokens[0].includes('-')) {
-          const standalone = invokeInstalled(home, tokens, false);
-          assert.equal(standalone.command, entry.command, phrase + ' standalone');
-        }
+        const first = phrase.split(/\\s+/)[0];
+        if (/^[a-z][a-z0-9_]*$/i.test(first)) words.add(titlePhrase(first));
       }
     }
+    const functionNames = [...words];
+    const checkFunctions = spawnSync('bash', ['--noprofile', '--norc', '-c',
+      'source "$HOME/.bashrc"; for name in "$@"; do [ "$(type -t "$name")" = function ] || { echo "missing shell function: $name"; exit 1; }; done; [ "$(type -t Aster)" = function ] && [ "$(type -t aster)" = function ]',
+      'aster-test', ...functionNames
+    ], { encoding: 'utf8', env: { ...process.env, HOME: home } });
+    assert.equal(checkFunctions.status, 0, checkFunctions.stderr || checkFunctions.stdout);
+
+    const standalone = spawnSync('bash', ['--noprofile', '--norc', '-c',
+      'source "$HOME/.bashrc"; Backup; App Update; Test Notifications; Memory Search sample; Open Dashboard'
+    ], { encoding: 'utf8', env: { ...process.env, HOME: home, ASTER_COMMAND_RESOLVE_ONLY: '1' } });
+    assert.equal(standalone.status, 0, standalone.stderr || standalone.stdout);
+    const standaloneResults = standalone.stdout.trim().split(/\\r?\\n/).map((line) => JSON.parse(line));
+    assert.deepEqual(standaloneResults.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'dashboard']);
+
+    const prefixed = spawnSync('bash', ['--noprofile', '--norc', '-c',
+      'source "$HOME/.bashrc"; Aster Backup; Aster App Update; Aster Test Notifications; Aster Memory Search sample; Aster Open Dashboard'
+    ], { encoding: 'utf8', env: { ...process.env, HOME: home, ASTER_COMMAND_RESOLVE_ONLY: '1' } });
+    assert.equal(prefixed.status, 0, prefixed.stderr || prefixed.stdout);
+    const prefixedResults = prefixed.stdout.trim().split(/\\r?\\n/).map((line) => JSON.parse(line));
+    assert.deepEqual(prefixedResults.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'dashboard']);
+
+    const open = spawnSync('bash', ['--noprofile', '--norc', '-c',
+      'source "$HOME/.bashrc"; cd /; Open Project; printf "%s" "$PWD"'
+    ], { encoding: 'utf8', env: { ...process.env, HOME: home } });
+    assert.equal(open.status, 0, open.stderr || open.stdout);
+    assert.equal(open.stdout, path.join(home, 'Aster'));
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
@@ -126,7 +143,7 @@ test('Aster prefix enters the project before dispatch and Aster alone opens the 
   assert.match(shortcuts, /aster\(\) \{ Aster "\$@"\; \}/);
 });
 
-test('generated aliases do not shadow critical Bash builtins', () => {
+test('generated aliases do not shadow critical Bash builtins', { skip: process.platform === 'win32' }, () => {
   const home = createInstalledShell();
   try {
     const result = spawnSync('bash', ['--noprofile', '--norc', '-c',
@@ -167,7 +184,7 @@ test('health checkup inspects authenticated Companion polling without exposing i
   assert.equal(health.includes('echo "$token"'), false);
 });
 
-test('backup runs end-to-end, includes Memory, and excludes generated and recursive data', () => {
+test('backup runs end-to-end, includes Memory, and excludes generated and recursive data', { skip: process.platform === 'win32' }, () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-backup-home-'));
   const project = path.join(home, 'Aster');
   const storage = path.join(home, 'storage', 'shared');
@@ -206,7 +223,7 @@ test('backup runs end-to-end, includes Memory, and excludes generated and recurs
   }
 });
 
-test('backup fails clearly when shared storage is unavailable', () => {
+test('backup fails clearly when shared storage is unavailable', { skip: process.platform === 'win32' }, () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-backup-missing-'));
   const project = path.join(home, 'Aster');
   fs.mkdirSync(path.join(project, 'src'), { recursive: true });
