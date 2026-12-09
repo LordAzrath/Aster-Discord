@@ -92,7 +92,7 @@ test('App updater waits for the exact workflow dispatch it created', () => {
   assert.ok(updater.includes('contains(\\\"$REQUEST_ID\\\")'));
   assert.match(updater, /gh run watch "\$RUN_ID"/);
   const dispatchBlock = updater.slice(updater.indexOf('Give this dispatch'), updater.indexOf('if [ -z "$APK" ]'));
-  assert.doesNotMatch(dispatchBlock, /--json databaseId --jq '\\.\[0\]\\.databaseId/);
+  assert.equal(dispatchBlock.includes('--json databaseId'), false);
 });
 
 test('Android workflows use current Node 24 compatible action majors and avoid canceling dispatch builds', () => {
