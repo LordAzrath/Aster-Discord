@@ -45,7 +45,8 @@ test('Windows Companion exposes authenticated private chat without bypassing run
   assert.match(ui,/SendChat/);
   assert.match(ui,/RefreshAgentStatus/);
   assert.match(ui,/New temporary conversation started/);
-  assert.match(ui,/WaitAsync\(TimeSpan\.FromSeconds\(30\)\)/);
+  assert.match(ui,/RunPowerShell\\(script,30,"chat"/);
+  assert.match(ui,/Math\\.Clamp\\(timeoutSeconds,5,600\\)/);
   assert.match(api,/ValidateSet\("actions","approve","reject","agent-status","chat"\)/);
   assert.match(api,/agent\/status/);
   assert.match(api,/agent\/chat/);
