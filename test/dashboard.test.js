@@ -458,3 +458,22 @@ test('notification preferences reject malformed payloads instead of silently sav
   });
   assert.equal(unknown.status, 400);
 });
+
+test('dashboard exposes owner-only SQLite Memory status and maintenance controls', async (t) => {
+  const h = await setup(t);
+  const status = await fetch(h.base + '/api/memory/status', { headers: { 'X-Aster-Dashboard-Token': h.token } });
+  assert.equal(status.status, 200);
+  assert.equal((await status.json()).memory.backend, 'sqlite');
+
+  const headers = { 'X-Aster-Dashboard-Token': h.token, 'Content-Type': 'application/json', Origin: h.base };
+  const verify = await fetch(h.base + '/api/memory/verify', { method: 'POST', headers, body: '{}' });
+  assert.equal(verify.status, 200);
+  assert.equal((await verify.json()).ok, true);
+
+  const optimize = await fetch(h.base + '/api/memory/optimize', { method: 'POST', headers, body: '{}' });
+  assert.equal(optimize.status, 200);
+  assert.equal((await optimize.json()).optimized, true);
+
+  const crossOrigin = await fetch(h.base + '/api/memory/optimize', { method: 'POST', headers: { ...headers, Origin: 'https://evil.example' }, body: '{}' });
+  assert.equal(crossOrigin.status, 403);
+});
