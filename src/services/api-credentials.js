@@ -64,7 +64,7 @@ function ensureApiCredentials(
     if (!value.companionWindows) {
       const windowsToken = createToken();
       value.companionWindows = { tokenHash: hashToken(windowsToken), scopes: ['read', 'review', 'approve', 'reject'] };
-      writePrivate(path.join(path.dirname(filePath), 'api-companion-windows-bootstrap'), windowsToken + '\\n');
+      writePrivate(path.join(path.dirname(filePath), 'api-companion-windows-bootstrap'), windowsToken + '\n');
       changed = true;
     }
     if (changed) writePrivate(filePath, JSON.stringify(value, null, 2) + '\n');
@@ -86,6 +86,7 @@ function ensureApiCredentials(
   };
   writePrivate(filePath, JSON.stringify(credentials, null, 2) + '\n');
   writePrivate(bootstrapPath, companionToken + '\n');
+  writePrivate(path.join(path.dirname(filePath), 'api-companion-windows-bootstrap'), companionWindowsToken + '\n');
   try { fs.chmodSync(path.dirname(filePath), 0o700); } catch { /* Best effort. */ }
   return credentials;
 }
