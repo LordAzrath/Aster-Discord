@@ -22,3 +22,7 @@ android-floating/local.properties
 *.jks
 *.keystore
 .idea/
+
+# Local Windows packaging output
+artifacts/
+runtime/

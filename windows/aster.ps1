@@ -82,7 +82,7 @@ function Backup-Aster {
   $dest=Join-Path ([Environment]::GetFolderPath("MyDocuments")) "Aster-Backups"
   New-Item -ItemType Directory -Force -Path $dest | Out-Null
   $archive=Join-Path $dest ("Aster-backup-"+(Get-Date -Format "yyyyMMdd-HHmmss")+".zip")
-  $temp=$archive+".tmp"
+  $temp=$archive -replace "\.zip$",".tmp.zip"
   $items=Get-ChildItem -Force $Root | Where-Object {$_.Name -notin @(".git","node_modules","logs","runtime","artifacts")}
   Compress-Archive -Path $items.FullName -DestinationPath $temp -CompressionLevel Optimal
   if(!(Test-Path $temp) -or (Get-Item $temp).Length -lt 1024){Remove-Item $temp -Force -ErrorAction SilentlyContinue;throw "Backup verification failed."}

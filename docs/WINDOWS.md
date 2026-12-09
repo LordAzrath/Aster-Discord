@@ -10,7 +10,7 @@ Windows 10/11 x64. Source checkouts need Node.js 20.11+ and Git for Windows for 
 
 Extract the complete Aster-Windows-x64 package into a user-writable folder such as %LOCALAPPDATA%\Programs\Aster. Run Aster.cmd setup in Command Prompt or PowerShell. Setup asks for the Discord Application ID and bot token using hidden input, writes .env, attempts to restrict its ACL to the current user and installs dependencies. Never share .env or commit it.
 
-Run Aster.exe for the graphical Windows Companion, or Aster.cmd start to start the bot. The executable is portable; extract the complete package before launching it.
+Run Aster.exe for the graphical Windows Companion, or Aster.cmd start to start the bot. After Aster is running, open the desktop Companion and click Connect / Actions; it consumes the Windows-only bootstrap token and stores it with DPAPI. This does not sign out the Android Companion. The executable is portable; extract the complete package before launching it.
 
 ## Commands
 
@@ -26,7 +26,7 @@ Run Aster.exe for the graphical Windows Companion, or Aster.cmd start to start t
 | Aster.cmd doctor | Check Node, config and dependencies |
 | Aster.cmd mcp | Run MCP over stdio |
 
-PowerShell can also run .\windows\aster.ps1 <command>. The desktop Companion includes service, update, backup, diagnostics, log and dashboard controls, plus its own authenticated pending-action inbox with explicit approve/reject and the extra deletion confirmation. Its token is protected with Windows DPAPI for the current Windows account.
+PowerShell can run .\Aster.ps1 <command> or .\windows\aster.ps1 <command>. The desktop Companion includes service, update, backup, diagnostics, log and dashboard controls, plus its own authenticated pending-action inbox with explicit approve/reject and the extra deletion confirmation. Its token is protected with Windows DPAPI for the current Windows account.
 
 ## API, MCP and security
 

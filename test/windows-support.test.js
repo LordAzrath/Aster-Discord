@@ -6,7 +6,7 @@ const path=require('node:path');
 const root=path.join(__dirname,'..');
 const read=(file)=>fs.readFileSync(path.join(root,file),'utf8');
 test('Windows command and MCP entry points exist',()=>{
-  assert.match(read('Aster.cmd'),/windows\\aster\.ps1/);
+  assert.match(read('Aster.cmd'),/windows\\aster\.ps1/);\n  assert.match(read('Aster.ps1'),/windows\\aster\.ps1/);
   assert.match(read('windows/run-aster-mcp.ps1'),/src\/mcp-server\.js/);
   assert.match(read('windows/aster.ps1'),/127\.0\.0\.1:8787/);
   assert.match(read('windows/aster.ps1'),/127\.0\.0\.1:8788/);
