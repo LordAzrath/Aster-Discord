@@ -101,12 +101,19 @@ test('MCP stdio registers read and proposal tools and never executes a write dir
     name: 'aster_get_channel_messages', arguments: { guildId: '12345678901234567', channelId: '23456789012345678', limit: 12 }
   });
   assert.equal(messages.error, undefined);
+
+  const olderMessages = await rpc(10, 'tools/call', {
+    name: 'aster_get_channel_messages', arguments: { guildId: '12345678901234567', channelId: '23456789012345678', limit: 8, before: '34567890123456789' }
+  });
+  assert.equal(olderMessages.error, undefined);
+
   const threads = await rpc(7, 'tools/call', {
     name: 'aster_list_active_threads', arguments: { guildId: '12345678901234567', channelId: '23456789012345678' }
   });
   assert.equal(threads.error, undefined);
   assert.ok(requests.some((item) => item.url === '/api/v1/guilds/12345678901234567/explorer'));
   assert.ok(requests.some((item) => item.url.endsWith('/messages?limit=12')));
+  assert.ok(requests.some((item) => item.url.endsWith('/messages?limit=8&before=34567890123456789')));
   assert.ok(requests.some((item) => item.url.endsWith('/threads')));
 
   const richMessage = await rpc(8, 'tools/call', {
