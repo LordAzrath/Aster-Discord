@@ -17,6 +17,7 @@ const norm=v=>String(v||'').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N
 const terms=v=>[...new Set(norm(v).split(/\s+/).filter(Boolean))].slice(0,20);
 const ftsQuery=(t,operator='AND')=>t.map(x=>'"'+x.replace(/"/g,'""')+'"').join(' '+operator+' ');
 const redact=v=>String(v).replace(/\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{20,}\b/g,'[REDACTED_DISCORD_TOKEN]').replace(/(Bearer\s+)[^\s]+/gi,'$1[REDACTED]').replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,'[REDACTED_PRIVATE_KEY]');
+const redactMessageContent=redact;
 
 function createMemoryStore({root=process.env.ASTER_MEMORY_DIR||path.join(__dirname,'..','..','Memory'),ownerUserIds=[],now=()=>new Date()}={}){
   const memoryRoot=path.resolve(root),dbPath=path.join(memoryRoot,'aster-memory.sqlite'),owners=new Set(ownerUserIds.map(String));
