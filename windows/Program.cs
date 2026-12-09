@@ -135,7 +135,7 @@ internal sealed class CompanionForm : Form
     private async Task RefreshAgentStatus()
     {
         var script=Path.Combine(root,"windows","companion-api.ps1");
-        var result=await RunPowerShell(script,"agent-status");
+        var result=await RunPowerShell(script,30,"agent-status");
         if(result.Code!=0){chatStatus.Text="Aster chat unavailable: "+(result.Error.Length>0?result.Error:result.Output);sendChatButton.Enabled=false;return;}
         try{
             using var json=JsonDocument.Parse(result.Output);
@@ -156,7 +156,7 @@ internal sealed class CompanionForm : Form
         chatStatus.Text="Sending to the local Aster runtime…";
         try{
             var script=Path.Combine(root,"windows","companion-api.ps1");
-            var result=await RunPowerShell(script,"chat","","",message,chatSessionId);
+            var result=await RunPowerShell(script,30,"chat","","",message,chatSessionId);
             if(result.Code!=0)throw new InvalidOperationException(result.Error.Length>0?result.Error:result.Output);
             using var json=JsonDocument.Parse(result.Output);
             var rootElement=json.RootElement;
@@ -193,7 +193,7 @@ internal sealed class CompanionForm : Form
         try{
             var script=Path.Combine(root,"windows","companion-api.ps1");
             if(!File.Exists(script)){if(!notifyOnNew)Append("Windows Companion API helper is missing.");return;}
-            var result=await RunPowerShell(script,"actions");
+            var result=await RunPowerShell(script,30,"actions");
             if(result.Code!=0){if(!notifyOnNew)Append("Actions error: "+result.Error);return;}
             using var json=JsonDocument.Parse(result.Output);
             if(!json.RootElement.TryGetProperty("actions",out var list)||list.ValueKind!=JsonValueKind.Array)throw new InvalidDataException("The pending-action response has no actions array.");
@@ -231,12 +231,15 @@ internal sealed class CompanionForm : Form
             if(MessageBox.Show("This permanently deletes Aster's own Discord message.\r\n\r\n"+confirmation+"\r\n\r\nContinue?","Confirm deletion",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
         }else if(MessageBox.Show((approve?"Approve":"Reject")+" proposal: "+item.Title+"?","Confirm proposal",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
         var script=Path.Combine(root,"windows","companion-api.ps1");
-        var result=await RunPowerShell(script,approve?"approve":"reject",item.Id,confirmation);
+        var result=await RunPowerShell(script,30,approve?"approve":"reject",item.Id,confirmation);
         Append(result.Code==0?result.Output:"Action failed: "+result.Error);
         await RefreshActions();
     }
 
-    private async Task<(int Code,string Output,string Error)> RunPowerShell(string script,params string[] args)
+    private Task<(int Code,string Output,string Error)> RunPowerShell(string script,params string[] args)
+        => RunPowerShell(script,600,args);
+
+    private async Task<(int Code,string Output,string Error)> RunPowerShell(string script,int timeoutSeconds,params string[] args)
     {
         var psi=new ProcessStartInfo("powershell.exe"){WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
         foreach(var arg in new[]{"-NoLogo","-NoProfile","-ExecutionPolicy","Bypass","-File",script})psi.ArgumentList.Add(arg);
@@ -244,8 +247,8 @@ internal sealed class CompanionForm : Form
         try{
             using var p=new Process{StartInfo=psi};
             p.Start();var stdout=p.StandardOutput.ReadToEndAsync();var stderr=p.StandardError.ReadToEndAsync();
-            try { await p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
-            catch (TimeoutException) { try { p.Kill(entireProcessTree:true); } catch { } return (1, "", "Aster local API request timed out after 30 seconds."); }
+            try { await p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds,5,600))); }
+            catch (TimeoutException) { try { p.Kill(entireProcessTree:true); } catch { } return (1, "", "Aster Companion operation timed out."); }
             return(p.ExitCode,await stdout,await stderr);
         }catch(Exception ex){return(1,"",ex.Message);}
     }
