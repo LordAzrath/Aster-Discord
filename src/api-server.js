@@ -498,9 +498,9 @@ function startApiServer({
       if (req.method === 'GET' && url.pathname === '/api/v1/capabilities') {
         return send(res, 200, {
           version: '1.1.5', transports: ['rest', 'mcp-stdio'],
-          reads: ['health', 'status', 'discord-status', 'guilds', 'guild-explorer', 'channels', 'roles', 'channel-permissions', 'guild-member-by-id', 'enriched-message-history', 'active-threads', 'activity', 'capabilities'],
+          reads: ['health', 'status', 'discord-status', 'guilds', 'guild-explorer', 'channels', 'channel-details', 'roles', 'emojis', 'stickers', 'channel-permissions', 'guild-member-by-id', 'enriched-message-history', 'single-message', 'active-threads', 'activity', 'capabilities'],
           memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
-          writes: ['send-message', 'reply', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message'],
+          writes: ['send-message', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message'],
           writeMode: 'approval-required', approvalSurface: 'Aster Companion',
           deferred: ['moderation', 'role-management-writes', 'permission-modification', 'bulk-member-listing', 'arbitrary-shell', 'filesystem']
         });
@@ -566,7 +566,8 @@ function startApiServer({
       const message = String(error?.message || 'Request failed').slice(0, 240);
       const statusCode = /no longer pending|expired/.test(message) ? 409
         : /exceeds 16 KB/.test(message) ? 413
-          : /allowlisted|not found|unavailable|Unknown Member/.test(message) ? 404 : 400;
+          : /needs View Channel|cannot view|permission/.test(message) ? 403
+            : /allowlisted|not found|unavailable|Unknown Member/.test(message) ? 404 : 400;
       return send(res, statusCode, { error: message });
     }
   });
