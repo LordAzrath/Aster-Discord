@@ -21,7 +21,7 @@ const openApiDocument = {
   },
   servers: [{ url: 'http://127.0.0.1:8788', description: 'Local device only; never expose this listener to a LAN or public network.' }],
   tags: [
-    { name: 'Status' }, { name: 'Agent' }, { name: 'Discord' }, { name: 'Actions', description: 'Write requests create pending proposals. Companion credentials are required to approve or reject.' }
+    { name: 'Status' }, { name: 'Agent' }, { name: 'Tools' }, { name: 'Discord' }, { name: 'Actions', description: 'Write requests create pending proposals. Companion credentials are required to approve or reject.' }
   ],
   components: {
     securitySchemes: {
@@ -93,6 +93,19 @@ const openApiDocument = {
       post: { tags: ['Agent'], summary: 'Submit a private Companion message to the provider-neutral runtime', description: 'Requires the dedicated Companion credential and a configured authorised owner. While the runtime is disabled, the message is stored in the temporary local session and context is prepared, but no model request is made.', 'x-required-scope': 'read',
         requestBody: json({ type: 'object', required: ['message'], properties: { message: { type: 'string', minLength: 1, maxLength: 12000 }, sessionId: { type: 'string', maxLength: 80 }, guildId: { '$ref': '#/components/schemas/Snowflake' } } }),
         responses: { '200': ok('Agent result or disabled-runtime status'), '403': ok('Companion or owner authority required', { '$ref': '#/components/schemas/Error' }), '404': ok('Guild is not allowlisted', { '$ref': '#/components/schemas/Error' }) } }
+    },
+    '/api/v1/tools': {
+      get: { tags: ['Tools'], summary: 'List registered local tools and their strict input schemas', 'x-required-scope': 'read',
+        responses: { '200': ok('Registered tools; handlers and credentials are never returned', { type: 'object', properties: { tools: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, description: { type: 'string' }, category: { type: 'string' }, risk: { type: 'string', enum: ['read-only', 'proposal'] }, requiredScope: { type: 'string' }, inputSchema: { type: 'object' } } } }, count: { type: 'integer' }, execution: { type: 'string' } } }) } }
+    },
+    '/api/v1/tools/execute': {
+      post: { tags: ['Tools'], summary: 'Execute one registered read-only local tool', description: 'Requires a read-scoped credential. Only explicitly registered read-only tools are executable; unknown tools, unexpected input fields and cross-guild Memory access fail closed. Discord mutations remain separate approval proposals.', 'x-required-scope': 'read',
+        requestBody: json({ type: 'object', required: ['name', 'input'], additionalProperties: false, properties: { name: { type: 'string', minLength: 2, maxLength: 80 }, input: { type: 'object', additionalProperties: true } } }),
+        responses: { '200': ok('Tool result'), '400': ok('Invalid tool or input', { '$ref': '#/components/schemas/Error' }), '403': ok('Insufficient scope', { '$ref': '#/components/schemas/Error' }), '404': ok('Guild or record unavailable', { '$ref': '#/components/schemas/Error' }) } }
+    },
+    '/api/v1/tools/audit': {
+      get: { tags: ['Tools'], summary: 'Read bounded tool execution metadata', 'x-required-scope': 'review',
+        responses: { '200': ok('Bounded metadata-only execution audit'), '403': ok('Review scope required', { '$ref': '#/components/schemas/Error' }) } }
     },
     '/api/v1/discord/status': { get: { tags: ['Discord'], summary: 'Discord Gateway status', 'x-required-scope': 'read', responses: { '200': ok('Discord connection') } } },
     '/api/v1/guilds': { get: { tags: ['Discord'], summary: 'List allowlisted guilds only', 'x-required-scope': 'read', responses: { '200': ok('Allowlisted guilds') } } },
