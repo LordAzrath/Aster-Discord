@@ -204,6 +204,7 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
     const messageId = String(message.id || '');
     const channelId = String(message.channelId || message.channel?.id || '');
     if (!/^\d{17,20}$/.test(messageId) || !/^\d{17,20}$/.test(channelId)) return null;
+    if (action === 'startup-backfill' && getMessageHistory({ guildId, messageId, limit: 1 }).length) return null;
     const stamp = now().toISOString();
     const record = {
       id: crypto.randomUUID(), action, guildId, channelId, messageId,
