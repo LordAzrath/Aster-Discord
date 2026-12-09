@@ -119,6 +119,34 @@ function createToolRegistry({ memoryStore, client = null, allowedGuildIds = [], 
       schema: { required: [], properties: {} },
       handler: () => { const { root, ...status } = memoryStore.getStatus(); return status; }
     });
+    register({
+      name: 'memory.events', category: 'historian', risk: 'read-only',
+      description: 'Read bounded event history for one server, optionally filtered by event type or time.',
+      schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' }, type: { type: 'string', maxLength: 80 }, before: { type: 'string', maxLength: 40 }, limit: { type: 'integer', minimum: 1, maximum: 100 } } },
+      handler: args => ({ guildId: args.guildId, events: memoryStore.getEventHistory({ guildId: args.guildId, type: args.type, before: args.before, limit: args.limit || 50 }) })
+    });
+    register({
+      name: 'memory.messages.search', category: 'historian', risk: 'read-only',
+      description: 'Search archived message content in one server, optionally within one channel.',
+      schema: { required: ['guildId', 'query'], properties: { guildId: { type: 'snowflake' }, channelId: { type: 'snowflake' }, query: { type: 'string', minLength: 1, maxLength: 200 }, limit: { type: 'integer', minimum: 1, maximum: 50 } } },
+      handler: args => ({ guildId: args.guildId, results: memoryStore.searchMessages({ guildId: args.guildId, channelId: args.channelId, query: args.query, limit: args.limit || 20 }) })
+    });
+    register({
+      name: 'memory.messages.list', category: 'historian', risk: 'read-only',
+      description: 'Read bounded archived messages from one server or channel, or retrieve one message by ID.',
+      schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' }, channelId: { type: 'snowflake' }, messageId: { type: 'snowflake' }, limit: { type: 'integer', minimum: 1, maximum: 100 } } },
+      handler: args => ({ guildId: args.guildId, messages: memoryStore.getMessageHistory({ guildId: args.guildId, channelId: args.channelId, messageId: args.messageId, limit: args.limit || 50 }) })
+    });
+    register({
+      name: 'memory.snapshot', category: 'historian', risk: 'read-only',
+      description: 'Read the latest captured structural snapshot for one server.',
+      schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' } } },
+      handler: args => {
+        const snapshot = memoryStore.getSnapshot(args.guildId);
+        if (!snapshot) throw new Error('No server snapshot is available.');
+        return { guildId: args.guildId, snapshot };
+      }
+    });
   }
   if (client) register({
     name: 'discord.status', category: 'discord', risk: 'read-only',
