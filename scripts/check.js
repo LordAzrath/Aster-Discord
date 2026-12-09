@@ -8,7 +8,7 @@ const root = path.join(__dirname, '..');
 const javascriptFiles = [
   'src/index.js','src/api-server.js','src/mcp-server.js','src/config.js','src/dashboard.js',
   'src/deploy-commands.js','src/services/api-credentials.js','src/services/approval-broker.js','src/services/mcp-api-client.js',
-  'src/services/discord-service.js','src/services/event-engine.js','src/services/message-event-router.js','src/services/memory-store.js',
+  'src/services/discord-service.js','src/services/event-engine.js','src/services/message-event-router.js','src/services/memory-store.js','src/services/sqlite-memory-store.js',
   'src/services/native-notification-bridge.js','src/services/openapi.js',
   'src/services/provider-contract.js','src/services/context-assembler.js','src/services/agent-runtime.js','src/services/agent-conversation-store.js','src/services/autonomy-policy.js',
   'public/dashboard.js','public/sw.js',
