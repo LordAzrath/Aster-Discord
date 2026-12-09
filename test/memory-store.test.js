@@ -65,7 +65,7 @@ test('Memory can link, move, archive and restore records with scope validation',
   assert.equal(store.listRecords({scope:'server',guildId:GUILD}).length,0);
   store.restoreRecord(first.id,OWNER);
   assert.equal(store.listRecords({scope:'server',guildId:GUILD}).length,1);
-  assert.throws(()=>store.moveRecord(first.id,{scope:'server',guildId:'bad'},OWNER),/valid Discord guild ID/);
+  assert.throws(()=>store.moveRecord(first.id,{scope:'server',guildId:'bad'},OWNER),/Server memory requires a Discord guild ID/);
 });
 
 test('Memory index rebuild, ranked search and type/tag filters use SQLite indexes',t=>{
