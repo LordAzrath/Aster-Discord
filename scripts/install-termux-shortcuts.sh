@@ -62,6 +62,8 @@ write_shortcut "Boot Setup" Boot Setup
 write_shortcut "Notifications Test" Notifications Test
 write_shortcut "Notifications Setup" Notifications Setup
 write_shortcut "Memory Status" Memory Status
+write_shortcut "Memory Verify" Memory Verify
+write_shortcut "Memory Optimize" Memory Optimize
 
 # Remove old prefixed entries and former synonym shortcuts so the Widget has
 # one visible entry per action, not a separate entry for every alias.
