@@ -135,6 +135,61 @@ test('guild and channel reads are restricted to configured allowlists', async (t
   assert.equal((await channels.json()).channels[0].id, CHANNEL_ID);
 });
 
+
+test('Server Explorer exposes only allowlisted server metadata, visible channels, roles, emojis and stickers', async (t) => {
+  const { base, mcp } = await setup(t);
+  const response = await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/explorer', { headers: mcp });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.guild.name, 'Allowed server');
+  assert.equal(data.guild.iconUrl, 'https://cdn.example/icon.png');
+  assert.equal(data.counts.channels, 1);
+  assert.equal(data.roles[0].name, 'Moderator');
+  assert.equal(data.emojis[0].name, 'aster');
+  assert.equal(data.stickers[0].name, 'Wave');
+  assert.equal((await fetch(base + '/api/v1/guilds/99999999999999999/explorer', { headers: mcp })).status, 404);
+});
+
+test('API exposes dedicated emoji, sticker and detailed channel endpoints', async (t) => {
+  const { base, mcp } = await setup(t);
+  const emojis = await (await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/emojis', { headers: mcp })).json();
+  const stickers = await (await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/stickers', { headers: mcp })).json();
+  const channel = await (await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID, { headers: mcp })).json();
+  assert.equal(emojis.emojis[0].animated, true);
+  assert.equal(stickers.stickers[0].description, 'A wave');
+  assert.equal(channel.name, 'general');
+  assert.deepEqual(channel.permissions, ['ViewChannel']);
+});
+
+test('API returns enriched channel history and individual messages with embeds, attachments, reactions and components', async (t) => {
+  const { base, mcp } = await setup(t);
+  const response = await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID + '/messages?limit=10', { headers: mcp });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.count, 1);
+  assert.equal(data.messages[0].content, 'A rich message');
+  assert.equal(data.messages[0].author.username, 'test-user');
+  assert.equal(data.messages[0].embeds[0].title, 'Rich embed');
+  assert.equal(data.messages[0].attachments[0].name, 'image.png');
+  assert.equal(data.messages[0].stickers[0].name, 'Wave');
+  assert.equal(data.messages[0].reactions[0].count, 4);
+  assert.equal(data.messages[0].components[0].components[0].label, 'Open link');
+  assert.equal(data.messages[0].reference.messageId, '34567890123456788');
+  const single = await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID + '/messages/' + MESSAGE_ID, { headers: mcp });
+  assert.equal((await single.json()).id, MESSAGE_ID);
+  assert.equal((await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID + '/messages?limit=51', { headers: mcp })).status, 400);
+});
+
+test('API lists active threads only under the requested allowlisted parent channel', async (t) => {
+  const { base, mcp } = await setup(t);
+  const response = await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID + '/threads', { headers: mcp });
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(data.count, 1);
+  assert.equal(data.threads[0].name, 'Active discussion');
+  assert.equal(data.threads[0].parentId, CHANNEL_ID);
+});
+
 test('activity summaries omit message bodies', async (t) => {
   const { base, mcp } = await setup(t);
   const response = await fetch(base + '/api/v1/activity', { headers: mcp });
