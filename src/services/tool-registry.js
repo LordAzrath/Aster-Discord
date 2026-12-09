@@ -56,7 +56,18 @@ function createToolRegistry({ memoryStore, client = null, allowedGuildIds = [], 
     return {
       name: tool.name, description: tool.description, category: tool.category,
       risk: tool.risk, requiredScope: tool.requiredScope,
-      inputSchema: { type: 'object', additionalProperties: false, required: [...tool.schema.required], properties: Object.fromEntries(Object.entries(tool.schema.properties).map(([key, value]) => [key, { ...value, pattern: value.pattern ? value.pattern.source : undefined }])) }
+      inputSchema: {
+        type: 'object', additionalProperties: false, required: [...tool.schema.required],
+        properties: Object.fromEntries(Object.entries(tool.schema.properties).map(([key, value]) => {
+          const schema = value.type === 'snowflake' ? { type: 'string', pattern: SNOWFLAKE.source }
+            : value.type === 'string-array' ? { type: 'array', items: { type: 'string', maxLength: 80 }, maxItems: value.maxItems }
+              : { ...value };
+          delete schema.handler;
+          delete schema.pattern;
+          if (value.type === 'string' && value.pattern) schema.pattern = value.pattern.source;
+          return [key, schema];
+        }))
+      }
     };
   }
 
