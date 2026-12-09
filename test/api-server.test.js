@@ -15,13 +15,42 @@ const MESSAGE_ID = '34567890123456789';
 const MEMBER_ID = '45678901234567890';
 const ROLE_ID = '56789012345678901';
 
+  const enrichedMessage = {
+    id: MESSAGE_ID, channelId: CHANNEL_ID, guildId: GUILD_ID, content: 'A rich message',
+    createdTimestamp: 1796688000000, createdAt: new Date('2026-12-08T00:00:00Z'), editedAt: null,
+    author: { id: MEMBER_ID, username: 'test-user', globalName: 'Test User', bot: false, displayAvatarURL: () => 'https://cdn.example/avatar.png' },
+    member: { displayName: 'TestNick' }, pinned: true, tts: false, type: 0, webhookId: null,
+    reference: { messageId: '34567890123456788', channelId: CHANNEL_ID, guildId: GUILD_ID },
+    mentions: { users: new Map([[MEMBER_ID, { id: MEMBER_ID }]]), roles: new Map([[ROLE_ID, { id: ROLE_ID }]]), everyone: false },
+    embeds: [{ title: 'Rich embed', description: 'Embed description', url: 'https://example.com', hexColor: '#123456', fields: [{ name: 'Field', value: 'Value', inline: true }], image: { url: 'https://cdn.example/image.png' } }],
+    attachments: new Map([['attachment-1', { id: 'attachment-1', name: 'image.png', contentType: 'image/png', size: 123, url: 'https://cdn.example/file.png' }]]),
+    stickers: new Map([['sticker-1', { id: 'sticker-1', name: 'Wave', format: 1, url: 'https://cdn.example/sticker.png' }]]),
+    reactions: { cache: new Map([['reaction-1', { count: 4, me: true, emoji: { id: null, name: '👍', animated: false } }]]) },
+    components: [{ type: 1, components: [{ type: 2, style: 5, label: 'Open link', disabled: false, url: 'https://example.com' }] }]
+  };
 function harness() {
   const calls = [];
   const channel = {
     id: CHANNEL_ID, guildId: GUILD_ID, name: 'general', type: 0, parentId: null,
     permissionsFor: () => ({ has: () => true, bitfield: 1024n, toArray: () => ['ViewChannel'] }),
     permissionOverwrites: { cache: new Map([[ROLE_ID, { id: ROLE_ID, type: 0, allow: { bitfield: 8n, toArray: () => ['ManageMessages'] }, deny: { bitfield: 0n, toArray: () => [] } }]]) },
-    isTextBased: () => true
+    isTextBased: () => true,
+    isVoiceBased: () => false,
+    messages: {
+      fetch: async (arg) => {
+        if (arg === MESSAGE_ID) return enrichedMessage;
+        return new Map([[MESSAGE_ID, enrichedMessage]]);
+      }
+    },
+    threads: {
+      fetchActive: async () => ({ threads: new Map([['67890123456789012', {
+        id: '67890123456789012', guildId: GUILD_ID, name: 'Active discussion', parentId: CHANNEL_ID,
+        ownerId: MEMBER_ID, archived: false, locked: false, archiveTimestamp: null,
+        autoArchiveDuration: 1440, messageCount: 3, memberCount: 2,
+        createdAt: new Date('2026-12-01T00:00:00Z'),
+        permissionsFor: () => ({ has: () => true })
+      }]]) })
+    }
   };
   const role = { id: ROLE_ID, name: 'Moderator', position: 2, hexColor: '#123456', hoist: true, mentionable: false, managed: false, permissions: { bitfield: 8n, toArray: () => ['ManageMessages'] } };
   const member = {
@@ -38,7 +67,14 @@ function harness() {
     id: GUILD_ID, name: 'Allowed server', memberCount: 4, description: 'Test guild',
     roles: { cache: new Map([[ROLE_ID, role]]), fetch: async () => new Map([[ROLE_ID, role]]) },
     members: { fetch: async (id) => id === MEMBER_ID ? member : Promise.reject(new Error('Unknown Member')) },
-    channels: { fetch: async () => new Map([[CHANNEL_ID, channel]]) }
+    channels: { fetch: async () => new Map([[CHANNEL_ID, channel]]) },
+    emojis: { fetch: async () => new Map([['emoji-1', { id: 'emoji-1', name: 'aster', animated: true, available: true, managed: false, requireColons: true, imageURL: () => 'https://cdn.example/emoji.png', roles: { cache: new Map([[ROLE_ID, role]]) } }]]) },
+    stickers: { fetch: async () => new Map([['sticker-1', { id: 'sticker-1', name: 'Wave', description: 'A wave', tags: 'wave', format: 1, available: true, url: 'https://cdn.example/sticker.png' }]]) },
+    iconURL: () => 'https://cdn.example/icon.png',
+    bannerURL: () => 'https://cdn.example/banner.png',
+    splashURL: () => null,
+    ownerId: MEMBER_ID, verificationLevel: 2, premiumTier: 1,
+    premiumSubscriptionCount: 3, preferredLocale: 'en-GB', features: ['COMMUNITY']
   };
   const client = {
     isReady: () => true, user: { tag: 'Aster#0001', id: 'bot-id' }, ws: { ping: 24 },
