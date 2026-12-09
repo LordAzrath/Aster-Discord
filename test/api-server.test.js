@@ -540,3 +540,25 @@ test('Companion identity controls are owner-only, persistent through the profile
   });
   assert.equal((await clear.json()).cleared, true);
 });
+
+test('SQLite Memory integrity is readable and optimization is Companion-owner controlled', async (t) => {
+  const h = await setup(t);
+  const status = await fetch(h.base + '/api/v1/memory/status', { headers: h.companion });
+  assert.equal(status.status, 200);
+  assert.equal((await status.json()).backend, 'sqlite');
+
+  const verify = await fetch(h.base + '/api/v1/memory/verify', { headers: h.mcp });
+  assert.equal(verify.status, 200);
+  assert.equal((await verify.json()).ok, true);
+
+  const denied = await fetch(h.base + '/api/v1/memory/optimize', {
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' }, body: '{}'
+  });
+  assert.equal(denied.status, 403);
+
+  const optimized = await fetch(h.base + '/api/v1/memory/optimize', {
+    method: 'POST', headers: { ...h.windowsCompanion, 'Content-Type': 'application/json' }, body: '{}'
+  });
+  assert.equal(optimized.status, 200);
+  assert.equal((await optimized.json()).optimized, true);
+});
