@@ -21,7 +21,7 @@ const openApiDocument = {
   },
   servers: [{ url: 'http://127.0.0.1:8788', description: 'Local device only; never expose this listener to a LAN or public network.' }],
   tags: [
-    { name: 'Status' }, { name: 'Agent' }, { name: 'Tools' }, { name: 'Discord' }, { name: 'Actions', description: 'Write requests create pending proposals. Companion credentials are required to approve or reject.' }
+    { name: 'Status' }, { name: 'Agent' }, { name: 'Identity', description: 'Owner-only identity and server adaptation controls exposed only to authenticated Companion clients.' }, { name: 'Tools' }, { name: 'Discord' }, { name: 'Actions', description: 'Write requests create pending proposals. Companion credentials are required to approve or reject.' }
   ],
   components: {
     securitySchemes: {
@@ -93,6 +93,28 @@ const openApiDocument = {
       post: { tags: ['Agent'], summary: 'Submit a private Companion message to the provider-neutral runtime', description: 'Requires the dedicated Companion credential and a configured authorised owner. While the runtime is disabled, the message is stored in the temporary local session and context is prepared, but no model request is made.', 'x-required-scope': 'read',
         requestBody: json({ type: 'object', required: ['message'], properties: { message: { type: 'string', minLength: 1, maxLength: 12000 }, sessionId: { type: 'string', maxLength: 80 }, guildId: { '$ref': '#/components/schemas/Snowflake' } } }),
         responses: { '200': ok('Agent result or disabled-runtime status'), '403': ok('Companion or owner authority required', { '$ref': '#/components/schemas/Error' }), '404': ok('Guild is not allowlisted', { '$ref': '#/components/schemas/Error' }) } }
+    },
+    '/api/v1/identity/status': {
+      get: { tags: ['Identity'], summary: 'Read owner Companion identity mode and profile count', 'x-required-scope': 'read',
+        responses: { '200': ok('Identity status'), '403': ok('Companion owner authentication required', { '$ref': '#/components/schemas/Error' }) } }
+    },
+    '/api/v1/identity/mode': {
+      post: { tags: ['Identity'], summary: 'Set Aster activity mode', description: 'Companion-only owner operation. Persists locally; does not change protected identity, permissions, provider state or safety rules.', 'x-required-scope': 'read',
+        requestBody: json({ type: 'object', required: ['mode'], additionalProperties: false, properties: { mode: { type: 'string', enum: ['balanced', 'focused', 'creative', 'quiet'] } } }),
+        responses: { '200': ok('Updated activity mode'), '400': ok('Unknown mode', { '$ref': '#/components/schemas/Error' }), '403': ok('Companion owner authentication required', { '$ref': '#/components/schemas/Error' }) } }
+    },
+    '/api/v1/identity/server-profile': {
+      get: { tags: ['Identity'], summary: 'Read one allowlisted server identity profile', 'x-required-scope': 'read',
+        parameters: [{ name: 'guildId', in: 'query', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
+        responses: { '200': ok('Server profile'), '404': ok('Guild is not allowlisted', { '$ref': '#/components/schemas/Error' }) } },
+      post: { tags: ['Identity'], summary: 'Save one server-specific identity profile', description: 'Creator-only Companion operation. Purpose and style are limited to 500 characters each and remain isolated to the selected guild.', 'x-required-scope': 'read',
+        requestBody: json({ type: 'object', required: ['guildId', 'profile'], additionalProperties: false, properties: { guildId: { '$ref': '#/components/schemas/Snowflake' }, profile: { type: 'object', additionalProperties: false, properties: { purpose: { type: 'string', maxLength: 500 }, style: { type: 'string', maxLength: 500 } } } } }),
+        responses: { '200': ok('Saved server profile'), '400': ok('Invalid profile', { '$ref': '#/components/schemas/Error' }), '404': ok('Guild is not allowlisted', { '$ref': '#/components/schemas/Error' }) } }
+    },
+    '/api/v1/identity/server-profile/clear': {
+      post: { tags: ['Identity'], summary: 'Clear one server-specific identity profile', 'x-required-scope': 'read',
+        requestBody: json({ type: 'object', required: ['guildId'], additionalProperties: false, properties: { guildId: { '$ref': '#/components/schemas/Snowflake' } } }),
+        responses: { '200': ok('Cleared server profile'), '404': ok('Guild is not allowlisted', { '$ref': '#/components/schemas/Error' }) } }
     },
     '/api/v1/tools': {
       get: { tags: ['Tools'], summary: 'List registered local tools and their strict input schemas', 'x-required-scope': 'read',

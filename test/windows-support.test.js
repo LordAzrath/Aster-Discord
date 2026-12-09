@@ -31,9 +31,34 @@ test('Windows Companion supports opt-in tray residency and private pending-actio
   assert.match(ui,/Exit Aster Companion/);
   assert.match(ui,/System\.Windows\.Forms\.Timer/);
   assert.match(ui,/Interval=60_000/);
-  assert.match(ui,/Height=180/);
+  assert.match(ui,/Height=230/);
   assert.match(ui,/ShowBalloonTip/);
   assert.match(ui,/newCount/);
   assert.match(ui,/CloseReason\.UserClosing/);
   assert.doesNotMatch(ui,/ShowBalloonTip\([^;]*action\.Preview/);
+});
+
+test('Windows Companion includes private chat and owner activity mode controls',()=>{
+  const ui=read('windows/Program.cs');
+  const api=read('windows/companion-api.ps1');
+  assert.match(ui,/Send private chat/);
+  assert.match(ui,/Save mode/);
+  assert.match(ui,/RefreshIdentity/);
+  assert.match(ui,/agent-chat/);
+  assert.match(ui,/identity-mode/);
+  assert.match(api,/agent-chat/);
+  assert.match(api,/identity-status/);
+  assert.match(api,/identity-mode/);
+  assert.match(api,/windows-companion/);
+});
+
+test('Windows Companion API helper has complete identity command dispatch',()=>{
+  const api=read('windows/companion-api.ps1');
+  for(const command of ['actions','approve','reject','agent-status','agent-chat','identity-status','identity-mode','server-profile-get','server-profile','server-profile-clear']){
+    assert.match(api,new RegExp('"' + command + '"'));
+  }
+  assert.equal((api.match(/"server-profile-clear"\s*\{/g)||[]).length,1);
+  assert.doesNotMatch(api,/if\s*\(\$ActionId\s+-notmatch\s+'\^\\d\{17,20\}\s*$/m);
+  assert.match(api,/ConvertFrom-Json -InputObject \$Confirmation/);
+  assert.match(api,/127\.0\.0\.1:8788/);
 });

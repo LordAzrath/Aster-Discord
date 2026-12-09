@@ -12,6 +12,7 @@ const { createMemoryStore } = require('../src/services/memory-store');
 const { createContextAssembler } = require('../src/services/context-assembler');
 const { createAgentRuntime } = require('../src/services/agent-runtime');
 const { createAgentConversationStore } = require('../src/services/agent-conversation-store');
+const { createIdentityProfile } = require('../src/services/identity-profile');
 
 function makeHarness() {
   const sent = [];
@@ -73,6 +74,7 @@ function makeHarness() {
   const memoryStore = createMemoryStore({ root: path.join(testDir, 'Memory'), ownerUserIds });
   const agentRuntime = createAgentRuntime({ contextAssembler: createContextAssembler({ memoryStore }), ownerUserIds });
   const agentConversationStore = createAgentConversationStore();
+  const identityProfile = createIdentityProfile({ ownerUserIds, creatorUserIds: ownerUserIds });
   const eventEngine = createEventEngine();
   eventEngine.publish({ id: 'event-test-1', source: 'runtime', category: 'error', severity: 'error', title: 'Test error', body: 'A safe diagnostic event.' });
   const dashboard = startDashboard({
@@ -85,10 +87,10 @@ function makeHarness() {
     accessFilePath: path.join(testDir, 'access-control.json'),
     logDirectory: logDir,
     getActivity: () => [{ id: 'message-1', content: 'hello', alert: true }],
-    memoryStore, agentRuntime, agentConversationStore,
+    memoryStore, agentRuntime, agentConversationStore, identityProfile,
     port: 0
   });
-  return { dashboard, sent, deleted, testDir, eventEngine, agentConversationStore };
+  return { dashboard, sent, deleted, testDir, eventEngine, agentConversationStore, identityProfile };
 }
 
 async function setup(t) {
@@ -129,6 +131,25 @@ test('private dashboard chat prepares context locally without model calls', asyn
   });
   assert.equal(cleared.status, 200);
   assert.equal(agentConversationStore.get({ userId: '12345678901234567', channelId: 'companion' }).length, 0);
+});
+
+test('dashboard exposes owner-authenticated activity mode controls', async (t) => {
+  const { base, token } = await setup(t);
+  const headers = { Authorization: 'Bearer ' + token };
+  const status = await fetch(base + '/api/identity/status', { headers });
+  assert.equal(status.status, 200);
+  assert.equal((await status.json()).identity.mode, 'balanced');
+  const changed = await fetch(base + '/api/identity/mode', {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', Origin: base },
+    body: JSON.stringify({ mode: 'quiet' })
+  });
+  assert.equal(changed.status, 200);
+  assert.equal((await changed.json()).identity.mode, 'quiet');
+  const unauthorised = await fetch(base + '/api/identity/mode', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base },
+    body: JSON.stringify({ mode: 'creative' })
+  });
+  assert.equal(unauthorised.status, 401);
 });
 
 test('private dashboard chat rejects unauthenticated requests', async (t) => {

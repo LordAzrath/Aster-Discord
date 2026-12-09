@@ -14,6 +14,7 @@ const { createAgentRuntime } = require('../src/services/agent-runtime');
 const { createAgentConversationStore } = require('../src/services/agent-conversation-store');
 const { createApprovalBroker } = require('../src/services/approval-broker');
 const { createToolRegistry } = require('../src/services/tool-registry');
+const { createIdentityProfile } = require('../src/services/identity-profile');
 const { startApiServer } = require('../src/api-server');
 
 const MCP_TOKEN = 'a'.repeat(64);
@@ -101,6 +102,7 @@ function harness() {
     channels: { fetch: async (id) => id === CHANNEL_ID ? channel : null }
   };
   const toolRegistry = createToolRegistry({ memoryStore, client, allowedGuildIds: [GUILD_ID] });
+  const identityProfile = createIdentityProfile({ ownerUserIds: [MEMBER_ID], creatorUserIds: [MEMBER_ID] });
   const discordService = {
     sendMessage: async (value) => { calls.push(['sendMessage', value]); return { id: 'sent-1' }; },
     createThread: async (value) => { calls.push(['createThread', value]); return { threadId: 'thread-1' }; },
@@ -112,7 +114,7 @@ function harness() {
   const api = startApiServer({
     client, config: { allowedGuildIds: [GUILD_ID], authorisedUserIds: [MEMBER_ID], ownerUserIds: [MEMBER_ID], aiProvider: 'mock' }, discordService,
     getActivity: () => [{ source: 'discord', category: 'mention', severity: 'info', content: 'private body', time: '2026-12-08T00:00:00Z' }],
-    memoryStore, agentRuntime, agentConversationStore, approvalBroker, toolRegistry,
+    memoryStore, agentRuntime, agentConversationStore, approvalBroker, toolRegistry, identityProfile,
     credentials: {
       mcp: { token: MCP_TOKEN, scopes: ['read', 'propose'] },
       rest: { token: REST_TOKEN, scopes: ['read', 'propose'] },
@@ -203,6 +205,8 @@ test('API serves OpenAPI and interactive docs without exposing credentials', asy
   assert.equal(document.openapi, '3.1.0');
   assert.equal(document.info.version, packageInfo.version);
   assert.equal(JSON.stringify(document).includes(MCP_TOKEN), false);
+  assert.ok(document.paths['/api/v1/identity/mode']);
+  assert.ok(document.paths['/api/v1/identity/server-profile']);
   assert.equal((await fetch(base + '/docs')).status, 200);
   assert.equal((await fetch(base + '/docs/swagger-ui-bundle.js')).status, 200);
 });
@@ -494,4 +498,45 @@ test('Registered local tools are discoverable and execute only scoped read opera
 
   const deniedAudit = await fetch(h.base + '/api/v1/tools/audit', { headers: h.mcp });
   assert.equal(deniedAudit.status, 403);
+});
+
+
+test('Companion identity controls are owner-only, persistent through the profile service and guild-scoped', async (t) => {
+  const h = await setup(t);
+  const status = await fetch(h.base + '/api/v1/identity/status', { headers: h.companion });
+  assert.equal(status.status, 200);
+  assert.equal((await status.json()).identity.mode, 'balanced');
+
+  const denied = await fetch(h.base + '/api/v1/identity/mode', {
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'quiet' })
+  });
+  assert.equal(denied.status, 403);
+
+  const mode = await fetch(h.base + '/api/v1/identity/mode', {
+    method: 'POST', headers: { ...h.companion, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'focused' })
+  });
+  assert.equal(mode.status, 200);
+  assert.equal((await mode.json()).identity.mode, 'focused');
+
+  const profile = await fetch(h.base + '/api/v1/identity/server-profile', {
+    method: 'POST', headers: { ...h.companion, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ guildId: GUILD_ID, profile: { purpose: 'Aster test server', style: 'Be concise and helpful.' } })
+  });
+  assert.equal(profile.status, 200);
+  const loaded = await fetch(h.base + '/api/v1/identity/server-profile?guildId=' + GUILD_ID, { headers: h.companion });
+  assert.equal((await loaded.json()).profile.purpose, 'Aster test server');
+
+  const crossGuild = await fetch(h.base + '/api/v1/identity/server-profile', {
+    method: 'POST', headers: { ...h.companion, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ guildId: '99999999999999999', profile: { purpose: 'Nope' } })
+  });
+  assert.equal(crossGuild.status, 404);
+
+  const clear = await fetch(h.base + '/api/v1/identity/server-profile/clear', {
+    method: 'POST', headers: { ...h.companion, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ guildId: GUILD_ID })
+  });
+  assert.equal((await clear.json()).cleared, true);
 });

@@ -8,7 +8,7 @@ const { PermissionFlagsBits } = require('discord.js');
 const { createDiscordService } = require('./services/discord-service');
 const { spawn } = require('node:child_process');
 
-function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, getNotificationHealth = null, notificationSettingsPath = null, companionTokenPath = null, accessFilePath = null, logDirectory = null, memoryStore = null, agentRuntime = null, agentConversationStore = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
+function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, getNotificationHealth = null, notificationSettingsPath = null, companionTokenPath = null, accessFilePath = null, logDirectory = null, memoryStore = null, agentRuntime = null, agentConversationStore = null, identityProfile = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('ASTER_DASHBOARD_PORT must be an integer from 0 to 65535.');
   const token = crypto.randomBytes(32).toString('hex');
   const root = path.join(__dirname, '..');
@@ -181,6 +181,42 @@ function startDashboard({ client, config, discordService = createDiscordService(
       return;
     }
     if (!authorised(req)) { sendJson(res, 401, { error: 'Dashboard session expired. Reopen the dashboard from Termux.' }); return; }
+
+    if (url.pathname.startsWith('/api/identity/')) {
+      const ownerId = String(config.ownerUserIds?.[0] || '');
+      if (!identityProfile || !isSnowflake(ownerId) || !config.authorisedUserIds.includes(ownerId)) {
+        sendJson(res, 403, { error: 'Owner-authorised identity controls are unavailable.' });
+        return;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/identity/status') {
+        sendJson(res, 200, { identity: identityProfile.getStatus() });
+        return;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/identity/server-profile') {
+        const guildId = String(url.searchParams.get('guildId') || '');
+        if (!isSnowflake(guildId) || !config.allowedGuildIds.includes(guildId)) { sendJson(res, 404, { error: 'Server is not allowlisted.' }); return; }
+        sendJson(res, 200, { guildId, profile: identityProfile.getServerProfile(guildId) || { purpose: '', style: '' } });
+        return;
+      }
+      if (req.method === 'POST' && url.pathname.startsWith('/api/identity/')) {
+        if (!validOrigin(req)) { sendJson(res, 403, { error: 'Cross-origin identity changes are not allowed.' }); return; }
+        if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) { sendJson(res, 415, { error: 'Identity changes must use application/json.' }); return; }
+        if (!rateLimit(req, res)) return;
+        readBody(req).then(body => {
+          if (url.pathname === '/api/identity/mode') {
+            return sendJson(res, 200, { updated: true, identity: identityProfile.setMode(String(body.mode || ''), { actorId: ownerId }) });
+          }
+          const guildId = String(body.guildId || '');
+          if (!isSnowflake(guildId) || !config.allowedGuildIds.includes(guildId)) return sendJson(res, 404, { error: 'Server is not allowlisted.' });
+          if (url.pathname === '/api/identity/server-profile') return sendJson(res, 200, identityProfile.setServerProfile(guildId, body.profile, { actorId: ownerId }));
+          if (url.pathname === '/api/identity/server-profile/clear') return sendJson(res, 200, identityProfile.clearServerProfile(guildId, { actorId: ownerId }));
+          return sendJson(res, 404, { error: 'Unknown identity endpoint.' });
+        }).catch(error => sendJson(res, 400, { error: String(error?.message || 'Identity update failed.').slice(0, 200) }));
+        return;
+      }
+      sendJson(res, 404, { error: 'Unknown identity endpoint.' });
+      return;
+    }
 
     if (url.pathname.startsWith('/api/agent/')) {
       const ownerId = String(config.ownerUserIds?.[0] || '');
