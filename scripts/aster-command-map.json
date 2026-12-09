@@ -267,7 +267,8 @@
         "full check",
         "check full",
         "verify aster",
-        "run test suite"
+        "run test suite",
+        "test suite run"
       ]
     },
     {
@@ -313,7 +314,8 @@
         "setup widgets",
         "widgets setup",
         "widget setup",
-        "setup widget"
+        "setup widget",
+        "install shortcuts"
       ]
     },
     {
@@ -358,7 +360,8 @@
         "companion configure",
         "companion install",
         "termux integration",
-        "integration termux"
+        "integration termux",
+        "install companion"
       ]
     },
     {
@@ -400,7 +403,11 @@
         "alert test",
         "alerts test",
         "notification check",
-        "check notifications"
+        "check notifications",
+        "test notifications",
+        "test notification",
+        "test alert",
+        "test alerts"
       ]
     },
     {
@@ -479,7 +486,8 @@
         "search memory",
         "memory find",
         "lookup memory",
-        "memory lookup"
+        "memory lookup",
+        "find memory"
       ]
     },
     {
@@ -497,7 +505,8 @@
         "event history",
         "server events",
         "events server",
-        "memory history"
+        "memory history",
+        "history events"
       ]
     },
     {
@@ -516,7 +525,8 @@
         "message archive",
         "archive messages",
         "search messages",
-        "memory transcripts"
+        "memory transcripts",
+        "history messages"
       ]
     },
     {
