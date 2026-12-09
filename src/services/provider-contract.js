@@ -76,7 +76,9 @@ function createModelRouter({ registry, routes = {}, fallbacks = {} } = {}) {
     return [preferredProvider, configured, ...fallback].filter(Boolean).map((item) => typeof item === 'string' ? { providerId: item, modelId: null } : item);
   }
 
-  function select({ taskType = 'general', preferredProvider = null, preferredModel = null } = {}) {
+  function selectCandidates({ taskType = 'general', preferredProvider = null, preferredModel = null } = {}) {
+    const selected = [];
+    const seen = new Set();
     const candidates = candidatesFor(taskType, preferredProvider);
     for (let index = 0; index < candidates.length; index++) {
       const candidate = candidates[index];
@@ -88,12 +90,19 @@ function createModelRouter({ registry, routes = {}, fallbacks = {} } = {}) {
         ? adapter.models.find((item) => item.id === requestedModel && item.pricingTier === 'free')
         : adapter.models.find((item) => item.pricingTier === 'free');
       if (!model) continue;
-      return Object.freeze({ providerId, modelId: model.id, adapter, model, taskType });
+      const key = providerId + ':' + model.id;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      selected.push(Object.freeze({ providerId, modelId: model.id, adapter, model, taskType }));
     }
-    return null;
+    return selected;
   }
 
-  return Object.freeze({ select });
+  function select(input = {}) {
+    return selectCandidates(input)[0] || null;
+  }
+
+  return Object.freeze({ select, selectCandidates });
 }
 
 module.exports = { validateProviderAdapter, createProviderRegistry, createModelRouter };

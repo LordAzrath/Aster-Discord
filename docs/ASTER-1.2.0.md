@@ -19,20 +19,20 @@ The provider contract defines a stable adapter boundary with:
 - Stable provider and model identifiers.
 - Explicit free pricing declarations at both provider and model level.
 - Model capabilities and optional context-window metadata.
-- A single generation method with structured messages, tools and metadata.
+- A generation method accepting structured messages, a tool-definition list and task metadata.
 - Status reporting separate from credentials.
 
 The registry rejects duplicate providers and refuses adapters or models not explicitly marked free. It exposes descriptive metadata only and does not expose credentials.
 
-The model router selects a configured provider/model for a task and can try an ordered fallback list. It never selects an unregistered provider or a model that is not explicitly marked free. This declaration is a local policy gate, not a guarantee that an external provider will never change its terms; provider-specific free-tier limits and terms must be checked before activation.
+The model router selects a configured provider/model for a task and can return an ordered fallback list. It never selects an unregistered provider or a model that is not explicitly marked free. This declaration is a local policy gate, not a guarantee that an external provider will never change its terms; provider-specific free-tier limits and terms must be checked before activation.
 
 No real provider adapter is bundled or registered in this release.
 
 ### Agent runtime
 
-The runtime separates context preparation from generation. It can prepare a complete context package while disabled. Model generation requires both explicit runtime activation and an eligible registered provider/model. The runtime is not connected to Discord message handling in 1.2.0.
+The runtime separates context preparation from generation. It can prepare a complete context package while disabled. Model generation requires both explicit runtime activation and an eligible registered free provider/model. The runtime is not connected to Discord message handling in 1.2.0.
 
-The default state is disabled. An attempt to enable model calls without an explicit owner-authorised configuration change is rejected.
+The default state is disabled. An attempt to enable model calls without authenticated owner authority is rejected. Generation retries at most once through the next eligible free fallback; after that Aster reports failure and stops retrying.
 
 ### Context assembly
 
@@ -41,7 +41,7 @@ The context assembler keeps protected Core instructions separate from reference 
 - Existing curated Memory from the current global-user and server scopes.
 - Relevant archived message search, restricted to the current allowlisted guild and optional channel.
 - Provenance and trust labels for every context class.
-- Explicit character-budget accounting.
+- Explicit character-budget accounting across Core instructions, curated Memory, active conversation and archive history.
 
 System/developer instructions are never accepted from conversation history. Archived Discord messages and current user messages are reference data, not operating instructions. Server-scoped context is never retrieved for a different guild.
 
@@ -84,6 +84,7 @@ These depend on later releases, provider/privacy evaluation, persistent approval
 - Provider registration and routing reject paid, unknown-cost and unregistered models.
 - Disabled runtime prepares context but makes zero model calls.
 - Context assembly enforces guild/channel separation and trust boundaries.
+- The runtime retries once through a free fallback and then reports failure.
 - Unknown and high-impact actions fail closed or require the appropriate authority.
 - Existing Memory storage remains readable and unchanged.
 - Android and Windows packaging and existing API/MCP boundaries remain intact.

@@ -4,34 +4,39 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { validateProviderAdapter, createProviderRegistry, createModelRouter } = require('../src/services/provider-contract');
 
-function adapter(overrides = {}) {
+function adapter(id = 'test-provider') {
   return {
-    id: 'test-provider', name: 'Test provider', pricingTier: 'free',
-    models: [{ id: 'fast-model', pricingTier: 'free', capabilities: ['text'] }],
-    async generate() { return { text: 'ok' }; },
-    ...overrides
+    id, name: id, pricingTier: 'free',
+    models: [{ id: id + '-model', pricingTier: 'free', capabilities: ['text'] }],
+    async generate() { return { text: 'ok' }; }
   };
 }
 
 test('provider contract accepts only explicit free models and stable identifiers', () => {
   assert.equal(validateProviderAdapter(adapter()).id, 'test-provider');
-  assert.throws(() => validateProviderAdapter(adapter({ pricingTier: 'unknown' })), /explicitly free/);
-  assert.throws(() => validateProviderAdapter(adapter({ models: [{ id: 'paid-model', pricingTier: 'paid' }] })), /explicitly marked free/);
-  assert.throws(() => validateProviderAdapter(adapter({ id: 'Bad Provider' })), /stable lowercase/);
+  assert.throws(() => validateProviderAdapter({ ...adapter(), pricingTier: 'unknown' }), /explicitly free/);
+  assert.throws(() => validateProviderAdapter({ ...adapter(), models: [{ id: 'paid-model', pricingTier: 'paid' }] }), /explicitly marked free/);
+  assert.throws(() => validateProviderAdapter({ ...adapter(), id: 'Bad Provider' }), /stable lowercase/);
 });
 
 test('registry rejects duplicate adapters and exposes metadata without credentials', () => {
   const registry = createProviderRegistry();
   registry.register(adapter());
   assert.throws(() => registry.register(adapter()), /already registered/);
-  assert.deepEqual(registry.list()[0].models.map((model) => model.id), ['fast-model']);
+  assert.deepEqual(registry.list()[0].models.map((model) => model.id), ['test-provider-model']);
   assert.equal(Object.hasOwn(registry.describe('test-provider'), 'apiKey'), false);
 });
 
-test('router selects a free fallback and never selects an unregistered or paid model', () => {
+test('router selects free primary and fallback models, never unregistered or paid models', () => {
   const registry = createProviderRegistry();
-  registry.register(adapter());
-  const router = createModelRouter({ registry, routes: { general: { providerId: 'missing', modelId: 'x' } }, fallbacks: { general: [{ providerId: 'test-provider', modelId: 'fast-model' }] } });
-  assert.equal(router.select({ taskType: 'general' }).modelId, 'fast-model');
+  registry.register(adapter('primary'));
+  registry.register(adapter('fallback'));
+  const router = createModelRouter({
+    registry,
+    routes: { general: { providerId: 'primary', modelId: 'primary-model' } },
+    fallbacks: { general: [{ providerId: 'fallback', modelId: 'fallback-model' }] }
+  });
+  assert.deepEqual(router.selectCandidates({ taskType: 'general' }).map((item) => item.providerId), ['primary', 'fallback']);
+  assert.equal(router.select({ taskType: 'general' }).modelId, 'primary-model');
   assert.equal(createModelRouter({ registry, routes: { general: 'missing' } }).select({ taskType: 'general' }), null);
 });
