@@ -28,7 +28,7 @@ async function main() {
   const baseUrl = process.env.ASTER_API_URL || 'http://127.0.0.1:8788';
   const api = createMcpApiClient({ baseUrl, token });
 
-  const server = new McpServer({ name: 'aster-local', version: '1.1.8' });
+  const server = new McpServer({ name: 'aster-local', version: '1.1.9' });
   const output = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
   const failure = (error) => ({ content: [{ type: 'text', text: String(error?.message || 'Aster request failed.').slice(0, 500) }], isError: true });
   const readAnnotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -51,6 +51,12 @@ async function main() {
     author: z.object({ name: z.string().min(1).max(256), url: z.string().url().optional(), icon_url: z.string().url().optional() }).optional(),
     fields: z.array(z.object({ name: z.string().min(1).max(256), value: z.string().min(1).max(1024), inline: z.boolean().optional() })).max(10).optional()
   });
+  registerRead('aster_memory_status', 'Read the local Memory catalogue status and protected core-memory status.', z.object({}), () => '/api/v1/memory/status');
+  registerRead('aster_search_server_memory', 'Search curated Memory records belonging to one allowlisted server only.', z.object({ guildId: id, query: z.string().min(1).max(200) }), (a) => '/api/v1/memory/search?guildId=' + a.guildId + '&q=' + encodeURIComponent(a.query));
+  registerRead('aster_get_server_event_history', 'Read chronological server events captured by Aster or detected during snapshot reconciliation.', z.object({ guildId: id, type: z.string().max(80).optional(), limit: z.number().int().min(1).max(500).optional(), before: z.string().datetime().optional() }), (a) => '/api/v1/guilds/' + a.guildId + '/memory/events?limit=' + (a.limit || 100) + (a.type ? '&type=' + encodeURIComponent(a.type) : '') + (a.before ? '&before=' + encodeURIComponent(a.before) : ''));
+  registerRead('aster_search_server_messages', 'Search captured message transcript revisions within one allowlisted server and optional channel.', z.object({ guildId: id, query: z.string().min(1).max(200), channelId: id.optional(), limit: z.number().int().min(1).max(500).optional() }), (a) => '/api/v1/guilds/' + a.guildId + '/memory/messages/search?q=' + encodeURIComponent(a.query) + '&limit=' + (a.limit || 100) + (a.channelId ? '&channelId=' + a.channelId : ''));
+  registerRead('aster_get_server_message_archive', 'Read message transcript revisions and deletion markers captured while Aster was online. Deleted message events do not guarantee deleted content was available.', z.object({ guildId: id, channelId: id.optional(), messageId: id.optional(), limit: z.number().int().min(1).max(500).optional() }), (a) => '/api/v1/guilds/' + a.guildId + '/memory/messages?limit=' + (a.limit || 100) + (a.channelId ? '&channelId=' + a.channelId : '') + (a.messageId ? '&messageId=' + a.messageId : ''));
+  registerRead('aster_get_server_snapshot', 'Read Aster’s latest point-in-time snapshot of an allowlisted server.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/memory/snapshot');
   registerRead('aster_health', 'Read Aster API and Gateway health.', z.object({}), () => '/api/v1/health');
   registerRead('aster_get_status', 'Read Aster runtime status without private message content.', z.object({}), () => '/api/v1/status');
   registerRead('aster_discord_status', 'Read Discord Gateway connection status.', z.object({}), () => '/api/v1/discord/status');

@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.1.8: API and MCP hardening
+// 1.1.9: persistent Memory and server historian
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 32
-        versionName = "1.1.8"
+        versionCode = 33
+        versionName = "1.1.9"
     }
 
     signingConfigs {

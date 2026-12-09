@@ -256,3 +256,8 @@ The Windows desktop Companion can optionally remain in the system tray when its 
 - REST API reports Discord rate limits and upstream service failures with appropriate status codes.
 - Android Companion version: **1.1.8** (version code **32**).
 - See [Aster 1.1.8 release notes](docs/ASTER-1.1.8.md).
+
+
+## Aster 1.1.9 — Memory, Storage and Server Historian
+
+Aster now initialises a private local `Memory/` directory before accepting Discord events. Protected core identity, authority and security instructions load at boot. Curated Markdown records have stable IDs, scope, provenance and revisions; high-volume server events and message revisions are stored in append-only JSONL archives nested inside each server's own folder. Startup snapshots compare guild metadata, channels, roles, emojis and stickers against the previous snapshot. New REST and MCP read tools expose allowlisted server memory and archive history. Android/Termux and Windows backups include Memory. Cloud sync and AI provider calls remain deferred. See [Aster 1.1.9 release notes](docs/ASTER-1.1.9.md) for coverage limits, required Discord intents and privacy notes.

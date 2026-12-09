@@ -14,7 +14,7 @@ const openApiDocument = {
   openapi: '3.1.0',
   info: {
     title: 'Aster Local API',
-    version: '1.1.8',
+    version: '1.1.9',
     description: 'Loopback-only API for Aster. Discord writes create pending proposals and require explicit approval in Aster Companion. No API or MCP write tool executes a Discord mutation directly.'
   },
   servers: [{ url: 'http://127.0.0.1:8788', description: 'Local device only; never expose this listener to a LAN or public network.' }],
@@ -149,6 +149,12 @@ const openApiDocument = {
         parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'channelId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
         responses: { '200': ok('Active threads') } }
     },
+    '/api/v1/memory/status': { get: { tags: ['Memory'], summary: 'Read local Memory status and protected core-file inventory', 'x-required-scope': 'read', responses: { '200': ok('Memory status') } } },
+    '/api/v1/memory/search': { get: { tags: ['Memory'], summary: 'Search curated records inside one allowlisted server scope', 'x-required-scope': 'read', parameters: [{ name: 'guildId', in: 'query', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'q', in: 'query', required: true, schema: { type: 'string', maxLength: 200 } }], responses: { '200': ok('Memory search results') } } },
+    '/api/v1/guilds/{guildId}/memory/events': { get: { tags: ['Memory'], summary: 'Read persistent chronological server event history', 'x-required-scope': 'read', parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'type', in: 'query', schema: { type: 'string' } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 500 } }, { name: 'before', in: 'query', schema: { type: 'string', format: 'date-time' } }], responses: { '200': ok('Server events') } } },
+    '/api/v1/guilds/{guildId}/memory/messages': { get: { tags: ['Memory'], summary: 'Read message transcript revisions and deletion markers', 'x-required-scope': 'read', parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'channelId', in: 'query', schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'messageId', in: 'query', schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 500 } }], responses: { '200': ok('Message archive') } } },
+    '/api/v1/guilds/{guildId}/memory/messages/search': { get: { tags: ['Memory'], summary: 'Search archived message text within one allowlisted server', 'x-required-scope': 'read', parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'q', in: 'query', required: true, schema: { type: 'string', maxLength: 200 } }, { name: 'channelId', in: 'query', schema: { '$ref': '#/components/schemas/Snowflake' } }], responses: { '200': ok('Matching archived messages') } } },
+    '/api/v1/guilds/{guildId}/memory/snapshot': { get: { tags: ['Memory'], summary: 'Read the latest saved server structure snapshot', 'x-required-scope': 'read', parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }], responses: { '200': ok('Server snapshot') } } },
     '/api/v1/activity': { get: { tags: ['Status'], summary: 'Privacy-limited activity summary without message bodies', 'x-required-scope': 'read', responses: { '200': ok('Activity summary') } } },
     '/api/v1/capabilities': { get: { tags: ['Status'], summary: 'Available API capabilities and write approval rules', 'x-required-scope': 'read', responses: { '200': ok('Capabilities') } } },
     '/api/v1/actions/audit': { get: { tags: ['Actions'], summary: 'Read redacted in-memory action audit metadata', 'x-required-scope': 'review', responses: { '200': ok('Audit metadata') } } },

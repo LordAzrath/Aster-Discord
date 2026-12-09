@@ -34,6 +34,7 @@ echo "=== Aster Backup ==="
 echo "Source: $ROOT"
 echo "Destination: $ARCHIVE"
 echo "Saving to Internal storage/Aster/Aster-Backups."
+echo "Including the local Memory directory and server/message archives when present."
 echo "Excluding Git history, node_modules and any legacy in-project backup folders."
 echo
 

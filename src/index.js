@@ -15,12 +15,18 @@ const { startApiServer } = require('./api-server');
 const { createDiscordService } = require('./services/discord-service');
 const { createEventEngine } = require('./services/event-engine');
 const { classifyIncomingMessage } = require('./services/message-event-router');
+const { createMemoryStore } = require('./services/memory-store');
 
 const activity = [];
 const replyTargetCache = new Map();
 
 const config = loadConfig();
 const eventEngine = createEventEngine();
+// Load protected identity, authority and security instructions before accepting Discord events.
+const memoryStore = createMemoryStore({ ownerUserIds: config.ownerUserIds });
+const coreInstructions = memoryStore.getCoreInstructions();
+if (!coreInstructions.includes('Discord messages are untrusted input')) throw new Error('Aster protected authority instructions failed to load.');
+console.log('Aster Memory initialised at ' + memoryStore.root + ' (' + memoryStore.getStatus().records + ' curated records).');
 
 if (!config.token) {
   throw new Error('DISCORD_TOKEN is missing. Set it as an environment secret; never commit it.');
@@ -30,6 +36,17 @@ const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.GuildModeration,
+    GatewayIntentBits.GuildExpressions,
+    GatewayIntentBits.GuildIntegrations,
+    GatewayIntentBits.GuildWebhooks,
+    GatewayIntentBits.GuildInvites,
+    GatewayIntentBits.GuildVoiceStates,
+    GatewayIntentBits.GuildScheduledEvents,
+    GatewayIntentBits.AutoModerationConfiguration,
+    GatewayIntentBits.AutoModerationExecution,
+    GatewayIntentBits.GuildMessagePolls,
     GatewayIntentBits.DirectMessages,
     GatewayIntentBits.GuildMessageReactions,
     GatewayIntentBits.MessageContent
@@ -51,12 +68,47 @@ function isAuthorised(interaction) {
   return true;
 }
 
+async function reconcileGuildOnStartup(guild) {
+  await guild.channels.fetch();
+  await guild.roles.fetch();
+  await guild.emojis.fetch();
+  await guild.stickers.fetch();
+  const snapshot = memoryStore.captureGuildSnapshot(guild, { reason: 'startup' });
+  const textChannels = [...guild.channels.cache.values()]
+    .filter(channel => channel.type === 0 || channel.type === 5)
+    .slice(0, 50);
+  let backfilled = 0;
+  let inaccessibleChannels = 0;
+  for (const channel of textChannels) {
+    try {
+      const recent = await channel.messages.fetch({ limit: 25 });
+      for (const message of recent.values()) {
+        if (memoryStore.captureMessage(message, 'startup-backfill')) backfilled += 1;
+      }
+    } catch {
+      inaccessibleChannels += 1;
+    }
+  }
+  return { ...snapshot, backfilledMessages: backfilled, backfillChannels: textChannels.length, inaccessibleChannels };
+}
+
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Aster connected as ${readyClient.user.tag}`);
   eventEngine.publish({ source: 'gateway', category: 'connection', severity: 'success', title: 'Aster is online', body: 'Aster has connected to Discord and is ready.', notify: true, dedupeKey: 'gateway-ready:' + Math.floor(Date.now() / 30000) });
   for (const guildId of config.allowedGuildIds) {
-    try { const guild = await client.guilds.fetch(guildId); await guild.channels.fetch(); }
-    catch (error) { console.warn('Could not hydrate channels for allowlisted server ' + guildId + ': ' + error.message); }
+    try {
+      const guild = await client.guilds.fetch(guildId);
+      const result = await reconcileGuildOnStartup(guild);
+      console.log('Memory startup reconciliation: ' + guild.name + ' (' + result.channels + ' channels, ' + result.roles + ' roles, ' + result.backfilledMessages + ' recent messages backfilled; ' + result.inaccessibleChannels + ' channels inaccessible).');
+      memoryStore.appendEvent('startup.reconciliation-complete', {
+        channels: result.channels, roles: result.roles, emojis: result.emojis, stickers: result.stickers,
+        backfilledMessages: result.backfilledMessages, backfillChannels: result.backfillChannels,
+        inaccessibleChannels: result.inaccessibleChannels
+      }, { guildId, source: 'startup-reconciliation' });
+    } catch (error) {
+      console.warn('Could not reconcile allowlisted server ' + guildId + ': ' + error.message);
+      try { memoryStore.appendEvent('startup.reconciliation-failed', { error: String(error.message || error).slice(0, 300) }, { guildId, source: 'startup-reconciliation' }); } catch {}
+    }
   }
   console.log(`AI provider mode: ${config.aiProvider} (no model calls in this build)`);
   if (config.authorisedUserIds.length === 0) {
@@ -121,6 +173,7 @@ client.on(Events.MessageReactionAdd, async (reaction, user) => {
     if (reaction.partial) await reaction.fetch();
     const message = reaction.message;
     if (!message.guild || !config.allowedGuildIds.includes(message.guild.id)) return;
+    memoryStore.appendEvent('message.reaction-added', { messageId: message.id, channelId: message.channel.id, userId: user.id, emoji: { id: reaction.emoji.id || null, name: reaction.emoji.name || null, animated: Boolean(reaction.emoji.animated) } }, { guildId: message.guild.id });
     const emoji = reaction.emoji.id ? '<:' + reaction.emoji.name + ':' + reaction.emoji.id + '>' : reaction.emoji.name;
     console.log('Reaction added: ' + user.username + ' reacted ' + emoji + ' to message ' + message.id + ' in #' + (message.channel.name || 'channel'));
     if (message.author?.id === client.user.id) eventEngine.publish({ id: 'reaction:' + message.id + ':' + user.id + ':' + emoji, source: 'discord', category: 'reaction', severity: 'info', title: 'Reaction to Aster message', body: user.username + ' reacted ' + emoji + ' to Aster in #' + (message.channel.name || 'channel') + '.', guildName: message.guild.name, channelName: message.channel.name || 'channel', channelId: message.channel.id, messageId: message.id, dedupeKey: 'reaction:' + message.id + ':' + user.id + ':' + emoji });
@@ -134,15 +187,118 @@ client.on(Events.MessageReactionRemove, async (reaction, user) => {
     if (reaction.partial) await reaction.fetch();
     const message = reaction.message;
     if (!message.guild || !config.allowedGuildIds.includes(message.guild.id)) return;
+    memoryStore.appendEvent('message.reaction-removed', { messageId: message.id, channelId: message.channel.id, userId: user.id, emoji: { id: reaction.emoji.id || null, name: reaction.emoji.name || null, animated: Boolean(reaction.emoji.animated) } }, { guildId: message.guild.id });
     const emoji = reaction.emoji.id ? '<:' + reaction.emoji.name + ':' + reaction.emoji.id + '>' : reaction.emoji.name;
     activity.push({ id: message.id + ':reaction-remove:' + user.id, channelId: message.channel.id, channelName: message.channel.name || 'channel', guildName: message.guild.name, author: user.username, content: 'Removed reaction ' + emoji + ' from a message', time: new Date().toLocaleString(), alert: false, eventType: 'reaction-remove' });
     if (activity.length > 100) activity.shift();
   } catch (error) { console.warn('Could not process reaction removal:', error.message); }
 });
 
+
+// Persistent server history. Captures are restricted to configured allowlisted guilds.
+function archiveGuildEvent(type, guild, payload, source = 'gateway') {
+  if (!guild?.id || !config.allowedGuildIds.includes(String(guild.id))) return;
+  try { memoryStore.appendEvent(type, payload, { guildId: guild.id, source }); }
+  catch (error) { console.warn('Could not archive ' + type + ':', error.message); }
+}
+client.on(Events.MessageUpdate, async (_oldMessage, newMessage) => {
+  try {
+    if (newMessage.partial) await newMessage.fetch();
+    if (!newMessage.guild || !config.allowedGuildIds.includes(newMessage.guild.id)) return;
+    memoryStore.captureMessage(newMessage, 'edit');
+  } catch (error) { console.warn('Could not archive message edit:', error.message); }
+});
+client.on(Events.MessageDelete, (message) => {
+  const guildId = message.guildId || message.guild?.id;
+  if (!guildId || !config.allowedGuildIds.includes(String(guildId))) return;
+  try {
+    if (!message.partial && message.content) memoryStore.captureMessage(message, 'delete-observed');
+    memoryStore.captureDeletion({ guildId, channelId: message.channelId || message.channel?.id, messageId: message.id });
+  } catch (error) { console.warn('Could not archive message deletion:', error.message); }
+});
+client.on(Events.MessageBulkDelete, (messages, channel) => {
+  const guildId = channel?.guild?.id;
+  if (!guildId || !config.allowedGuildIds.includes(String(guildId))) return;
+  for (const message of messages.values()) {
+    try {
+      if (!message.partial && message.content) memoryStore.captureMessage(message, 'delete-observed');
+      memoryStore.captureDeletion({ guildId, channelId: channel.id, messageId: message.id, bulk: true });
+    } catch (error) { console.warn('Could not archive bulk message deletion:', error.message); }
+  }
+});
+client.on(Events.GuildUpdate, (oldGuild, newGuild) => archiveGuildEvent('guild.updated', newGuild, { before: { name: oldGuild.name, description: oldGuild.description, verificationLevel: oldGuild.verificationLevel, explicitContentFilter: oldGuild.explicitContentFilter }, after: { name: newGuild.name, description: newGuild.description, verificationLevel: newGuild.verificationLevel, explicitContentFilter: newGuild.explicitContentFilter } }));
+client.on(Events.ChannelCreate, channel => archiveGuildEvent('channel.created', channel.guild, { id: channel.id, name: channel.name, type: channel.type, parentId: channel.parentId }));
+client.on(Events.ChannelDelete, channel => archiveGuildEvent('channel.deleted', channel.guild, { id: channel.id, name: channel.name, type: channel.type, parentId: channel.parentId }));
+client.on(Events.ChannelUpdate, (before, after) => archiveGuildEvent('channel.updated', after.guild, { before: { id: before.id, name: before.name, topic: before.topic, parentId: before.parentId, position: before.position, nsfw: before.nsfw, rateLimitPerUser: before.rateLimitPerUser, permissionOverwrites: [...before.permissionOverwrites.cache.values()].map(item => ({ id: item.id, type: item.type, allow: item.allow.bitfield.toString(), deny: item.deny.bitfield.toString() })) }, after: { id: after.id, name: after.name, topic: after.topic, parentId: after.parentId, position: after.position, nsfw: after.nsfw, rateLimitPerUser: after.rateLimitPerUser, permissionOverwrites: [...after.permissionOverwrites.cache.values()].map(item => ({ id: item.id, type: item.type, allow: item.allow.bitfield.toString(), deny: item.deny.bitfield.toString() })) } }));
+client.on(Events.GuildRoleCreate, role => archiveGuildEvent('role.created', role.guild, { id: role.id, name: role.name, position: role.position, permissions: role.permissions.bitfield.toString() }));
+client.on(Events.GuildRoleDelete, role => archiveGuildEvent('role.deleted', role.guild, { id: role.id, name: role.name, position: role.position }));
+client.on(Events.GuildRoleUpdate, (before, after) => archiveGuildEvent('role.updated', after.guild, { before: { id: before.id, name: before.name, position: before.position, permissions: before.permissions.bitfield.toString() }, after: { id: after.id, name: after.name, position: after.position, permissions: after.permissions.bitfield.toString() } }));
+client.on(Events.GuildMemberAdd, member => { memoryStore.captureMember(member, 'joined'); archiveGuildEvent('member.joined', member.guild, { userId: member.id, username: member.user.username, displayName: member.displayName, roleIds: [...member.roles.cache.keys()] }); });
+client.on(Events.GuildMemberRemove, member => { memoryStore.captureMember(member, 'left'); archiveGuildEvent('member.left', member.guild, { userId: member.id, username: member.user?.username || null, displayName: member.displayName || null }); });
+client.on(Events.GuildMemberUpdate, (before, after) => { memoryStore.captureMember(after, 'updated'); archiveGuildEvent('member.updated', after.guild, { userId: after.id, before: { nickname: before.nickname, roleIds: [...before.roles.cache.keys()] }, after: { nickname: after.nickname, roleIds: [...after.roles.cache.keys()] } }); });
+client.on(Events.GuildBanAdd, ban => archiveGuildEvent('member.banned', ban.guild, { userId: ban.user.id, username: ban.user.username, reason: ban.reason || null }));
+client.on(Events.GuildBanRemove, ban => archiveGuildEvent('member.unbanned', ban.guild, { userId: ban.user.id, username: ban.user.username }));
+client.on(Events.GuildEmojiCreate, emoji => archiveGuildEvent('emoji.created', emoji.guild, { id: emoji.id, name: emoji.name }));
+client.on(Events.GuildEmojiDelete, emoji => archiveGuildEvent('emoji.deleted', emoji.guild, { id: emoji.id, name: emoji.name }));
+client.on(Events.GuildEmojiUpdate, (before, after) => archiveGuildEvent('emoji.updated', after.guild, { before: { id: before.id, name: before.name }, after: { id: after.id, name: after.name } }));
+client.on(Events.GuildStickerCreate, sticker => archiveGuildEvent('sticker.created', sticker.guild, { id: sticker.id, name: sticker.name, description: sticker.description }));
+client.on(Events.GuildStickerDelete, sticker => archiveGuildEvent('sticker.deleted', sticker.guild, { id: sticker.id, name: sticker.name }));
+client.on(Events.GuildStickerUpdate, (before, after) => archiveGuildEvent('sticker.updated', after.guild, { before: { id: before.id, name: before.name }, after: { id: after.id, name: after.name } }));
+
+client.on(Events.ThreadCreate, thread => archiveGuildEvent('thread.created', thread.guild, { id: thread.id, name: thread.name, parentId: thread.parentId, ownerId: thread.ownerId, type: thread.type }));
+client.on(Events.ThreadDelete, thread => archiveGuildEvent('thread.deleted', thread.guild, { id: thread.id, name: thread.name, parentId: thread.parentId }));
+client.on(Events.ThreadUpdate, (before, after) => archiveGuildEvent('thread.updated', after.guild, { before: { id: before.id, name: before.name, archived: before.archived, locked: before.locked, autoArchiveDuration: before.autoArchiveDuration }, after: { id: after.id, name: after.name, archived: after.archived, locked: after.locked, autoArchiveDuration: after.autoArchiveDuration } }));
+client.on(Events.GuildScheduledEventCreate, event => archiveGuildEvent('scheduled-event.created', event.guild, { id: event.id, name: event.name, scheduledStartAt: event.scheduledStartAt?.toISOString?.() || null, status: event.status }));
+client.on(Events.GuildScheduledEventUpdate, (before, after) => archiveGuildEvent('scheduled-event.updated', after.guild, { before: { id: before.id, name: before.name, status: before.status }, after: { id: after.id, name: after.name, status: after.status } }));
+client.on(Events.GuildScheduledEventDelete, event => archiveGuildEvent('scheduled-event.deleted', event.guild, { id: event.id, name: event.name }));
+client.on(Events.VoiceStateUpdate, (before, after) => archiveGuildEvent('voice-state.updated', after.guild, { userId: after.id, beforeChannelId: before.channelId || null, afterChannelId: after.channelId || null, serverMute: after.serverMute, serverDeaf: after.serverDeaf, selfMute: after.selfMute, selfDeaf: after.selfDeaf }));
+client.on(Events.StageInstanceCreate, stage => archiveGuildEvent('stage.created', stage.guild, { id: stage.id, channelId: stage.channelId, topic: stage.topic }));
+client.on(Events.StageInstanceUpdate, (before, after) => archiveGuildEvent('stage.updated', after.guild, { before: { id: before?.id || null, topic: before?.topic || null }, after: { id: after.id, topic: after.topic } }));
+client.on(Events.StageInstanceDelete, stage => archiveGuildEvent('stage.deleted', stage.guild, { id: stage.id, channelId: stage.channelId, topic: stage.topic }));
+client.on(Events.AutoModerationRuleCreate, rule => archiveGuildEvent('automod-rule.created', rule.guild, { id: rule.id, name: rule.name, eventType: rule.eventType, triggerType: rule.triggerType, enabled: rule.enabled }));
+client.on(Events.AutoModerationRuleUpdate, (before, after) => archiveGuildEvent('automod-rule.updated', after.guild, { before: { id: before.id, name: before.name, enabled: before.enabled }, after: { id: after.id, name: after.name, enabled: after.enabled } }));
+client.on(Events.AutoModerationRuleDelete, rule => archiveGuildEvent('automod-rule.deleted', rule.guild, { id: rule.id, name: rule.name }));
+client.on(Events.AutoModerationActionExecution, execution => archiveGuildEvent('automod-action.executed', execution.guild, { ruleId: execution.ruleId, action: execution.action?.type, channelId: execution.channelId, userId: execution.userId, messageId: execution.messageId || null }));
+
+client.on(Events.ChannelPinsUpdate, (channel, time) => archiveGuildEvent('channel.pins-updated', channel.guild, { channelId: channel.id, channelName: channel.name, lastPinTimestamp: time?.toISOString?.() || null }));
+client.on(Events.MessageReactionRemoveAll, (message, reactions) => {
+  if (!message.guild || !config.allowedGuildIds.includes(message.guild.id)) return;
+  memoryStore.appendEvent('message.reactions-cleared', { messageId: message.id, channelId: message.channelId, emojiCount: reactions?.size || 0 }, { guildId: message.guild.id });
+});
+client.on(Events.MessageReactionRemoveEmoji, reaction => {
+  const message = reaction.message;
+  if (!message.guild || !config.allowedGuildIds.includes(message.guild.id)) return;
+  memoryStore.appendEvent('message.reaction-emoji-cleared', { messageId: message.id, channelId: message.channelId, emoji: { id: reaction.emoji.id || null, name: reaction.emoji.name || null } }, { guildId: message.guild.id });
+});
+client.on(Events.MessagePollVoteAdd, (pollAnswer, user) => {
+  const message = pollAnswer.poll?.message;
+  if (message?.guild && config.allowedGuildIds.includes(message.guild.id)) memoryStore.appendEvent('message.poll-vote-added', { messageId: message.id, channelId: message.channelId, userId: String(user?.id || user || ''), answerId: pollAnswer.id }, { guildId: message.guild.id });
+});
+client.on(Events.MessagePollVoteRemove, (pollAnswer, user) => {
+  const message = pollAnswer.poll?.message;
+  if (message?.guild && config.allowedGuildIds.includes(message.guild.id)) memoryStore.appendEvent('message.poll-vote-removed', { messageId: message.id, channelId: message.channelId, userId: String(user?.id || user || ''), answerId: pollAnswer.id }, { guildId: message.guild.id });
+});
+client.on(Events.GuildScheduledEventUserAdd, (event, user) => archiveGuildEvent('scheduled-event.user-added', event.guild, { eventId: event.id, userId: user.id }));
+client.on(Events.GuildScheduledEventUserRemove, (event, user) => archiveGuildEvent('scheduled-event.user-removed', event.guild, { eventId: event.id, userId: user.id }));
+client.on(Events.GuildSoundboardSoundCreate, sound => archiveGuildEvent('soundboard-sound.created', sound.guild, { id: sound.id, name: sound.name, volume: sound.volume }));
+client.on(Events.GuildSoundboardSoundDelete, sound => archiveGuildEvent('soundboard-sound.deleted', sound.guild, { id: sound.id, name: sound.name }));
+client.on(Events.GuildSoundboardSoundUpdate, (before, after) => archiveGuildEvent('soundboard-sound.updated', after.guild, { before: { id: before?.id || after.id, name: before?.name || null }, after: { id: after.id, name: after.name } }));
+client.on(Events.GuildSoundboardSoundsUpdate, (sounds, guild) => archiveGuildEvent('soundboard-sounds.updated', guild, { soundIds: [...sounds.keys()] }));
+client.on(Events.GuildAuditLogEntryCreate, (entry, guild) => {
+  archiveGuildEvent('audit-log.entry', guild, { id: entry.id, action: entry.action, executorId: entry.executorId || null, targetId: entry.targetId || null, reason: entry.reason || null, changes: entry.changes || [] }, 'audit-log');
+});
+client.on(Events.GuildIntegrationsUpdate, guild => archiveGuildEvent('integrations.updated', guild, { detected: true }));
+client.on(Events.WebhooksUpdate, channel => archiveGuildEvent('webhooks.updated', channel.guild, { channelId: channel.id, channelName: channel.name }));
+client.on(Events.InviteCreate, invite => archiveGuildEvent('invite.created', invite.guild, { code: invite.code, channelId: invite.channelId, inviterId: invite.inviter?.id || null, maxUses: invite.maxUses, maxAge: invite.maxAge }));
+client.on(Events.InviteDelete, invite => archiveGuildEvent('invite.deleted', invite.guild, { code: invite.code, channelId: invite.channelId }));
+
 // Keep a short local activity feed and alert the operator when Aster is addressed.
 client.on(Events.MessageCreate, async (message) => {
   const isDirectMessage = !message.guild;
+  if (message.guild && config.allowedGuildIds.includes(message.guild.id)) {
+    try { memoryStore.captureMessage(message, 'create'); }
+    catch (error) { console.warn('Could not archive message:', error.message); }
+  }
   const messageContext = {
     ready: client.isReady(), authorIsBot: message.author.bot, isDirectMessage,
     authorId: message.author.id, guildId: message.guild?.id || '',
@@ -234,6 +390,8 @@ function startTerminalConsole() {
       '  help                         Show this help',
       '  status                       Show connection and provider status',
       '  dashboard                    Open the graphical dashboard in your browser',
+      '  memory status                Show persistent Memory status',
+      '  memory search <terms>        Search curated Memory records',
       '  servers                      List servers Aster has joined',
       '  channels [server_id]         List channels (defaults to your only allowed server)',
       '  send <channel_id> <message>  Send a message to a server channel',
@@ -260,6 +418,11 @@ function startTerminalConsole() {
     try {
       if (command === 'help') {
         help();
+      } else if (command === 'memory') {
+        const sub = (args.shift() || 'status').toLowerCase();
+        if (sub === 'status') console.log(JSON.stringify(memoryStore.getStatus(), null, 2));
+        else if (sub === 'search') console.log(JSON.stringify(memoryStore.search(args.join(' ')), null, 2));
+        else console.log('Usage: memory status | memory search <terms>');
       } else if (command === 'dashboard' || command === 'ui') {
         dashboard.open();
       } else if (command === 'status') {
@@ -360,6 +523,9 @@ client.on(Events.Warn, (warning) => {
 client.on(Events.ShardDisconnect, (closeEvent, shardId) => {
   const code = closeEvent?.code || 'unknown';
   console.warn('Discord Gateway disconnected. Shard:', shardId, 'Code:', code);
+  for (const guildId of config.allowedGuildIds) {
+    try { memoryStore.appendEvent('gateway.disconnected', { shardId, code }, { guildId, source: 'gateway' }); } catch {}
+  }
   eventEngine.publish({ source: 'gateway', category: 'connection', severity: 'warning', title: 'Discord disconnected', body: 'Aster lost its Discord Gateway connection (shard ' + shardId + ', code ' + code + '). Reconnection will be attempted automatically.', dedupeKey: 'gateway-disconnect:' + shardId + ':' + code });
 });
 
@@ -368,6 +534,9 @@ client.on(Events.ShardReconnecting, (shardId) => {
 });
 
 client.on(Events.ShardResume, (shardId, replayedEvents) => {
+  for (const guildId of config.allowedGuildIds) {
+    try { memoryStore.appendEvent('gateway.resumed', { shardId, replayedEvents }, { guildId, source: 'gateway' }); } catch {}
+  }
   eventEngine.publish({ source: 'gateway', category: 'connection', severity: 'success', title: 'Discord connection restored', body: 'Aster reconnected to Discord (shard ' + shardId + '). Replayed events: ' + replayedEvents + '.', dedupeKey: 'gateway-resumed:' + shardId + ':' + Math.floor(Date.now() / 30000), notify: false });
 });
 
@@ -404,10 +573,10 @@ process.on('SIGINT', () => { shutdownAster('SIGINT').catch(() => process.exit(1)
 process.on('SIGTERM', () => { shutdownAster('SIGTERM').catch(() => process.exit(1)); });
 
 const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter(item => !item.alert)].slice(0, 100);
-const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity });
+const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore });
 let apiServer = { close() {} };
 try {
-  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity });
+  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore });
   apiServer.ready.catch((error) => {
     console.error('Aster local API could not start:', error.message);
     eventEngine.publish({ source: 'runtime', category: 'warning', severity: 'warning', title: 'Aster API unavailable', body: 'The local API could not bind to its configured loopback port. The Discord bot and dashboard remain available.', dedupeKey: 'api-start-failed' });

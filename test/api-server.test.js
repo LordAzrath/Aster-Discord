@@ -4,6 +4,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createMemoryStore } = require('../src/services/memory-store');
 const { startApiServer } = require('../src/api-server');
 
 const MCP_TOKEN = 'a'.repeat(64);
@@ -31,6 +35,11 @@ const ROLE_ID = '56789012345678901';
   };
 function harness() {
   const calls = [];
+  const memoryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-api-memory-'));
+  const memoryStore = createMemoryStore({ root: memoryRoot, ownerUserIds: [MEMBER_ID] });
+  memoryStore.createRecord({ id: 'server-welcome', scope: 'server', guildId: GUILD_ID, title: 'Welcome', body: 'Welcome to the community server.' }, MEMBER_ID);
+  memoryStore.appendEvent('channel.created', { channelId: CHANNEL_ID, name: 'general' }, { guildId: GUILD_ID });
+  memoryStore.captureMessage({ id: MESSAGE_ID, guildId: GUILD_ID, channelId: CHANNEL_ID, content: 'Searchable archived message', author: { id: MEMBER_ID, username: 'test-user' }, attachments: new Map(), embeds: [] });
   const channel = {
     id: CHANNEL_ID, guildId: GUILD_ID, name: 'general', type: 0, parentId: null,
     permissionsFor: () => ({ has: () => true, bitfield: 1024n, toArray: () => ['ViewChannel'] }),
@@ -93,6 +102,7 @@ function harness() {
   const api = startApiServer({
     client, config: { allowedGuildIds: [GUILD_ID], aiProvider: 'mock' }, discordService,
     getActivity: () => [{ source: 'discord', category: 'mention', severity: 'info', content: 'private body', time: '2026-12-08T00:00:00Z' }],
+    memoryStore,
     credentials: {
       mcp: { token: MCP_TOKEN, scopes: ['read', 'propose'] },
       rest: { token: REST_TOKEN, scopes: ['read', 'propose'] },
@@ -101,25 +111,42 @@ function harness() {
     },
     port: 0
   });
-  return { api, calls };
+  return { api, calls, memoryStore, memoryRoot };
 }
 
 async function setup(t) {
   const h = harness();
   const address = await h.api.ready;
   const base = 'http://127.0.0.1:' + address.port;
-  t.after(() => h.api.close());
+  t.after(() => { h.api.close(); fs.rmSync(h.memoryRoot, { recursive: true, force: true }); });
   return { ...h, base, mcp: { Authorization: 'Bearer ' + MCP_TOKEN }, rest: { Authorization: 'Bearer ' + REST_TOKEN }, companion: { Authorization: 'Bearer ' + COMPANION_TOKEN }, windowsCompanion: { Authorization: 'Bearer ' + WINDOWS_COMPANION_TOKEN } };
 }
+
+
+test('Memory REST routes expose only allowlisted server-scoped archive data', async (t) => {
+  const h = await setup(t);
+  const status = await fetch(h.base + '/api/v1/memory/status', { headers: h.mcp });
+  assert.equal(status.status, 200);
+  assert.equal((await status.json()).enabled, true);
+  const memory = await fetch(h.base + '/api/v1/memory/search?guildId=' + GUILD_ID + '&q=community', { headers: h.mcp });
+  assert.equal(memory.status, 200);
+  assert.equal((await memory.json()).results[0].id, 'server-welcome');
+  const events = await fetch(h.base + '/api/v1/guilds/' + GUILD_ID + '/memory/events', { headers: h.mcp });
+  assert.equal((await events.json()).events[0].type, 'channel.created');
+  const messages = await fetch(h.base + '/api/v1/guilds/' + GUILD_ID + '/memory/messages/search?q=archived', { headers: h.mcp });
+  assert.equal((await messages.json()).results[0].messageId, MESSAGE_ID);
+  const denied = await fetch(h.base + '/api/v1/guilds/99999999999999999/memory/events', { headers: h.mcp });
+  assert.equal(denied.status, 404);
+});
 
 test('API requires a valid scoped bearer credential', async (t) => {
   const { base, mcp } = await setup(t);
   assert.equal((await fetch(base + '/api/v1/health')).status, 401);
   const health = await fetch(base + '/api/v1/health', { headers: mcp });
   assert.equal(health.status, 200);
-  assert.equal((await health.json()).api, '1.1.8');
+  assert.equal((await health.json()).api, '1.1.9');
   const status = await fetch(base + '/api/v1/status', { headers: mcp });
-  assert.equal((await status.json()).version, '1.1.8');
+  assert.equal((await status.json()).version, '1.1.9');
 });
 
 test('API serves OpenAPI and interactive docs without exposing credentials', async (t) => {
@@ -128,7 +155,7 @@ test('API serves OpenAPI and interactive docs without exposing credentials', asy
   assert.equal(schema.status, 200);
   const document = await schema.json();
   assert.equal(document.openapi, '3.1.0');
-  assert.equal(document.info.version, '1.1.8');
+  assert.equal(document.info.version, '1.1.9');
   assert.equal(JSON.stringify(document).includes(MCP_TOKEN), false);
   assert.equal((await fetch(base + '/docs')).status, 200);
   assert.equal((await fetch(base + '/docs/swagger-ui-bundle.js')).status, 200);

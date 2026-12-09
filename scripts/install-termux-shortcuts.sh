@@ -79,6 +79,7 @@ aster_dispatch() {
   if [[ "$command" == feature && "$sub_lower" == freeze ]]; then aster_maintenance; return; fi
   case "$command" in
     open) cd "$ASTER_ROOT" ;;
+    memory) node "$ASTER_ROOT/scripts/aster-memory.js" "$@" ;;
     backup|save|snapshot|archive|bkup) aster_backup ;;
     update|pull|sync) aster_update_code "$@" ;;
     run|launch) bash "$ASTER_ROOT/scripts/run-aster.sh" "$@" ;;
@@ -103,7 +104,7 @@ Aster() {
   if [ "$#" -eq 0 ]; then cd "$ASTER_ROOT"; return; fi
   cd "$ASTER_ROOT" || return 1
   if [[ "${1,,}" == help || "${1,,}" == --help || "${1,,}" == -h ]]; then
-    echo "Aster commands: Open, Update, Update App, App Update, Run, Start, Stop, Restart, Status, Logs, Dashboard, Diagnose, Health Checkup, Check, Maintenance, Reliability, Stability, Security, Feature Freeze, Backup, Back Up, Save, Snapshot, Archive, Bkup, Shortcuts, App Setup, Companion Setup, Boot Setup, Notifications Test"
+    echo "Aster commands: Open, Update, Update App, App Update, Run, Start, Stop, Restart, Status, Logs, Dashboard, Memory Status, Memory Reindex, Memory Search, Diagnose, Health Checkup, Check, Maintenance, Reliability, Stability, Security, Feature Freeze, Backup, Back Up, Save, Snapshot, Archive, Bkup, Shortcuts, App Setup, Companion Setup, Boot Setup, Notifications Test"
     echo "Backup synonyms: Aster Backup | Aster Back Up | Aster Save | Aster Snapshot | Aster Archive | Aster Bkup"
     echo "App updater synonyms: Aster Update App | Aster App Update | Update App | App Update"
     return
@@ -129,6 +130,7 @@ Restart() { aster_service restart; }
 Status() { aster_service status; }
 Logs() { aster_service logs; }
 Dashboard() { aster_service dashboard; }
+Memory() { node "$ASTER_ROOT/scripts/aster-memory.js" "$@"; }
 Diagnose() { bash "$ASTER_ROOT/scripts/aster-doctor.sh"; }
 Doctor() { Diagnose "$@"; }
 Health() { aster_health "$@"; }
@@ -165,6 +167,7 @@ restart() { Restart "$@"; }
 status() { Status "$@"; }
 logs() { Logs "$@"; }
 dashboard() { Dashboard "$@"; }
+memory() { Memory "$@"; }
 diagnose() { Diagnose "$@"; }
 doctor() { Doctor "$@"; }
 health() { Health "$@"; }

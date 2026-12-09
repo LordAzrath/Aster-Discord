@@ -30,3 +30,6 @@ runtime/
 # Windows desktop build output
 windows/bin/
 windows/obj/
+
+# Runtime Memory data is private and must never be committed
+Memory/
