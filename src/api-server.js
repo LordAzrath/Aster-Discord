@@ -108,7 +108,7 @@ function startApiServer({
 
   function status() {
     return {
-      name: 'Aster', version: '1.1.7', status: client.isReady() ? 'online' : 'offline',
+      name: 'Aster', version: '1.1.8', status: client.isReady() ? 'online' : 'offline',
       uptimeSeconds: Math.floor(process.uptime()), nodeVersion: process.version,
       provider: config.aiProvider || 'mock', aiEnabled: false, persistentMemoryEnabled: false,
       eventHealth: eventEngine?.getHealth?.() || null
@@ -434,7 +434,7 @@ function startApiServer({
 
     try {
       if (req.method === 'GET' && url.pathname === '/api/v1/health') {
-        return send(res, 200, { ok: true, api: '1.1.7', gatewayConnected: client.isReady(), uptimeSeconds: Math.floor(process.uptime()) });
+        return send(res, 200, { ok: true, api: '1.1.8', gatewayConnected: client.isReady(), uptimeSeconds: Math.floor(process.uptime()) });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/status') return send(res, 200, status());
       if (req.method === 'GET' && url.pathname === '/api/v1/discord/status') {
@@ -505,7 +505,7 @@ function startApiServer({
       if (req.method === 'GET' && url.pathname === '/api/v1/activity') return send(res, 200, activitySummary());
       if (req.method === 'GET' && url.pathname === '/api/v1/capabilities') {
         return send(res, 200, {
-          version: '1.1.7', transports: ['rest', 'mcp-stdio'],
+          version: '1.1.8', transports: ['rest', 'mcp-stdio'],
           reads: ['health', 'status', 'discord-status', 'guilds', 'guild-explorer', 'channels', 'channel-details', 'roles', 'emojis', 'stickers', 'channel-permissions', 'guild-member-by-id', 'enriched-message-history', 'single-message', 'active-threads', 'activity', 'capabilities'],
           memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
           writes: ['send-message', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message'],
