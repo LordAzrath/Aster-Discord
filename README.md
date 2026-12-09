@@ -27,7 +27,7 @@ Aster is an independent Discord bot and local control centre for Android and Win
 
 ## Install or update in Termux
 
-Clone the repository into `~/Aster`, install dependencies, configure `.env`, and deploy the slash commands once:
+Node.js **22.13 or newer** is required for the built-in SQLite Memory engine. Clone the repository into `~/Aster`, install dependencies, configure `.env`, and deploy the slash commands once:
 
 ```sh
 cd ~
