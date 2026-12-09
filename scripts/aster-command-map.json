@@ -16,8 +16,7 @@
         "project open",
         "enter project",
         "project enter",
-        "open aster",
-        "aster open"
+        "open aster"
       ]
     },
     {
@@ -35,7 +34,6 @@
         "back up",
         "up back",
         "save aster",
-        "aster save",
         "create backup",
         "backup create",
         "make backup",
@@ -96,18 +94,15 @@
       ],
       "orientations": [
         "run aster",
-        "aster run",
         "launch aster",
         "start bot",
         "bot start",
-        "bring aster online",
-        "aster online"
+        "bring aster online"
       ]
     },
     {
       "command": "start",
       "synonyms": [
-        "enable",
         "activate",
         "poweron",
         "beginservice",
@@ -174,7 +169,6 @@
       "orientations": [
         "service status",
         "status service",
-        "aster status",
         "status aster",
         "current status",
         "show status"
@@ -195,7 +189,6 @@
         "logs view",
         "show logs",
         "logs show",
-        "aster logs",
         "logs aster"
       ]
     },
@@ -234,7 +227,6 @@
         "run diagnostics",
         "diagnostics run",
         "check system",
-        "aster doctor",
         "doctor aster"
       ]
     },
@@ -275,9 +267,7 @@
         "full check",
         "check full",
         "verify aster",
-        "aster verify",
-        "run test suite",
-        "test suite run"
+        "run test suite"
       ]
     },
     {
@@ -317,7 +307,6 @@
         "widgetsetup"
       ],
       "orientations": [
-        "install shortcuts",
         "shortcuts install",
         "refresh shortcuts",
         "shortcuts refresh",
@@ -368,7 +357,6 @@
         "configure companion",
         "companion configure",
         "companion install",
-        "install companion",
         "termux integration",
         "integration termux"
       ]
@@ -408,13 +396,9 @@
       ],
       "orientations": [
         "notifications test",
-        "test notifications",
         "notification test",
-        "test notification",
         "alert test",
-        "test alert",
         "alerts test",
-        "test alerts",
         "notification check",
         "check notifications"
       ]
@@ -493,7 +477,6 @@
       "orientations": [
         "memory search",
         "search memory",
-        "find memory",
         "memory find",
         "lookup memory",
         "memory lookup"
@@ -512,7 +495,6 @@
         "memory events",
         "events memory",
         "event history",
-        "history events",
         "server events",
         "events server",
         "memory history"
@@ -531,7 +513,6 @@
         "memory messages",
         "messages memory",
         "message history",
-        "history messages",
         "message archive",
         "archive messages",
         "search messages",
@@ -568,7 +549,6 @@
         "manual"
       ],
       "orientations": [
-        "aster help",
         "help aster",
         "list commands",
         "commands list",
