@@ -10,7 +10,7 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, agentRuntime = null, agentConversationStore = null, toolRegistry = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, agentRuntime = null, agentConversationStore = null, toolRegistry = null, identityProfile = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -436,6 +436,40 @@ function startApiServer({
     }
 
     try {
+      const identityOwnerId = String(config.ownerUserIds?.[0] || '');
+      const identityCompanion = /^companion(?:Windows)?$/i.test(clientName);
+      const identityOwnerReady = /^\d{17,20}$/.test(identityOwnerId) && config.authorisedUserIds?.includes(identityOwnerId);
+      if (url.pathname.startsWith('/api/v1/identity/')) {
+        if (!identityProfile) return send(res, 503, { error: 'Identity controls are unavailable.' });
+        if (!identityCompanion || !identityOwnerReady) return send(res, 403, { error: 'Identity controls require an authenticated owner in Aster Companion.' });
+        if (req.method === 'GET' && url.pathname === '/api/v1/identity/status') {
+          return send(res, 200, { identity: identityProfile.getStatus() });
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v1/identity/server-profile') {
+          const guildId = String(url.searchParams.get('guildId') || '');
+          if (!/^\d{17,20}$/.test(guildId) || !config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+          return send(res, 200, { guildId, profile: identityProfile.getServerProfile(guildId) || { purpose: '', style: '' } });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/identity/mode') {
+          const body = await readBody(req);
+          const identity = identityProfile.setMode(String(body.mode || ''), { actorId: identityOwnerId });
+          return send(res, 200, { updated: true, identity });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/identity/server-profile') {
+          const body = await readBody(req);
+          const guildId = String(body.guildId || '');
+          if (!/^\d{17,20}$/.test(guildId) || !config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+          const result = identityProfile.setServerProfile(guildId, body.profile, { actorId: identityOwnerId });
+          return send(res, 200, result);
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/identity/server-profile/clear') {
+          const body = await readBody(req);
+          const guildId = String(body.guildId || '');
+          if (!/^\d{17,20}$/.test(guildId) || !config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+          return send(res, 200, identityProfile.clearServerProfile(guildId, { actorId: identityOwnerId }));
+        }
+        return send(res, 404, { error: 'Unknown identity endpoint.' });
+      }
       if (req.method === 'GET' && url.pathname === '/api/v1/agent/status') {
         return send(res, 200, {
           runtime: agentRuntime?.getStatus?.() || { enabled: false, mode: 'unavailable', modelCallsEnabled: false },
