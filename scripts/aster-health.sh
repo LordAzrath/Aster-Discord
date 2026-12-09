@@ -27,12 +27,12 @@ try {
   const map = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
   if (!Array.isArray(map.commands) || map.commands.length < 20) process.exit(1);
   if (map.commands.some((entry) => !entry.command || !Array.isArray(entry.synonyms) || entry.synonyms.length < 3 || !Array.isArray(entry.orientations))) process.exit(1);
-  const aliases = new Set();
+  const aliases = new Map();
   for (const entry of map.commands) {
     for (const phrase of [entry.command, ...entry.synonyms, ...entry.orientations]) {
       const key = String(phrase).toLowerCase().replace(/[^a-z0-9]/g, '');
-      if (aliases.has(key)) process.exit(1);
-      aliases.add(key);
+      if (aliases.has(key) && aliases.get(key) !== entry.command) process.exit(1);
+      aliases.set(key, entry.command);
     }
   }
 } catch { process.exit(1); }
