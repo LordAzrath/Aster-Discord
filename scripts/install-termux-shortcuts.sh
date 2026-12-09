@@ -33,7 +33,6 @@ write_shortcut "Reliability" 'bash scripts/aster-maintenance.sh; exec bash -i'
 write_shortcut "Stability" 'bash scripts/aster-maintenance.sh; exec bash -i'
 write_shortcut "Security" 'bash scripts/aster-maintenance.sh; exec bash -i'
 write_shortcut "Feature Freeze" 'bash scripts/aster-maintenance.sh; exec bash -i'
-write_shortcut "App Update" 'bash scripts/update-aster-app.sh; exec bash -i'
 write_shortcut "Update App" 'bash scripts/update-aster-app.sh; exec bash -i'
 write_shortcut "App Setup" 'bash scripts/setup-android-signing.sh; exec bash -i'
 write_shortcut "Companion Setup" 'bash scripts/configure-termux-companion.sh; exec bash -i'
@@ -43,6 +42,7 @@ write_shortcut "Notifications Setup" 'echo "Open Aster Companion → Connect ale
 write_shortcut "Shortcuts" 'bash scripts/install-termux-shortcuts.sh; exec bash -i'
 
 # Remove old prefixed widget entries, plus any obsolete duplicate app-updater label.
+rm -f "$SHORTCUTS/App Update"
 find "$SHORTCUTS" -maxdepth 1 -type f -name 'Aster *' -delete
 
 BASHRC="$HOME/.bashrc"
