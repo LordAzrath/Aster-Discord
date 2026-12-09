@@ -77,7 +77,7 @@ function createToolRegistry({ memoryStore, client = null, allowedGuildIds = [], 
     }
     if (tool.risk === 'proposal' && context.scope !== 'propose' && context.scope !== 'owner') throw new Error('Proposal tools require proposal authority.');
     const args = validateInput(tool.schema, input);
-    if (args.guildId && !guilds.has(args.guildId)) throw new Error('Guild is not allowlisted.');
+    if (args.guildId && guilds.size && !guilds.has(args.guildId)) throw new Error('Guild is not allowlisted.');
     const result = await tool.handler(args, context);
     const entry = { tool: tool.name, client: String(context.client || 'unknown').slice(0, 60), status: 'completed', at: now().toISOString() };
     audit.push(entry);
