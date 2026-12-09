@@ -206,3 +206,10 @@ Discord's ordinary bot API does not expose a member's private About Me/user bio,
 ## Aster 1.1.0 local API and MCP
 
 Aster 1.1.0 adds a loopback-only REST API on `127.0.0.1:8788`, an interactive OpenAPI 3.1 reference at `/docs`, and a local MCP stdio server. REST/MCP write tools create expiring proposals; Aster Companion is the approval surface. Existing dashboard and notification polling remain separate. See [the Aster 1.1.0 technical guide](docs/ASTER-1.1.0.md) for setup, credentials, MCP client configuration, routes, permissions and troubleshooting.
+
+
+## Aster backup command (1.1.1)
+
+Run `Backup`, `BackUp`, `Bkup`, `SaveAster`, `Snapshot` or `ArchiveAster` in Termux. Prefix-compatible forms include `Aster Backup`, `Aster Back Up`, `Aster Save`, `Aster Snapshot`, `Aster Archive` and `Aster Bkup`. The Termux:Widget contains just one entry: **Backup**.
+
+Backups are written to `~/Aster/Aster Back Up/`. The command verifies the compressed archive before reporting success, uses private file permissions, and excludes `.git`, `node_modules`, and both supported backup-folder names to prevent recursive backup growth. Archives include local configuration and credentials, so keep them private. Restore manually only after stopping Aster and checking the archive contents.

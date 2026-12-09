@@ -50,3 +50,21 @@ test('notification documentation describes Companion polling rather than the ret
   assert.equal(readme.includes('Aster 0.9.6 continues to send alerts'), false);
   assert.equal(readme.includes('same 127.0.0.1:8789 bridge used for real alerts'), false);
 });
+
+test('Backup command has standalone and Aster-prefixed aliases, with one prefix-free Widget entry', () => {
+  for (const value of ['write_shortcut "Backup"', 'backup|save|snapshot|archive|bkup', 'Backup()', 'BackUp()', 'Bkup()', 'Aster Back Up', 'aster_backup']) {
+    assert.ok(shortcuts.includes(value), 'missing backup command alias: ' + value);
+  }
+  assert.match(shortcuts, /write_shortcut "Backup" 'bash scripts\/backup-aster\.sh/);
+});
+
+test('backup script verifies archives and excludes recursive backup contents and heavy generated folders', () => {
+  const backup = fs.readFileSync(path.join(root, 'scripts/backup-aster.sh'), 'utf8');
+  assert.ok(backup.includes('tar -tzf "$TEMP_ARCHIVE"'));
+  assert.ok(backup.includes("--exclude='./Aster Back Up'"));
+  assert.ok(backup.includes("--exclude='./Aster-Backups'"));
+  assert.ok(backup.includes("--exclude='./node_modules'"));
+  assert.ok(backup.includes("--exclude='./.git'"));
+  assert.ok(backup.includes('chmod 600 "$ARCHIVE"'));
+  assert.ok(backup.includes('mv "$TEMP_ARCHIVE" "$ARCHIVE"'));
+});
