@@ -1,6 +1,6 @@
 # Aster on Windows
 
-Aster 1.1.8 hardens the shared REST API and MCP transport. Aster 1.1.7 improved the Windows desktop Companion with optional tray residency and privacy-preserving approval notifications; Aster 1.1.6 introduced the Windows runtime while retaining the Android/Termux implementation. Both platforms use the same Node.js bot, local REST API, MCP stdio server, dashboard, Discord allowlists and approval broker.
+Aster 1.2.3 adds a native private Aster chat panel to the Windows desktop Companion while retaining the shared local REST API, MCP stdio transport, dashboard, Discord allowlists and approval broker. Aster 1.1.8 hardened the API/MCP transport; 1.1.7 added optional tray residency and privacy-preserving approval notifications; 1.1.6 introduced Windows runtime support. Android/Termux remains the primary platform.
 
 ## Requirements
 
@@ -11,6 +11,15 @@ Windows 10/11 x64. Source checkouts need Node.js 20.11+ and Git for Windows for 
 Extract the complete Aster-Windows-x64 package into a user-writable folder such as %LOCALAPPDATA%\Programs\Aster. Run Aster.cmd setup in Command Prompt or PowerShell. Setup asks for the Discord Application ID and bot token using hidden input, writes .env, restricts .env plus the data and log directories to the current Windows account, and installs dependencies. Never share .env or commit it.
 
 Run Aster.exe for the graphical Windows Companion, or Aster.cmd start to start the bot. After Aster is running, open the desktop Companion and click Connect / Actions; it consumes the Windows-only bootstrap token and stores it with DPAPI. This does not sign out the Android Companion. The executable is portable; extract the complete package before launching it.
+
+## Companion tabs
+
+- **Control Centre:** start, stop, restart, status, update, deploy commands, backup, doctor, logs, dashboard, API docs and setup.
+- **Approvals:** view pending proposals and explicitly approve/reject them. Deleting Aster's own message still requires the exact secondary confirmation.
+- **Private Aster Chat:** send a private message to the local agent runtime and see its explicit response/status. The Windows Companion uses its independent Windows Companion credential and the authenticated loopback API. It never sends chat content to Discord.
+- Chat sessions are temporary, held in the running Aster process, bounded by the existing conversation store, and not written to durable Memory or the Historian. The desktop UI keeps its visible transcript only for the current Companion session. Starting a new chat creates a new session ID; it does not claim to delete the old server-side session before its inactivity expiry.
+
+Until an explicitly approved provider is configured and enabled, the chat panel reports that context may be prepared but model generation is disabled. No model request, paid fallback, or external provider call is made.
 
 ## Commands
 
@@ -28,9 +37,9 @@ Run Aster.exe for the graphical Windows Companion, or Aster.cmd start to start t
 | Aster.cmd doctor | Check Node, config and dependencies |
 | Aster.cmd mcp | Run MCP over stdio |
 
-PowerShell can run .\Aster.ps1 <command> or .\windows\aster.ps1 <command>. The desktop Companion includes service, update, backup, diagnostics, log and dashboard controls, plus its own authenticated pending-action inbox with explicit approve/reject and the extra deletion confirmation. Its token is protected with Windows DPAPI for the current Windows account.
+PowerShell can run .\Aster.ps1 <command> or .\windows\aster.ps1 <command>.
 
-## Windows tray and approval notifications (1.1.7)
+## Windows tray and approval notifications
 
 The Companion displays an Aster icon in the Windows notification area. **Keep running in tray when window closes** is opt-in and unchecked by default; when enabled, closing the window hides it instead of exiting. Use the tray icon's context menu to reopen the Companion, refresh pending actions, or exit completely.
 
@@ -47,7 +56,3 @@ MCP uses stdio. Configure a local MCP host to launch powershell.exe with -NoProf
 ## Storage
 
 .env, data and logs remain local to the Aster folder. Backups include .env and API credentials, so treat them as secrets. Keep the Aster folder in a location writable by your Windows account.
-
-## API and MCP hardening (1.1.8)
-
-The shared MCP client enforces a local-only API origin, a 10-second request timeout, and a 1 MiB response ceiling. Read tools advertise read-only protocol metadata; write tools create approval proposals only. Discord rate limits and upstream service failures are surfaced as appropriate API status codes. These protections apply equally to Windows and Android/Termux.

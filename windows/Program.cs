@@ -20,22 +20,35 @@ internal sealed class CompanionForm : Form
 {
     private readonly string root=AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
     private readonly TextBox output=new(){Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.Gainsboro,Font=new Font("Consolas",9)};
-    private readonly ListView actions=new(){View=View.Details,FullRowSelect=true,GridLines=true,Dock=DockStyle.Top,Height=170,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.Gainsboro};
+    private readonly ListView actions=new(){View=View.Details,FullRowSelect=true,GridLines=true,Dock=DockStyle.Fill,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.Gainsboro};
+    private readonly RichTextBox chatLog=new(){ReadOnly=true,Dock=DockStyle.Fill,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.Gainsboro,BorderStyle=BorderStyle.FixedSingle,Font=new Font("Segoe UI",10)};
+    private readonly TextBox chatInput=new(){Multiline=true,AcceptsReturn=true,ScrollBars=ScrollBars.Vertical,MaxLength=12000,Dock=DockStyle.Top,Height=66,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.White,BorderStyle=BorderStyle.FixedSingle};
+    private readonly Label chatStatus=new(){Text="Checking private Companion chat…",AutoSize=true,ForeColor=Color.LightSteelBlue,Padding=new Padding(6,9,6,4)};
+    private readonly Button sendChatButton=new(){Text="Send to Aster",AutoSize=true,Height=34,Enabled=false};
     private readonly List<PendingAction> pending=new();
     private readonly HashSet<string> knownActionIds=new(StringComparer.OrdinalIgnoreCase);
     private readonly NotifyIcon trayIcon=new(){Icon=SystemIcons.Application,Text="Aster Companion",Visible=true};
     private readonly System.Windows.Forms.Timer pollTimer=new(){Interval=60_000};
     private readonly CheckBox keepInTray=new(){Text="Keep running in tray when window closes",AutoSize=true,Checked=false,ForeColor=Color.Gainsboro,BackColor=Color.Transparent,Margin=new Padding(8,12,8,4)};
     private readonly CheckBox notifyNewActions=new(){Text="Notify about new proposals",AutoSize=true,Checked=true,ForeColor=Color.Gainsboro,BackColor=Color.Transparent,Margin=new Padding(8,12,8,4)};
+    private string chatSessionId=NewChatSessionId();
     private bool actionsConnected;
     private bool isRefreshing;
+    private bool chatSending;
     private bool exiting;
     private bool trayCloseNoticeShown;
 
+    private static string NewChatSessionId()=>"windows-"+Guid.NewGuid().ToString("N");
+
     public CompanionForm()
     {
-        Text="Aster Companion";MinimumSize=new Size(780,580);Size=new Size(1020,720);BackColor=Color.FromArgb(11,16,26);ForeColor=Color.White;StartPosition=FormStartPosition.CenterScreen;
+        Text="Aster Companion";MinimumSize=new Size(780,580);Size=new Size(1020,760);BackColor=Color.FromArgb(11,16,26);ForeColor=Color.White;StartPosition=FormStartPosition.CenterScreen;
         var header=new Label{Text="ASTER  /  WINDOWS COMPANION",Dock=DockStyle.Top,Height=58,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(18,0,0,0),Font=new Font("Segoe UI Semibold",15),ForeColor=Color.White,BackColor=Color.FromArgb(22,31,47)};
+        var tabs=new TabControl{Dock=DockStyle.Fill,Padding=new Point(16,6)};
+        var controlPage=new TabPage("Control Centre"){BackColor=Color.FromArgb(11,16,26),ForeColor=Color.White};
+        var approvalPage=new TabPage("Approvals"){BackColor=Color.FromArgb(11,16,26),ForeColor=Color.White};
+        var chatPage=new TabPage("Private Aster Chat"){BackColor=Color.FromArgb(11,16,26),ForeColor=Color.White};
+
         var buttons=new FlowLayoutPanel{Dock=DockStyle.Top,Height=180,Padding=new Padding(10),BackColor=Color.FromArgb(15,22,35),WrapContents=true};
         AddButton(buttons,"Start",async()=>await Execute("start"));
         AddButton(buttons,"Stop",async()=>await Execute("stop"));
@@ -50,12 +63,34 @@ internal sealed class CompanionForm : Form
         AddButton(buttons,"API docs",async()=>await Execute("api-docs"));
         AddButton(buttons,"Setup",OpenSetup);
         AddButton(buttons,"Connect / Actions",async()=>await RefreshActions());
-        AddButton(buttons,"Approve selected",()=>ResolveSelected(true));
-        AddButton(buttons,"Reject selected",()=>ResolveSelected(false));
         buttons.Controls.Add(keepInTray);
         buttons.Controls.Add(notifyNewActions);
+
         actions.Columns.Add("Type",130);actions.Columns.Add("Proposal",190);actions.Columns.Add("Target",160);actions.Columns.Add("Preview",430);
-        Controls.Add(output);Controls.Add(actions);Controls.Add(buttons);Controls.Add(header);
+        var approvalToolbar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=52,Padding=new Padding(8),BackColor=Color.FromArgb(15,22,35)};
+        AddButton(approvalToolbar,"Refresh proposals",async()=>await RefreshActions());
+        AddButton(approvalToolbar,"Approve selected",()=>ResolveSelected(true));
+        AddButton(approvalToolbar,"Reject selected",()=>ResolveSelected(false));
+
+        var chatComposer=new Panel{Dock=DockStyle.Bottom,Height=154,Padding=new Padding(10),BackColor=Color.FromArgb(15,22,35)};
+        var chatActions=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=42,Padding=new Padding(2),BackColor=Color.Transparent};
+        var clearChatButton=new Button{Text="New chat",AutoSize=true,Height=34};
+        var refreshChatButton=new Button{Text="Refresh status",AutoSize=true,Height=34};
+        chatActions.Controls.Add(sendChatButton);chatActions.Controls.Add(clearChatButton);chatActions.Controls.Add(refreshChatButton);
+        chatComposer.Controls.Add(chatActions);
+        chatComposer.Controls.Add(chatInput);
+        chatComposer.Controls.Add(chatStatus);
+        chatLog.Text="ASTER PRIVATE CHAT\r\n\r\nThis conversation is sent only to your local Aster runtime. Until an approved AI provider is configured, Aster will prepare context but will not generate a model response. No external model request is made.";
+        sendChatButton.Click+=async(_,_)=>await SendChat();
+        chatInput.KeyDown+=async(_,e)=>{if(e.KeyCode==Keys.Enter&&!e.Shift){e.SuppressKeyPress=true;await SendChat();}};
+        clearChatButton.Click+=(_,_)=>StartNewChat();
+        refreshChatButton.Click+=async(_,_)=>await RefreshAgentStatus();
+
+        controlPage.Controls.Add(output);controlPage.Controls.Add(buttons);
+        approvalPage.Controls.Add(actions);approvalPage.Controls.Add(approvalToolbar);
+        chatPage.Controls.Add(chatLog);chatPage.Controls.Add(chatComposer);
+        tabs.TabPages.Add(controlPage);tabs.TabPages.Add(approvalPage);tabs.TabPages.Add(chatPage);
+        Controls.Add(tabs);Controls.Add(header);
 
         var trayMenu=new ContextMenuStrip();
         trayMenu.Items.Add("Open Aster Companion",null,(_,_)=>ShowFromTray());
@@ -67,7 +102,7 @@ internal sealed class CompanionForm : Form
         trayIcon.BalloonTipClicked+=(_,_)=>ShowFromTray();
         pollTimer.Tick+=async(_,_)=>await RefreshActions(true);
         FormClosing+=HandleFormClosing;
-        Shown+=async(_,_)=>await Execute("status");
+        Shown+=async(_,_)=>{await Execute("status");await RefreshAgentStatus();};
     }
 
     private static void AddButton(FlowLayoutPanel panel,string label,Func<Task> action)
@@ -95,6 +130,60 @@ internal sealed class CompanionForm : Form
         if(command=="setup"){Append("Run Aster.cmd setup in Command Prompt or PowerShell for hidden token input.");return;}
         var result=await RunPowerShell(script,command);
         Append("> Aster "+command+"\r\n"+result.Output+"\r\n"+result.Error+"\r\nExit code: "+result.Code);
+    }
+
+    private async Task RefreshAgentStatus()
+    {
+        var script=Path.Combine(root,"windows","companion-api.ps1");
+        var result=await RunPowerShell(script,"agent-status");
+        if(result.Code!=0){chatStatus.Text="Aster chat unavailable: "+(result.Error.Length>0?result.Error:result.Output);sendChatButton.Enabled=false;return;}
+        try{
+            using var json=JsonDocument.Parse(result.Output);
+            var runtime=json.RootElement.TryGetProperty("runtime",out var value)?value:default;
+            var enabled=runtime.ValueKind==JsonValueKind.Object&&runtime.TryGetProperty("modelCallsEnabled",out var calls)&&calls.ValueKind==JsonValueKind.True;
+            var mode=runtime.ValueKind==JsonValueKind.Object&&runtime.TryGetProperty("mode",out var modeValue)?modeValue.ToString():"unknown";
+            chatStatus.Text=enabled?"Connected · approved provider active":"Connected · generation disabled ("+mode+") · no model calls";
+            sendChatButton.Enabled=!chatSending;
+        }catch(Exception ex){chatStatus.Text="Could not read Aster runtime status: "+ex.Message;sendChatButton.Enabled=false;}
+    }
+
+    private async Task SendChat()
+    {
+        var message=chatInput.Text.Trim();
+        if(chatSending||message.Length==0)return;
+        chatSending=true;sendChatButton.Enabled=false;chatInput.Enabled=false;
+        AppendChat("YOU",message);
+        chatStatus.Text="Sending to the local Aster runtime…";
+        try{
+            var script=Path.Combine(root,"windows","companion-api.ps1");
+            var result=await RunPowerShell(script,"chat",message,chatSessionId);
+            if(result.Code!=0)throw new InvalidOperationException(result.Error.Length>0?result.Error:result.Output);
+            using var json=JsonDocument.Parse(result.Output);
+            var rootElement=json.RootElement;
+            var reply=rootElement.TryGetProperty("reply",out var replyValue)&&replyValue.ValueKind==JsonValueKind.String?replyValue.GetString():null;
+            var status=rootElement.TryGetProperty("status",out var statusValue)?statusValue.ToString():"unknown";
+            var explanation=rootElement.TryGetProperty("message",out var messageValue)&&messageValue.ValueKind==JsonValueKind.String?messageValue.GetString():null;
+            if(!string.IsNullOrWhiteSpace(reply))AppendChat("ASTER",reply);
+            else AppendChat("ASTER · "+status,(explanation??"Aster received the message. No generated response was returned."));
+            chatInput.Clear();
+            chatStatus.Text=status=="disabled"?"Message received · context prepared · no model request made":status=="complete"?"Aster replied.":"Message received · "+status;
+        }catch(Exception ex){AppendChat("SYSTEM","Could not send message: "+ex.Message);chatStatus.Text="Chat request failed.";}
+        finally{chatSending=false;chatInput.Enabled=true;sendChatButton.Enabled=true;chatInput.Focus();}
+    }
+
+    private void AppendChat(string speaker,string message)
+    {
+        if(chatLog.IsDisposed)return;
+        chatLog.AppendText("["+DateTime.Now.ToString("HH:mm")+"] "+speaker+"\r\n"+message+"\r\n\r\n");
+        chatLog.SelectionStart=chatLog.TextLength;chatLog.ScrollToCaret();
+    }
+
+    private void StartNewChat()
+    {
+        chatSessionId=NewChatSessionId();
+        chatLog.Clear();
+        AppendChat("ASTER","New temporary conversation started. Previous server-side session remains subject to the runtime's inactivity expiry.");
+        chatStatus.Text="New private session · local only";
     }
 
     private async Task RefreshActions(bool notifyOnNew = false)
