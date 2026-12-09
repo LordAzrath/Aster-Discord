@@ -90,7 +90,7 @@ The existing Android and Windows backup commands already archive the project tre
 
 - **1.1.9:** local Memory and Server Historian foundation; no AI provider calls.
 - **1.2.0:** provider-neutral agent foundations: adapter contract, free-only registry/router, disabled runtime, bounded context assembly and tiered autonomy policy. No live provider is selected or connected.
-- **1.2.x:** expand Memory retrieval, personality/identity foundations, Companion communication, approvals, tool registry and reliability. Evaluate free providers and their privacy/usage terms without enabling paid calls.
+- **1.2.1:** Companion private chat, runtime integration, durable approval state and bounded audit. **1.2.2:** stable identity, activity modes, server profiles and autonomy foundations. **1.2.3:** ranked Memory retrieval, Historian read tools, discoverable scoped tool registry, API/MCP integration and stricter tool validation. **1.2.4:** next milestone for richer Companion interaction and operational control surfaces; provider calls remain disabled until explicit approval.
 - **1.2.1–1.3.0:** provider integration may be prototyped only after an explicit provider and privacy decision; no provider is pre-authorised by the architecture work.
 - **1.3.x:** target a properly configured AI conversation and tool-use system using an approved free provider, with bounded memory retrieval, trust boundaries, fallback and owner-controlled activation.
 
