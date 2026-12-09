@@ -268,3 +268,8 @@ select:focus,input:focus,textarea:focus{border-color:#8bc5d0;box-shadow:0 0 0 3p
  .aster-nav-button,.btn,.tab{transition:none}
  html{scroll-behavior:auto}
 }
+
+.aster-view-heading{display:flex;align-items:baseline;gap:12px;margin:0 2px 14px;padding:0 4px;color:#f3f7fa}
+.aster-view-heading strong{font-size:18px;letter-spacing:.01em}
+.aster-view-heading span{font-size:12px;color:#91a9ba}
+@media(max-width:600px){.aster-view-heading{gap:8px;margin-bottom:10px}.aster-view-heading strong{font-size:16px}.aster-view-heading span{font-size:11px}}
