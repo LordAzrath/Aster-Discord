@@ -29,13 +29,12 @@ test('Memory initialises one private SQLite database and seeds protected Core in
 
 test('legacy Markdown and JSONL files are not imported into the new database',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'aster-sqlite-reset-'));
-  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   fs.mkdirSync(path.join(root,'Misc'),{recursive:true});
   fs.writeFileSync(path.join(root,'Misc','old.md'),'Old knowledge must not be silently imported.');
   fs.mkdirSync(path.join(root,'Archive','Events'),{recursive:true});
   fs.writeFileSync(path.join(root,'Archive','Events','old.jsonl'),JSON.stringify({id:'old-event',type:'old'})+'\n');
   const store=createMemoryStore({root,ownerUserIds:[OWNER]});
-  t.after(()=>store.close());
+  t.after(()=>{store.close();fs.rmSync(root,{recursive:true,force:true});});
   assert.equal(store.listRecords().length,0);
   assert.equal(store.getEventHistory().length,0);
   assert.ok(fs.existsSync(path.join(root,'Misc','old.md')));
