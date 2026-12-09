@@ -39,10 +39,13 @@ test('notification adapter sends an authenticated local alert without Discord de
     logger: { warn: message => warnings.push(message) }
   });
   assert.equal(bridge.send('Aster test', 'Hello from the adapter', 'event-1'), true);
+  let requestTimeout;
   await Promise.race([
     requestReceived,
-    new Promise((_, reject) => setTimeout(() => reject(new Error('Notification request was not received within 2 seconds.')), 2000))
-  ]);
+    new Promise((_, reject) => {
+      requestTimeout = setTimeout(() => reject(new Error('Notification request was not received within 2 seconds.')), 2000);
+    })
+  ]).finally(() => clearTimeout(requestTimeout));
   assert.equal(received.length, 1);
   assert.equal(received[0].method, 'POST');
   assert.equal(received[0].url, '/notify');
