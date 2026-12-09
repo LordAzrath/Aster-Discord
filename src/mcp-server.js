@@ -38,7 +38,7 @@ async function main() {
       try { return output(await api('GET', route(args))); } catch (error) { return failure(error); }
     });
   };
-  const id = z.string().regex(/^\\d{17,20}$/);
+  const id = z.string().regex(/^\d{17,20}$/);
   const text = z.string().min(1).max(2000);
   const embed = z.object({
     title: z.string().max(256).optional(),
@@ -94,6 +94,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  process.stderr.write('Aster MCP failed: ' + String(error?.message || error) + '\\n');
+  process.stderr.write('Aster MCP failed: ' + String(error?.message || error) + '\n');
   process.exitCode = 1;
 });
