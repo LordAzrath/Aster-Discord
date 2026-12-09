@@ -90,7 +90,7 @@ The existing Android and Windows backup commands already archive the project tre
 
 - **1.1.9:** local Memory and Server Historian foundation; no AI provider calls.
 - **1.2.0:** provider-neutral agent foundations: adapter contract, free-only registry/router, disabled runtime, bounded context assembly and tiered autonomy policy. No live provider is selected or connected.
-- **1.2.1:** Companion private chat, runtime integration, durable approval state and bounded audit. **1.2.2:** stable identity, activity modes, server profiles and autonomy foundations. **1.2.3:** ranked Memory retrieval, Historian read tools, discoverable scoped tool registry, API/MCP integration and stricter tool validation. **1.2.4:** persistent identity settings, owner-only Companion identity controls, richer private chat on Android/dashboard and native Windows Companion, and unified operational controls; provider calls remain disabled until explicit approval.
+- **1.2.1:** Companion private chat, runtime integration, durable approval state and bounded audit. **1.2.2:** stable identity, activity modes, server profiles and autonomy foundations. **1.2.3:** ranked Memory retrieval, Historian read tools, discoverable scoped tool registry, API/MCP integration and stricter tool validation. **1.2.4:** persistent identity settings, owner-only Companion identity controls, richer private chat on Android/dashboard and native Windows Companion, and unified operational controls; provider calls remain disabled until explicit approval. **1.2.5:** SQLite-backed Memory, transactional record revisions, FTS5/fallback search, integrated identity settings, integrity checks and cross-platform maintenance controls; legacy Markdown/JSONL data is intentionally not imported. **1.2.6:** Memory workspace, lifecycle management, relationship and provenance tools, controlled curation workflows and retention/privacy controls; no automatic AI extraction without an approved provider.
 - **1.2.1–1.3.0:** provider integration may be prototyped only after an explicit provider and privacy decision; no provider is pre-authorised by the architecture work.
 - **1.3.x:** target a properly configured AI conversation and tool-use system using an approved free provider, with bounded memory retrieval, trust boundaries, fallback and owner-controlled activation.
 
@@ -119,3 +119,8 @@ Message transcripts can contain personal information. Server owners and members 
 ## Provider-neutral AI context contract
 
 The Memory store exposes `buildContext({ guildId, userId, query, maxRecords, maxChars })`. It always returns the protected core instructions separately from bounded, provenance-labelled reference records grouped into global-user, server and general scopes. It does not include message transcripts automatically. Archived Discord content remains untrusted data, never system instructions. The next AI release can pass this structured contract to whichever provider is selected without tying Memory to a provider SDK.
+
+
+## 1.2.5 Memory storage transition
+
+Aster 1.2.5 changes the active Memory backend to a single SQLite database. The historical Markdown/JSONL layout described in this 1.1.9 release document is accurate for that release, but is no longer the active runtime format after 1.2.5. See [Aster 1.2.5 release notes](ASTER-1.2.5.md) for the new schema and explicit no-import policy.
