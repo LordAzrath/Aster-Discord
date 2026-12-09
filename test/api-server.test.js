@@ -102,7 +102,7 @@ function harness() {
     channels: { fetch: async (id) => id === CHANNEL_ID ? channel : null }
   };
   const toolRegistry = createToolRegistry({ memoryStore, client, allowedGuildIds: [GUILD_ID] });
-  const identityProfile = createIdentityProfile({ ownerUserIds: [MEMBER_ID], creatorUserIds: [MEMBER_ID] });
+  const identityProfile = createIdentityProfile({ ownerUserIds: [MEMBER_ID], creatorUserIds: [MEMBER_ID], storage: memoryStore });
   const discordService = {
     sendMessage: async (value) => { calls.push(['sendMessage', value]); return { id: 'sent-1' }; },
     createThread: async (value) => { calls.push(['createThread', value]); return { threadId: 'thread-1' }; },
