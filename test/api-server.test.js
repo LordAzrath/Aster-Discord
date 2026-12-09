@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const packageInfo = require('../package.json');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -144,9 +145,9 @@ test('API requires a valid scoped bearer credential', async (t) => {
   assert.equal((await fetch(base + '/api/v1/health')).status, 401);
   const health = await fetch(base + '/api/v1/health', { headers: mcp });
   assert.equal(health.status, 200);
-  assert.equal((await health.json()).api, '1.1.9');
+  assert.equal((await health.json()).api, packageInfo.version);
   const status = await fetch(base + '/api/v1/status', { headers: mcp });
-  assert.equal((await status.json()).version, '1.1.9');
+  assert.equal((await status.json()).version, packageInfo.version);
 });
 
 test('API serves OpenAPI and interactive docs without exposing credentials', async (t) => {
@@ -155,7 +156,7 @@ test('API serves OpenAPI and interactive docs without exposing credentials', asy
   assert.equal(schema.status, 200);
   const document = await schema.json();
   assert.equal(document.openapi, '3.1.0');
-  assert.equal(document.info.version, '1.1.9');
+  assert.equal(document.info.version, packageInfo.version);
   assert.equal(JSON.stringify(document).includes(MCP_TOKEN), false);
   assert.equal((await fetch(base + '/docs')).status, 200);
   assert.equal((await fetch(base + '/docs/swagger-ui-bundle.js')).status, 200);
