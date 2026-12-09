@@ -82,6 +82,17 @@ test('Memory index rebuild, ranked search and type/tag filters use SQLite indexe
   assert.equal(store.search('purpose',{scope:'server',guildId:'99999999999999999'}).length,0);
 });
 
+test('Memory relationships cannot leak across servers or global-user scopes',t=>{
+  const {store}=fixture(t);
+  const a=store.createRecord({id:'guild-a-record',scope:'server',guildId:GUILD,title:'Guild A',body:'A only.'},OWNER);
+  const b=store.createRecord({id:'guild-a-related',scope:'server',guildId:GUILD,title:'Guild A related',body:'A related only.'},OWNER);
+  const user=store.createRecord({id:'global-person',scope:'user',userId:OWNER,title:'Global user',body:'Global.'},OWNER);
+  store.linkRecords(a.id,[b.id],OWNER);
+  assert.throws(()=>store.linkRecords(a.id,[user.id],OWNER),/privacy scopes/);
+  const moved=store.moveRecord(a.id,{scope:'server',guildId:'99999999999999999'},OWNER);
+  assert.deepEqual(moved.relatedIds,[]);
+  assert.equal(store.getRecordHistory(a.id).some(item=>item.guildId===GUILD),true);
+});
 test('Memory context keeps global-user, server and general scopes isolated',t=>{
   const {store}=fixture(t);
   store.createRecord({id:'global-context',scope:'user',userId:OWNER,title:'Global profile',body:'Global profile detail.'},OWNER);
