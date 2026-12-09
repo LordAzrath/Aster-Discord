@@ -3,15 +3,27 @@ set -Eeuo pipefail
 umask 077
 
 ROOT="$HOME/Aster"
-BACKUP_DIR="$ROOT/Aster Back Up"
+STORAGE_ROOT="$HOME/storage/shared"
+BACKUP_DIR="$STORAGE_ROOT/Aster/Aster-Backups"
 
 if [ ! -d "$ROOT" ]; then
   echo "Aster project folder not found at $ROOT"
   exit 1
 fi
+if [ ! -d "$STORAGE_ROOT" ]; then
+  echo "Shared internal storage is not available to Termux."
+  echo "Run: termux-setup-storage"
+  echo "Then grant storage permission and retry Backup."
+  exit 1
+fi
 command -v tar >/dev/null 2>&1 || { echo "tar is unavailable. Install it with: pkg install tar"; exit 1; }
-
 mkdir -p "$BACKUP_DIR"
+if [ ! -w "$BACKUP_DIR" ]; then
+  echo "Backup folder is not writable: $BACKUP_DIR"
+  echo "Check Android storage permission for Termux."
+  exit 1
+fi
+
 STAMP="$(date +%Y%m%d-%H%M%S)"
 ARCHIVE="$BACKUP_DIR/Aster-backup-$STAMP.tar.gz"
 TEMP_ARCHIVE="$ARCHIVE.partial"
@@ -21,7 +33,8 @@ trap cleanup EXIT
 echo "=== Aster Backup ==="
 echo "Source: $ROOT"
 echo "Destination: $ARCHIVE"
-echo "Excluding Git history, node_modules and backup folders."
+echo "Saving to Internal storage/Aster/Aster-Backups."
+echo "Excluding Git history, node_modules and any legacy in-project backup folders."
 echo
 
 tar -czf "$TEMP_ARCHIVE" \
@@ -34,7 +47,7 @@ tar -czf "$TEMP_ARCHIVE" \
 echo "Verifying archive..."
 tar -tzf "$TEMP_ARCHIVE" >/dev/null
 if tar -tzf "$TEMP_ARCHIVE" | grep -E '^\./(Aster Back Up|Aster-Backups)(/|$)' >/dev/null; then
-  echo "Backup verification failed: archive contains its own backup directory."
+  echo "Backup verification failed: archive contains a legacy in-project backup directory."
   exit 1
 fi
 
