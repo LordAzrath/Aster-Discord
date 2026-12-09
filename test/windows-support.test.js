@@ -37,3 +37,19 @@ test('Windows Companion supports opt-in tray residency and private pending-actio
   assert.match(ui,/CloseReason\.UserClosing/);
   assert.doesNotMatch(ui,/ShowBalloonTip\([^;]*action\.Preview/);
 });
+
+test('Windows Companion exposes authenticated private chat without bypassing runtime provider policy',()=>{
+  const ui=read('windows/Program.cs');
+  const api=read('windows/companion-api.ps1');
+  assert.match(ui,/Private Aster Chat/);
+  assert.match(ui,/SendChat/);
+  assert.match(ui,/RefreshAgentStatus/);
+  assert.match(ui,/New temporary conversation started/);
+  assert.match(ui,/WaitAsync\(TimeSpan\.FromSeconds\(30\)\)/);
+  assert.match(api,/ValidateSet\("actions","approve","reject","agent-status","chat"\)/);
+  assert.match(api,/agent\/status/);
+  assert.match(api,/agent\/chat/);
+  assert.match(api,/companion-token\.dpapi/);
+  assert.match(api,/127\.0\.0\.1:8788/);
+  assert.match(read('windows/Companion.csproj'),/<Version>1\.2\.3<\/Version>/);
+});
