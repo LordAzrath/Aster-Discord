@@ -176,7 +176,7 @@ The API version is now 1.1.5. In addition to the original endpoints, the followi
 | `GET /api/v1/guilds/{guildId}/emojis` | Custom emoji inventory |
 | `GET /api/v1/guilds/{guildId}/stickers` | Sticker inventory |
 | `GET /api/v1/guilds/{guildId}/channels/{channelId}` | Channel metadata and effective bot permissions |
-| `GET /api/v1/guilds/{guildId}/channels/{channelId}/messages?limit=25` | Recent enriched messages (limit 1–50) |
+| `GET /api/v1/guilds/{guildId}/channels/{channelId}/messages?limit=25&before={messageId}` | Enriched message page (limit 1–50); use `before` or `after` cursor, not both |
 | `GET /api/v1/guilds/{guildId}/channels/{channelId}/messages/{messageId}` | One enriched message |
 | `GET /api/v1/guilds/{guildId}/channels/{channelId}/threads` | Active child threads |
 
