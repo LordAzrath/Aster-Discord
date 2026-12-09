@@ -114,7 +114,7 @@ Logs are stored at `~/Aster/logs/aster.log`. The process manager uses a Termux w
 
 ## Android app
 
-The Android Companion app is version 1.1.9 (version code 33). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
+The Android Companion app is version 1.2.5 (version code 38). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
 
 The Android companion is named **Aster Companion App**. Opening the app no longer starts or restarts Aster automatically; use **Start** when you want to run the bot. The main app gives the embedded dashboard the full available space by default; open **Command & Tools** to access the grouped native control panel. The dashboard is organised into Overview, Discord, Access and System workspaces, with a refreshed responsive visual system. The browser and floating dashboard remain optional.
 
