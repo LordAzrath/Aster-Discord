@@ -13,9 +13,11 @@ function validateInput(schema, input) {
     const value = input[key];
     if (value === undefined) continue;
     if (rule.type === 'string') {
-      if (typeof value !== 'string' || value.length < (rule.minLength || 0) || value.length > rule.maxLength) throw new Error(key + ' must be a string within its length limit.');
-      if (rule.pattern && !rule.pattern.test(value)) throw new Error(key + ' has an invalid format.');
-      clean[key] = value.trim();
+      if (typeof value !== 'string' || value.length > rule.maxLength) throw new Error(key + ' must be a string within its length limit.');
+      const trimmed = value.trim();
+      if (trimmed.length < (rule.minLength || 0) || trimmed.length > rule.maxLength) throw new Error(key + ' must be a non-empty string within its length limit.');
+      if (rule.pattern && !rule.pattern.test(trimmed)) throw new Error(key + ' has an invalid format.');
+      clean[key] = trimmed;
     } else if (rule.type === 'snowflake') {
       if (typeof value !== 'string' || !SNOWFLAKE.test(value)) throw new Error(key + ' must be a valid Discord ID.');
       clean[key] = value;
@@ -38,6 +40,7 @@ function createToolRegistry({ memoryStore, client = null, allowedGuildIds = [], 
   function register(definition) {
     if (!definition || !TOOL_ID.test(definition.name || '') || tools.has(definition.name)) throw new Error('Tool name is invalid or already registered.');
     if (!definition.schema || typeof definition.handler !== 'function') throw new Error('A tool requires an input schema and handler.');
+    if (definition.risk === 'read-only' && definition.requiredScope && definition.requiredScope !== 'read') throw new Error('Read-only tools must require read scope.');
     if (definition.risk !== 'read-only' && definition.risk !== 'proposal') throw new Error('Only read-only or approval-proposal tools may be registered.');
     const tool = Object.freeze({
       name: definition.name,
@@ -83,15 +86,28 @@ function createToolRegistry({ memoryStore, client = null, allowedGuildIds = [], 
   async function execute(name, input, context = {}) {
     const tool = tools.get(String(name || ''));
     if (!tool) throw new Error('Unknown tool. Unregistered tools fail closed.');
-    if (context.scope !== tool.requiredScope && !(tool.requiredScope === 'read' && context.scope === 'owner')) {
+    if (tool.risk !== 'read-only') throw new Error('This tool is not executable through the read-only registry. Proposal tools must use the approval broker.');
+    if (context.scope !== 'read' && context.scope !== 'owner') {
       throw new Error('The calling credential does not have the required tool scope.');
     }
     if (tool.risk === 'proposal' && context.scope !== 'propose' && context.scope !== 'owner') throw new Error('Proposal tools require proposal authority.');
     const args = validateInput(tool.schema, input);
     if (args.guildId && guilds.size && !guilds.has(args.guildId)) throw new Error('Guild is not allowlisted.');
-    const result = await tool.handler(args, context);
-    const entry = { tool: tool.name, client: String(context.client || 'unknown').slice(0, 60), status: 'completed', at: now().toISOString() };
-    audit.push(entry);
+    let result;
+    let status = 'completed';
+    try {
+      result = await tool.handler(args, context);
+      const serialized = JSON.stringify(result);
+      if (typeof serialized !== 'string') throw new Error('Tool returned no JSON result.');
+      if (Buffer.byteLength(serialized, 'utf8') > 256 * 1024) throw new Error('Tool result exceeds the 256 KiB response limit.');
+      result = JSON.parse(serialized);
+    } catch (error) {
+      status = 'failed';
+      audit.push({ tool: tool.name, client: String(context.client || 'unknown').slice(0, 60), status, at: now().toISOString() });
+      if (audit.length > 200) audit.shift();
+      throw error;
+    }
+    audit.push({ tool: tool.name, client: String(context.client || 'unknown').slice(0, 60), status, at: now().toISOString() });
     if (audit.length > 200) audit.shift();
     return { tool: tool.name, risk: tool.risk, result };
   }
