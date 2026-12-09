@@ -78,6 +78,11 @@ function validateAction(type, input) {
         if (!Object.keys(out).length) throw new Error('Each embed must contain at least one supported field.');
         return out;
       });
+      const totalEmbedText = data.embeds.reduce((sum, item) =>
+        sum + (item.title || '').length + (item.description || '').length +
+        (item.footer?.text || '').length + (item.author?.name || '').length +
+        (item.fields || []).reduce((fieldSum, field) => fieldSum + field.name.length + field.value.length, 0), 0);
+      if (totalEmbedText > 6000) throw new Error('Combined embed text cannot exceed Discord’s 6,000-character limit.');
     }
     if (!value && !data.embeds?.length) throw new Error('Provide message content or at least one embed.');
     if (value) data.content = value;
