@@ -112,11 +112,16 @@ function createMemoryStore({root=process.env.ASTER_MEMORY_DIR||path.join(__dirna
   }
   function archiveRecord(id,actorId){ensureInitialized();requireOwner(actorId);const r=rowRecord(recordRow(id));if(!r)throw new Error('Memory record not found.');if(r.status==='archived')return r;const n={...r,status:'archived',updatedAt:stamp(),revision:r.revision+1};tx(()=>upsertRecord(n));return rowRecord(recordRow(id));}
   function restoreRecord(id,actorId){ensureInitialized();requireOwner(actorId);const r=rowRecord(recordRow(id));if(!r)throw new Error('Memory record not found.');if(r.status!=='archived')return r;const n={...r,status:'active',updatedAt:stamp(),revision:r.revision+1};tx(()=>upsertRecord(n));return rowRecord(recordRow(id));}
-  function moveRecord(id,dest,actorId){ensureInitialized();requireOwner(actorId);const r=rowRecord(recordRow(id));if(!r||r.status!=='active')throw new Error('Memory record not found.');const n={...r,scope:String(dest.scope||r.scope),guildId:dest.guildId?String(dest.guildId):null,userId:dest.userId?String(dest.userId):null,updatedAt:stamp(),revision:r.revision+1};validateScope(n);tx(()=>upsertRecord(n));return rowRecord(recordRow(id));}
+  function moveRecord(id,dest,actorId){ensureInitialized();requireOwner(actorId);const r=rowRecord(recordRow(id));if(!r||r.status!=='active')throw new Error('Memory record not found.');const n={...r,scope:String(dest.scope||r.scope),guildId:dest.guildId?String(dest.guildId):null,userId:dest.userId?String(dest.userId):null,updatedAt:stamp(),revision:r.revision+1};validateScope(n);n.relatedIds=n.relatedIds.filter(otherId=>{const related=rowRecord(recordRow(otherId));return related&&related.status==='active'&&linkAllowed(n,related);});tx(()=>{upsertRecord(n);run('DELETE FROM memory_record_links WHERE record_id=?',n.id);for(const relatedId of n.relatedIds)run('INSERT OR IGNORE INTO memory_record_links(record_id,related_id,created_at) VALUES(?,?,?)',n.id,relatedId,stamp());});return rowRecord(recordRow(id));}
+  function linkAllowed(from,to){
+    if(from.scope==='server'&&to.scope==='server')return from.guildId===to.guildId;
+    if((from.scope==='server'&&to.scope==='user')||(from.scope==='user'&&to.scope==='server'))return false;
+    return true;
+  }
   function linkRecords(id,ids,actorId){
     ensureInitialized();requireOwner(actorId);const r=rowRecord(recordRow(id));if(!r||r.status!=='active')throw new Error('Memory record not found.');
     const unique=[...new Set((ids||[]).map(safeId))].filter(x=>x!==r.id);
-    for(const other of unique){const t=rowRecord(recordRow(other));if(!t||t.status!=='active')throw new Error('Related memory record not found: '+other);if(r.scope==='server'&&t.scope==='server'&&r.guildId!==t.guildId)throw new Error('Server-scoped records cannot link across different servers.');}
+    for(const other of unique){const t=rowRecord(recordRow(other));if(!t||t.status!=='active')throw new Error('Related memory record not found: '+other);if(!linkAllowed(r,t))throw new Error('Memory records cannot link across incompatible privacy scopes.');}
     const n={...r,relatedIds:[...new Set([...r.relatedIds,...unique])],updatedAt:stamp(),revision:r.revision+1};
     tx(()=>{upsertRecord(n);for(const other of unique)run('INSERT OR IGNORE INTO memory_record_links(record_id,related_id,created_at) VALUES(?,?,?)',r.id,other,stamp());});return rowRecord(recordRow(id));
   }
