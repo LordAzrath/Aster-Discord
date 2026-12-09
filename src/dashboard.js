@@ -218,6 +218,34 @@ function startDashboard({ client, config, discordService = createDiscordService(
       return;
     }
 
+    if (url.pathname.startsWith('/api/memory/')) {
+      const ownerId = String(config.ownerUserIds?.[0] || '');
+      if (!memoryStore || !isSnowflake(ownerId) || !config.authorisedUserIds.includes(ownerId)) {
+        sendJson(res, 403, { error: 'Owner-authorised Memory controls are unavailable.' });
+        return;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/memory/status') {
+        const { root, ...status } = memoryStore.getStatus();
+        sendJson(res, 200, { memory: status });
+        return;
+      }
+      if (req.method === 'POST' && ['/api/memory/verify', '/api/memory/optimize'].includes(url.pathname)) {
+        if (!validOrigin(req)) { sendJson(res, 403, { error: 'Cross-origin Memory maintenance requests are not allowed.' }); return; }
+        if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) { sendJson(res, 415, { error: 'Memory maintenance requests must use application/json.' }); return; }
+        if (!rateLimit(req, res)) return;
+        readBody(req).then(() => {
+          if (url.pathname === '/api/memory/verify') {
+            const result = memoryStore.verifyIntegrity();
+            return sendJson(res, result.ok ? 200 : 500, result);
+          }
+          return sendJson(res, 200, memoryStore.optimize());
+        }).catch(error => sendJson(res, 400, { error: String(error?.message || 'Memory maintenance failed.').slice(0, 200) }));
+        return;
+      }
+      sendJson(res, 404, { error: 'Unknown Memory endpoint.' });
+      return;
+    }
+
     if (url.pathname.startsWith('/api/agent/')) {
       const ownerId = String(config.ownerUserIds?.[0] || '');
       if (!isSnowflake(ownerId) || !config.authorisedUserIds.includes(ownerId)) {
