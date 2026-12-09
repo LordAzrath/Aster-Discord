@@ -323,7 +323,7 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
       scope, guildId: input.guildId ? String(input.guildId) : null, userId: input.userId ? String(input.userId) : null,
       parentId: input.parentId ? safeId(input.parentId) : null, relatedIds: Array.isArray(input.relatedIds) ? input.relatedIds.map(safeId).slice(0, 100) : [],
       tags: Array.isArray(input.tags) ? input.tags.map(tag => String(tag).slice(0, 40)).slice(0, 30) : [],
-      source: String(input.source || 'owner').slice(0, 120), confidence: ['observed','reported','tentative'].includes(input.confidence) ? input.confidence : 'reported',
+      source: String(input.source || 'owner').slice(0, 120), confidence: ['confirmed','observed','reported','tentative'].includes(input.confidence) ? input.confidence : 'reported',
       status: 'active', createdAt: now().toISOString(), updatedAt: now().toISOString(), revision: 1
     };
     if (scope === 'server' && !/^\d{17,20}$/.test(meta.guildId || '')) throw new Error('Server memory requires a Discord guild ID.');
