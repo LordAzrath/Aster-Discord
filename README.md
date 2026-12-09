@@ -223,3 +223,17 @@ Aster 1.1.0 adds a loopback-only REST API on `127.0.0.1:8788`, an interactive Op
 Run `Backup`, `BackUp`, `Bkup`, `SaveAster`, `Snapshot` or `ArchiveAster` in Termux. Prefix-compatible forms include `Aster Backup`, `Aster Back Up`, `Aster Save`, `Aster Snapshot`, `Aster Archive` and `Aster Bkup`. The Termux:Widget contains just one entry: **Backup**.
 
 Backups are written to your phone's shared internal storage at `Internal storage/Aster/Aster-Backups/` (Termux path: `~/storage/shared/Aster/Aster-Backups/`). If shared storage is not available, run `termux-setup-storage`, grant Termux storage permission, and retry. The command verifies the compressed archive before reporting success, uses Android shared-storage access controls (which do not provide reliable per-file chmod isolation), and excludes `.git`, `node_modules`, and both supported backup-folder names to prevent recursive backup growth. Archives include local configuration and credentials, so keep them private. Restore manually only after stopping Aster and checking the archive contents.
+
+
+## Aster 1.1.5 — expanded REST API and MCP Server Explorer
+
+Aster 1.1.5 expands the local API and MCP stdio surface for richer server inspection:
+
+- **Server Explorer snapshot:** server profile (icon, banner, owner, verification/boost metadata and features), category hierarchy, visible channels, channel permission overwrites, role hierarchy/permission bitfields, custom emojis and stickers.
+- **Dedicated inventory endpoints:** guild custom emojis and stickers, with availability, animation, managed status, format, tags and emoji role restrictions.
+- **Channel detail:** type, topic, parent category, slowmode, voice metadata and effective bot permissions.
+- **Enriched message history:** browse up to 50 latest messages or fetch one message by ID. Responses include author/profile metadata, timestamps, replies/references, mentions, embeds and fields, attachments, stickers, reaction counts, and safe component labels/links. Component custom IDs are never exposed and Aster cannot click another user's controls.
+- **Thread explorer:** active threads under a visible parent channel, with owner, lock/archive state, creation and activity counts.
+- **New MCP tools:** `aster_get_server_explorer`, `aster_list_guild_emojis`, `aster_list_guild_stickers`, `aster_get_channel_details`, `aster_get_channel_messages`, `aster_get_channel_message`, and `aster_list_active_threads`.
+
+New REST routes are documented in the local OpenAPI 3.1 reference at `http://127.0.0.1:8788/docs`. Message history requires both **View Channel** and **Read Message History**. Every read remains restricted to allowlisted guilds and channels visible to Aster; message history is capped at 50 per request. The MCP server remains stdio/local-only. No privileged Server Members intent, bulk member enumeration, remote listener, model calls or new write permissions are introduced.
