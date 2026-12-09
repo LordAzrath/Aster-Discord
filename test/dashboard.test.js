@@ -74,7 +74,7 @@ function makeHarness() {
   const memoryStore = createMemoryStore({ root: path.join(testDir, 'Memory'), ownerUserIds });
   const agentRuntime = createAgentRuntime({ contextAssembler: createContextAssembler({ memoryStore }), ownerUserIds });
   const agentConversationStore = createAgentConversationStore();
-  const identityProfile = createIdentityProfile({ ownerUserIds, creatorUserIds: ownerUserIds });
+  const identityProfile = createIdentityProfile({ ownerUserIds, creatorUserIds: ownerUserIds, storage: memoryStore });
   const eventEngine = createEventEngine();
   eventEngine.publish({ id: 'event-test-1', source: 'runtime', category: 'error', severity: 'error', title: 'Test error', body: 'A safe diagnostic event.' });
   const dashboard = startDashboard({
