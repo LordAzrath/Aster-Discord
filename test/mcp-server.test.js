@@ -76,7 +76,7 @@ test('MCP stdio registers read and proposal tools and never executes a write dir
   assert.ok(names.includes('aster_health'));
   assert.ok(names.includes('aster_send_message'));
   assert.ok(names.includes('aster_delete_own_message'));
-  for (const name of ['aster_get_server_explorer', 'aster_list_guild_emojis', 'aster_list_guild_stickers', 'aster_get_channel_details', 'aster_get_channel_messages', 'aster_get_channel_message', 'aster_list_active_threads']) assert.ok(names.includes(name), name);
+  for (const name of ['aster_get_server_explorer', 'aster_list_guild_emojis', 'aster_list_guild_stickers', 'aster_get_channel_details', 'aster_get_channel_messages', 'aster_get_channel_message', 'aster_list_active_threads', 'aster_add_reaction']) assert.ok(names.includes(name), name);
 
   const health = await rpc(3, 'tools/call', { name: 'aster_health', arguments: {} });
   assert.equal(health.error, undefined);
@@ -108,5 +108,18 @@ test('MCP stdio registers read and proposal tools and never executes a write dir
   assert.ok(requests.some((item) => item.url === '/api/v1/guilds/12345678901234567/explorer'));
   assert.ok(requests.some((item) => item.url.endsWith('/messages?limit=12')));
   assert.ok(requests.some((item) => item.url.endsWith('/threads')));
+
+  const richMessage = await rpc(8, 'tools/call', {
+    name: 'aster_send_message',
+    arguments: { channelId: '12345678901234567', embeds: [{ title: 'Rich Aster message', description: 'Created via MCP' }] }
+  });
+  assert.equal(richMessage.error, undefined);
+  const reaction = await rpc(9, 'tools/call', {
+    name: 'aster_add_reaction',
+    arguments: { channelId: '12345678901234567', messageId: '23456789012345678', emoji: '👍' }
+  });
+  assert.equal(reaction.error, undefined);
+  assert.ok(requests.some((item) => item.url === '/api/v1/actions/reactions'));
+
 
 });
