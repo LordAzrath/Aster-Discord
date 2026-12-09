@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.2.4: persistent identity controls and Companion chat
+// 1.2.5: transactional SQLite Memory engine
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 37
-        versionName = "1.2.4"
+        versionCode = 38
+        versionName = "1.2.5"
     }
 
     signingConfigs {
