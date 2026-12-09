@@ -14,7 +14,7 @@ const openApiDocument = {
   openapi: '3.1.0',
   info: {
     title: 'Aster Local API',
-    version: '1.1.0',
+    version: '1.1.5',
     description: 'Loopback-only API for Aster. Discord writes create pending proposals and require explicit approval in Aster Companion. No API or MCP write tool executes a Discord mutation directly.'
   },
   servers: [{ url: 'http://127.0.0.1:8788', description: 'Local device only; never expose this listener to a LAN or public network.' }],
@@ -100,6 +100,42 @@ const openApiDocument = {
       get: { tags: ['Discord'], summary: 'Read channel permission overwrites and effective permissions', 'x-required-scope': 'read',
         parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'channelId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'memberId', in: 'query', required: false, schema: { '$ref': '#/components/schemas/Snowflake' }, description: 'Optional member ID; omit to inspect Aster’s effective permissions.' }],
         responses: { '200': ok('Channel permissions', { '$ref': '#/components/schemas/ChannelPermissions' }) } }
+    },
+
+    '/api/v1/guilds/{guildId}/explorer': {
+      get: { tags: ['Discord'], summary: 'Full allowlisted Server Explorer: profile, categories, visible channels, permissions, roles, emojis and stickers', 'x-required-scope': 'read',
+        parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
+        responses: { '200': ok('Server Explorer snapshot'), '404': ok('Guild is not allowlisted', { '$ref': '#/components/schemas/Error' }) } }
+    },
+    '/api/v1/guilds/{guildId}/emojis': {
+      get: { tags: ['Discord'], summary: 'List custom emojis and their availability and role restrictions', 'x-required-scope': 'read',
+        parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
+        responses: { '200': ok('Guild custom emojis') } }
+    },
+    '/api/v1/guilds/{guildId}/stickers': {
+      get: { tags: ['Discord'], summary: 'List server stickers and metadata', 'x-required-scope': 'read',
+        parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
+        responses: { '200': ok('Guild stickers') } }
+    },
+    '/api/v1/guilds/{guildId}/channels/{channelId}': {
+      get: { tags: ['Discord'], summary: 'Get visible channel details and effective bot permissions', 'x-required-scope': 'read',
+        parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'channelId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
+        responses: { '200': ok('Channel details'), '404': ok('Channel is not visible', { '$ref': '#/components/schemas/Error' }) } }
+    },
+    '/api/v1/guilds/{guildId}/channels/{channelId}/messages': {
+      get: { tags: ['Discord'], summary: 'Read recent enriched messages, embeds, attachments, stickers, reactions, replies and component metadata', 'x-required-scope': 'read',
+        parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'channelId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'limit', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 50, default: 25 } }],
+        responses: { '200': ok('Enriched channel messages'), '403': ok('Missing channel history permissions', { '$ref': '#/components/schemas/Error' }) } }
+    },
+    '/api/v1/guilds/{guildId}/channels/{channelId}/messages/{messageId}': {
+      get: { tags: ['Discord'], summary: 'Fetch one enriched message by ID', 'x-required-scope': 'read',
+        parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'channelId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'messageId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
+        responses: { '200': ok('Enriched message'), '404': ok('Message not found', { '$ref': '#/components/schemas/Error' }) } }
+    },
+    '/api/v1/guilds/{guildId}/channels/{channelId}/threads': {
+      get: { tags: ['Discord'], summary: 'List active threads under a visible parent channel', 'x-required-scope': 'read',
+        parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'channelId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
+        responses: { '200': ok('Active threads') } }
     },
     '/api/v1/activity': { get: { tags: ['Status'], summary: 'Privacy-limited activity summary without message bodies', 'x-required-scope': 'read', responses: { '200': ok('Activity summary') } } },
     '/api/v1/capabilities': { get: { tags: ['Status'], summary: 'Available API capabilities and write approval rules', 'x-required-scope': 'read', responses: { '200': ok('Capabilities') } } },
