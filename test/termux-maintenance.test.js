@@ -74,6 +74,22 @@ test('every registered command has at least three true synonyms and unique alias
   assert.equal(commandMap.commands.length, 28);
 });
 
+test('every canonical command has a concrete dispatcher handler', () => {
+  const runner = fs.readFileSync(commandRunner, 'utf8');
+  for (const entry of commandMap.commands) {
+    assert.ok(runner.includes("'" + entry.command + "'"), 'missing dispatcher handler: ' + entry.command);
+  }
+  for (const script of [
+    'backup-aster.sh', 'update-aster.sh', 'update-aster-app.sh', 'run-aster.sh',
+    'aster-service.sh', 'aster-doctor.sh', 'aster-health.sh', 'aster-maintenance.sh',
+    'install-termux-shortcuts.sh', 'setup-android-signing.sh',
+    'configure-termux-companion.sh', 'setup-termux-boot.sh',
+    'test-native-notifications.sh', 'aster-memory.js'
+  ]) {
+    assert.ok(fs.existsSync(path.join(root, 'scripts', script)), 'missing command target: ' + script);
+  }
+});
+
 test('every synonym and orientation resolves to the intended canonical command', () => {
   for (const entry of commandMap.commands) {
     for (const phrase of [entry.command, ...entry.synonyms, ...entry.orientations]) {
