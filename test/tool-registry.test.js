@@ -83,3 +83,41 @@ test('Historian tools expose bounded events, message search, message listing and
   const snapshot = await registry.execute('memory.snapshot', { guildId: GUILD }, { scope: 'read' });
   assert.equal(snapshot.result.snapshot.channels, 3);
 });
+
+test('proposal-classified tools cannot execute through the read-only registry', async () => {
+  const { registry } = fixture();
+  registry.register({
+    name: 'discord.send',
+    risk: 'proposal',
+    schema: { required: [], properties: {} },
+    handler: async () => ({ sent: true })
+  });
+  await assert.rejects(() => registry.execute('discord.send', {}, { scope: 'propose' }), /approval broker/);
+});
+
+test('schema validation rejects whitespace-only values and malformed registrations', async () => {
+  const { registry } = fixture();
+  await assert.rejects(() => registry.execute('memory.search', { guildId: GUILD, query: '   ' }, { scope: 'read' }), /non-empty string/);
+  assert.throws(() => registry.register({
+    name: 'bad.schema', risk: 'read-only',
+    schema: { required: ['missing'], properties: {} }, handler: () => ({})
+  }), /required fields/);
+  assert.throws(() => registry.register({
+    name: 'bad.field', risk: 'read-only',
+    schema: { properties: { path: { type: 'unbounded' } } }, handler: () => ({})
+  }), /unsupported field/);
+});
+
+test('tool results are JSON-only and bounded; failures leave metadata-only audit entries', async () => {
+  const { registry } = fixture();
+  registry.register({
+    name: 'memory.large', risk: 'read-only',
+    schema: { properties: {} },
+    handler: () => ({ value: 'x'.repeat(300 * 1024) })
+  });
+  await assert.rejects(() => registry.execute('memory.large', {}, { scope: 'read' }), /256 KiB/);
+  const last = registry.getAudit().at(-1);
+  assert.equal(last.tool, 'memory.large');
+  assert.equal(last.status, 'failed');
+  assert.equal(JSON.stringify(registry.getAudit()).includes('xxx'), false);
+});
