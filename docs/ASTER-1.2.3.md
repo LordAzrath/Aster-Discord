@@ -67,3 +67,13 @@ MCP remains local stdio and uses its dedicated local API credential. The API rem
 CI must run the complete Node test suite, repository checks, dependency audit, JavaScript syntax checks, Android debug/release Companion builds and Windows syntax/Companion/package checks. Tests cover ranking, provenance, strict schema validation, tool registration, bounded audit, guild isolation, API credential scopes and MCP discovery/execution.
 
 Device-side update and smoke testing still must be performed after merge: run `Update`, then `Update App`, then `Run`. A repository merge does not update an existing Termux installation by itself.
+
+## Windows Companion
+
+- Adds a dedicated Private Aster Chat tab beside Control Centre and Approvals.
+- Uses the Windows Companion's independent DPAPI-protected credential against the existing loopback-only API.
+- Creates a fresh session ID per new chat; temporary conversations remain in memory, expire after inactivity and clear when Aster stops.
+- The UI reports disabled/unavailable generation honestly; no provider is selected and no model request is made while AI remains disabled.
+- Windows helper commands are restricted to the existing actions, approve/reject and agent status/chat operations. The API remains bound to loopback.
+- Desktop API calls have a short timeout; long-running maintenance commands retain a separate longer timeout so Update and Backup are not interrupted.
+- Windows Companion version metadata is aligned to 1.2.3.
