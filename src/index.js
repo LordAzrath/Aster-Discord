@@ -19,7 +19,8 @@ const { createMemoryStore } = require('./services/memory-store');
 const { createContextAssembler } = require('./services/context-assembler');
 const { createAgentRuntime } = require('./services/agent-runtime');
 const { createAgentConversationStore } = require('./services/agent-conversation-store');
-const { createIdentityProfile } = require('./services/identity-profile');\nconst { createToolRegistry } = require('./services/tool-registry');
+const { createIdentityProfile } = require('./services/identity-profile');
+const { createToolRegistry } = require('./services/tool-registry');
 
 const activity = [];
 const replyTargetCache = new Map();
@@ -62,7 +63,8 @@ const client = new Client({
   ],
   partials: [Partials.Message, Partials.Channel, Partials.Reaction]
 });
-const discordService = createDiscordService({ client, config });\nconst toolRegistry = createToolRegistry({ memoryStore, client, allowedGuildIds: config.allowedGuildIds });
+const discordService = createDiscordService({ client, config });
+const toolRegistry = createToolRegistry({ memoryStore, client, allowedGuildIds: config.allowedGuildIds });
 
 function isAuthorised(interaction) {
   if (config.authorisedUserIds.length === 0) return false;
@@ -157,7 +159,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
         'Conversation engine: not configured',
         'Memory: local curated memory and Server Historian active',
         'AI: disabled; no external model calls are made.'
-      ].join('\n')
+      ].join('
+')
     });
   }
   } catch (error) {
@@ -428,7 +431,8 @@ function startTerminalConsole() {
       'Tip: enable Developer Mode in Discord, then copy a channel ID.',
       'Messages can be sent only to servers in ALLOWED_GUILD_IDS.',
       ''
-    ].join('\n'));
+    ].join('
+'));
   };
 
   terminal.on('line', async (line) => {
