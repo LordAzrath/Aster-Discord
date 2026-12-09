@@ -53,9 +53,8 @@ fi
 
 mv "$TEMP_ARCHIVE" "$ARCHIVE"
 trap - EXIT
-chmod 600 "$ARCHIVE"
 
 echo
 echo "[OK] Backup created and archive integrity verified."
 ls -lh "$ARCHIVE"
-echo "Keep this archive private: it includes local configuration and credentials."
+echo "This archive includes local configuration and credentials. Shared storage does not provide reliable per-file chmod isolation; keep the phone locked and do not share the archive."
