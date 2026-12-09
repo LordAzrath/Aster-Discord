@@ -31,6 +31,18 @@ const openApiDocument = {
     schemas: {
       Error: { type: 'object', required: ['error'], properties: { error: { type: 'string' } } },
       Snowflake: snowflake,
+      EmbedInput: {
+        type: 'object', additionalProperties: false,
+        properties: {
+          title: { type: 'string', maxLength: 256 }, description: { type: 'string', maxLength: 4096 },
+          url: { type: 'string', format: 'uri', pattern: '^https://' }, color: { type: 'integer', minimum: 0, maximum: 16777215 },
+          image: { type: 'object', required: ['url'], properties: { url: { type: 'string', format: 'uri', pattern: '^https://' } } },
+          thumbnail: { type: 'object', required: ['url'], properties: { url: { type: 'string', format: 'uri', pattern: '^https://' } } },
+          footer: { type: 'object', required: ['text'], properties: { text: { type: 'string', maxLength: 2048 }, icon_url: { type: 'string', format: 'uri', pattern: '^https://' } } },
+          author: { type: 'object', required: ['name'], properties: { name: { type: 'string', minLength: 1, maxLength: 256 }, url: { type: 'string', format: 'uri', pattern: '^https://' }, icon_url: { type: 'string', format: 'uri', pattern: '^https://' } } },
+          fields: { type: 'array', maxItems: 10, items: { type: 'object', required: ['name', 'value'], properties: { name: { type: 'string', minLength: 1, maxLength: 256 }, value: { type: 'string', minLength: 1, maxLength: 1024 }, inline: { type: 'boolean' } } } }
+        }
+      },
       MessageInput: {
         type: 'object', required: ['channelId', 'content'],
         properties: { channelId: { '$ref': '#/components/schemas/Snowflake' }, content: { type: 'string', minLength: 1, maxLength: 2000 } }
@@ -141,6 +153,11 @@ const openApiDocument = {
     '/api/v1/capabilities': { get: { tags: ['Status'], summary: 'Available API capabilities and write approval rules', 'x-required-scope': 'read', responses: { '200': ok('Capabilities') } } },
     '/api/v1/actions/audit': { get: { tags: ['Actions'], summary: 'Read redacted in-memory action audit metadata', 'x-required-scope': 'review', responses: { '200': ok('Audit metadata') } } },
     '/api/v1/actions/pending': { get: { tags: ['Actions'], summary: 'List pending actions for Companion review', 'x-required-scope': 'review', responses: { '200': ok('Pending proposals', { '$ref': '#/components/schemas/PendingActions' }) } } },
+    '/api/v1/actions/reactions': {
+      post: { tags: ['Actions'], summary: 'Propose adding a Unicode or custom emoji reaction; Companion approval required', 'x-required-scope': 'propose',
+        requestBody: json({ type: 'object', required: ['channelId', 'messageId', 'emoji'], properties: { channelId: { '$ref': '#/components/schemas/Snowflake' }, messageId: { '$ref': '#/components/schemas/Snowflake' }, emoji: { type: 'string', minLength: 1, maxLength: 100 } } }),
+        responses: { '202': ok('Proposal created', { '$ref': '#/components/schemas/ProposalResponse' }) } }
+    },
     '/api/v1/actions/messages': {
       post: { tags: ['Actions'], summary: 'Propose sending a message; Companion approval required', 'x-required-scope': 'propose',
         requestBody: json({ '$ref': '#/components/schemas/MessageInput' }),
