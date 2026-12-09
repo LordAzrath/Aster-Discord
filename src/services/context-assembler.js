@@ -35,7 +35,8 @@ function createContextAssembler({ memoryStore, identityProfile = null, limits = 
       guildId: safeGuildId, userId: safeUserId, query: cleanText(query, 500),
       maxRecords: 20, maxChars: Math.min(24000, budget)
     });
-    const identityInstructions = identityProfile && typeof identityProfile.buildInstructions === 'function'\n      ? identityProfile.buildInstructions({ guildId: safeGuildId, taskType }) : '';\n    const systemInstructions = [String(memory.systemInstructions || ''), identityInstructions].filter(Boolean).join('\\n\\n');
+    const identityInstructions = identityProfile && typeof identityProfile.buildInstructions === 'function'
+      ? identityProfile.buildInstructions({ guildId: safeGuildId, taskType }) : '';\n    const systemInstructions = [String(memory.systemInstructions || ''), identityInstructions].filter(Boolean).join('\n\n');
     const systemInstructionChars = JSON.stringify({ role: 'system', content: systemInstructions }).length;
     let remaining = Math.max(0, budget - systemInstructionChars - 6); // Reserve all three output arrays.
 
