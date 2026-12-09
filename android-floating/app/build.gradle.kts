@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.1.9: persistent Memory and server historian
+// 1.2.1: provider-neutral agent runtime and private Companion chat
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 33
-        versionName = "1.1.9"
+        versionCode = 34
+        versionName = "1.2.1"
     }
 
     signingConfigs {

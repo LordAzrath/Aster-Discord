@@ -14,12 +14,15 @@ test('notification adapter sends an authenticated local alert without Discord de
   const token = 'a'.repeat(64);
   fs.writeFileSync(tokenPath, token, { mode: 0o600 });
   const received = [];
+  let resolveRequest;
+  const requestReceived = new Promise(resolve => { resolveRequest = resolve; });
   const server = http.createServer((req, res) => {
     let body = '';
     req.setEncoding('utf8');
     req.on('data', chunk => { body += chunk; });
     req.on('end', () => {
       received.push({ method: req.method, url: req.url, authorization: req.headers.authorization, payload: JSON.parse(body) });
+      resolveRequest();
       res.writeHead(200);
       res.end('OK');
     });
@@ -36,7 +39,13 @@ test('notification adapter sends an authenticated local alert without Discord de
     logger: { warn: message => warnings.push(message) }
   });
   assert.equal(bridge.send('Aster test', 'Hello from the adapter', 'event-1'), true);
-  await new Promise(resolve => setTimeout(resolve, 50));
+  let requestTimeout;
+  await Promise.race([
+    requestReceived,
+    new Promise((_, reject) => {
+      requestTimeout = setTimeout(() => reject(new Error('Notification request was not received within 2 seconds.')), 2000);
+    })
+  ]).finally(() => clearTimeout(requestTimeout));
   assert.equal(received.length, 1);
   assert.equal(received[0].method, 'POST');
   assert.equal(received[0].url, '/notify');
