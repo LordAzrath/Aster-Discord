@@ -38,7 +38,7 @@ async function main() {
     return value;
   }
 
-  const server = new McpServer({ name: 'aster-local', version: '1.1.0' });
+  const server = new McpServer({ name: 'aster-local', version: '1.1.5' });
   const output = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
   const failure = (error) => ({ content: [{ type: 'text', text: String(error?.message || 'Aster request failed.').slice(0, 500) }], isError: true });
   const registerRead = (name, description, schema, route) => {
@@ -54,6 +54,14 @@ async function main() {
   registerRead('aster_list_guilds', 'List only servers explicitly allowlisted in Aster.', z.object({}), () => '/api/v1/guilds');
   registerRead('aster_get_guild', 'Read metadata for one allowlisted Discord server.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId);
   registerRead('aster_list_channels', 'List channels visible to Aster in one allowlisted server.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/channels');
+
+  registerRead('aster_get_server_explorer', 'Explore an allowlisted server in one response: server profile, categories, visible channels, channel permission overwrites, role hierarchy and permissions, custom emojis and stickers.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/explorer');
+  registerRead('aster_list_guild_emojis', 'List custom emojis and their availability, animation, managed status and role restrictions in an allowlisted server.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/emojis');
+  registerRead('aster_list_guild_stickers', 'List server stickers with format, description, tags and availability.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/stickers');
+  registerRead('aster_get_channel_details', 'Get a visible channel profile including type, category, topic, slowmode, voice metadata, effective bot permissions and permission overwrites.', z.object({ guildId: id, channelId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/channels/' + a.channelId);
+  registerRead('aster_get_channel_messages', 'Browse the latest 1–50 messages in a visible channel with enriched author, timestamp, reply, mention, embed, attachment, sticker, reaction and safe component metadata. Requires View Channel and Read Message History.', z.object({ guildId: id, channelId: id, limit: z.number().int().min(1).max(50).optional() }), (a) => '/api/v1/guilds/' + a.guildId + '/channels/' + a.channelId + '/messages?limit=' + (a.limit || 25));
+  registerRead('aster_get_channel_message', 'Fetch one message by ID with enriched embeds, attachments, stickers, reactions, replies and component labels.', z.object({ guildId: id, channelId: id, messageId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/channels/' + a.channelId + '/messages/' + a.messageId);
+  registerRead('aster_list_active_threads', 'List active threads under a visible parent channel, including owner, archive and lock metadata.', z.object({ guildId: id, channelId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/channels/' + a.channelId + '/threads');
   registerRead('aster_list_roles', 'List roles and permission bitfields in one allowlisted server.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/roles');
   registerRead('aster_get_guild_member', 'Look up one member by ID in an allowlisted server, including username, nickname and avatar URLs. Bulk member listing is not enabled.', z.object({ guildId: id, userId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/members/' + a.userId);
   registerRead('aster_get_channel_permissions', 'Read channel permission overwrites and effective permissions for Aster or a specified member.', z.object({ guildId: id, channelId: id, memberId: id.optional() }), (a) => '/api/v1/guilds/' + a.guildId + '/channels/' + a.channelId + '/permissions' + (a.memberId ? '?memberId=' + encodeURIComponent(a.memberId) : ''));
