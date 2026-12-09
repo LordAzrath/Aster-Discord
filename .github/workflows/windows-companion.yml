@@ -1,0 +1,51 @@
+name: Windows Companion
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-checks:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Run Node tests
+        run: npm test
+      - name: Check PowerShell syntax
+        shell: pwsh
+        run: |
+          foreach ($file in @("windows/aster.ps1","windows/run-aster-mcp.ps1")) {
+            $tokens=$null; $errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file),[ref]$tokens,[ref]$errors) | Out-Null
+            if($errors.Count){$errors | ForEach-Object {Write-Error $_};exit 1}
+          }
+      - name: Build desktop Companion
+        run: dotnet publish windows/Companion.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts/companion
+      - name: Assemble portable Windows package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference="Stop"
+          $root=Join-Path $PWD "artifacts/Aster-Windows-x64"
+          New-Item -ItemType Directory -Force -Path $root,(Join-Path $root "windows"),(Join-Path $root "runtime") | Out-Null
+          $exclude=@(".git","node_modules","logs","data","runtime","artifacts","android-floating")
+          Get-ChildItem -Force | Where-Object {$_.Name -notin $exclude} | Copy-Item -Destination $root -Recurse -Force
+          Copy-Item windows/aster.ps1,windows/run-aster-mcp.ps1 -Destination (Join-Path $root "windows") -Force
+          Copy-Item artifacts/companion/Aster.exe -Destination (Join-Path $root "Aster.exe") -Force
+          npm install --omit=dev
+          Copy-Item node_modules -Destination (Join-Path $root "node_modules") -Recurse -Force
+          Invoke-WebRequest https://nodejs.org/dist/v22.16.0/win-x64/node.exe -OutFile (Join-Path $root "runtime/node.exe")
+          Compress-Archive -Path (Join-Path $root "*") -DestinationPath artifacts/Aster-Windows-x64.zip -CompressionLevel Optimal
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Aster-Windows-x64
+          path: artifacts/Aster-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30

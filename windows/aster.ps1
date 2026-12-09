@@ -1,0 +1,113 @@
+[CmdletBinding()]
+param([Parameter(Position=0)][string]$Command="help")
+$ErrorActionPreference="Stop"
+$Root=(Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$Data=Join-Path $Root "data"; $Logs=Join-Path $Root "logs"; $State=Join-Path $env:LOCALAPPDATA "Aster"
+$PidFile=Join-Path $State "aster.pid"; $OutLog=Join-Path $Logs "aster.out.log"; $ErrLog=Join-Path $Logs "aster.err.log"
+$Node=Join-Path $Root "runtime\node.exe"
+if (!(Test-Path $Node)) { $nodeCommand=Get-Command node -ErrorAction SilentlyContinue; if($nodeCommand){$Node=$nodeCommand.Source}else{$Node=$null} }
+function Assert-Node {
+  if (!$Node -or !(Test-Path $Node)) { throw "Node.js 20.11+ is required. Install Node.js LTS or use the packaged Windows build." }
+  $version=(& $Node --version).Trim().TrimStart("v")
+  if ([version]$version -lt [version]"20.11") { throw "Node.js 20.11+ is required; found $version." }
+}
+function Get-AsterProcess {
+  if (!(Test-Path $PidFile)) { return $null }
+  $raw=(Get-Content $PidFile -Raw -ErrorAction SilentlyContinue).Trim(); $processId=0
+  if (![int]::TryParse($raw,[ref]$processId)) { Remove-Item $PidFile -Force -ErrorAction SilentlyContinue; return $null }
+  $p=Get-CimInstance Win32_Process -Filter "ProcessId = $processId" -ErrorAction SilentlyContinue
+  if (!$p -or !$p.CommandLine -or $p.CommandLine -notmatch [regex]::Escape((Join-Path $Root "src\index.js"))) { Remove-Item $PidFile -Force -ErrorAction SilentlyContinue; return $null }
+  return $p
+}
+function Setup-Aster {
+  Assert-Node
+  Write-Host "Aster Windows setup" -ForegroundColor Cyan
+  $appId=Read-Host "Discord Application ID"
+  if ($appId -notmatch '^\d{17,20}$') { throw "Application ID must be a 17–20 digit Discord ID." }
+  $secure=Read-Host "Discord bot token (hidden input)" -AsSecureString
+  $ptr=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+  try {$token=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)} finally {[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)}
+  if ([string]::IsNullOrWhiteSpace($token)) {throw "A bot token is required."}
+  $envPath=Join-Path $Root ".env"
+  if ((Test-Path $envPath) -and (Read-Host ".env exists. Replace it? (y/N)") -notmatch '^(y|yes)$') {Write-Host "Existing .env preserved."; return}
+  @("DISCORD_APPLICATION_ID=$appId","DISCORD_TOKEN=$token","LOG_LEVEL=info") | Set-Content -Path $envPath -Encoding UTF8
+  $token=$null
+  try {
+    $acl=Get-Acl $envPath; $acl.SetAccessRuleProtection($true,$false)
+    $identity=[Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $rule=New-Object Security.AccessControl.FileSystemAccessRule($identity,"FullControl","Allow")
+    $acl.SetAccessRule($rule); Set-Acl -Path $envPath -AclObject $acl
+  } catch {Write-Warning "Could not restrict .env ACL automatically. Review its Windows file permissions."}
+  New-Item -ItemType Directory -Force -Path $Data,$Logs,$State | Out-Null
+  Push-Location $Root
+  try {npm install; if($LASTEXITCODE -ne 0){throw "npm install failed."}} finally {Pop-Location}
+  Write-Host "Setup complete. Run Aster.cmd start."
+}
+function Start-Aster {
+  if (Get-AsterProcess) {Write-Host "Aster is already running."; return}
+  if (!(Test-Path (Join-Path $Root ".env"))) {throw "Missing .env. Run Aster.cmd setup first."}
+  if (!(Test-Path (Join-Path $Root "node_modules"))) {throw "Dependencies missing. Run Aster.cmd update first."}
+  Assert-Node; New-Item -ItemType Directory -Force -Path $Logs,$State | Out-Null
+  $p=Start-Process -FilePath $Node -ArgumentList @("src/index.js") -WorkingDirectory $Root -WindowStyle Hidden -PassThru -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
+  Set-Content -Path $PidFile -Value $p.Id -NoNewline
+  Start-Sleep -Seconds 2
+  if ($p.HasExited) {Remove-Item $PidFile -Force -ErrorAction SilentlyContinue; Get-Content $ErrLog -Tail 30 -ErrorAction SilentlyContinue; throw "Aster exited during startup. See logs."}
+  Write-Host "Aster started (PID $($p.Id)). Dashboard: http://127.0.0.1:8787"
+}
+function Stop-Aster {
+  $p=Get-AsterProcess
+  if (!$p) {Write-Host "Aster is not running."; return}
+  Stop-Process -Id $p.ProcessId
+  $deadline=(Get-Date).AddSeconds(15)
+  do {Start-Sleep -Milliseconds 300; $still=Get-CimInstance Win32_Process -Filter "ProcessId = $($p.ProcessId)" -ErrorAction SilentlyContinue} while($still -and (Get-Date) -lt $deadline)
+  if($still){throw "Aster did not stop within 15 seconds; no forced termination was attempted."}
+  Remove-Item $PidFile -Force -ErrorAction SilentlyContinue; Write-Host "Aster stopped."
+}
+function Update-Aster {
+  if (!(Get-Command git -ErrorAction SilentlyContinue)) {throw "Git for Windows is required for source updates."}
+  $wasRunning=[bool](Get-AsterProcess); if($wasRunning){Stop-Aster}
+  Push-Location $Root
+  try {
+    git pull --ff-only origin main; if($LASTEXITCODE -ne 0){throw "Git update failed. Resolve local changes before retrying."}
+    Assert-Node; npm install; if($LASTEXITCODE -ne 0){throw "npm install failed."}
+    npm test; if($LASTEXITCODE -ne 0){throw "Tests failed; Aster remains stopped."}
+  } finally {Pop-Location}
+  if($wasRunning){Start-Aster}; Write-Host "Update complete."
+}
+function Backup-Aster {
+  $dest=Join-Path ([Environment]::GetFolderPath("MyDocuments")) "Aster-Backups"
+  New-Item -ItemType Directory -Force -Path $dest | Out-Null
+  $archive=Join-Path $dest ("Aster-backup-"+(Get-Date -Format "yyyyMMdd-HHmmss")+".zip")
+  $temp=$archive+".tmp"
+  $items=Get-ChildItem -Force $Root | Where-Object {$_.Name -notin @(".git","node_modules","logs","runtime","artifacts")}
+  Compress-Archive -Path $items.FullName -DestinationPath $temp -CompressionLevel Optimal
+  if(!(Test-Path $temp) -or (Get-Item $temp).Length -lt 1024){Remove-Item $temp -Force -ErrorAction SilentlyContinue;throw "Backup verification failed."}
+  Move-Item $temp $archive
+  Write-Warning "Backup contains .env and API credentials. Keep it private."
+  Write-Host "Verified backup: $archive"
+}
+function Show-Help {
+  Write-Host "Aster Windows commands:"
+  Write-Host "  Aster.cmd setup | update | run | start | stop | restart | status"
+  Write-Host "  Aster.cmd dashboard | logs | backup | doctor | mcp | companion"
+  Write-Host "PowerShell: .\windows\aster.ps1 <command>"
+}
+try {
+  switch($Command.ToLowerInvariant()) {
+    {$_ -in @("help","-h","--help")} {Show-Help}
+    "setup" {Setup-Aster}
+    "update" {Update-Aster}
+    "start" {Start-Aster}
+    "run" {Start-Aster}
+    "stop" {Stop-Aster}
+    "restart" {Stop-Aster;Start-Aster}
+    "status" {$p=Get-AsterProcess;if($p){Write-Host "Aster running (PID $($p.ProcessId))." -ForegroundColor Green}else{Write-Host "Aster stopped."};Write-Host "Dashboard http://127.0.0.1:8787 | REST API http://127.0.0.1:8788"}
+    "dashboard" {Start-Process "http://127.0.0.1:8787"}
+    "logs" {if(Test-Path $OutLog){Get-Content $OutLog -Wait}else{Write-Host "No logs yet."}}
+    "backup" {Backup-Aster}
+    "doctor" {try{Assert-Node;Write-Host "Node OK ($(& $Node --version))"}catch{Write-Warning $_};Write-Host "Project: $Root";Write-Host ".env: $(if(Test-Path (Join-Path $Root '.env')){'present'}else{'missing'})";Write-Host "Dependencies: $(if(Test-Path (Join-Path $Root 'node_modules')){'present'}else{'missing'})";Write-Host "API/dashboard are loopback-only."}
+    "mcp" {Assert-Node;if(!(Test-Path (Join-Path $Data "api-credentials.json"))){throw "Start Aster once to initialise MCP credentials."};Push-Location $Root;try{& $Node "src/mcp-server.js"}finally{Pop-Location}}
+    "companion" {$exe=Join-Path $Root "Aster.exe";if(Test-Path $exe){Start-Process $exe}else{Start-Process "http://127.0.0.1:8787"}}
+    default {throw "Unknown command '$Command'. Run Aster.cmd help."}
+  }
+} catch {Write-Error $_;exit 1}
