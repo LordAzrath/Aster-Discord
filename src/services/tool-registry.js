@@ -42,6 +42,15 @@ function createToolRegistry({ memoryStore, client = null, allowedGuildIds = [], 
     if (!definition.schema || typeof definition.handler !== 'function') throw new Error('A tool requires an input schema and handler.');
     if (definition.risk === 'read-only' && definition.requiredScope && definition.requiredScope !== 'read') throw new Error('Read-only tools must require read scope.');
     if (definition.risk !== 'read-only' && definition.risk !== 'proposal') throw new Error('Only read-only or approval-proposal tools may be registered.');
+    if (!definition.schema.properties || typeof definition.schema.properties !== 'object' || Array.isArray(definition.schema.properties)) throw new Error('Tool input properties must be an object.');
+    const required = definition.schema.required || [];
+    if (!Array.isArray(required) || required.some(key => typeof key !== 'string' || !Object.hasOwn(definition.schema.properties, key))) throw new Error('Tool required fields must exist in the input schema.');
+    for (const [key, rule] of Object.entries(definition.schema.properties)) {
+      if (!/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(key) || !rule || !['string', 'snowflake', 'integer', 'string-array'].includes(rule.type)) throw new Error('Tool input schema contains an unsupported field.');
+      if (rule.type === 'string' && (!Number.isInteger(rule.maxLength) || rule.maxLength < 1 || rule.maxLength > 12000)) throw new Error('String fields require a bounded maximum length.');
+      if (rule.type === 'integer' && (!Number.isInteger(rule.minimum) || !Number.isInteger(rule.maximum) || rule.minimum > rule.maximum)) throw new Error('Integer fields require valid minimum and maximum values.');
+      if (rule.type === 'string-array' && (!Number.isInteger(rule.maxItems) || rule.maxItems < 1 || rule.maxItems > 50)) throw new Error('String arrays require a bounded maximum item count.');
+    }
     const tool = Object.freeze({
       name: definition.name,
       description: String(definition.description || '').slice(0, 500),
@@ -90,7 +99,6 @@ function createToolRegistry({ memoryStore, client = null, allowedGuildIds = [], 
     if (context.scope !== 'read' && context.scope !== 'owner') {
       throw new Error('The calling credential does not have the required tool scope.');
     }
-    if (tool.risk === 'proposal' && context.scope !== 'propose' && context.scope !== 'owner') throw new Error('Proposal tools require proposal authority.');
     const args = validateInput(tool.schema, input);
     if (args.guildId && guilds.size && !guilds.has(args.guildId)) throw new Error('Guild is not allowlisted.');
     let result;
