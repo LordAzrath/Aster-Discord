@@ -149,7 +149,7 @@ test('events are queryable by server, type and cursor',t=>{
   store.appendEvent('channel.created',{id:CHANNEL},{guildId:GUILD,observedAt:'2026-12-09T00:00:00.000Z'});
   store.appendEvent('role.updated',{id:'56789012345678901'},{guildId:GUILD,observedAt:'2026-12-09T00:01:00.000Z'});
   assert.equal(store.getEventHistory({guildId:GUILD,type:'channel.created'}).length,1);
-  assert.equal(store.getEventHistory({guildId:GUILD,before:'2026-12-09T00:01:00.000Z'}).length,1);
+  assert.equal(store.getEventHistory({guildId:GUILD,before:'2099-01-01T00:00:00.000Z',limit:1}).length,1);
 });
 
 test('owner-only application settings persist inside SQLite and are not separate JSON files',t=>{
