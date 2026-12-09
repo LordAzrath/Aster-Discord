@@ -6,7 +6,7 @@ function cleanText(value, max) {
   return String(value ?? '').replace(/\u0000/g, '').slice(0, max);
 }
 
-function createContextAssembler({ memoryStore, limits = {} } = {}) {
+function createContextAssembler({ memoryStore, identityProfile = null, limits = {} } = {}) {
   if (!memoryStore || typeof memoryStore.buildContext !== 'function') throw new TypeError('A Memory store with buildContext() is required.');
   const config = { ...DEFAULT_LIMITS, ...limits };
 
@@ -24,7 +24,7 @@ function createContextAssembler({ memoryStore, limits = {} } = {}) {
   }
 
   function assemble({
-    guildId = null, userId = null, channelId = null, query = '',
+    guildId = null, userId = null, channelId = null, query = '', taskType = 'general',
     conversation = [], includeHistory = true, maxTotalChars = config.maxTotalChars
   } = {}) {
     const safeGuildId = /^\d{17,20}$/.test(String(guildId || '')) ? String(guildId) : null;
@@ -35,7 +35,7 @@ function createContextAssembler({ memoryStore, limits = {} } = {}) {
       guildId: safeGuildId, userId: safeUserId, query: cleanText(query, 500),
       maxRecords: 20, maxChars: Math.min(24000, budget)
     });
-    const systemInstructions = String(memory.systemInstructions || '');
+    const identityInstructions = identityProfile && typeof identityProfile.buildInstructions === 'function'\n      ? identityProfile.buildInstructions({ guildId: safeGuildId, taskType }) : '';\n    const systemInstructions = [String(memory.systemInstructions || ''), identityInstructions].filter(Boolean).join('\\n\\n');
     const systemInstructionChars = JSON.stringify({ role: 'system', content: systemInstructions }).length;
     let remaining = Math.max(0, budget - systemInstructionChars - 6); // Reserve all three output arrays.
 
