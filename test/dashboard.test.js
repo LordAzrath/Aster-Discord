@@ -90,7 +90,7 @@ function makeHarness() {
     memoryStore, agentRuntime, agentConversationStore, identityProfile,
     port: 0
   });
-  return { dashboard, sent, deleted, testDir, eventEngine, agentConversationStore, identityProfile };
+  return { dashboard, sent, deleted, testDir, eventEngine, agentConversationStore, identityProfile, memoryStore };
 }
 
 async function setup(t) {
