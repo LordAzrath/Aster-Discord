@@ -168,6 +168,8 @@ test('API returns enriched channel history and individual messages with embeds, 
   assert.equal(response.status, 200);
   const data = await response.json();
   assert.equal(data.count, 1);
+  assert.equal(data.nextBefore, MESSAGE_ID);
+  assert.equal(data.nextAfter, MESSAGE_ID);
   assert.equal(data.messages[0].content, 'A rich message');
   assert.equal(data.messages[0].author.username, 'test-user');
   assert.equal(data.messages[0].embeds[0].title, 'Rich embed');
@@ -179,6 +181,8 @@ test('API returns enriched channel history and individual messages with embeds, 
   const single = await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID + '/messages/' + MESSAGE_ID, { headers: mcp });
   assert.equal((await single.json()).id, MESSAGE_ID);
   assert.equal((await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID + '/messages?limit=51', { headers: mcp })).status, 400);
+  assert.equal((await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID + '/messages?before=bad', { headers: mcp })).status, 400);
+  assert.equal((await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID + '/messages?before=' + MESSAGE_ID + '&after=' + MESSAGE_ID, { headers: mcp })).status, 400);
 });
 
 test('API lists active threads only under the requested allowlisted parent channel', async (t) => {
