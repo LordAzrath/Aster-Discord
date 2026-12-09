@@ -159,8 +159,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         'Conversation engine: not configured',
         'Memory: local curated memory and Server Historian active',
         'AI: disabled; no external model calls are made.'
-      ].join('
-')
+      ].join('\n')
     });
   }
   } catch (error) {
@@ -431,8 +430,7 @@ function startTerminalConsole() {
       'Tip: enable Developer Mode in Discord, then copy a channel ID.',
       'Messages can be sent only to servers in ALLOWED_GUILD_IDS.',
       ''
-    ].join('
-'));
+    ].join('\n'));
   };
 
   terminal.on('line', async (line) => {
@@ -602,7 +600,7 @@ process.on('SIGINT', () => { shutdownAster('SIGINT').catch(() => process.exit(1)
 process.on('SIGTERM', () => { shutdownAster('SIGTERM').catch(() => process.exit(1)); });
 
 const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter(item => !item.alert)].slice(0, 100);
-const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, agentRuntime, agentConversationStore, toolRegistry });
+const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, agentRuntime, agentConversationStore });
 let apiServer = { close() {} };
 try {
   apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, agentRuntime, agentConversationStore, toolRegistry });
