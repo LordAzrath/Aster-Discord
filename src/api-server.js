@@ -493,6 +493,7 @@ function startApiServer({
         return send(res, 200, { entries: toolRegistry?.getAudit?.() || [] });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/tools/execute') {
+        if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) return send(res, 415, { error: 'Tool execution requests must use application/json.' });
         if (!toolRegistry) return send(res, 503, { error: 'The local tool registry is unavailable.' });
         const body = await readBody(req);
         const name = String(body.name || '');
