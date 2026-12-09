@@ -293,3 +293,14 @@ select:focus,input:focus,textarea:focus{border-color:#8bc5d0;box-shadow:0 0 0 3p
 .agent-chat-form .actions{align-items:center}
 .agent-chat-form .actions .muted{font-size:11px}
 @media(max-width:600px){.agent-chat-heading{display:block}.agent-state{display:inline-block;margin:0 0 10px}.agent-chat-log{max-height:34vh;min-height:130px}.agent-chat-message{max-width:96%}}
+
+/* Aster 1.2.4: owner-controlled identity and server profiles. */
+.identity-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:18px;padding-top:18px;border-top:1px solid rgba(113,151,176,.2)}
+.identity-card{min-width:0;padding:16px;border:1px solid rgba(113,151,176,.24);border-radius:16px;background:rgba(8,20,34,.58)}
+.identity-card h3{font-size:14px;margin:0 0 8px}
+.identity-card .field{margin:12px 0}
+.identity-card input,.identity-card textarea,.identity-card select{width:100%;min-width:0}
+.identity-card textarea{resize:vertical;min-height:74px}
+.identity-card .actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+#identityModeStatus,#identityProfileStatus{display:block;margin-top:10px;font-size:11px;line-height:1.5}
+@media(max-width:760px){.identity-controls{grid-template-columns:1fr}.identity-card{padding:13px}}
