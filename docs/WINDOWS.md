@@ -1,6 +1,6 @@
 # Aster on Windows
 
-Aster 1.1.7 improves the Windows desktop Companion with optional tray residency and privacy-preserving approval notifications. Aster 1.1.6 introduced the Windows runtime while retaining the Android/Termux implementation. Both platforms use the same Node.js bot, local REST API, MCP stdio server, dashboard, Discord allowlists and approval broker.
+Aster 1.1.8 hardens the shared REST API and MCP transport. Aster 1.1.7 improved the Windows desktop Companion with optional tray residency and privacy-preserving approval notifications; Aster 1.1.6 introduced the Windows runtime while retaining the Android/Termux implementation. Both platforms use the same Node.js bot, local REST API, MCP stdio server, dashboard, Discord allowlists and approval broker.
 
 ## Requirements
 
@@ -47,3 +47,7 @@ MCP uses stdio. Configure a local MCP host to launch powershell.exe with -NoProf
 ## Storage
 
 .env, data and logs remain local to the Aster folder. Backups include .env and API credentials, so treat them as secrets. Keep the Aster folder in a location writable by your Windows account.
+
+## API and MCP hardening (1.1.8)
+
+The shared MCP client enforces a local-only API origin, a 10-second request timeout, and a 1 MiB response ceiling. Read tools advertise read-only protocol metadata; write tools create approval proposals only. Discord rate limits and upstream service failures are surfaced as appropriate API status codes. These protections apply equally to Windows and Android/Termux.

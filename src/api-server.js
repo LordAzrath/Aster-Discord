@@ -108,7 +108,7 @@ function startApiServer({
 
   function status() {
     return {
-      name: 'Aster', version: '1.1.7', status: client.isReady() ? 'online' : 'offline',
+      name: 'Aster', version: '1.1.8', status: client.isReady() ? 'online' : 'offline',
       uptimeSeconds: Math.floor(process.uptime()), nodeVersion: process.version,
       provider: config.aiProvider || 'mock', aiEnabled: false, persistentMemoryEnabled: false,
       eventHealth: eventEngine?.getHealth?.() || null
@@ -434,7 +434,7 @@ function startApiServer({
 
     try {
       if (req.method === 'GET' && url.pathname === '/api/v1/health') {
-        return send(res, 200, { ok: true, api: '1.1.7', gatewayConnected: client.isReady(), uptimeSeconds: Math.floor(process.uptime()) });
+        return send(res, 200, { ok: true, api: '1.1.8', gatewayConnected: client.isReady(), uptimeSeconds: Math.floor(process.uptime()) });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/status') return send(res, 200, status());
       if (req.method === 'GET' && url.pathname === '/api/v1/discord/status') {
@@ -505,7 +505,7 @@ function startApiServer({
       if (req.method === 'GET' && url.pathname === '/api/v1/activity') return send(res, 200, activitySummary());
       if (req.method === 'GET' && url.pathname === '/api/v1/capabilities') {
         return send(res, 200, {
-          version: '1.1.7', transports: ['rest', 'mcp-stdio'],
+          version: '1.1.8', transports: ['rest', 'mcp-stdio'],
           reads: ['health', 'status', 'discord-status', 'guilds', 'guild-explorer', 'channels', 'channel-details', 'roles', 'emojis', 'stickers', 'channel-permissions', 'guild-member-by-id', 'enriched-message-history', 'single-message', 'active-threads', 'activity', 'capabilities'],
           memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
           writes: ['send-message', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message'],
@@ -572,11 +572,22 @@ function startApiServer({
       return send(res, 404, { error: 'Unknown API route.' });
     } catch (error) {
       const message = String(error?.message || 'Request failed').slice(0, 240);
-      const statusCode = /no longer pending|expired/.test(message) ? 409
-        : /exceeds 16 KB/.test(message) ? 413
-          : /needs View Channel|cannot view|permission/.test(message) ? 403
-            : /allowlisted|not found|unavailable|Unknown Member/.test(message) ? 404 : 400;
-      return send(res, statusCode, { error: message });
+      const upstreamStatus = Number(error?.status ?? error?.httpStatus ?? error?.rawError?.status ?? 0);
+      const retryAfterSeconds = Number(error?.retryAfter ?? error?.rawError?.retry_after ?? 0);
+      const statusCode = upstreamStatus === 429 ? 429
+        : upstreamStatus >= 500 ? 502
+          : upstreamStatus === 403 ? 403
+            : upstreamStatus === 404 ? 404
+              : /no longer pending|expired/.test(message) ? 409
+                : /exceeds 16 KB/.test(message) ? 413
+                  : /needs View Channel|cannot view|permission/.test(message) ? 403
+                    : /allowlisted|not found|unavailable|Unknown Member/.test(message) ? 404
+                      : error?.name === 'TypeError' ? 502 : 400;
+      return send(res, statusCode, {
+        error: upstreamStatus === 429 ? 'Discord rate limit reached. Retry shortly.' : message,
+        ...(statusCode === 429 && Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
+          ? { retryAfterSeconds: Math.min(retryAfterSeconds, 3600) } : {})
+      });
     }
   });
 

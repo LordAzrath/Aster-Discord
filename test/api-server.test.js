@@ -115,7 +115,11 @@ async function setup(t) {
 test('API requires a valid scoped bearer credential', async (t) => {
   const { base, mcp } = await setup(t);
   assert.equal((await fetch(base + '/api/v1/health')).status, 401);
-  assert.equal((await fetch(base + '/api/v1/health', { headers: mcp })).status, 200);
+  const health = await fetch(base + '/api/v1/health', { headers: mcp });
+  assert.equal(health.status, 200);
+  assert.equal((await health.json()).api, '1.1.8');
+  const status = await fetch(base + '/api/v1/status', { headers: mcp });
+  assert.equal((await status.json()).version, '1.1.8');
 });
 
 test('API serves OpenAPI and interactive docs without exposing credentials', async (t) => {
@@ -124,6 +128,7 @@ test('API serves OpenAPI and interactive docs without exposing credentials', asy
   assert.equal(schema.status, 200);
   const document = await schema.json();
   assert.equal(document.openapi, '3.1.0');
+  assert.equal(document.info.version, '1.1.8');
   assert.equal(JSON.stringify(document).includes(MCP_TOKEN), false);
   assert.equal((await fetch(base + '/docs')).status, 200);
   assert.equal((await fetch(base + '/docs/swagger-ui-bundle.js')).status, 200);
