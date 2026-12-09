@@ -17,6 +17,8 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: Run cross-platform syntax checks
+        run: npm run check
       - name: Run Node tests
         run: npm test
       - name: Check PowerShell syntax
@@ -37,7 +39,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $root,(Join-Path $root "windows"),(Join-Path $root "runtime") | Out-Null
           $exclude=@(".git","node_modules","logs","data","runtime","artifacts","android-floating")
           Get-ChildItem -Force | Where-Object {$_.Name -notin $exclude} | Copy-Item -Destination $root -Recurse -Force
-          Copy-Item windows/aster.ps1,windows/run-aster-mcp.ps1 -Destination (Join-Path $root "windows") -Force
+          Copy-Item windows/aster.ps1,windows/run-aster-mcp.ps1,windows/companion-api.ps1 -Destination (Join-Path $root "windows") -Force
           Copy-Item artifacts/companion/Aster.exe -Destination (Join-Path $root "Aster.exe") -Force
           npm install --omit=dev
           Copy-Item node_modules -Destination (Join-Path $root "node_modules") -Recurse -Force

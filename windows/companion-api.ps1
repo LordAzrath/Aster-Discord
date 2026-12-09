@@ -7,7 +7,7 @@ $ErrorActionPreference="Stop"
 $Root=(Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Store=Join-Path $env:LOCALAPPDATA "Aster"
 $TokenFile=Join-Path $Store "companion-token.dpapi"
-$Bootstrap=Join-Path $Root "data\api-companion-bootstrap"
+$Bootstrap=Join-Path $Root "data\api-companion-windows-bootstrap"
 function Get-CompanionToken {
   New-Item -ItemType Directory -Force -Path $Store | Out-Null
   if(!(Test-Path $TokenFile) -and (Test-Path $Bootstrap)){

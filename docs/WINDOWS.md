@@ -26,13 +26,13 @@ Run Aster.exe for the graphical Windows Companion, or Aster.cmd start to start t
 | Aster.cmd doctor | Check Node, config and dependencies |
 | Aster.cmd mcp | Run MCP over stdio |
 
-PowerShell can also run .\windows\aster.ps1 <command>. The desktop Companion includes service, update, backup, diagnostics, log and dashboard controls.
+PowerShell can also run .\windows\aster.ps1 <command>. The desktop Companion includes service, update, backup, diagnostics, log and dashboard controls, plus its own authenticated pending-action inbox with explicit approve/reject and the extra deletion confirmation. Its token is protected with Windows DPAPI for the current Windows account.
 
 ## API, MCP and security
 
 The dashboard and REST API bind only to 127.0.0.1 on ports 8787 and 8788. No inbound Windows Firewall rule is needed. Do not expose these ports to the LAN or internet.
 
-MCP uses stdio. Configure a local MCP host to launch powershell.exe with -NoProfile -ExecutionPolicy Bypass -File <Aster folder>\windows\run-aster-mcp.ps1. Start Aster once to initialise data\api-credentials.json. MCP writes remain proposals; approval remains an explicit Companion action. Server Explorer, enriched message history, emojis, stickers, threads, embeds and reactions share the same guild allowlist and Discord permission checks.
+MCP uses stdio. Configure a local MCP host to launch powershell.exe with -NoProfile -ExecutionPolicy Bypass -File <Aster folder>\windows\run-aster-mcp.ps1. Start Aster once to initialise data\api-credentials.json. The Windows desktop Companion receives its own separate, single-use bootstrap token; it does not invalidate the Android Companion token. MCP writes remain proposals; approval remains an explicit Companion action. Server Explorer, enriched message history, emojis, stickers, threads, embeds and reactions share the same guild allowlist and Discord permission checks.
 
 ## Storage
 
