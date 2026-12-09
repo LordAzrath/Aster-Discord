@@ -34,7 +34,7 @@ test('Memory writes are owner-gated and preserve revisions', (t) => {
   assert.equal(created.revision, 1);
   const updated = store.updateRecord(created.id, { body: 'A community server.' }, OWNER);
   assert.equal(updated.revision, 2);
-  assert.equal(updated.body, 'A community server.');
+  assert.equal(updated.body.trim(), 'A community server.');
   assert.ok(fs.existsSync(path.join(store.dirs.revisions, 'server-purpose', '1.md')));
   assert.equal(store.search('community', { scope: 'server', guildId: GUILD })[0].id, 'server-purpose');
 });

@@ -242,7 +242,7 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
     fs.mkdirSync(path.join(serverDir, 'Archive', 'Events'), { recursive: true, mode: 0o700 });
     fs.mkdirSync(path.join(serverDir, 'Archive', 'Messages'), { recursive: true, mode: 0o700 });
     const serverDoc = ensureInside(path.join(serverDir, 'server.md'));
-    if (!fs.existsSync(serverDoc)) atomicWrite(serverDoc, '# ' + String(guild.name || 'Discord server').replace(/[\\r\\n]/g, ' ').slice(0, 120) + '\n\n- Server ID: ' + guildId + '\n- First catalogued: ' + stamp + '\n- Current description: ' + String(guild.description || 'Not set').replace(/[\\r\\n]/g, ' ').slice(0, 500) + '\n\nThis folder contains Aster-curated server knowledge. High-volume events and message revisions live in Archive/.\\n');
+    if (!fs.existsSync(serverDoc)) atomicWrite(serverDoc, '# ' + String(guild.name || 'Discord server').replace(/[\\r\\n]/g, ' ').slice(0, 120) + '\n\n- Server ID: ' + guildId + '\n- First catalogued: ' + stamp + '\n- Current description: ' + String(guild.description || 'Not set').replace(/[\\r\\n]/g, ' ').slice(0, 500) + '\n\nThis folder contains Aster-curated server knowledge. High-volume events and message revisions live in Archive/.\n');
     else {
       const prior = fs.readFileSync(serverDoc, 'utf8');
       const next = prior.replace(/^# .*$/m, '# ' + String(guild.name || 'Discord server').replace(/[\\r\\n]/g, ' ').slice(0, 120));
@@ -270,7 +270,12 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
       appendEvent('snapshot.baseline', { guildName: snapshot.guild.name, channelCount: channels.length, roleCount: roles.length }, { guildId, source: 'snapshot-reconciliation', observedAt: stamp });
     }
     atomicWrite(file, JSON.stringify(snapshot, null, 2) + '\n');
-    return { guildId, channels: channels.length, roles: roles.length, compared: Boolean(previous), capturedAt: stamp };
+    for (const channel of channels) {
+      const channelFile = path.join(serverDir, 'Channels', channel.id + '.md');
+      const body = '# ' + (channel.name || 'Channel') + '\n\n- Channel ID: ' + channel.id + '\n- Type: ' + channel.type + '\n- Parent ID: ' + (channel.parentId || 'None') + '\n- Topic: ' + String(channel.topic || 'Not set').replace(/[\r\n]/g, ' ').slice(0, 500) + '\n';
+      atomicWrite(ensureInside(channelFile), body);
+    }
+    return { guildId, channels: channels.length, roles: roles.length, emojis: emojis.length, stickers: stickers.length, compared: Boolean(previous), capturedAt: stamp };
   }
   function createRecord(input, actorId) {
     ensureInitialized(); requireOwner(actorId);

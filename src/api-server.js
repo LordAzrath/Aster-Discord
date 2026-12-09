@@ -434,7 +434,7 @@ function startApiServer({
 
     try {
       if (req.method === 'GET' && url.pathname === '/api/v1/health') {
-        return send(res, 200, { ok: true, api: '1.1.8', gatewayConnected: client.isReady(), uptimeSeconds: Math.floor(process.uptime()) });
+        return send(res, 200, { ok: true, api: '1.1.9', gatewayConnected: client.isReady(), uptimeSeconds: Math.floor(process.uptime()) });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/status') return send(res, 200, status());
       if (req.method === 'GET' && url.pathname === '/api/v1/discord/status') {
