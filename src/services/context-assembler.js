@@ -22,9 +22,12 @@ function createContextAssembler({ memoryStore, limits = {} } = {}) {
       guildId: safeGuildId, userId: safeUserId, query: cleanText(query, 500),
       maxRecords: 20, maxChars: Math.min(24000, budget)
     });
+    const systemInstructionChars = String(memory.systemInstructions || '').length;
+    const memoryChars = (memory.memoryGroups || []).reduce((sum, group) =>
+      sum + group.records.reduce((total, record) => total + String(record.body || '').length, 0), 0);
 
     const current = [];
-    let remaining = Math.max(0, budget - String(memory.systemInstructions || '').length);
+    let remaining = Math.max(0, budget - systemInstructionChars - memoryChars);
     for (const item of (Array.isArray(conversation) ? conversation : []).slice(-config.conversationMessages)) {
       const role = item?.role;
       if (!['user', 'assistant'].includes(role)) continue;
@@ -62,8 +65,6 @@ function createContextAssembler({ memoryStore, limits = {} } = {}) {
       }
     }
 
-    const memoryChars = (memory.memoryGroups || []).reduce((sum, group) =>
-      sum + group.records.reduce((total, record) => total + String(record.body || '').length, 0), 0);
     return {
       schemaVersion: 1,
       scope: { guildId: safeGuildId, userId: safeUserId, channelId: safeChannelId },
@@ -74,7 +75,7 @@ function createContextAssembler({ memoryStore, limits = {} } = {}) {
       query: cleanText(query, 500) || null,
       budget: {
         maxTotalChars: budget,
-        systemInstructionChars: String(memory.systemInstructions || '').length,
+        systemInstructionChars,
         memoryChars,
         conversationChars: current.reduce((sum, item) => sum + item.content.length, 0),
         historyChars: history.reduce((sum, item) => sum + item.content.length, 0),

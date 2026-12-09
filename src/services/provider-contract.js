@@ -62,7 +62,7 @@ function createProviderRegistry() {
   }
 
   function list() {
-    return [...adapters.keys()].sort().map(describe);
+    return [...adapters.keys()].sort().map((id) => describe(id));
   }
 
   return Object.freeze({ register, get, describe, list, size: () => adapters.size });
@@ -73,15 +73,17 @@ function createModelRouter({ registry, routes = {}, fallbacks = {} } = {}) {
   function candidatesFor(taskType, preferredProvider) {
     const configured = routes[taskType] || routes.default || null;
     const fallback = Array.isArray(fallbacks[taskType]) ? fallbacks[taskType] : [];
-    return [preferredProvider || configured, ...fallback].filter(Boolean).map((item) => typeof item === 'string' ? { providerId: item, modelId: null } : item);
+    return [preferredProvider, configured, ...fallback].filter(Boolean).map((item) => typeof item === 'string' ? { providerId: item, modelId: null } : item);
   }
 
   function select({ taskType = 'general', preferredProvider = null, preferredModel = null } = {}) {
-    for (const candidate of candidatesFor(taskType, preferredProvider)) {
+    const candidates = candidatesFor(taskType, preferredProvider);
+    for (let index = 0; index < candidates.length; index++) {
+      const candidate = candidates[index];
       const providerId = String(candidate.providerId || candidate.provider || '').toLowerCase();
       const adapter = registry.get(providerId);
       if (!adapter || adapter.pricingTier !== 'free') continue;
-      const requestedModel = preferredModel || candidate.modelId || candidate.model || null;
+      const requestedModel = candidate.modelId || candidate.model || (index === 0 ? preferredModel : null);
       const model = requestedModel
         ? adapter.models.find((item) => item.id === requestedModel && item.pricingTier === 'free')
         : adapter.models.find((item) => item.pricingTier === 'free');

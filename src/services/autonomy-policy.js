@@ -30,8 +30,8 @@ function createAutonomyPolicy({ ownerUserIds = [], creatorUserIds = [], hasConse
     const key = String(action || '').trim().toLowerCase();
     if (!key) return { allowed: false, requiresApproval: true, authority: 'unknown', reason: 'An action identifier is required.' };
     const actor = actorId === null ? null : String(actorId);
-    const isOwner = Boolean(actor && owners.has(actor));
     const isCreator = Boolean(actor && creators.has(actor));
+    const isOwner = Boolean(actor && (owners.has(actor) || isCreator));
 
     if (CREATOR_APPROVAL_ACTIONS.has(key)) {
       const consented = Boolean(hasConsent(key, scope, 'creator'));
@@ -53,7 +53,7 @@ function createAutonomyPolicy({ ownerUserIds = [], creatorUserIds = [], hasConse
     return { allowed: false, requiresApproval: true, authority: 'unclassified', reason: 'Unclassified actions fail closed and require owner review.' };
   }
 
-  return Object.freeze({ evaluate, isOwner: (id) => owners.has(String(id)), isCreator: (id) => creators.has(String(id)) });
+  return Object.freeze({ evaluate, isOwner: (id) => owners.has(String(id)) || creators.has(String(id)), isCreator: (id) => creators.has(String(id)) });
 }
 
 module.exports = { createAutonomyPolicy, OWNER_APPROVAL_ACTIONS, CREATOR_APPROVAL_ACTIONS, AUTONOMOUS_ACTIONS };
