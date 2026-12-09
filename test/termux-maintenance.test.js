@@ -145,7 +145,7 @@ test('generated aliases do not shadow critical Bash builtins', { skip: process.p
 });
 
 test('Termux Widget has one prefix-free entry per action and no duplicate App Update entry', () => {
-  const labels = ['"Backup"', '"Update"', '"Update App"', '"Run"', '"Start"', '"Stop"', '"Restart"', '"Status"', '"Logs"', '"Dashboard"', '"Diagnose"', '"Health Checkup"', '"Check"', '"Maintenance"', '"Shortcuts"', '"App Setup"', '"Companion Setup"', '"Boot Setup"', '"Notifications Test"', '"Notifications Setup"', '"Memory Status"'];
+  const labels = ['"Backup"', '"Update"', '"Update App"', '"Run"', '"Start"', '"Stop"', '"Restart"', '"Status"', '"Logs"', '"Dashboard"', '"Diagnose"', '"Health Checkup"', '"Check"', '"Maintenance"', '"Shortcuts"', '"App Setup"', '"Companion Setup"', '"Boot Setup"', '"Notifications Test"', '"Notifications Setup"', '"Memory Status"', '"Memory Verify"', '"Memory Optimize"'];
   for (const label of labels) assert.ok(shortcuts.includes('write_shortcut ' + label), 'missing Widget entry: ' + label);
   assert.match(shortcuts, /write_shortcut "Update App"/);
   assert.doesNotMatch(shortcuts, /write_shortcut "App Update"/);
