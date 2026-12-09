@@ -1,12 +1,12 @@
 {
   "name": "aster-discord",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "private": true,
   "description": "A secure, provider-neutral Discord agent shell for Aster.",
   "main": "src/index.js",
   "type": "commonjs",
   "engines": {
-    "node": ">=20.11.0"
+    "node": ">=22.13.0"
   },
   "scripts": {
     "start": "node src/index.js",
