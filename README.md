@@ -10,8 +10,9 @@ Aster is an independent Discord bot and local control centre for Android and Win
 - Send messages and reply to selected Discord messages
 - Manage authorised Discord user IDs and allowed servers from the local dashboard
 - Android app named **Aster Companion App**, with a dashboard-first main screen, collapsible native controls, and optional draggable dashboard overlay
+- Windows desktop **Aster.exe** Companion with service controls and authenticated proposal review; Command Prompt and PowerShell command runners
 - No configured AI provider and no paid model calls
-- Discord token remains in Termux's local `.env`
+- Discord token remains in a platform-local `.env`; Windows setup restricts its ACL to the current account
 
 ## Aster 1.1.2 — command, UI and graphics overhaul
 
