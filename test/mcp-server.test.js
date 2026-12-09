@@ -73,6 +73,13 @@ test('MCP stdio registers read and proposal tools and never executes a write dir
 
   const tools = await rpc(2, 'tools/list');
   const names = tools.result.tools.map((item) => item.name);
+  const healthTool = tools.result.tools.find((item) => item.name === 'aster_health');
+  const writeTool = tools.result.tools.find((item) => item.name === 'aster_send_message');
+  assert.equal(healthTool.annotations.readOnlyHint, true);
+  assert.equal(healthTool.annotations.destructiveHint, false);
+  assert.equal(writeTool.annotations.readOnlyHint, false);
+  assert.equal(writeTool.annotations.destructiveHint, false);
+  assert.equal(writeTool.annotations.openWorldHint, false);
   assert.ok(names.includes('aster_health'));
   assert.ok(names.includes('aster_send_message'));
   assert.ok(names.includes('aster_delete_own_message'));
