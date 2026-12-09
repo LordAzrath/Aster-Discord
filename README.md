@@ -11,7 +11,8 @@ Aster is an independent Discord bot and local control centre for Android and Win
 - Manage authorised Discord user IDs and allowed servers from the local dashboard
 - Android app named **Aster Companion App**, with a dashboard-first main screen, collapsible native controls, and optional draggable dashboard overlay
 - Windows desktop **Aster.exe** Companion with service controls and authenticated proposal review; Command Prompt and PowerShell command runners
-- Provider-neutral agent runtime foundations (Aster 1.2.0); live AI remains disabled and no paid model calls are made
+- Provider-neutral agent runtime and Companion chat; live AI remains disabled and no paid model calls are made
+- SQLite-backed local Memory with FTS5 search (when available), record revisions, event/message history, integrity checks and owner-only maintenance
 - Discord token remains in a platform-local `.env`; Windows setup restricts its ACL to the current account
 
 ## Aster 1.1.2 — command, UI and graphics overhaul
@@ -67,7 +68,7 @@ Aster uses one canonical command registry for standalone shell commands, `Aster 
 | Shortcuts | `Shortcuts` | `Widgets`, `Widget`, `refreshshortcuts`, `setupwidgets` |
 | App / Companion / Boot setup | `App Setup`, `Companion Setup`, `Boot Setup` | `Setup App`, `Android Setup`; `Setup Companion`, `Termux Setup`; `Setup Boot`, `Startup Setup` |
 | Notifications | `Notifications Test`, `Notifications Setup` | `Alert Test`, `Test Alerts`; `Alert Setup`, `Connect Alerts` |
-| Memory | `Memory Status`, `Memory Reindex`, `Memory Search`, `Memory Events`, `Memory Messages`, `Memory Snapshot` | `Status Memory`, `Rebuild Memory`, `Search Memory`, `Event History`, `Message History`, `Server Snapshot` |
+| Memory | `Memory Status`, `Memory Verify`, `Memory Optimize`, `Memory Reindex`, `Memory Search`, `Memory History`, `Memory Events`, `Memory Messages`, `Memory Snapshot` | `Status Memory`, `Verify Memory`, `Optimize Memory`, `Rebuild Memory`, `Search Memory`, `Record History`, `Event History`, `Message History`, `Server Snapshot` |
 | Help | `Help` | `Commands`, `Usage`, `Guide`, `Manual` |
 
 Examples (all equivalent):
@@ -291,3 +292,8 @@ The Windows desktop Companion can optionally remain in the system tray when its 
 ## Aster 1.1.9 — Memory, Storage and Server Historian
 
 Aster now initialises a private local `Memory/` directory before accepting Discord events. Protected core identity, authority and security instructions load at boot. Curated Markdown records have stable IDs, scope, provenance and revisions; high-volume server events and message revisions are stored in append-only JSONL archives nested inside each server's own folder. Startup snapshots compare guild metadata, channels, roles, emojis and stickers against the previous snapshot. New REST and MCP read tools expose allowlisted server memory and archive history. Android/Termux and Windows backups include Memory. Cloud sync and AI provider calls remain deferred. See [Aster 1.1.9 release notes](docs/ASTER-1.1.9.md) for coverage limits, required Discord intents and privacy notes.
+
+
+## Aster 1.2.5 — SQLite Memory engine
+
+Aster now uses a single local SQLite database at `Memory/aster-memory.sqlite` as the authoritative store for curated records, protected Core instructions, identity settings, record revisions, server events, message revisions and guild snapshots. The engine uses transactional writes, restrictive local file permissions, scoped indexes, optional FTS5 full-text search with a safe fallback, and integrity/optimization tools. Legacy Markdown and JSONL files are intentionally not imported; they are left untouched but are no longer read by the active Memory service. No AI provider or cloud sync is enabled. See [Aster 1.2.5 release notes](docs/ASTER-1.2.5.md).
