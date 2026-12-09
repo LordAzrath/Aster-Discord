@@ -65,6 +65,58 @@ document.querySelectorAll('[data-thread-action]').forEach(b=>b.addEventListener(
 $('loadThreads').addEventListener('click',async()=>{const channelId=$('threadParent').value;if(!channelId){notice('Choose a forum or text-channel parent first.');return;}try{const data=await api('/api/threads?channelId='+encodeURIComponent(channelId));$('threadList').innerHTML=data.threads.length?data.threads.map(t=>'<div class="item"><strong>'+esc(t.name)+'</strong><p class="muted">Thread ID: '+esc(t.id)+' · '+(t.archived?'Archived':'Active')+' · '+(t.locked?'Locked':'Open')+'</p><div class="actions"><button class="btn secondary" data-open-thread="'+esc(t.id)+'">Browse / reply</button><button class="btn secondary" data-manage-thread="'+esc(t.id)+'">Manage</button></div></div>').join(''):'<div class="empty">No active threads found.</div>';}catch(e){notice(e.message);}});
 $('threadList').addEventListener('click',e=>{const open=e.target.closest('[data-open-thread]'),manage=e.target.closest('[data-manage-thread]');if(open){const id=open.dataset.openThread;const label=open.closest('.item')?.querySelector('strong')?.textContent||'thread';for(const selectId of ['browseChannel','channel']){const sel=$(selectId);if(![...sel.options].some(o=>o.value===id))sel.add(new Option('↳ '+label+' · thread',id));sel.value=id;}$('manageThreadId').value=id;loadMessages();$('sendStatus').textContent='Thread selected as destination';$('message').focus();}if(manage)$('manageThreadId').value=manage.dataset.manageThread;});
 
+
+/* Aster 1.2.1: private Companion chat, routed through the authenticated local dashboard. */
+async function loadAgentChat(){
+  try{
+    const [status,history]=await Promise.all([api('/api/agent/status'),api('/api/agent/history')]);
+    const runtime=status.runtime||{};
+    $('agentChatState').textContent=runtime.modelCallsEnabled?'Provider active':'Provider not configured';
+    $('agentChatStatus').textContent=runtime.modelCallsEnabled?'Model calls are owner-enabled.':'No external model calls are enabled.';
+    renderAgentChat(history.messages||[]);
+  }catch(error){
+    $('agentChatState').textContent='Unavailable';
+    $('agentChatStatus').textContent=error.message;
+  }
+}
+function renderAgentChat(messages){
+  const log=$('agentChatLog');
+  if(!log)return;
+  const content=messages.map(item=>'<div class="agent-chat-message '+(item.role==='assistant'?'assistant':'user')+'"><span class="agent-chat-role">'+(item.role==='assistant'?'ASTER':'YOU')+'</span><p>'+esc(item.content)+'</p></div>').join('');
+  log.innerHTML=content||'<div class="empty">Start a private conversation with Aster.</div>';
+  log.scrollTop=log.scrollHeight;
+}
+if($('agentChatForm')){
+  loadAgentChat();
+  $('agentChatForm').addEventListener('submit',async event=>{
+    event.preventDefault();
+    const input=$('agentChatInput'),message=input.value.trim();
+    if(!message)return;
+    const send=$('agentChatSend');send.disabled=true;
+    $('agentChatStatus').textContent='Sending to Aster locally…';
+    try{
+      const result=await api('/api/agent/chat',{method:'POST',body:JSON.stringify({message})});
+      input.value='';
+      await loadAgentChat();
+      if(result.reply){
+        const log=$('agentChatLog');
+        log.insertAdjacentHTML('beforeend','<div class="agent-chat-message assistant"><span class="agent-chat-role">ASTER</span><p>'+esc(result.reply)+'</p></div>');
+        log.scrollTop=log.scrollHeight;
+      }else{
+        const log=$('agentChatLog');
+        log.insertAdjacentHTML('beforeend','<div class="agent-chat-system">'+esc(result.message||'Aster received your message.')+'</div>');
+        log.scrollTop=log.scrollHeight;
+      }
+      $('agentChatStatus').textContent=result.context?'Context prepared · '+result.context.memoryRecords+' Memory records · '+result.context.historyMessages+' archive matches':'Message received';
+    }catch(error){$('agentChatStatus').textContent=error.message;}
+    finally{send.disabled=false;input.focus();}
+  });
+  $('agentChatClear').addEventListener('click',async()=>{
+    try{await api('/api/agent/clear',{method:'POST',body:'{}'});await loadAgentChat();$('agentChatStatus').textContent='Temporary chat cleared.';}
+    catch(error){$('agentChatStatus').textContent=error.message;}
+  });
+}
+
 /* Aster 1.1.2: compact, task-oriented dashboard navigation. */
 (function installAsterNavigation(){
   const layout=document.querySelector('.layout');

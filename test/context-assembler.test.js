@@ -43,7 +43,7 @@ test('context assembly bounds message sizes and honours channel scope', () => {
   const assembler = createContextAssembler({ memoryStore: memoryStore(), limits: { maxMessageChars: 20 } });
   const result = assembler.assemble({
     guildId: GUILD, channelId: CHANNEL, query: 'RP',
-    conversation: [{ role: 'user', content: 'x'.repeat(100), channelId: CHANNEL }]
+    conversation: [{ role: 'user', content: 'x'.repeat(100), guildId: GUILD, channelId: CHANNEL }]
   });
   assert.equal(result.conversation[0].content.length, 20);
   assert.equal(result.scope.guildId, GUILD);

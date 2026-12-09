@@ -573,7 +573,7 @@ process.on('SIGINT', () => { shutdownAster('SIGINT').catch(() => process.exit(1)
 process.on('SIGTERM', () => { shutdownAster('SIGTERM').catch(() => process.exit(1)); });
 
 const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter(item => !item.alert)].slice(0, 100);
-const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore });
+const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, agentRuntime, agentConversationStore });
 let apiServer = { close() {} };
 try {
   apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore });

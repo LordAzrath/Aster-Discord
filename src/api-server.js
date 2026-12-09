@@ -21,7 +21,7 @@ function startApiServer({
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('ASTER_API_PORT must be an integer from 0 to 65535.');
   if (host !== '127.0.0.1') throw new Error('Aster API may bind only to 127.0.0.1.');
   const auth = credentials || ensureApiCredentials(credentialsPath);
-  const broker = approvalBroker || createApprovalBroker({ discordService });
+  const broker = approvalBroker || createApprovalBroker({ discordService, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
   const rateLimits = new Map();
   const swaggerDir = require('swagger-ui-dist').getAbsoluteFSPath();
   const swaggerAssets = new Map([

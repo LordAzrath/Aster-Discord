@@ -8,7 +8,7 @@ const { PermissionFlagsBits } = require('discord.js');
 const { createDiscordService } = require('./services/discord-service');
 const { spawn } = require('node:child_process');
 
-function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, getNotificationHealth = null, notificationSettingsPath = null, companionTokenPath = null, accessFilePath = null, logDirectory = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
+function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, getNotificationHealth = null, notificationSettingsPath = null, companionTokenPath = null, accessFilePath = null, logDirectory = null, memoryStore = null, agentRuntime = null, agentConversationStore = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('ASTER_DASHBOARD_PORT must be an integer from 0 to 65535.');
   const token = crypto.randomBytes(32).toString('hex');
   const root = path.join(__dirname, '..');
@@ -111,7 +111,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
     }
     return {
       status: client.isReady() ? 'online' : 'offline', username: client.user?.tag || null, userId: client.user?.id || null,
-      latency: client.isReady() ? client.ws.ping : null, provider: config.aiProvider, aiEnabled: false, memoryEnabled: false,
+      latency: client.isReady() ? client.ws.ping : null, provider: config.aiProvider, aiEnabled: Boolean(agentRuntime?.getStatus?.().modelCallsEnabled), memoryEnabled: Boolean(memoryStore),
       uptimeSeconds: client.isReady() ? Math.floor(process.uptime()) : null, nodeVersion: process.version, platform: process.platform,
       servers, channels, activity: getActivity(), eventHealth: eventEngine?.getHealth?.() || null, authorisedUsers: config.authorisedUserIds.slice(),
       ownerUserIds: config.ownerUserIds.slice(), allowedGuildIds: config.allowedGuildIds.slice()
@@ -181,6 +181,60 @@ function startDashboard({ client, config, discordService = createDiscordService(
       return;
     }
     if (!authorised(req)) { sendJson(res, 401, { error: 'Dashboard session expired. Reopen the dashboard from Termux.' }); return; }
+
+    if (url.pathname.startsWith('/api/agent/')) {
+      const ownerId = String(config.ownerUserIds?.[0] || '');
+      if (!isSnowflake(ownerId) || !config.authorisedUserIds.includes(ownerId)) {
+        sendJson(res, 403, { error: 'A configured, authorised Aster owner is required for private agent chat.' });
+        return;
+      }
+      if (!agentRuntime || !agentConversationStore) {
+        sendJson(res, 503, { error: 'The local agent runtime is unavailable.' });
+        return;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/agent/status') {
+        sendJson(res, 200, { runtime: agentRuntime.getStatus(), conversations: agentConversationStore.getStatus() });
+        return;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/agent/history') {
+        sendJson(res, 200, { messages: agentConversationStore.get({ userId: ownerId, channelId: 'companion' }) });
+        return;
+      }
+      if (req.method === 'POST' && url.pathname === '/api/agent/chat') {
+        if (!rateLimit(req, res)) return;
+        readBody(req).then(async body => {
+          const message = String(body.message || '').trim().slice(0, 12000);
+          if (!message) return sendJson(res, 400, { error: 'Enter a message for Aster.' });
+          const scope = { userId: ownerId, channelId: 'companion' };
+          agentConversationStore.append({ ...scope, role: 'user', content: message, source: 'companion' });
+          const result = await agentRuntime.respond({ ...scope, message, conversation: agentConversationStore.get(scope) });
+          if (result.status === 'complete' && result.text) {
+            agentConversationStore.append({ ...scope, role: 'assistant', content: result.text, source: 'agent-runtime' });
+          }
+          sendJson(res, 200, {
+            status: result.status, reply: result.status === 'complete' ? result.text : null,
+            message: result.status === 'disabled'
+              ? 'The private chat is connected, but no AI provider is configured. No model request was made.'
+              : result.status === 'unavailable'
+                ? 'No approved free AI provider is available. Aster will not use a paid fallback.'
+                : result.reason || null,
+            context: result.context ? {
+              memoryRecords: (result.context.memoryGroups || []).reduce((count, group) => count + group.records.length, 0),
+              historyMessages: (result.context.relevantHistory || []).length,
+              budget: result.context.budget
+            } : null
+          });
+        }).catch(error => sendJson(res, 400, { error: String(error?.message || 'Could not process chat message.').slice(0, 200) }));
+        return;
+      }
+      if (req.method === 'POST' && url.pathname === '/api/agent/clear') {
+        agentConversationStore.clear({ userId: ownerId, channelId: 'companion' });
+        sendJson(res, 200, { cleared: true });
+        return;
+      }
+      sendJson(res, 404, { error: 'Unknown agent endpoint.' });
+      return;
+    }
 
     if (req.method === 'GET' && url.pathname === '/api/state') {
       try { sendJson(res, 200, snapshot()); } catch { sendJson(res, 500, { error: 'Could not read Aster status.' }); }

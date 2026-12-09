@@ -2,6 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { createApprovalBroker } = require('../src/services/approval-broker');
 
 function makeService() {
@@ -19,6 +22,45 @@ function makeService() {
 
 const channelId = '12345678901234567';
 const messageId = '23456789012345678';
+
+test('pending approvals and audit history survive restart without executing automatically', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-approval-state-'));
+  const storagePath = path.join(root, 'approval-state.json');
+  const service = makeService();
+  try {
+    const first = createApprovalBroker({ discordService: service, storagePath });
+    const proposal = first.propose({ client: 'companion', type: 'send_message', input: { channelId, content: 'Persist me' }, idempotencyKey: 'persist-key-01' });
+    assert.equal(first.listPending().length, 1);
+
+    const restarted = createApprovalBroker({ discordService: service, storagePath });
+    assert.equal(service.calls.length, 0);
+    assert.equal(restarted.listPending().length, 1);
+    assert.equal(restarted.listPending()[0].id, proposal.id);
+    assert.equal(restarted.getAudit().some(item => item.status === 'proposed'), true);
+
+    const result = await restarted.approve(proposal.id, { actor: 'companion-after-restart' });
+    assert.equal(result.status, 'completed');
+    assert.equal(service.calls.length, 1);
+    const finalRestart = createApprovalBroker({ discordService: service, storagePath });
+    assert.equal(finalRestart.listPending().length, 0);
+    assert.equal(finalRestart.getAudit().some(item => item.status === 'completed'), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('approval broker refuses a symlinked state file', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-approval-link-'));
+  const target = path.join(root, 'target.json');
+  const link = path.join(root, 'approval-state.json');
+  try {
+    fs.writeFileSync(target, '{}');
+    fs.symlinkSync(target, link);
+    assert.throws(() => createApprovalBroker({ discordService: makeService(), storagePath: link }), /symbolic link/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test('proposal is queued and does not execute before Companion approval', async () => {
   const service = makeService();
