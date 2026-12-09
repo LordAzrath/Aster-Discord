@@ -23,7 +23,7 @@ internal sealed class CompanionForm : Form
     private readonly ListView actions=new(){View=View.Details,FullRowSelect=true,GridLines=true,Dock=DockStyle.Fill,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.Gainsboro};
     private readonly RichTextBox chatLog=new(){ReadOnly=true,Dock=DockStyle.Fill,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.Gainsboro,BorderStyle=BorderStyle.FixedSingle,Font=new Font("Segoe UI",10)};
     private readonly TextBox chatInput=new(){Multiline=true,AcceptsReturn=true,ScrollBars=ScrollBars.Vertical,MaxLength=12000,Dock=DockStyle.Top,Height=66,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.White,BorderStyle=BorderStyle.FixedSingle};
-    private readonly Label chatStatus=new(){Text="Checking private Companion chat…",AutoSize=true,ForeColor=Color.LightSteelBlue,Padding=new Padding(6,9,6,4)};
+    private readonly Label chatStatus=new(){Text="Checking private Companion chat…",AutoSize=true,Dock=DockStyle.Top,ForeColor=Color.LightSteelBlue,Padding=new Padding(6,9,6,4)};
     private readonly Button sendChatButton=new(){Text="Send to Aster",AutoSize=true,Height=34,Enabled=false};
     private readonly List<PendingAction> pending=new();
     private readonly HashSet<string> knownActionIds=new(StringComparer.OrdinalIgnoreCase);
