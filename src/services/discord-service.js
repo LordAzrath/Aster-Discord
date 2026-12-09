@@ -1,11 +1,11 @@
 'use strict';
 
-const { PermissionFlagsBits } = require('discord.js');
+const { PermissionFlagsBits, ChannelType } = require('discord.js');
 
 /**
- * Shared, policy-enforcing Discord operations used by the dashboard and
- * terminal. Every write resolves the channel again and re-checks allowlists
- * and effective bot permissions immediately before calling Discord.
+ * Shared, policy-enforcing Discord operations used by every Aster interface.
+ * Every write resolves its target again and re-checks allowlists and the
+ * bot's effective Discord permissions immediately before mutation.
  */
 function createDiscordService({ client, config } = {}) {
   if (!client || !config) throw new TypeError('client and config are required.');
@@ -16,7 +16,6 @@ function createDiscordService({ client, config } = {}) {
     if (!channel || !channel.guildId || !config.allowedGuildIds.includes(channel.guildId)) {
       throw new Error('This channel is not in an allowlisted server.');
     }
-    if (!channel.isTextBased?.()) throw new Error('This channel does not support text messages.');
     return channel;
   }
 
@@ -70,7 +69,46 @@ function createDiscordService({ client, config } = {}) {
     return { messageId: target.id };
   }
 
-  return Object.freeze({ allowedChannel, sendMessage, addReaction, editOwnMessage, deleteOwnMessage });
+  async function createThread({ channelId, name, content }) {
+    const channel = await allowedChannel(channelId);
+    if (channel.type === ChannelType.GuildForum || channel.type === ChannelType.GuildMedia || channel.isThread?.()) {
+      throw new Error('Choose a regular text or announcement channel as the thread parent.');
+    }
+    const permissions = channel.permissionsFor(client.user);
+    if (!permissions?.has(PermissionFlagsBits.CreatePublicThreads) || !permissions?.has(PermissionFlagsBits.SendMessagesInThreads)) {
+      throw new Error('Aster needs Create Public Threads and Send Messages in Threads permissions.');
+    }
+    const title = String(name || '').trim(), text = String(content || '').trim();
+    if (!title || title.length > 100 || !text || text.length > 2000) throw new Error('Thread title must be 1–100 characters and starter content 1–2,000 characters.');
+    const thread = await channel.threads.create({
+      name: title,
+      message: { content: text, allowedMentions: { parse: [] } },
+      autoArchiveDuration: 1440,
+      reason: 'Approved Aster API/MCP action'
+    });
+    return { threadId: thread.id, name: thread.name };
+  }
+
+  async function createForumPost({ channelId, name, content }) {
+    const channel = await allowedChannel(channelId);
+    if (channel.type !== ChannelType.GuildForum) throw new Error('Choose a Forum channel.');
+    const permissions = channel.permissionsFor(client.user);
+    if (!permissions?.has(PermissionFlagsBits.SendMessages)) throw new Error('Aster needs Send Messages permission in this Forum.');
+    const title = String(name || '').trim(), text = String(content || '').trim();
+    if (!title || title.length > 100 || !text || text.length > 2000) throw new Error('Forum title must be 1–100 characters and starter content 1–2,000 characters.');
+    const thread = await channel.threads.create({
+      name: title,
+      message: { content: text, allowedMentions: { parse: [] } },
+      autoArchiveDuration: 1440,
+      reason: 'Approved Aster API/MCP action'
+    });
+    return { threadId: thread.id, name: thread.name };
+  }
+
+  return Object.freeze({
+    allowedChannel, sendMessage, addReaction, editOwnMessage, deleteOwnMessage,
+    createThread, createForumPost
+  });
 }
 
 module.exports = { createDiscordService };

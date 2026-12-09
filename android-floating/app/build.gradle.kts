@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.0.1: Companion polling notification reliability maintenance release
+// 1.1.0: local API connection and approval inbox
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "1.0.1"
+        versionCode = 24
+        versionName = "1.1.0"
     }
 
     signingConfigs {

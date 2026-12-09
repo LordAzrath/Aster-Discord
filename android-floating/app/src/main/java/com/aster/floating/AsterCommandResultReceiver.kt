@@ -15,7 +15,28 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
         val exitCode = bundle?.getInt("exitCode", -1) ?: -1
         val error = bundle?.getString("errmsg").orEmpty()
         val internalError = bundle?.getInt("err", 0) ?: 0
-        val output = buildString {
+        val operation = intent.getStringExtra("operation")
+
+        var apiCredentialStored = false
+        if (operation == "api-connect" && bundle != null && exitCode == 0 && internalError == 0 && error.isBlank()) {
+            val candidate = stdout.lineSequence().map { it.trim() }.lastOrNull { it.matches(Regex("[a-f0-9]{64}")) }.orEmpty()
+            if (candidate.matches(Regex("[a-f0-9]{64}"))) {
+                try {
+                    AsterSecretStore.put(context, "companion_api_token", candidate)
+                    apiCredentialStored = true
+                } catch (_: Exception) {
+                    apiCredentialStored = false
+                }
+            }
+        }
+
+        val output = if (operation == "api-connect") {
+            if (apiCredentialStored) {
+                "Companion API credential received and encrypted with Android Keystore. The credential was not displayed."
+            } else {
+                "Could not securely retrieve a one-time Companion API credential. If no bootstrap is waiting, tap Reset API, then Connect API."
+            }
+        } else buildString {
             append(if (bundle != null && exitCode == 0 && internalError == 0 && error.isBlank()) "Completed successfully" else "Command failed")
             append(" · exit code ").append(exitCode).append("\n")
             if (bundle == null) {
@@ -29,11 +50,10 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
         }.takeLast(20000)
 
         val prefs = context.getSharedPreferences("aster_terminal", Context.MODE_PRIVATE)
-        val operation = intent.getStringExtra("operation")
         prefs.edit()
             .putString("result_$id", output)
             .putInt("exit_$id", exitCode)
-            .putInt("internal_error_$id", if (error.isNotBlank() && internalError == 0) 1 else internalError)
+            .putInt("internal_error_$id", if ((error.isNotBlank() && internalError == 0) || (operation == "api-connect" && !apiCredentialStored)) 1 else internalError)
             .putLong("result_time_$id", System.currentTimeMillis())
             .remove("pending_$id")
             .apply()
