@@ -102,7 +102,7 @@ async function setup(t) {
   const html = await page.text();
   const token = html.match(/name="aster-dashboard-token" content="([^"]+)"/)?.[1];
   assert.ok(token, 'dashboard page should provide a per-run session token');
-  t.after(() => { harness.dashboard.close(); fs.rmSync(harness.testDir, { recursive: true, force: true }); });
+  t.after(() => { harness.dashboard.close(); harness.memoryStore.close(); fs.rmSync(harness.testDir, { recursive: true, force: true }); });
   return { ...harness, base, token };
 }
 
