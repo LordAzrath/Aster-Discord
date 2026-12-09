@@ -48,7 +48,7 @@ function Start-Aster {
   if (!(Test-Path (Join-Path $Root ".env"))) {throw "Missing .env. Run Aster.cmd setup first."}
   if (!(Test-Path (Join-Path $Root "node_modules"))) {throw "Dependencies missing. Run Aster.cmd update first."}
   Assert-Node; New-Item -ItemType Directory -Force -Path $Logs,$State | Out-Null
-  $p=Start-Process -FilePath $Node -ArgumentList @("src/index.js") -WorkingDirectory $Root -WindowStyle Hidden -PassThru -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
+  $p=Start-Process -FilePath $Node -ArgumentList @((Join-Path $Root "src\index.js")) -WorkingDirectory $Root -WindowStyle Hidden -PassThru -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
   Set-Content -Path $PidFile -Value $p.Id -NoNewline
   Start-Sleep -Seconds 2
   if ($p.HasExited) {Remove-Item $PidFile -Force -ErrorAction SilentlyContinue; Get-Content $ErrLog -Tail 30 -ErrorAction SilentlyContinue; throw "Aster exited during startup. See logs."}

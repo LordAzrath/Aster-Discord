@@ -14,7 +14,7 @@ const openApiDocument = {
   openapi: '3.1.0',
   info: {
     title: 'Aster Local API',
-    version: '1.1.5',
+    version: '1.1.6',
     description: 'Loopback-only API for Aster. Discord writes create pending proposals and require explicit approval in Aster Companion. No API or MCP write tool executes a Discord mutation directly.'
   },
   servers: [{ url: 'http://127.0.0.1:8788', description: 'Local device only; never expose this listener to a LAN or public network.' }],
