@@ -2,9 +2,9 @@
 set -Eeuo pipefail
 umask 077
 
-ROOT="\${ASTER_ROOT:-$HOME/Aster}"
-STORAGE_ROOT="\${ASTER_STORAGE_ROOT:-$HOME/storage/shared}"
-BACKUP_DIR="\${ASTER_BACKUP_DIR:-$STORAGE_ROOT/Aster/Aster-Backups}"
+ROOT="${ASTER_ROOT:-$HOME/Aster}"
+STORAGE_ROOT="${ASTER_STORAGE_ROOT:-$HOME/storage/shared}"
+BACKUP_DIR="${ASTER_BACKUP_DIR:-$STORAGE_ROOT/Aster/Aster-Backups}"
 
 fail() {
   printf '[FAIL] %s\n' "$1" >&2
