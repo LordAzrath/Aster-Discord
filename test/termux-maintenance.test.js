@@ -92,7 +92,7 @@ test('installed shell supports every alias standalone and every alias with the A
         const tokens = phrase.split(/\s+/);
         const prefixed = invokeInstalled(home, tokens, true);
         assert.equal(prefixed.command, entry.command, 'Aster ' + phrase);
-        if (normalize(tokens[0]) !== 'open' && !tokens[0].includes('-')) {
+        if (entry.command !== 'open' && !tokens[0].includes('-')) {
           const standalone = invokeInstalled(home, tokens, false);
           assert.equal(standalone.command, entry.command, phrase + ' standalone');
         }
