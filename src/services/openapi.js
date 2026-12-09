@@ -21,7 +21,7 @@ const openApiDocument = {
   },
   servers: [{ url: 'http://127.0.0.1:8788', description: 'Local device only; never expose this listener to a LAN or public network.' }],
   tags: [
-    { name: 'Status' }, { name: 'Agent' }, { name: 'Identity', description: 'Owner-only identity and server adaptation controls exposed only to authenticated Companion clients.' }, { name: 'Tools' }, { name: 'Discord' }, { name: 'Actions', description: 'Write requests create pending proposals. Companion credentials are required to approve or reject.' }
+    { name: 'Status' }, { name: 'Agent' }, { name: 'Identity', description: 'Owner-only identity and server adaptation controls exposed only to authenticated Companion clients.' }, { name: 'Tools' }, { name: 'Memory', description: 'Local SQLite-backed scoped Memory and Historian tools.' }, { name: 'Discord' }, { name: 'Actions', description: 'Write requests create pending proposals. Companion credentials are required to approve or reject.' }
   ],
   components: {
     securitySchemes: {
