@@ -143,7 +143,8 @@ internal sealed class CompanionForm : Form
             string Get(string key)=>json.RootElement.TryGetProperty(key,out var value)&&value.ValueKind!=JsonValueKind.Null?value.ToString():"";
             Append("YOU: "+message);
             var reply=Get("reply");
-            var statusMessage=Get("message");\n            Append(reply.Length>0?"ASTER: "+reply:"ASTER: "+(statusMessage.Length>0?statusMessage:"Message received; no model response is configured."));
+            var statusMessage=Get("message");
+            Append(reply.Length>0?"ASTER: "+reply:"ASTER: "+(statusMessage.Length>0?statusMessage:"Message received; no model response is configured."));
             if(Get("status")=="disabled")Append("No model request was made. AI remains disabled.");
             chatInput.Clear();
         }catch(Exception ex){Append("Could not read Aster's chat response: "+ex.Message);}
