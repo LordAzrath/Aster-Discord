@@ -164,3 +164,24 @@ Pending proposals and audit metadata are in memory only. Aster does not persist 
 - **No pending actions:** there may be none; proposals expire after 10 minutes and are memory-only.
 - **MCP cannot connect:** ensure Aster is running, the credentials file exists, and the MCP client launches `bash scripts/run-aster-mcp.sh` in the Termux environment.
 - **Discord action fails after approval:** Aster rechecks allowlists and Discord permissions at execution time. Resolve the underlying permission/access issue and submit a fresh proposal.
+
+
+## 1.1.5 expanded Server Explorer and message API
+
+The API version is now 1.1.5. In addition to the original endpoints, the following read routes are available:
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/v1/guilds/{guildId}/explorer` | Combined server profile, visible channels/categories, channel overwrites, role hierarchy, custom emojis and stickers |
+| `GET /api/v1/guilds/{guildId}/emojis` | Custom emoji inventory |
+| `GET /api/v1/guilds/{guildId}/stickers` | Sticker inventory |
+| `GET /api/v1/guilds/{guildId}/channels/{channelId}` | Channel metadata and effective bot permissions |
+| `GET /api/v1/guilds/{guildId}/channels/{channelId}/messages?limit=25&before={messageId}` | Enriched message page (limit 1–50); use `before` or `after` cursor, not both |
+| `GET /api/v1/guilds/{guildId}/channels/{channelId}/messages/{messageId}` | One enriched message |
+| `GET /api/v1/guilds/{guildId}/channels/{channelId}/threads` | Active child threads |
+
+Enriched messages include content, author, creation/edit timestamps, message references, mention IDs, embeds, attachment metadata/URLs, stickers, reaction counts, and safe component metadata (type, label, style, disabled state and link URL). Interactive component custom IDs are deliberately omitted. Aster cannot click buttons or select menus belonging to another user or bot.
+
+The MCP stdio server exposes matching tools: `aster_get_server_explorer`, `aster_list_guild_emojis`, `aster_list_guild_stickers`, `aster_get_channel_details`, `aster_get_channel_messages`, `aster_get_channel_message`, and `aster_list_active_threads`.
+
+All reads remain scoped to configured allowlisted guilds. Channel details and thread discovery require View Channel; message history requires View Channel and Read Message History. The API never enables privileged Server Members intent or bulk member enumeration. API/MCP can also propose rich embed messages (up to five validated embeds; HTTPS-only media/links and Discord's aggregate 6,000-character text limit) and emoji reactions. These remain pending proposals, require Companion approval, and re-check live Discord permissions when executed. MCP never receives the Companion approval credential.

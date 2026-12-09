@@ -15,13 +15,42 @@ const MESSAGE_ID = '34567890123456789';
 const MEMBER_ID = '45678901234567890';
 const ROLE_ID = '56789012345678901';
 
+  const enrichedMessage = {
+    id: MESSAGE_ID, channelId: CHANNEL_ID, guildId: GUILD_ID, content: 'A rich message',
+    createdTimestamp: 1796688000000, createdAt: new Date('2026-12-08T00:00:00Z'), editedAt: null,
+    author: { id: MEMBER_ID, username: 'test-user', globalName: 'Test User', bot: false, displayAvatarURL: () => 'https://cdn.example/avatar.png' },
+    member: { displayName: 'TestNick' }, pinned: true, tts: false, type: 0, webhookId: null,
+    reference: { messageId: '34567890123456788', channelId: CHANNEL_ID, guildId: GUILD_ID },
+    mentions: { users: new Map([[MEMBER_ID, { id: MEMBER_ID }]]), roles: new Map([[ROLE_ID, { id: ROLE_ID }]]), everyone: false },
+    embeds: [{ title: 'Rich embed', description: 'Embed description', url: 'https://example.com', hexColor: '#123456', fields: [{ name: 'Field', value: 'Value', inline: true }], image: { url: 'https://cdn.example/image.png' } }],
+    attachments: new Map([['attachment-1', { id: 'attachment-1', name: 'image.png', contentType: 'image/png', size: 123, url: 'https://cdn.example/file.png' }]]),
+    stickers: new Map([['sticker-1', { id: 'sticker-1', name: 'Wave', format: 1, url: 'https://cdn.example/sticker.png' }]]),
+    reactions: { cache: new Map([['reaction-1', { count: 4, me: true, emoji: { id: null, name: '👍', animated: false } }]]) },
+    components: [{ type: 1, components: [{ type: 2, style: 5, label: 'Open link', disabled: false, url: 'https://example.com' }] }]
+  };
 function harness() {
   const calls = [];
   const channel = {
     id: CHANNEL_ID, guildId: GUILD_ID, name: 'general', type: 0, parentId: null,
     permissionsFor: () => ({ has: () => true, bitfield: 1024n, toArray: () => ['ViewChannel'] }),
     permissionOverwrites: { cache: new Map([[ROLE_ID, { id: ROLE_ID, type: 0, allow: { bitfield: 8n, toArray: () => ['ManageMessages'] }, deny: { bitfield: 0n, toArray: () => [] } }]]) },
-    isTextBased: () => true
+    isTextBased: () => true,
+    isVoiceBased: () => false,
+    messages: {
+      fetch: async (arg) => {
+        if (arg === MESSAGE_ID) return enrichedMessage;
+        return new Map([[MESSAGE_ID, enrichedMessage]]);
+      }
+    },
+    threads: {
+      fetchActive: async () => ({ threads: new Map([['67890123456789012', {
+        id: '67890123456789012', guildId: GUILD_ID, name: 'Active discussion', parentId: CHANNEL_ID,
+        ownerId: MEMBER_ID, archived: false, locked: false, archiveTimestamp: null,
+        autoArchiveDuration: 1440, messageCount: 3, memberCount: 2,
+        createdAt: new Date('2026-12-01T00:00:00Z'),
+        permissionsFor: () => ({ has: () => true })
+      }]]) })
+    }
   };
   const role = { id: ROLE_ID, name: 'Moderator', position: 2, hexColor: '#123456', hoist: true, mentionable: false, managed: false, permissions: { bitfield: 8n, toArray: () => ['ManageMessages'] } };
   const member = {
@@ -38,7 +67,14 @@ function harness() {
     id: GUILD_ID, name: 'Allowed server', memberCount: 4, description: 'Test guild',
     roles: { cache: new Map([[ROLE_ID, role]]), fetch: async () => new Map([[ROLE_ID, role]]) },
     members: { fetch: async (id) => id === MEMBER_ID ? member : Promise.reject(new Error('Unknown Member')) },
-    channels: { fetch: async () => new Map([[CHANNEL_ID, channel]]) }
+    channels: { fetch: async () => new Map([[CHANNEL_ID, channel]]) },
+    emojis: { fetch: async () => new Map([['emoji-1', { id: 'emoji-1', name: 'aster', animated: true, available: true, managed: false, requireColons: true, imageURL: () => 'https://cdn.example/emoji.png', roles: { cache: new Map([[ROLE_ID, role]]) } }]]) },
+    stickers: { fetch: async () => new Map([['sticker-1', { id: 'sticker-1', name: 'Wave', description: 'A wave', tags: 'wave', format: 1, available: true, url: 'https://cdn.example/sticker.png' }]]) },
+    iconURL: () => 'https://cdn.example/icon.png',
+    bannerURL: () => 'https://cdn.example/banner.png',
+    splashURL: () => null,
+    ownerId: MEMBER_ID, verificationLevel: 2, premiumTier: 1,
+    premiumSubscriptionCount: 3, preferredLocale: 'en-GB', features: ['COMMUNITY']
   };
   const client = {
     isReady: () => true, user: { tag: 'Aster#0001', id: 'bot-id' }, ws: { ping: 24 },
@@ -50,7 +86,8 @@ function harness() {
     createThread: async (value) => { calls.push(['createThread', value]); return { threadId: 'thread-1' }; },
     createForumPost: async (value) => { calls.push(['createForumPost', value]); return { threadId: 'forum-1' }; },
     editOwnMessage: async (value) => { calls.push(['editOwnMessage', value]); return { messageId: value.messageId }; },
-    deleteOwnMessage: async (value) => { calls.push(['deleteOwnMessage', value]); return { messageId: value.messageId }; }
+    deleteOwnMessage: async (value) => { calls.push(['deleteOwnMessage', value]); return { messageId: value.messageId }; },
+    addReaction: async (value) => { calls.push(['addReaction', value]); return { messageId: value.messageId }; }
   };
   const api = startApiServer({
     client, config: { allowedGuildIds: [GUILD_ID], aiProvider: 'mock' }, discordService,
@@ -97,6 +134,65 @@ test('guild and channel reads are restricted to configured allowlists', async (t
   assert.equal((await fetch(base + '/api/v1/guilds/99999999999999999', { headers: mcp })).status, 404);
   const channels = await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels', { headers: mcp });
   assert.equal((await channels.json()).channels[0].id, CHANNEL_ID);
+});
+
+
+test('Server Explorer exposes only allowlisted server metadata, visible channels, roles, emojis and stickers', async (t) => {
+  const { base, mcp } = await setup(t);
+  const response = await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/explorer', { headers: mcp });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.guild.name, 'Allowed server');
+  assert.equal(data.guild.iconUrl, 'https://cdn.example/icon.png');
+  assert.equal(data.counts.channels, 1);
+  assert.equal(data.roles[0].name, 'Moderator');
+  assert.equal(data.emojis[0].name, 'aster');
+  assert.equal(data.stickers[0].name, 'Wave');
+  assert.equal((await fetch(base + '/api/v1/guilds/99999999999999999/explorer', { headers: mcp })).status, 404);
+});
+
+test('API exposes dedicated emoji, sticker and detailed channel endpoints', async (t) => {
+  const { base, mcp } = await setup(t);
+  const emojis = await (await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/emojis', { headers: mcp })).json();
+  const stickers = await (await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/stickers', { headers: mcp })).json();
+  const channel = await (await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID, { headers: mcp })).json();
+  assert.equal(emojis.emojis[0].animated, true);
+  assert.equal(stickers.stickers[0].description, 'A wave');
+  assert.equal(channel.name, 'general');
+  assert.deepEqual(channel.permissions, ['ViewChannel']);
+});
+
+test('API returns enriched channel history and individual messages with embeds, attachments, reactions and components', async (t) => {
+  const { base, mcp } = await setup(t);
+  const response = await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID + '/messages?limit=10', { headers: mcp });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.count, 1);
+  assert.equal(data.nextBefore, MESSAGE_ID);
+  assert.equal(data.nextAfter, MESSAGE_ID);
+  assert.equal(data.messages[0].content, 'A rich message');
+  assert.equal(data.messages[0].author.username, 'test-user');
+  assert.equal(data.messages[0].embeds[0].title, 'Rich embed');
+  assert.equal(data.messages[0].attachments[0].name, 'image.png');
+  assert.equal(data.messages[0].stickers[0].name, 'Wave');
+  assert.equal(data.messages[0].reactions[0].count, 4);
+  assert.equal(data.messages[0].components[0].components[0].label, 'Open link');
+  assert.equal(data.messages[0].reference.messageId, '34567890123456788');
+  const single = await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID + '/messages/' + MESSAGE_ID, { headers: mcp });
+  assert.equal((await single.json()).id, MESSAGE_ID);
+  assert.equal((await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID + '/messages?limit=51', { headers: mcp })).status, 400);
+  assert.equal((await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID + '/messages?before=bad', { headers: mcp })).status, 400);
+  assert.equal((await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID + '/messages?before=' + MESSAGE_ID + '&after=' + MESSAGE_ID, { headers: mcp })).status, 400);
+});
+
+test('API lists active threads only under the requested allowlisted parent channel', async (t) => {
+  const { base, mcp } = await setup(t);
+  const response = await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID + '/threads', { headers: mcp });
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(data.count, 1);
+  assert.equal(data.threads[0].name, 'Active discussion');
+  assert.equal(data.threads[0].parentId, CHANNEL_ID);
 });
 
 test('activity summaries omit message bodies', async (t) => {
@@ -149,6 +245,45 @@ test('delete proposals require a second confirmation at approval time', async (t
   });
   assert.equal(approved.status, 200);
   assert.equal(calls[0][0], 'deleteOwnMessage');
+});
+
+
+test('REST can propose a rich embed and Companion approval executes the validated payload', async (t) => {
+  const { base, mcp, companion, calls } = await setup(t);
+  const proposal = await fetch(base + '/api/v1/actions/messages', {
+    method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ channelId: CHANNEL_ID, embeds: [{ title: 'Aster', description: 'Status update', image: { url: 'https://cdn.example/image.png' } }] })
+  });
+  assert.equal(proposal.status, 202);
+  const id = (await proposal.json()).action.id;
+  assert.equal(calls.length, 0);
+  const approval = await fetch(base + '/api/v1/actions/' + id + '/approve', {
+    method: 'POST', headers: { ...companion, 'Content-Type': 'application/json' }, body: '{}'
+  });
+  assert.equal(approval.status, 200);
+  assert.equal(calls[0][1].payload.embeds[0].title, 'Aster');
+  const unsafe = await fetch(base + '/api/v1/actions/messages', {
+    method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ channelId: CHANNEL_ID, embeds: [{ image: { url: 'http://insecure.example/image.png' } }] })
+  });
+  assert.equal(unsafe.status, 400);
+});
+
+test('REST reaction proposals require Companion approval', async (t) => {
+  const { base, mcp, companion, calls } = await setup(t);
+  const proposal = await fetch(base + '/api/v1/actions/reactions', {
+    method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ channelId: CHANNEL_ID, messageId: MESSAGE_ID, emoji: '👍' })
+  });
+  assert.equal(proposal.status, 202);
+  const id = (await proposal.json()).action.id;
+  assert.equal(calls.length, 0);
+  const approval = await fetch(base + '/api/v1/actions/' + id + '/approve', {
+    method: 'POST', headers: { ...companion, 'Content-Type': 'application/json' }, body: '{}'
+  });
+  assert.equal(approval.status, 200);
+  assert.equal(calls[0][0], 'addReaction');
+  assert.equal(calls[0][1].emoji, '👍');
 });
 
 test('API rejects unexpected Host headers', async (t) => {
