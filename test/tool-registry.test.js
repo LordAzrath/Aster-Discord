@@ -91,6 +91,7 @@ test('Memory integrity and revision history tools expose safe bounded results', 
   const integrity = await registry.execute('memory.verify', {}, { scope: 'read' });
   assert.equal(integrity.result.ok, true);
   const history = await registry.execute('memory.history', { guildId: GUILD, id: 'note', limit: 5 }, { scope: 'read' });
+  assert.equal(history.result.revisions.length, 1);
   assert.equal(history.result.revisions[0].body, 'prior version');
   await assert.rejects(() => registry.execute('memory.history', { guildId: OTHER, id: 'note' }, { scope: 'read' }), /not allowlisted/);
 });
