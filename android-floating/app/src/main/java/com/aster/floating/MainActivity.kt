@@ -215,7 +215,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 compactControls = !compactControls
                 topScroll.visibility = if (compactControls) View.GONE else View.VISIBLE
-                text = if (compactControls) "⌃  Show controls" else "⌄  Hide controls"
+                text = if (compactControls) "⌃  COMMAND & TOOLS" else "⌄  HIDE COMMANDS"
                 val controlsParams = topScroll.layoutParams as LinearLayout.LayoutParams
                 controlsParams.weight = 0.34f
                 topScroll.layoutParams = controlsParams
