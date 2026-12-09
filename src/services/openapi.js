@@ -136,7 +136,7 @@ const openApiDocument = {
     },
     '/api/v1/guilds/{guildId}/channels/{channelId}/messages': {
       get: { tags: ['Discord'], summary: 'Read recent enriched messages, embeds, attachments, stickers, reactions, replies and component metadata', 'x-required-scope': 'read',
-        parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'channelId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'limit', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 50, default: 25 } }],
+        parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'channelId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'limit', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 50, default: 25 } }, { name: 'before', in: 'query', required: false, schema: { '$ref': '#/components/schemas/Snowflake' }, description: 'Fetch messages older than this message ID.' }, { name: 'after', in: 'query', required: false, schema: { '$ref': '#/components/schemas/Snowflake' }, description: 'Fetch messages newer than this message ID. Use before or after, not both.' }],
         responses: { '200': ok('Enriched channel messages'), '403': ok('Missing channel history permissions', { '$ref': '#/components/schemas/Error' }) } }
     },
     '/api/v1/guilds/{guildId}/channels/{channelId}/messages/{messageId}': {
