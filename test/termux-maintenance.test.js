@@ -42,19 +42,6 @@ function createInstalledShell() {
   return home;
 }
 
-function invokeInstalled(home, tokens, prefixed = false) {
-  const args = prefixed ? ['Aster', ...tokens] : [titlePhrase(tokens[0]), ...tokens.slice(1)];
-  const script = prefixed
-    ? 'source "$HOME/.bashrc"; "$@"'
-    : 'source "$HOME/.bashrc"; "$@"';
-  const result = spawnSync('bash', ['--noprofile', '--norc', '-c', script, 'aster-test', ...args], {
-    encoding: 'utf8',
-    env: { ...process.env, HOME: home, ASTER_COMMAND_RESOLVE_ONLY: '1' }
-  });
-  assert.equal(result.status, 0, result.stderr || result.stdout);
-  return JSON.parse(result.stdout);
-}
-
 test('every registered command has at least three true synonyms and unique aliases', () => {
   const aliases = new Map();
   for (const entry of commandMap.commands) {
