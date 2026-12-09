@@ -1,0 +1,122 @@
+'use strict';
+
+const SNOWFLAKE = /^\d{17,20}$/;
+const TOOL_ID = /^[a-z][a-z0-9_.-]{1,79}$/;
+
+function validateInput(schema, input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Tool input must be an object.');
+  const allowed = new Set(Object.keys(schema.properties));
+  for (const key of Object.keys(input)) if (!allowed.has(key)) throw new Error('Unknown tool input field: ' + key);
+  for (const key of schema.required || []) if (input[key] === undefined || input[key] === null) throw new Error('Missing required tool input: ' + key);
+  const clean = {};
+  for (const [key, rule] of Object.entries(schema.properties)) {
+    const value = input[key];
+    if (value === undefined) continue;
+    if (rule.type === 'string') {
+      if (typeof value !== 'string' || value.length < (rule.minLength || 0) || value.length > rule.maxLength) throw new Error(key + ' must be a string within its length limit.');
+      if (rule.pattern && !rule.pattern.test(value)) throw new Error(key + ' has an invalid format.');
+      clean[key] = value.trim();
+    } else if (rule.type === 'snowflake') {
+      if (typeof value !== 'string' || !SNOWFLAKE.test(value)) throw new Error(key + ' must be a valid Discord ID.');
+      clean[key] = value;
+    } else if (rule.type === 'integer') {
+      if (!Number.isInteger(value) || value < rule.minimum || value > rule.maximum) throw new Error(key + ' must be an integer within its allowed range.');
+      clean[key] = value;
+    } else if (rule.type === 'string-array') {
+      if (!Array.isArray(value) || value.length > rule.maxItems || value.some(item => typeof item !== 'string' || item.length > 80)) throw new Error(key + ' must be a bounded list of strings.');
+      clean[key] = [...new Set(value.map(item => item.trim()).filter(Boolean))];
+    }
+  }
+  return clean;
+}
+
+function createToolRegistry({ memoryStore, client = null, allowedGuildIds = [], now = () => new Date() } = {}) {
+  const tools = new Map();
+  const audit = [];
+  const guilds = new Set(allowedGuildIds.map(String));
+
+  function register(definition) {
+    if (!definition || !TOOL_ID.test(definition.name || '') || tools.has(definition.name)) throw new Error('Tool name is invalid or already registered.');
+    if (!definition.schema || typeof definition.handler !== 'function') throw new Error('A tool requires an input schema and handler.');
+    if (definition.risk !== 'read-only' && definition.risk !== 'proposal') throw new Error('Only read-only or approval-proposal tools may be registered.');
+    const tool = Object.freeze({
+      name: definition.name,
+      description: String(definition.description || '').slice(0, 500),
+      category: String(definition.category || 'general').slice(0, 40),
+      risk: definition.risk,
+      requiredScope: definition.requiredScope || (definition.risk === 'read-only' ? 'read' : 'propose'),
+      schema: Object.freeze({ required: [...(definition.schema.required || [])], properties: Object.freeze({ ...definition.schema.properties }) }),
+      handler: definition.handler
+    });
+    tools.set(tool.name, tool);
+    return publicTool(tool);
+  }
+
+  function publicTool(tool) {
+    return {
+      name: tool.name, description: tool.description, category: tool.category,
+      risk: tool.risk, requiredScope: tool.requiredScope,
+      inputSchema: { type: 'object', additionalProperties: false, required: [...tool.schema.required], properties: Object.fromEntries(Object.entries(tool.schema.properties).map(([key, value]) => [key, { ...value, pattern: value.pattern ? value.pattern.source : undefined }])) }
+    };
+  }
+
+  function list({ risk = null, category = null } = {}) {
+    return [...tools.values()].filter(tool => (!risk || tool.risk === risk) && (!category || tool.category === category)).map(publicTool);
+  }
+
+  function describe(name) {
+    const tool = tools.get(String(name || ''));
+    return tool ? publicTool(tool) : null;
+  }
+
+  async function execute(name, input, context = {}) {
+    const tool = tools.get(String(name || ''));
+    if (!tool) throw new Error('Unknown tool. Unregistered tools fail closed.');
+    if (context.scope !== tool.requiredScope && !(tool.requiredScope === 'read' && context.scope === 'owner')) {
+      throw new Error('The calling credential does not have the required tool scope.');
+    }
+    if (tool.risk === 'proposal' && context.scope !== 'propose' && context.scope !== 'owner') throw new Error('Proposal tools require proposal authority.');
+    const args = validateInput(tool.schema, input);
+    if (args.guildId && !guilds.has(args.guildId)) throw new Error('Guild is not allowlisted.');
+    const result = await tool.handler(args, context);
+    const entry = { tool: tool.name, client: String(context.client || 'unknown').slice(0, 60), status: 'completed', at: now().toISOString() };
+    audit.push(entry);
+    if (audit.length > 200) audit.shift();
+    return { tool: tool.name, risk: tool.risk, result };
+  }
+
+  if (memoryStore) {
+    register({
+      name: 'memory.search', category: 'memory', risk: 'read-only',
+      description: 'Search curated Memory records in one allowlisted server. Results are ranked and include provenance metadata.',
+      schema: { required: ['guildId', 'query'], properties: { guildId: { type: 'snowflake' }, query: { type: 'string', minLength: 1, maxLength: 200 }, type: { type: 'string', maxLength: 60 }, tags: { type: 'string-array', maxItems: 10 }, limit: { type: 'integer', minimum: 1, maximum: 50 } } },
+      handler: (args) => ({ guildId: args.guildId, results: memoryStore.search(args.query, { scope: 'server', guildId: args.guildId, type: args.type, tags: args.tags, limit: args.limit || 20 }) })
+    });
+    register({
+      name: 'memory.get', category: 'memory', risk: 'read-only',
+      description: 'Retrieve one curated Memory record only when it belongs to the supplied allowlisted server.',
+      schema: { required: ['guildId', 'id'], properties: { guildId: { type: 'snowflake' }, id: { type: 'string', minLength: 1, maxLength: 128, pattern: /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/ } } },
+      handler: (args) => {
+        const record = memoryStore.getRecord(args.id, { guildId: args.guildId });
+        if (!record || record.scope !== 'server' || record.guildId !== args.guildId) throw new Error('Memory record was not found in the requested server scope.');
+        return record;
+      }
+    });
+    register({
+      name: 'memory.status', category: 'memory', risk: 'read-only',
+      description: 'Read aggregate Memory status without exposing the local filesystem path.',
+      schema: { required: [], properties: {} },
+      handler: () => { const { root, ...status } = memoryStore.getStatus(); return status; }
+    });
+  }
+  if (client) register({
+    name: 'discord.status', category: 'discord', risk: 'read-only',
+    description: 'Read Discord Gateway connection status.',
+    schema: { required: [], properties: {} },
+    handler: () => ({ connected: Boolean(client.isReady()), username: client.user?.tag || null, latencyMs: client.isReady() ? client.ws.ping : null })
+  });
+
+  return Object.freeze({ register, list, describe, execute, getAudit: () => audit.map(item => ({ ...item })) });
+}
+
+module.exports = { createToolRegistry, validateInput };
