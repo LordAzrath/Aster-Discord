@@ -16,6 +16,7 @@ EOF
 
 # Termux:Widget entries are intentionally standalone: no Aster prefix.
 write_shortcut "Open" 'exec bash -i'
+write_shortcut "Backup" 'bash scripts/backup-aster.sh; exec bash -i'
 write_shortcut "Update" 'bash scripts/update-aster.sh; exec bash -i'
 write_shortcut "Run" 'bash scripts/run-aster.sh; exec bash -i'
 write_shortcut "Start" 'bash scripts/aster-service.sh start; exec bash -i'
@@ -62,9 +63,11 @@ aster_update_code() { bash "$ASTER_ROOT/scripts/update-aster.sh" "$@"; }
 aster_update_app() { bash "$ASTER_ROOT/scripts/update-aster-app.sh" "$@"; }
 aster_health() { bash "$ASTER_ROOT/scripts/aster-health.sh" "$@"; }
 aster_maintenance() { bash "$ASTER_ROOT/scripts/aster-maintenance.sh" "$@"; }
+aster_backup() { bash "$ASTER_ROOT/scripts/backup-aster.sh" "$@"; }
 aster_dispatch() {
   local command="${1,,}"; shift || true
   local sub="${1:-}"; local sub_lower="${sub,,}"
+  if [[ "$command" == back && "$sub_lower" == up ]]; then aster_backup; return; fi
   if [[ "$command" == update && "$sub_lower" == app ]]; then aster_update_app; return; fi
   if [[ "$command" == app && "$sub_lower" == update ]]; then aster_update_app; return; fi
   if [[ "$command" == app && "$sub_lower" == setup ]]; then bash "$ASTER_ROOT/scripts/setup-android-signing.sh"; return; fi
@@ -76,6 +79,7 @@ aster_dispatch() {
   if [[ "$command" == feature && "$sub_lower" == freeze ]]; then aster_maintenance; return; fi
   case "$command" in
     open) cd "$ASTER_ROOT" ;;
+    backup|save|snapshot|archive|bkup) aster_backup ;;
     update|pull|sync) aster_update_code "$@" ;;
     run|launch) bash "$ASTER_ROOT/scripts/run-aster.sh" "$@" ;;
     start|on) aster_service start ;;
@@ -98,8 +102,9 @@ aster_dispatch() {
 Aster() {
   if [ "$#" -eq 0 ]; then cd "$ASTER_ROOT"; return; fi
   if [[ "${1,,}" == help || "${1,,}" == --help || "${1,,}" == -h ]]; then
-    echo "Aster commands: Open, Update, Update App, App Update, Run, Start, Stop, Restart, Status, Logs, Dashboard, Diagnose, Health Checkup, Check, Maintenance, Reliability, Stability, Security, Feature Freeze, Shortcuts, App Setup, Companion Setup, Boot Setup, Notifications Test"
-    echo "App updater synonyms: Aster Update App | Aster App Update | Update App | App Update"
+    echo "Aster commands: Open, Update, Update App, App Update, Run, Start, Stop, Restart, Status, Logs, Dashboard, Diagnose, Health Checkup, Check, Maintenance, Reliability, Stability, Security, Feature Freeze, Backup, Back Up, Save, Snapshot, Archive, Bkup, Shortcuts, App Setup, Companion Setup, Boot Setup, Notifications Test"
+    echo "Backup synonyms: Aster Backup | Aster Back Up | Aster Save | Aster Snapshot | Aster Archive | Aster Bkup
+App updater synonyms: Aster Update App | Aster App Update | Update App | App Update"
     return
   fi
   aster_dispatch "$@"
@@ -107,6 +112,12 @@ Aster() {
 
 # Standalone command functions. Multiword forms work as e.g. "Update App".
 Open() { cd "$ASTER_ROOT"; }
+Backup() { aster_backup "$@"; }
+BackUp() { aster_backup "$@"; }
+SaveAster() { aster_backup "$@"; }
+Snapshot() { aster_backup "$@"; }
+ArchiveAster() { aster_backup "$@"; }
+Bkup() { aster_backup "$@"; }
 Update() { if [[ "${1:-}" == [Aa]pp ]]; then aster_update_app; else aster_update_code "$@"; fi; }
 UpdateApp() { aster_update_app; }
 App() { case "${1,,}" in update|upgrade) aster_update_app ;; setup|signing) bash "$ASTER_ROOT/scripts/setup-android-signing.sh" ;; *) echo "Usage: App Update | App Setup"; return 2 ;; esac; }
@@ -138,6 +149,10 @@ AppUpdate() { aster_update_app; }
 
 # Lowercase standalone equivalents for terminals where typing capitals is awkward.
 aster() { Aster "$@"; }
+backup() { Backup "$@"; }
+bkup() { Bkup "$@"; }
+saveaster() { SaveAster "$@"; }
+snapshot() { Snapshot "$@"; }
 open() { Open "$@"; }
 update() { Update "$@"; }
 updateapp() { UpdateApp "$@"; }
