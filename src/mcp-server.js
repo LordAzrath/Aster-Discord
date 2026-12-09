@@ -95,6 +95,21 @@ async function main() {
   registerProposal('aster_add_reaction', 'Propose adding a Unicode or custom Discord emoji reaction to a message. Companion approval is required.', z.object({ channelId: id, messageId: id, emoji: z.string().min(1).max(100) }), () => '/api/v1/actions/reactions', (a) => a);
   registerProposal('aster_delete_own_message', 'Propose deleting a message authored by Aster. Companion requires a second destructive-action confirmation.', z.object({ channelId: id, messageId: id }), (a) => '/api/v1/actions/messages/' + a.messageId, (a) => ({ channelId: a.channelId }), 'DELETE');
 
+  server.registerTool('aster_list_tools', {
+    description: 'List Aster’s registered local tools, their input schemas and risk classifications.',
+    inputSchema: z.object({}),
+    annotations: readAnnotations
+  }, async () => {
+    try { return output(await api('GET', '/api/v1/tools')); } catch (error) { return failure(error); }
+  });
+  server.registerTool('aster_execute_read_tool', {
+    description: 'Execute one registered read-only local tool. Unknown tools, cross-server access and non-read operations are rejected.',
+    inputSchema: z.object({ name: z.string().min(2).max(80), input: z.record(z.string(), z.unknown()) }),
+    annotations: readAnnotations
+  }, async (args) => {
+    try { return output(await api('POST', '/api/v1/tools/execute', args)); } catch (error) { return failure(error); }
+  });
+
   // MCP's write tools intentionally only create proposals. Approval credentials
   // are held by Companion and are never available to this stdio process.
   const transport = new StdioServerTransport();

@@ -10,7 +10,7 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, agentRuntime = null, agentConversationStore = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, agentRuntime = null, agentConversationStore = null, toolRegistry = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -420,11 +420,12 @@ function startApiServer({
     }
 
     if (!url.pathname.startsWith('/api/v1/')) return send(res, 404, { error: 'Not found.' });
-    const isWrite = ['POST', 'PATCH', 'DELETE'].includes(req.method);
+    const isToolExecution = req.method === 'POST' && url.pathname === '/api/v1/tools/execute';
+    const isWrite = ['POST', 'PATCH', 'DELETE'].includes(req.method) && !isToolExecution;
     const isAgentChat = req.method === 'POST' && url.pathname === '/api/v1/agent/chat';
-    const requiredScope = isAgentChat ? 'read' : url.pathname.includes('/approve') ? 'approve'
+    const requiredScope = (isAgentChat || isToolExecution) ? 'read' : url.pathname.includes('/approve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
-        : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' ? 'review'
+        : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' || url.pathname === '/api/v1/tools/audit' ? 'review'
           : isWrite ? 'propose' : 'read';
     const clientName = authenticate(req, requiredScope);
     if (clientName === null) return send(res, 401, { error: 'A valid Aster API credential is required.' });
@@ -484,6 +485,20 @@ function startApiServer({
             budget: result.context.budget
           } : null
         });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/v1/tools') {
+        return send(res, 200, { tools: toolRegistry?.list?.() || [], count: toolRegistry?.list?.().length || 0, execution: 'read-only tools only; Discord writes remain Companion-approved proposals' });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/v1/tools/audit') {
+        return send(res, 200, { entries: toolRegistry?.getAudit?.() || [] });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/v1/tools/execute') {
+        if (!toolRegistry) return send(res, 503, { error: 'The local tool registry is unavailable.' });
+        const body = await readBody(req);
+        const name = String(body.name || '');
+        if (!body.input || typeof body.input !== 'object' || Array.isArray(body.input)) return send(res, 400, { error: 'input must be a JSON object.' });
+        const result = await toolRegistry.execute(name, body.input, { scope: 'read', client: clientName });
+        return send(res, 200, result);
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/health') {
         return send(res, 200, { ok: true, api: packageInfo.version, gatewayConnected: client.isReady(), uptimeSeconds: Math.floor(process.uptime()) });
@@ -591,6 +606,7 @@ function startApiServer({
         return send(res, 200, {
           version: packageInfo.version, transports: ['rest', 'mcp-stdio'],
           reads: ['health', 'status', 'memory-status', 'memory-search', 'server-event-history', 'server-message-archive', 'server-snapshots', 'discord-status', 'guilds', 'guild-explorer', 'channels', 'channel-details', 'roles', 'emojis', 'stickers', 'channel-permissions', 'guild-member-by-id', 'enriched-message-history', 'single-message', 'active-threads', 'activity', 'capabilities'],
+          toolRegistry: toolRegistry?.list?.().map(item => ({ name: item.name, risk: item.risk, category: item.category })) || [],
           memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
           writes: ['send-message', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message'],
           writeMode: 'approval-required', approvalSurface: 'Aster Companion',

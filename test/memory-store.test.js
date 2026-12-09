@@ -183,3 +183,34 @@ test('startup snapshots establish a baseline and record structural differences',
   assert.ok(fs.existsSync(path.join(store.dirs.servers, GUILD, 'Channels', CHANNEL + '.md')));
   assert.equal(store.getSnapshot(GUILD).channels.length, 2);
 });
+
+
+test('Memory retrieval ranks exact title and phrase matches above loose body matches', (t) => {
+  const { store } = fixture(t);
+  store.createRecord({ id: 'loose-match', scope: 'server', guildId: GUILD, title: 'General notes', body: 'The community has a purpose and a welcome message.' }, OWNER);
+  store.createRecord({ id: 'exact-match', scope: 'server', guildId: GUILD, title: 'Server purpose', body: 'Purpose: a roleplay community.' , tags: ['purpose', 'roleplay'], source: 'owner', confidence: 'confirmed' }, OWNER);
+  const results = store.search('server purpose', { scope: 'server', guildId: GUILD });
+  assert.equal(results[0].id, 'exact-match');
+  assert.equal(results[0].exactPhrase, true);
+  assert.deepEqual(results[0].matchedTerms, ['server', 'purpose']);
+  assert.equal(results[0].source, 'owner');
+  assert.equal(results[0].confidence, 'confirmed');
+});
+
+test('Memory retrieval supports type and tag filters and never crosses guild scope', (t) => {
+  const { store } = fixture(t);
+  store.createRecord({ id: 'guild-a-rule', scope: 'server', guildId: GUILD, title: 'Moderation rule', body: 'Keep chat civil.', type: 'rule', tags: ['moderation'] }, OWNER);
+  store.createRecord({ id: 'guild-b-rule', scope: 'server', guildId: '99999999999999999', title: 'Moderation rule', body: 'Private other server rule.', type: 'rule', tags: ['moderation'] }, OWNER);
+  store.createRecord({ id: 'guild-a-note', scope: 'server', guildId: GUILD, title: 'Moderation note', body: 'General note.', type: 'note', tags: ['general'] }, OWNER);
+  const results = store.search('moderation', { scope: 'server', guildId: GUILD, type: 'rule', tags: ['moderation'] });
+  assert.deepEqual(results.map(item => item.id), ['guild-a-rule']);
+  assert.equal(results.every(item => item.guildId === GUILD), true);
+});
+
+test('Memory retrieval returns bounded excerpts and deterministic capped result sets', (t) => {
+  const { store } = fixture(t);
+  for (let i = 0; i < 12; i++) store.createRecord({ id: 'search-' + i, scope: 'server', guildId: GUILD, title: 'Searchable record ' + i, body: 'searchable content '.repeat(40) }, OWNER);
+  const results = store.search('searchable', { scope: 'server', guildId: GUILD, limit: 3 });
+  assert.equal(results.length, 3);
+  assert.ok(results.every(item => item.excerpt.length <= 320));
+});

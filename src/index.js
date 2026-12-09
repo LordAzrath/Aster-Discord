@@ -20,6 +20,7 @@ const { createContextAssembler } = require('./services/context-assembler');
 const { createAgentRuntime } = require('./services/agent-runtime');
 const { createAgentConversationStore } = require('./services/agent-conversation-store');
 const { createIdentityProfile } = require('./services/identity-profile');
+const { createToolRegistry } = require('./services/tool-registry');
 
 const activity = [];
 const replyTargetCache = new Map();
@@ -63,6 +64,7 @@ const client = new Client({
   partials: [Partials.Message, Partials.Channel, Partials.Reaction]
 });
 const discordService = createDiscordService({ client, config });
+const toolRegistry = createToolRegistry({ memoryStore, client, allowedGuildIds: config.allowedGuildIds });
 
 function isAuthorised(interaction) {
   if (config.authorisedUserIds.length === 0) return false;
@@ -601,7 +603,7 @@ const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter
 const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, agentRuntime, agentConversationStore });
 let apiServer = { close() {} };
 try {
-  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, agentRuntime, agentConversationStore });
+  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, agentRuntime, agentConversationStore, toolRegistry });
   apiServer.ready.catch((error) => {
     console.error('Aster local API could not start:', error.message);
     eventEngine.publish({ source: 'runtime', category: 'warning', severity: 'warning', title: 'Aster API unavailable', body: 'The local API could not bind to its configured loopback port. The Discord bot and dashboard remain available.', dedupeKey: 'api-start-failed' });

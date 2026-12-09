@@ -323,7 +323,7 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
       scope, guildId: input.guildId ? String(input.guildId) : null, userId: input.userId ? String(input.userId) : null,
       parentId: input.parentId ? safeId(input.parentId) : null, relatedIds: Array.isArray(input.relatedIds) ? input.relatedIds.map(safeId).slice(0, 100) : [],
       tags: Array.isArray(input.tags) ? input.tags.map(tag => String(tag).slice(0, 40)).slice(0, 30) : [],
-      source: String(input.source || 'owner').slice(0, 120), confidence: ['observed','reported','tentative'].includes(input.confidence) ? input.confidence : 'reported',
+      source: String(input.source || 'owner').slice(0, 120), confidence: ['confirmed','observed','reported','tentative'].includes(input.confidence) ? input.confidence : 'reported',
       status: 'active', createdAt: now().toISOString(), updatedAt: now().toISOString(), revision: 1
     };
     if (scope === 'server' && !/^\d{17,20}$/.test(meta.guildId || '')) throw new Error('Server memory requires a Discord guild ID.');
@@ -421,14 +421,45 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
   }
   function search(query, filters = {}) {
     ensureInitialized();
-    const terms = String(query || '').toLowerCase().trim().split(/\s+/).filter(Boolean).slice(0,20);
+    const rawQuery = String(query || '').trim().slice(0, 200);
+    const normalise = value => String(value || '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}_-]+/gu, ' ').trim();
+    const phrase = normalise(rawQuery);
+    const terms = [...new Set(phrase.split(/\s+/).filter(term => term.length > 0))].slice(0, 20);
     if (!terms.length) return [];
-    return listRecords({ ...filters, limit: 500 }).map(item => {
-      const record = getRecord(item.id, filters);
-      const text = (record.title + '\n' + record.body + '\n' + (record.tags || []).join(' ')).toLowerCase();
-      const score = terms.reduce((sum, term) => sum + (text.includes(term) ? 1 : 0), 0);
-      return score ? { id: record.id, title: record.title, type: record.type, scope: record.scope, guildId: record.guildId, userId: record.userId, score, excerpt: record.body.replace(/\s+/g,' ').slice(0,240) } : null;
-    }).filter(Boolean).sort((a,b)=>b.score-a.score).slice(0,50);
+    const requestedTags = Array.isArray(filters.tags) ? filters.tags.map(tag => normalise(tag)).filter(Boolean) : [];
+    const candidates = listRecords({ scope: filters.scope, guildId: filters.guildId, userId: filters.userId, limit: 500 })
+      .filter(item => !filters.type || item.type === filters.type)
+      .filter(item => !requestedTags.length || requestedTags.every(tag => (item.tags || []).some(value => normalise(value) === tag)));
+    const ranked = [];
+    for (const item of candidates) {
+      const record = getRecord(item.id, { guildId: filters.guildId, userId: filters.userId });
+      if (!record) continue;
+      const title = normalise(record.title);
+      const body = normalise(record.body);
+      const tags = normalise((record.tags || []).join(' '));
+      const combined = [title, body, tags, normalise(record.type)].join(' ');
+      const matchedTerms = terms.filter(term => combined.includes(term));
+      if (!matchedTerms.length) continue;
+      const titleMatches = terms.filter(term => title.includes(term)).length;
+      const bodyMatches = terms.filter(term => body.includes(term)).length;
+      const tagMatches = terms.filter(term => tags.includes(term)).length;
+      const allTerms = matchedTerms.length === terms.length;
+      const phraseInTitle = Boolean(phrase && title.includes(phrase));
+      const phraseInBody = Boolean(phrase && body.includes(phrase));
+      const score = titleMatches * 5 + tagMatches * 4 + bodyMatches * 2 +
+        (allTerms ? 6 : 0) + (phraseInTitle ? 10 : 0) + (phraseInBody ? 5 : 0);
+      const source = String(record.body || '').replace(/\s+/g, ' ').trim();
+      ranked.push({
+        id: record.id, title: record.title, type: record.type, scope: record.scope,
+        guildId: record.guildId || null, userId: record.userId || null, score,
+        matchedTerms, exactPhrase: phraseInTitle || phraseInBody,
+        tags: record.tags || [], source: record.source || 'unknown',
+        confidence: record.confidence || 'reported', updatedAt: record.updatedAt || null,
+        excerpt: source.slice(0, 320)
+      });
+    }
+    ranked.sort((a, b) => b.score - a.score || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')) || a.id.localeCompare(b.id));
+    return ranked.slice(0, Math.max(1, Math.min(50, Number(filters.limit) || 50)));
   }
   function buildContext({ guildId = null, userId = null, query = '', maxRecords = 12, maxChars = 24000 } = {}) {
     ensureInitialized();

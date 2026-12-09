@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.2.2: stable identity and bounded autonomy foundations
+// 1.2.3: ranked Memory retrieval and scoped local tool registry
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 35
-        versionName = "1.2.2"
+        versionCode = 36
+        versionName = "1.2.3"
     }
 
     signingConfigs {

@@ -13,6 +13,7 @@ const { createContextAssembler } = require('../src/services/context-assembler');
 const { createAgentRuntime } = require('../src/services/agent-runtime');
 const { createAgentConversationStore } = require('../src/services/agent-conversation-store');
 const { createApprovalBroker } = require('../src/services/approval-broker');
+const { createToolRegistry } = require('../src/services/tool-registry');
 const { startApiServer } = require('../src/api-server');
 
 const MCP_TOKEN = 'a'.repeat(64);
@@ -99,6 +100,7 @@ function harness() {
     guilds: { cache: new Map([[GUILD_ID, guild]]), fetch: async (id) => id === GUILD_ID ? guild : null },
     channels: { fetch: async (id) => id === CHANNEL_ID ? channel : null }
   };
+  const toolRegistry = createToolRegistry({ memoryStore, client, allowedGuildIds: [GUILD_ID] });
   const discordService = {
     sendMessage: async (value) => { calls.push(['sendMessage', value]); return { id: 'sent-1' }; },
     createThread: async (value) => { calls.push(['createThread', value]); return { threadId: 'thread-1' }; },
@@ -110,7 +112,7 @@ function harness() {
   const api = startApiServer({
     client, config: { allowedGuildIds: [GUILD_ID], authorisedUserIds: [MEMBER_ID], ownerUserIds: [MEMBER_ID], aiProvider: 'mock' }, discordService,
     getActivity: () => [{ source: 'discord', category: 'mention', severity: 'info', content: 'private body', time: '2026-12-08T00:00:00Z' }],
-    memoryStore, agentRuntime, agentConversationStore, approvalBroker,
+    memoryStore, agentRuntime, agentConversationStore, approvalBroker, toolRegistry,
     credentials: {
       mcp: { token: MCP_TOKEN, scopes: ['read', 'propose'] },
       rest: { token: REST_TOKEN, scopes: ['read', 'propose'] },
@@ -446,4 +448,50 @@ test('API exposes allowlisted roles, individual member profile fields and channe
 
   const memberPermissions = await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/channels/' + CHANNEL_ID + '/permissions?memberId=' + MEMBER_ID, { headers: mcp });
   assert.equal((await memberPermissions.json()).subject.type, 'member');
+});
+
+
+test('Registered local tools are discoverable and execute only scoped read operations', async (t) => {
+  const h = await setup(t);
+  const listed = await fetch(h.base + '/api/v1/tools', { headers: h.mcp });
+  assert.equal(listed.status, 200);
+  const tools = (await listed.json()).tools;
+  assert.ok(tools.some(item => item.name === 'memory.search' && item.risk === 'read-only'));
+  assert.ok(tools.every(item => !Object.hasOwn(item, 'handler')));
+
+  const result = await fetch(h.base + '/api/v1/tools/execute', {
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'memory.search', input: { guildId: GUILD_ID, query: 'community' } })
+  });
+  assert.equal(result.status, 200);
+  assert.equal((await result.json()).result.results[0].id, 'server-welcome');
+
+  const eventTool = await fetch(h.base + '/api/v1/tools/execute', {
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'memory.events', input: { guildId: GUILD_ID } })
+  });
+  assert.equal(eventTool.status, 200);
+  assert.equal((await eventTool.json()).result.events[0].type, 'channel.created');
+
+  const messageTool = await fetch(h.base + '/api/v1/tools/execute', {
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'memory.messages.search', input: { guildId: GUILD_ID, query: 'archived' } })
+  });
+  assert.equal(messageTool.status, 200);
+  assert.equal((await messageTool.json()).result.results[0].messageId, MESSAGE_ID);
+
+  const crossGuild = await fetch(h.base + '/api/v1/tools/execute', {
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'memory.search', input: { guildId: '99999999999999999', query: 'community' } })
+  });
+  assert.equal(crossGuild.status, 404);
+
+  const extraField = await fetch(h.base + '/api/v1/tools/execute', {
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'memory.search', input: { guildId: GUILD_ID, query: 'community', path: '/private' } })
+  });
+  assert.equal(extraField.status, 400);
+
+  const deniedAudit = await fetch(h.base + '/api/v1/tools/audit', { headers: h.mcp });
+  assert.equal(deniedAudit.status, 403);
 });
