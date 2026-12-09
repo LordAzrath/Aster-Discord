@@ -35,6 +35,7 @@ test('legacy Markdown and JSONL files are not imported into the new database',t=
   fs.mkdirSync(path.join(root,'Archive','Events'),{recursive:true});
   fs.writeFileSync(path.join(root,'Archive','Events','old.jsonl'),JSON.stringify({id:'old-event',type:'old'})+'\n');
   const store=createMemoryStore({root,ownerUserIds:[OWNER]});
+  t.after(()=>store.close());
   assert.equal(store.listRecords().length,0);
   assert.equal(store.getEventHistory().length,0);
   assert.ok(fs.existsSync(path.join(root,'Misc','old.md')));
