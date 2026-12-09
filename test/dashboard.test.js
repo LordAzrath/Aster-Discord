@@ -8,6 +8,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { startDashboard } = require('../src/dashboard');
 const { createEventEngine } = require('../src/services/event-engine');
+const { createMemoryStore } = require('../src/services/memory-store');
+const { createContextAssembler } = require('../src/services/context-assembler');
+const { createAgentRuntime } = require('../src/services/agent-runtime');
+const { createAgentConversationStore } = require('../src/services/agent-conversation-store');
 
 function makeHarness() {
   const sent = [];
@@ -65,6 +69,10 @@ function makeHarness() {
   fs.writeFileSync(path.join(logDir, 'aster.log'), 'Aster started\\nDISCORD_TOKEN=super-secret-value\\n');
   const companionTokenPath = path.join(testDir, '.aster-notify-token');
   fs.writeFileSync(companionTokenPath, 'f'.repeat(64), { mode: 0o600 });
+  const ownerUserIds = ['12345678901234567'];
+  const memoryStore = createMemoryStore({ root: path.join(testDir, 'Memory'), ownerUserIds });
+  const agentRuntime = createAgentRuntime({ contextAssembler: createContextAssembler({ memoryStore }), ownerUserIds });
+  const agentConversationStore = createAgentConversationStore();
   const eventEngine = createEventEngine();
   eventEngine.publish({ id: 'event-test-1', source: 'runtime', category: 'error', severity: 'error', title: 'Test error', body: 'A safe diagnostic event.' });
   const dashboard = startDashboard({
@@ -77,9 +85,10 @@ function makeHarness() {
     accessFilePath: path.join(testDir, 'access-control.json'),
     logDirectory: logDir,
     getActivity: () => [{ id: 'message-1', content: 'hello', alert: true }],
+    memoryStore, agentRuntime, agentConversationStore,
     port: 0
   });
-  return { dashboard, sent, deleted, testDir, eventEngine };
+  return { dashboard, sent, deleted, testDir, eventEngine, agentConversationStore };
 }
 
 async function setup(t) {
@@ -95,6 +104,40 @@ async function setup(t) {
   return { ...harness, base, token };
 }
 
+
+test('private dashboard chat prepares context locally without model calls', async (t) => {
+  const { base, token, agentConversationStore } = await setup(t);
+  const headers = { Authorization: 'Bearer ' + token };
+  const status = await fetch(base + '/api/agent/status', { headers });
+  assert.equal(status.status, 200);
+  assert.equal((await status.json()).runtime.modelCallsEnabled, false);
+
+  const sent = await fetch(base + '/api/agent/chat', {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json', Origin: base },
+    body: JSON.stringify({ message: 'Help me organise my RP ideas.' })
+  });
+  assert.equal(sent.status, 200);
+  const result = await sent.json();
+  assert.equal(result.status, 'disabled');
+  assert.equal(result.reply, null);
+  assert.match(result.message, /No model request was made/);
+  assert.equal(agentConversationStore.get({ userId: '12345678901234567', channelId: 'companion' }).length, 1);
+
+  const cleared = await fetch(base + '/api/agent/clear', {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', Origin: base }, body: '{}'
+  });
+  assert.equal(cleared.status, 200);
+  assert.equal(agentConversationStore.get({ userId: '12345678901234567', channelId: 'companion' }).length, 0);
+});
+
+test('private dashboard chat rejects unauthenticated requests', async (t) => {
+  const { base } = await setup(t);
+  const response = await fetch(base + '/api/agent/chat', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'hello' })
+  });
+  assert.equal(response.status, 401);
+});
 
 test('Companion polling requires its shared token and acknowledges queued events', async (t) => {
   const { base, eventEngine } = await setup(t);

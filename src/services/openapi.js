@@ -21,7 +21,7 @@ const openApiDocument = {
   },
   servers: [{ url: 'http://127.0.0.1:8788', description: 'Local device only; never expose this listener to a LAN or public network.' }],
   tags: [
-    { name: 'Status' }, { name: 'Discord' }, { name: 'Actions', description: 'Write requests create pending proposals. Companion credentials are required to approve or reject.' }
+    { name: 'Status' }, { name: 'Agent' }, { name: 'Discord' }, { name: 'Actions', description: 'Write requests create pending proposals. Companion credentials are required to approve or reject.' }
   ],
   components: {
     securitySchemes: {
@@ -88,6 +88,12 @@ const openApiDocument = {
   paths: {
     '/api/v1/health': { get: { tags: ['Status'], summary: 'API and Gateway health', 'x-required-scope': 'read', responses: { '200': ok('Health status'), '401': ok('Missing or invalid credential', { '$ref': '#/components/schemas/Error' }) } } },
     '/api/v1/status': { get: { tags: ['Status'], summary: 'Aster runtime status', 'x-required-scope': 'read', responses: { '200': ok('Aster status') } } },
+    '/api/v1/agent/status': { get: { tags: ['Agent'], summary: 'Agent runtime and temporary conversation status', 'x-required-scope': 'read', responses: { '200': ok('Agent status') } } },
+    '/api/v1/agent/chat': {
+      post: { tags: ['Agent'], summary: 'Submit a private Companion message to the provider-neutral runtime', description: 'Requires the dedicated Companion credential and a configured authorised owner. While the runtime is disabled, the message is stored in the temporary local session and context is prepared, but no model request is made.', 'x-required-scope': 'read',
+        requestBody: json({ type: 'object', required: ['message'], properties: { message: { type: 'string', minLength: 1, maxLength: 12000 }, sessionId: { type: 'string', maxLength: 80 }, guildId: { '$ref': '#/components/schemas/Snowflake' } } }),
+        responses: { '200': ok('Agent result or disabled-runtime status'), '403': ok('Companion or owner authority required', { '$ref': '#/components/schemas/Error' }), '404': ok('Guild is not allowlisted', { '$ref': '#/components/schemas/Error' }) } }
+    },
     '/api/v1/discord/status': { get: { tags: ['Discord'], summary: 'Discord Gateway status', 'x-required-scope': 'read', responses: { '200': ok('Discord connection') } } },
     '/api/v1/guilds': { get: { tags: ['Discord'], summary: 'List allowlisted guilds only', 'x-required-scope': 'read', responses: { '200': ok('Allowlisted guilds') } } },
     '/api/v1/guilds/{guildId}': {

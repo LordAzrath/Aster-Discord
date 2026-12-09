@@ -34,10 +34,10 @@ function createAutonomyPolicy({ ownerUserIds = [], creatorUserIds = [], hasConse
     const isOwner = Boolean(actor && (owners.has(actor) || isCreator));
 
     if (CREATOR_APPROVAL_ACTIONS.has(key)) {
-      const consented = Boolean(hasConsent(key, scope, 'creator'));
+      // Creator-only controls cannot be delegated through a general consent record.
       return {
-        allowed: isCreator || consented, requiresApproval: !isCreator && !consented,
-        authority: 'creator', reason: isCreator || consented ? 'Creator authority verified.' : 'Creator approval is required.'
+        allowed: isCreator, requiresApproval: !isCreator,
+        authority: 'creator', reason: isCreator ? 'Creator authority verified.' : 'Creator identity is required; prior owner consent cannot override this boundary.'
       };
     }
     if (OWNER_APPROVAL_ACTIONS.has(key)) {

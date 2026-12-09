@@ -277,3 +277,19 @@ select:focus,input:focus,textarea:focus{border-color:#8bc5d0;box-shadow:0 0 0 3p
 .aster-view-heading strong{font-size:18px;letter-spacing:.01em}
 .aster-view-heading span{font-size:12px;color:#91a9ba}
 @media(max-width:600px){.aster-view-heading{gap:8px;margin-bottom:10px}.aster-view-heading strong{font-size:16px}.aster-view-heading span{font-size:11px}}
+
+.agent-chat-inline{margin-top:18px;padding:16px;border:1px solid rgba(101,146,174,.3);border-radius:16px;background:linear-gradient(145deg,rgba(13,29,45,.8),rgba(8,18,30,.75))}
+.agent-chat-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.agent-chat-heading h3{margin:0 0 5px;font-size:15px}
+.agent-state{flex:none;border:1px solid rgba(124,174,189,.35);border-radius:999px;padding:6px 10px;color:#b7dce0;font-size:11px;background:rgba(27,61,77,.5)}
+.agent-chat-log{display:flex;flex-direction:column;gap:10px;min-height:140px;max-height:38vh;overflow:auto;padding:12px;margin:14px 0;border:1px solid rgba(101,146,174,.25);border-radius:14px;background:rgba(5,15,26,.65)}
+.agent-chat-message{max-width:min(88%,680px);padding:10px 13px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.agent-chat-message p{margin:4px 0 0;line-height:1.5;font-size:13px}
+.agent-chat-message.user{align-self:flex-end;background:linear-gradient(145deg,#244c66,#19364f);border:1px solid rgba(113,174,194,.3)}
+.agent-chat-message.assistant{align-self:flex-start;background:linear-gradient(145deg,#182c3c,#102131);border:1px solid rgba(113,151,176,.25)}
+.agent-chat-role{font-size:9px;font-weight:800;letter-spacing:.15em;color:#9ecbd1}
+.agent-chat-system{align-self:center;max-width:95%;padding:9px 12px;border:1px dashed rgba(151,172,190,.3);border-radius:12px;color:#b6c5d1;font-size:12px;text-align:center}
+.agent-chat-form textarea{width:100%;resize:vertical;min-height:72px}
+.agent-chat-form .actions{align-items:center}
+.agent-chat-form .actions .muted{font-size:11px}
+@media(max-width:600px){.agent-chat-heading{display:block}.agent-state{display:inline-block;margin:0 0 10px}.agent-chat-log{max-height:34vh;min-height:130px}.agent-chat-message{max-width:96%}}

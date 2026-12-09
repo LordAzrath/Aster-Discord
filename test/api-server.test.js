@@ -9,6 +9,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createMemoryStore } = require('../src/services/memory-store');
+const { createContextAssembler } = require('../src/services/context-assembler');
+const { createAgentRuntime } = require('../src/services/agent-runtime');
+const { createAgentConversationStore } = require('../src/services/agent-conversation-store');
+const { createApprovalBroker } = require('../src/services/approval-broker');
 const { startApiServer } = require('../src/api-server');
 
 const MCP_TOKEN = 'a'.repeat(64);
@@ -38,6 +42,9 @@ function harness() {
   const calls = [];
   const memoryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-api-memory-'));
   const memoryStore = createMemoryStore({ root: memoryRoot, ownerUserIds: [MEMBER_ID] });
+  const agentRuntime = createAgentRuntime({ contextAssembler: createContextAssembler({ memoryStore }), ownerUserIds: [MEMBER_ID] });
+  const agentConversationStore = createAgentConversationStore();
+  const approvalBroker = createApprovalBroker({ discordService: { sendMessage: async value => { calls.push(['sendMessage', value]); return { id: 'sent-1' }; }, createThread: async value => { calls.push(['createThread', value]); return { threadId: 'thread-1' }; }, createForumPost: async value => { calls.push(['createForumPost', value]); return { threadId: 'forum-1' }; }, editOwnMessage: async value => { calls.push(['editOwnMessage', value]); return { messageId: value.messageId }; }, deleteOwnMessage: async value => { calls.push(['deleteOwnMessage', value]); return { messageId: value.messageId }; }, addReaction: async value => { calls.push(['addReaction', value]); return { messageId: value.messageId }; } }, storagePath: path.join(memoryRoot, 'approval-state.json') });
   memoryStore.createRecord({ id: 'server-welcome', scope: 'server', guildId: GUILD_ID, title: 'Welcome', body: 'Welcome to the community server.' }, MEMBER_ID);
   memoryStore.appendEvent('channel.created', { channelId: CHANNEL_ID, name: 'general' }, { guildId: GUILD_ID });
   memoryStore.captureMessage({ id: MESSAGE_ID, guildId: GUILD_ID, channelId: CHANNEL_ID, content: 'Searchable archived message', author: { id: MEMBER_ID, username: 'test-user' }, attachments: new Map(), embeds: [] });
@@ -101,9 +108,9 @@ function harness() {
     addReaction: async (value) => { calls.push(['addReaction', value]); return { messageId: value.messageId }; }
   };
   const api = startApiServer({
-    client, config: { allowedGuildIds: [GUILD_ID], aiProvider: 'mock' }, discordService,
+    client, config: { allowedGuildIds: [GUILD_ID], authorisedUserIds: [MEMBER_ID], ownerUserIds: [MEMBER_ID], aiProvider: 'mock' }, discordService,
     getActivity: () => [{ source: 'discord', category: 'mention', severity: 'info', content: 'private body', time: '2026-12-08T00:00:00Z' }],
-    memoryStore,
+    memoryStore, agentRuntime, agentConversationStore, approvalBroker,
     credentials: {
       mcp: { token: MCP_TOKEN, scopes: ['read', 'propose'] },
       rest: { token: REST_TOKEN, scopes: ['read', 'propose'] },
@@ -112,7 +119,7 @@ function harness() {
     },
     port: 0
   });
-  return { api, calls, memoryStore, memoryRoot };
+  return { api, calls, memoryStore, memoryRoot, agentConversationStore };
 }
 
 async function setup(t) {
@@ -123,6 +130,42 @@ async function setup(t) {
   return { ...h, base, mcp: { Authorization: 'Bearer ' + MCP_TOKEN }, rest: { Authorization: 'Bearer ' + REST_TOKEN }, companion: { Authorization: 'Bearer ' + COMPANION_TOKEN }, windowsCompanion: { Authorization: 'Bearer ' + WINDOWS_COMPANION_TOKEN } };
 }
 
+
+test('Companion agent chat prepares scoped context without making model calls while disabled', async (t) => {
+  const h = await setup(t);
+  const status = await fetch(h.base + '/api/v1/agent/status', { headers: h.companion });
+  assert.equal(status.status, 200);
+  const statusBody = await status.json();
+  assert.equal(statusBody.runtime.modelCallsEnabled, false);
+  assert.equal(statusBody.conversations.persistence, 'session-only; cleared when Aster stops');
+
+  const response = await fetch(h.base + '/api/v1/agent/chat', {
+    method: 'POST',
+    headers: { ...h.companion, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'Help me plan an RP server', sessionId: 'rp-planning', guildId: GUILD_ID })
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.status, 'disabled');
+  assert.equal(body.reply, null);
+  assert.match(body.message, /No model request was made/);
+  assert.equal(body.context.scope.guildId, GUILD_ID);
+  assert.equal(h.agentConversationStore.get({ userId: MEMBER_ID, guildId: GUILD_ID, channelId: 'rp-planning' }).length, 1);
+});
+
+test('Agent chat rejects non-Companion credentials and non-allowlisted guilds', async (t) => {
+  const h = await setup(t);
+  const denied = await fetch(h.base + '/api/v1/agent/chat', {
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'hello' })
+  });
+  assert.equal(denied.status, 403);
+  const outOfScope = await fetch(h.base + '/api/v1/agent/chat', {
+    method: 'POST', headers: { ...h.companion, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'hello', guildId: '99999999999999999' })
+  });
+  assert.equal(outOfScope.status, 404);
+});
 
 test('Memory REST routes expose only allowlisted server-scoped archive data', async (t) => {
   const h = await setup(t);

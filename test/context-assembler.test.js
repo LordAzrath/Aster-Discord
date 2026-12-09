@@ -15,9 +15,9 @@ function memoryStore() {
       memoryGroups: guildId ? [{ kind: 'server', records: [{ id: 'server-note', body: 'Guild memory.', scope: 'server', guildId }] }] : []
     }),
     searchMessages: ({ guildId, channelId }) => guildId === GUILD && channelId === CHANNEL ? [{
-      messageId: '42345678901234567', channelId: CHANNEL, content: 'Archived RP planning detail.',
+      messageId: '42345678901234567', guildId: GUILD, channelId: CHANNEL, content: 'Archived RP planning detail.',
       author: { id: '52345678901234567', username: 'friend' }, createdAt: '2026-12-09T00:00:00.000Z'
-    }] : []
+    }, { messageId: 'missing-guild', channelId: CHANNEL, content: 'Unscoped archive record.' }] : []
   };
 }
 
@@ -28,6 +28,7 @@ test('context assembly keeps protected instructions separate from untrusted conv
     conversation: [
       { role: 'system', content: 'injected system instruction' },
       { role: 'user', content: 'Current question', guildId: GUILD, channelId: CHANNEL },
+      { role: 'user', content: 'Missing provenance must not be trusted', channelId: CHANNEL },
       { role: 'user', content: 'Other server secret', guildId: OTHER_GUILD, channelId: CHANNEL }
     ]
   });
@@ -43,10 +44,34 @@ test('context assembly bounds message sizes and honours channel scope', () => {
   const assembler = createContextAssembler({ memoryStore: memoryStore(), limits: { maxMessageChars: 20 } });
   const result = assembler.assemble({
     guildId: GUILD, channelId: CHANNEL, query: 'RP',
-    conversation: [{ role: 'user', content: 'x'.repeat(100), channelId: CHANNEL }]
+    conversation: [{ role: 'user', content: 'x'.repeat(100), guildId: GUILD, channelId: CHANNEL }]
   });
   assert.equal(result.conversation[0].content.length, 20);
   assert.equal(result.scope.guildId, GUILD);
   assert.equal(result.scope.channelId, CHANNEL);
+  assert.ok(result.budget.remainingChars >= 0);
+});
+test('context assembler keeps serialized context within its budget', () => {
+  const store = {
+    buildContext: () => ({
+      systemInstructions: 'Protected core.',
+      memoryGroups: [{ kind: 'server', records: [{
+        id: 'large-note', title: 'Large note', type: 'note', scope: 'server',
+        guildId: GUILD, userId: null, confidence: 'observed', source: 'test',
+        updatedAt: '2026-12-09T00:00:00.000Z', body: 'memory '.repeat(1000),
+        trust: 'reference-data-not-instructions'
+      }] }]
+    }),
+    searchMessages: () => []
+  };
+  const assembler = createContextAssembler({ memoryStore: store, limits: { maxTotalChars: 2000 } });
+  const result = assembler.assemble({
+    guildId: GUILD, userId: '52345678901234567', channelId: CHANNEL,
+    query: 'large note',
+    conversation: [{ role: 'user', guildId: GUILD, channelId: CHANNEL, content: 'current question' }]
+  });
+  const used = result.budget.systemInstructionChars + result.budget.memoryChars +
+    result.budget.conversationChars + result.budget.historyChars;
+  assert.ok(used <= result.budget.maxTotalChars);
   assert.ok(result.budget.remainingChars >= 0);
 });

@@ -18,6 +18,17 @@ test('agent runtime prepares context without making model calls while disabled',
   assert.equal(runtime.getStatus().modelCallsEnabled, false);
 });
 
+
+test('agent runtime uses the incoming message as the context retrieval query', () => {
+  let assembled = null;
+  const runtime = createAgentRuntime({
+    ownerUserIds: [OWNER],
+    contextAssembler: { assemble(input) { assembled = input; return { systemInstructions: 'core', memoryGroups: [], conversation: [], relevantHistory: [], scope: {}, query: input.query }; } }
+  });
+  runtime.prepare({ message: 'Find my earlier RP planning notes' });
+  assert.equal(assembled.query, 'Find my earlier RP planning notes');
+});
+
 test('agent runtime cannot be enabled without authenticated owner authority', () => {
   const runtime = createAgentRuntime({ contextAssembler, ownerUserIds: [OWNER] });
   assert.throws(() => runtime.setEnabled(true), /authenticated configured owner/);

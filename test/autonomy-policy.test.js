@@ -26,3 +26,14 @@ test('core instruction and authority changes remain creator-only', () => {
   assert.equal(policy.evaluate({ action: 'core.instructions.change', actorId: FRIEND }).requiresApproval, true);
   assert.equal(policy.evaluate({ action: 'core.instructions.change', actorId: OWNER }).allowed, true);
 });
+test('creator-only actions cannot be delegated through stored consent', () => {
+  const policy = createAutonomyPolicy({
+    ownerUserIds: [OWNER],
+    creatorUserIds: [FRIEND],
+    hasConsent: () => true
+  });
+  const result = policy.evaluate({ action: 'core.instructions.change', actorId: OWNER, scope: 'core' });
+  assert.equal(result.allowed, false);
+  assert.equal(result.requiresApproval, true);
+  assert.equal(result.authority, 'creator');
+});
