@@ -104,7 +104,7 @@ Aster() {
   if [ "$#" -eq 0 ]; then cd "$ASTER_ROOT"; return; fi
   cd "$ASTER_ROOT" || return 1
   if [[ "${1,,}" == help || "${1,,}" == --help || "${1,,}" == -h ]]; then
-    echo "Aster commands: Open, Update, Update App, App Update, Run, Start, Stop, Restart, Status, Logs, Dashboard, Memory Status, Memory Search, Diagnose, Health Checkup, Check, Maintenance, Reliability, Stability, Security, Feature Freeze, Backup, Back Up, Save, Snapshot, Archive, Bkup, Shortcuts, App Setup, Companion Setup, Boot Setup, Notifications Test"
+    echo "Aster commands: Open, Update, Update App, App Update, Run, Start, Stop, Restart, Status, Logs, Dashboard, Memory Status, Memory Reindex, Memory Search, Diagnose, Health Checkup, Check, Maintenance, Reliability, Stability, Security, Feature Freeze, Backup, Back Up, Save, Snapshot, Archive, Bkup, Shortcuts, App Setup, Companion Setup, Boot Setup, Notifications Test"
     echo "Backup synonyms: Aster Backup | Aster Back Up | Aster Save | Aster Snapshot | Aster Archive | Aster Bkup"
     echo "App updater synonyms: Aster Update App | Aster App Update | Update App | App Update"
     return

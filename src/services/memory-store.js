@@ -103,11 +103,6 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
     return resolved;
   }
   function loadCatalogue() {
-    const file = path.join(memoryRoot, 'catalogue.json');
-    try {
-      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (parsed && parsed.schemaVersion === 1 && Array.isArray(parsed.records)) { catalogue = parsed; return; }
-    } catch {}
     const records = [];
     for (const dir of [dirs.servers, dirs.users, dirs.misc]) for (const file of listFiles(dir)) {
       const parsed = parseMarkdown(fs.readFileSync(file, 'utf8'));
@@ -117,6 +112,7 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
     }
     catalogue = { schemaVersion: 1, records };
     saveCatalogue();
+    return records.length;
   }
   function saveCatalogue() {
     atomicWrite(path.join(memoryRoot, 'catalogue.json'), JSON.stringify(catalogue, null, 2) + '\n');
@@ -456,7 +452,7 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
   ensureInitialized();
   return Object.freeze({
     root: memoryRoot, dirs, initialize: ensureInitialized, isOwner: id => owners.has(String(id)),
-    getCoreInstructions, createRecord, updateRecord, archiveRecord, restoreRecord, moveRecord, linkRecords, getRecord, listRecords, search,
+    getCoreInstructions, createRecord, updateRecord, archiveRecord, restoreRecord, moveRecord, linkRecords, rebuildCatalogue: loadCatalogue, getRecord, listRecords, search,
     appendEvent, captureMessage, captureDeletion, captureMember, captureGuildSnapshot,
     getEventHistory, getMessageHistory, searchMessages, getSnapshot, getStatus
   });

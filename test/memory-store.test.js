@@ -28,6 +28,15 @@ test('Memory bootstraps protected core instructions before use', (t) => {
   assert.equal(store.getStatus().initialized, true);
 });
 
+
+test('catalogue rebuild discovers Markdown records created outside the API', (t) => {
+  const { root, store } = fixture(t);
+  const file = path.join(root, 'Misc', 'manual-note.md');
+  fs.writeFileSync(file, '---\n' + JSON.stringify({ schemaVersion: 1, id: 'manual-note', title: 'Manual note', type: 'note', scope: 'misc', status: 'active', updatedAt: new Date().toISOString() }) + '\n---\n\nCreated by a local editor.\n');
+  assert.equal(store.rebuildCatalogue(), 1);
+  assert.equal(store.listRecords({ scope: 'misc' })[0].id, 'manual-note');
+});
+
 test('Memory writes are owner-gated and preserve revisions', (t) => {
   const { store } = fixture(t);
   assert.throws(() => store.createRecord({ id: 'server-purpose', scope: 'server', guildId: GUILD, title: 'Purpose', body: 'A test server.' }, '99999999999999999'), /configured Aster owner/);

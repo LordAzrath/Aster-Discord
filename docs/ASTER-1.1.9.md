@@ -99,6 +99,6 @@ Message transcripts can contain personal information. Server owners and members 
 
 ## Local Memory commands
 
-- Termux: `Aster Memory Status`, `Aster Memory Search <terms>`, `Aster Memory Events <guild-id>`, `Aster Memory Messages <guild-id> [search terms]`, `Aster Memory Snapshot <guild-id>`; standalone `Memory ...` equivalents are also available.
-- Windows: `Aster.cmd memory status|search|events|messages|snapshot` (PowerShell: `./windows/aster.ps1 memory ...`).
+- Termux: `Aster Memory Status`, `Aster Memory Reindex`, `Aster Memory Search <terms>`, `Aster Memory Events <guild-id>`, `Aster Memory Messages <guild-id> [search terms]`, `Aster Memory Snapshot <guild-id>`; standalone `Memory ...` equivalents are also available.
+- Windows: `Aster.cmd memory status|reindex|search|events|messages|snapshot` (PowerShell: `./windows/aster.ps1 memory ...`).
 - These are local read-only inspection commands. Record mutations remain owner-gated in the Memory service and are not exposed to untrusted Discord speakers.

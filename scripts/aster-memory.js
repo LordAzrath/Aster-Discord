@@ -7,7 +7,9 @@ const [command = 'status', ...args] = process.argv.slice(2);
 const value = command.toLowerCase();
 
 try {
-  if (value === 'status') {
+  if (value === 'reindex') {
+    console.log('Rebuilt Memory catalogue: ' + store.rebuildCatalogue() + ' records.');
+  } else if (value === 'status') {
     console.log(JSON.stringify(store.getStatus(), null, 2));
   } else if (value === 'search') {
     const query = args.join(' ').trim();
@@ -30,7 +32,7 @@ try {
     if (!guildId) throw new Error('Usage: Aster Memory Snapshot <guild-id>');
     console.log(JSON.stringify(store.getSnapshot(guildId), null, 2));
   } else {
-    throw new Error('Usage: Aster Memory Status | Search <terms> | Events <guild-id> [type] | Messages <guild-id> [search] | Snapshot <guild-id>');
+    throw new Error('Usage: Aster Memory Status | Reindex | Search <terms> | Events <guild-id> [type] | Messages <guild-id> [search] | Snapshot <guild-id>');
   }
 } catch (error) {
   process.stderr.write('Aster Memory: ' + String(error.message || error) + '\n');
