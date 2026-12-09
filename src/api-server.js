@@ -420,9 +420,10 @@ function startApiServer({
     }
 
     if (!url.pathname.startsWith('/api/v1/')) return send(res, 404, { error: 'Not found.' });
-    const isWrite = ['POST', 'PATCH', 'DELETE'].includes(req.method);
+    const isToolExecution = req.method === 'POST' && url.pathname === '/api/v1/tools/execute';
+    const isWrite = ['POST', 'PATCH', 'DELETE'].includes(req.method) && !isToolExecution;
     const isAgentChat = req.method === 'POST' && url.pathname === '/api/v1/agent/chat';
-    const requiredScope = isAgentChat ? 'read' : url.pathname.includes('/approve') ? 'approve'
+    const requiredScope = (isAgentChat || isToolExecution) ? 'read' : url.pathname.includes('/approve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
         : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' ? 'review'
           : isWrite ? 'propose' : 'read';
