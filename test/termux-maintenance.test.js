@@ -89,7 +89,7 @@ test('App updater waits for the exact workflow dispatch it created', () => {
   assert.match(updater, /--field "request_id=\$REQUEST_ID"/);
   assert.match(updater, /--event workflow_dispatch/);
   assert.match(updater, /displayTitle/);
-  assert.match(updater, /contains\(\$request_id\)/);
+  assert.ok(updater.includes('contains(\\\"$REQUEST_ID\\\")'));
   assert.match(updater, /gh run watch "\$RUN_ID"/);
   assert.doesNotMatch(updater, /--json databaseId --jq '\.\[0\]\.databaseId/);
 });
