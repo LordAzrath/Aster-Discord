@@ -24,3 +24,16 @@ test('Windows CI builds self-contained desktop executable and package',()=>{
   assert.match(workflow,/--self-contained true/);
   assert.match(workflow,/Aster-Windows-x64\.zip/);
 });
+test('Windows Companion supports opt-in tray residency and private pending-action notifications',()=>{
+  const ui=read('windows/Program.cs');
+  assert.match(ui,/NotifyIcon/);
+  assert.match(ui,/Keep running in tray when window closes/);
+  assert.match(ui,/Exit Aster Companion/);
+  assert.match(ui,/System\.Windows\.Forms\.Timer/);
+  assert.match(ui,/Interval=60_000/);
+  assert.match(ui,/Height=180/);
+  assert.match(ui,/ShowBalloonTip/);
+  assert.match(ui,/newCount/);
+  assert.match(ui,/CloseReason\.UserClosing/);
+  assert.doesNotMatch(ui,/ShowBalloonTip\([^;]*action\.Preview/);
+});
