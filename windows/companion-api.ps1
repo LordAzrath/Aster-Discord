@@ -1,5 +1,5 @@
 param(
-  [Parameter(Position=0)][ValidateSet("actions","approve","reject","agent-status","agent-chat","identity-status","identity-mode","server-profile","server-profile-clear")][string]$Command="actions",
+  [Parameter(Position=0)][ValidateSet("actions","approve","reject","agent-status","agent-chat","identity-status","identity-mode","server-profile-get","server-profile","server-profile-clear")][string]$Command="actions",
   [Parameter(Position=1)][string]$ActionId="",
   [Parameter(Position=2)][string]$Confirmation=""
 )
@@ -60,6 +60,24 @@ switch($Command){
   "identity-mode" {
     if($ActionId -notin @("balanced","focused","creative","quiet")){throw "Unknown Aster activity mode."}
     $result=Invoke-AsterApi "POST" "/identity/mode" @{mode=$ActionId}
+    ConvertTo-Json -InputObject $result -Depth 12 -Compress
+  }
+  "server-profile-get" {
+    if($ActionId -notmatch '^\d{17,20}
+    if($ActionId -notmatch '^\d{17,20}$'){throw "A valid server ID is required."}
+    if([string]::IsNullOrWhiteSpace($Confirmation)){throw "A JSON server profile is required."}
+    $profile=ConvertFrom-Json -InputObject $Confirmation
+    $result=Invoke-AsterApi "POST" "/identity/server-profile" @{guildId=$ActionId;profile=$profile}
+    ConvertTo-Json -InputObject $result -Depth 12 -Compress
+  }
+  "server-profile-clear" {
+    if($ActionId -notmatch '^\d{17,20}$'){throw "A valid server ID is required."}
+    $result=Invoke-AsterApi "POST" "/identity/server-profile/clear" @{guildId=$ActionId}
+    ConvertTo-Json -InputObject $result -Depth 12 -Compress
+  }
+}
+){throw "A valid server ID is required."}
+    $result=Invoke-AsterApi "GET" ("/identity/server-profile?guildId="+[uri]::EscapeDataString($ActionId))
     ConvertTo-Json -InputObject $result -Depth 12 -Compress
   }
   "server-profile" {
