@@ -85,7 +85,7 @@ function createContextAssembler({ memoryStore, limits = {} } = {}) {
         limit: config.historyMessages
       });
       for (const item of matches) {
-        if (seen.has(item.messageId) || String(item.guildId || safeGuildId) !== safeGuildId) continue;
+        if (seen.has(item.messageId) || String(item.guildId || '') !== safeGuildId) continue;
         if (safeChannelId && String(item.channelId || '') !== safeChannelId) continue;
         const content = cleanText(item.content, config.maxMessageChars);
         if (!content) continue;

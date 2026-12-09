@@ -15,9 +15,9 @@ function memoryStore() {
       memoryGroups: guildId ? [{ kind: 'server', records: [{ id: 'server-note', body: 'Guild memory.', scope: 'server', guildId }] }] : []
     }),
     searchMessages: ({ guildId, channelId }) => guildId === GUILD && channelId === CHANNEL ? [{
-      messageId: '42345678901234567', channelId: CHANNEL, content: 'Archived RP planning detail.',
+      messageId: '42345678901234567', guildId: GUILD, channelId: CHANNEL, content: 'Archived RP planning detail.',
       author: { id: '52345678901234567', username: 'friend' }, createdAt: '2026-12-09T00:00:00.000Z'
-    }] : []
+    }, { messageId: 'missing-guild', channelId: CHANNEL, content: 'Unscoped archive record.' }] : []
   };
 }
 

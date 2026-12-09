@@ -25,7 +25,7 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
   }
 
   function prepare(input = {}) {
-    return contextAssembler.assemble(input);
+    return contextAssembler.assemble({ ...input, query: input.query || input.message || '' });
   }
 
   async function respond(input = {}) {
