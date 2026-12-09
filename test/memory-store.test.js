@@ -170,8 +170,8 @@ test('owner-only application settings persist inside SQLite and are not separate
   assert.equal(fs.existsSync(path.join(root,'Identity','settings.json')),false);
   store.close();
   const reopened=createMemoryStore({root,ownerUserIds:[OWNER]});
-  t.after(()=>reopened.close());
   assert.deepEqual(reopened.getSetting('identity-profile'),{version:2,mode:'quiet'});
+  reopened.close();
 });
 
 test('Memory CLI reads SQLite status and ranked records without Discord connection',t=>{
