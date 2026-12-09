@@ -153,6 +153,24 @@ test('Companion agent chat prepares scoped context without making model calls wh
   assert.equal(h.agentConversationStore.get({ userId: MEMBER_ID, guildId: GUILD_ID, channelId: 'rp-planning' }).length, 1);
 });
 
+
+test('Windows Companion can use private agent chat through its independent credential', async (t) => {
+  const h = await setup(t);
+  const status = await fetch(h.base + '/api/v1/agent/status', { headers: h.windowsCompanion });
+  assert.equal(status.status, 200);
+  const response = await fetch(h.base + '/api/v1/agent/chat', {
+    method: 'POST',
+    headers: { ...h.windowsCompanion, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'Windows private chat smoke test', sessionId: 'windows-companion-test', channelId: 'windows-companion-test' })
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.status, 'disabled');
+  assert.equal(body.reply, null);
+  assert.match(body.message, /No model request was made/);
+  assert.equal(h.agentConversationStore.get({ userId: MEMBER_ID, guildId: null, channelId: 'windows-companion-test' }).length, 1);
+});
+
 test('Agent chat rejects non-Companion credentials and non-allowlisted guilds', async (t) => {
   const h = await setup(t);
   const denied = await fetch(h.base + '/api/v1/agent/chat', {
