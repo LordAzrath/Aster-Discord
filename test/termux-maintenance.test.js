@@ -68,6 +68,7 @@ test('backup script verifies archives and excludes recursive backup contents and
   assert.ok(backup.includes('termux-setup-storage'));
   assert.ok(backup.includes("--exclude='./node_modules'"));
   assert.ok(backup.includes("--exclude='./.git'"));
-  assert.ok(backup.includes('chmod 600 "$ARCHIVE"'));
+  assert.equal(backup.includes('chmod 600 "$ARCHIVE"'), false);
+  assert.ok(backup.includes('Shared storage does not provide reliable per-file chmod isolation'));
   assert.ok(backup.includes('mv "$TEMP_ARCHIVE" "$ARCHIVE"'));
 });
