@@ -466,6 +466,20 @@ test('Registered local tools are discoverable and execute only scoped read opera
   assert.equal(result.status, 200);
   assert.equal((await result.json()).result.results[0].id, 'server-welcome');
 
+  const eventTool = await fetch(h.base + '/api/v1/tools/execute', {
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'memory.events', input: { guildId: GUILD_ID } })
+  });
+  assert.equal(eventTool.status, 200);
+  assert.equal((await eventTool.json()).result.events[0].type, 'channel.created');
+
+  const messageTool = await fetch(h.base + '/api/v1/tools/execute', {
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'memory.messages.search', input: { guildId: GUILD_ID, query: 'archived' } })
+  });
+  assert.equal(messageTool.status, 200);
+  assert.equal((await messageTool.json()).result.results[0].messageId, MESSAGE_ID);
+
   const crossGuild = await fetch(h.base + '/api/v1/tools/execute', {
     method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: 'memory.search', input: { guildId: '99999999999999999', query: 'community' } })
