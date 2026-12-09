@@ -11,6 +11,7 @@ test('Windows command and MCP entry points exist',()=>{
   assert.match(read('windows/run-aster-mcp.ps1'),/src\/mcp-server\.js/);
   assert.match(read('windows/aster.ps1'),/127\.0\.0\.1:8787/);
   assert.match(read('windows/aster.ps1'),/127\.0\.0\.1:8788/);
+  assert.match(read('windows/aster.ps1'),/ArgumentList.*Join-Path.*src/);
 });
 test('Windows runtime keeps API local and proposal approval documented',()=>{
   assert.doesNotMatch(read('windows/aster.ps1'),/0\.0\.0\.0/);
