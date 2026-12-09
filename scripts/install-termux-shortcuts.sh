@@ -102,7 +102,11 @@ while IFS= read -r word; do
   [[ "$word" =~ ^[a-z][a-z0-9_]*$ ]] || continue
   title="$(printf '%s' "$word" | awk '{print toupper(substr($0,1,1)) substr($0,2)}')"
   case "$word" in
-    open|enter|project|root|home|openproject|enterproject)
+    open|enter|project)
+      printf '%s() { if [ "$#" -eq 0 ] || [[ "${1,,}" == project || "${1,,}" == aster || "${1,,}" == open || "${1,,}" == enter ]]; then cd "$ASTER_ROOT"; else aster_invoke %q "$@"; fi; }\n' "$word" "$word" >> "$TMP"
+      if [ "$title" != "$word" ]; then printf '%s() { if [ "$#" -eq 0 ] || [[ "${1,,}" == project || "${1,,}" == aster || "${1,,}" == open || "${1,,}" == enter ]]; then cd "$ASTER_ROOT"; else aster_invoke %q "$@"; fi; }\n' "$title" "$word" >> "$TMP"; fi
+      ;;
+    root|home|openproject|enterproject)
       printf '%s() { cd "$ASTER_ROOT"; }\n' "$word" >> "$TMP"
       if [ "$title" != "$word" ]; then printf '%s() { cd "$ASTER_ROOT"; }\n' "$title" >> "$TMP"; fi
       ;;
