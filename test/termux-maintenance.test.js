@@ -106,8 +106,8 @@ test('Android workflows use current Node 24 compatible action majors and avoid c
   }
   assert.match(checksWorkflow, /actions\/setup-node@v5/);
   assert.match(releaseWorkflow, /actions\/setup-java@v5/);
-  assert.match(releaseWorkflow, /actions\/upload-artifact@v5/);
-  assert.match(checksWorkflow, /actions\/upload-artifact@v5/);
+  assert.match(releaseWorkflow, /actions\/upload-artifact@v6/);
+  assert.match(checksWorkflow, /actions\/upload-artifact@v6/);
   assert.match(releaseWorkflow, /inputs\.request_id/);
   assert.match(releaseWorkflow, /cancel-in-progress: false/);
 });
