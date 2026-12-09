@@ -45,7 +45,6 @@ function harness() {
   const memoryStore = createMemoryStore({ root: memoryRoot, ownerUserIds: [MEMBER_ID] });
   const agentRuntime = createAgentRuntime({ contextAssembler: createContextAssembler({ memoryStore }), ownerUserIds: [MEMBER_ID] });
   const agentConversationStore = createAgentConversationStore();
-  const toolRegistry = createToolRegistry({ memoryStore, client, allowedGuildIds: [GUILD_ID] });
   const approvalBroker = createApprovalBroker({ discordService: { sendMessage: async value => { calls.push(['sendMessage', value]); return { id: 'sent-1' }; }, createThread: async value => { calls.push(['createThread', value]); return { threadId: 'thread-1' }; }, createForumPost: async value => { calls.push(['createForumPost', value]); return { threadId: 'forum-1' }; }, editOwnMessage: async value => { calls.push(['editOwnMessage', value]); return { messageId: value.messageId }; }, deleteOwnMessage: async value => { calls.push(['deleteOwnMessage', value]); return { messageId: value.messageId }; }, addReaction: async value => { calls.push(['addReaction', value]); return { messageId: value.messageId }; } }, storagePath: path.join(memoryRoot, 'approval-state.json') });
   memoryStore.createRecord({ id: 'server-welcome', scope: 'server', guildId: GUILD_ID, title: 'Welcome', body: 'Welcome to the community server.' }, MEMBER_ID);
   memoryStore.appendEvent('channel.created', { channelId: CHANNEL_ID, name: 'general' }, { guildId: GUILD_ID });
@@ -101,6 +100,7 @@ function harness() {
     guilds: { cache: new Map([[GUILD_ID, guild]]), fetch: async (id) => id === GUILD_ID ? guild : null },
     channels: { fetch: async (id) => id === CHANNEL_ID ? channel : null }
   };
+  const toolRegistry = createToolRegistry({ memoryStore, client, allowedGuildIds: [GUILD_ID] });
   const discordService = {
     sendMessage: async (value) => { calls.push(['sendMessage', value]); return { id: 'sent-1' }; },
     createThread: async (value) => { calls.push(['createThread', value]); return { threadId: 'thread-1' }; },
