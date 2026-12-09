@@ -9,7 +9,7 @@ Android/Termux remains the primary runtime. Windows 10/11 remains supported. The
 ## Memory retrieval
 
 - Curated Memory search normalises Unicode text, ranks title matches above tags and body matches, rewards complete-term and phrase matches, and returns deterministic bounded results.
-- Search results carry provenance fields: scope, guild/user association, source, confidence, update time, matched terms and a short excerpt.
+- Search results carry provenance fields: scope, guild/user association, source, confidence (confirmed, observed, reported or tentative), update time, matched terms and a short excerpt.
 - Search supports explicit type and all-requested-tag filters.
 - Search is capped at 50 results and 20 unique query terms; excerpts are capped at 320 characters.
 - The authoritative Markdown records and rebuildable catalogue remain unchanged. JSONL remains the event/message archive format.
