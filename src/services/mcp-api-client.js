@@ -7,7 +7,7 @@ function validateLocalApiUrl(value) {
   let url;
   try { url = new URL(value); } catch { throw new Error('ASTER_API_URL must be a valid local API URL.'); }
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.username || url.password ||
-      url.pathname !== '/' || url.search || url.hash || (url.port && (!/^\\d+$/.test(url.port) || Number(url.port) < 1 || Number(url.port) > 65535))) {
+      url.pathname !== '/' || url.search || url.hash || (url.port && (!/^\d+$/.test(url.port) || Number(url.port) < 1 || Number(url.port) > 65535))) {
     throw new Error('ASTER_API_URL must use only the local http://127.0.0.1 address and an optional valid port.');
   }
   return url.origin;
@@ -28,7 +28,7 @@ function createMcpApiClient({
 
   return async function api(method, route, body) {
     if (!['GET', 'POST', 'PATCH', 'DELETE'].includes(method)) throw new Error('Unsupported local API method.');
-    if (typeof route !== 'string' || !route.startsWith('/api/v1/') || route.startsWith('//') || /[\\r\\n]/.test(route)) {
+    if (typeof route !== 'string' || !route.startsWith('/api/v1/') || route.startsWith('//') || /[\r\n]/.test(route)) {
       throw new Error('MCP may call only Aster API v1 routes.');
     }
     const target = new URL(route, origin);
