@@ -226,6 +226,8 @@ test('dashboard serves separate static assets with a strict content policy', asy
   assert.match(scriptText, /activate\('overview'\)/);
   assert.match(styleText, /\.aster-navigation/);
   assert.match(styleText, /\.aster-view-heading/);
+  assert.match(styleText, /\.layout main,\.layout aside\{display:grid/);
+  assert.doesNotMatch(styleText, /\.layout main,\.layout aside\{display:contents/);
 });
 
 test('diagnostics export contains operational metrics but no private content or identifiers', async (t) => {
