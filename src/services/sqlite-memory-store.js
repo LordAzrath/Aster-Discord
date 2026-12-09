@@ -199,7 +199,7 @@ function createMemoryStore({root=process.env.ASTER_MEMORY_DIR||path.join(__dirna
   }
   function getEventHistory({guildId=null,type=null,limit=100,before=null}={}){
     ensureInitialized();const w=[],p=[];if(guildId){w.push('guild_id=?');p.push(String(guildId));}if(type){w.push('type=?');p.push(String(type));}if(before){w.push('recorded_at<?');p.push(String(before));}p.push(Math.max(1,Math.min(500,Number(limit)||100)));
-    return all('SELECT * FROM events'+(w.length?' WHERE '+w.join(' AND '):'')+' ORDER BY recorded_at DESC LIMIT ?',...p).map(r=>({id:r.id,type:r.type,guildId:r.guild_id,source:r.source,observedAt:r.observed_at,recordedAt:r.recorded_at,payload:parseJson(r.payload_json,{})}));
+    return all('SELECT * FROM events'+(w.length?' WHERE '+w.join(' AND '):'')+' ORDER BY recorded_at DESC,rowid DESC LIMIT ?',...p).map(r=>({id:r.id,type:r.type,guildId:r.guild_id,source:r.source,observedAt:r.observed_at,recordedAt:r.recorded_at,payload:parseJson(r.payload_json,{})}));
   }
   function getMessageHistory({guildId,channelId=null,messageId=null,limit=100}={}){
     ensureInitialized();if(!/^\d{17,20}$/.test(String(guildId||'')))return [];const w=['guild_id=?'],p=[String(guildId)];if(channelId){w.push('channel_id=?');p.push(String(channelId));}if(messageId){w.push('message_id=?');p.push(String(messageId));}p.push(Math.max(1,Math.min(500,Number(limit)||100)));
