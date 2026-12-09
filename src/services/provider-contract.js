@@ -9,6 +9,10 @@ function validateProviderAdapter(adapter) {
   if (!PROVIDER_ID.test(id)) throw new Error('Provider adapter ID must be a stable lowercase identifier.');
   if (typeof adapter.generate !== 'function') throw new TypeError('Provider adapter must implement generate(input).');
   if (adapter.pricingTier !== 'free') throw new Error('Only explicitly free provider adapters may be registered in Aster.');
+  const cost = adapter.costPolicy;
+  if (!cost || cost.currency !== 'GBP' || cost.maxCostPence !== 0 || cost.billingRequired !== false || cost.paidFallback !== false) {
+    throw new Error('Provider adapter must explicitly enforce a £0 ceiling with no billing requirement or paid fallback.');
+  }
   if (!Array.isArray(adapter.models) || adapter.models.length === 0) throw new Error('Provider adapter must declare at least one model.');
   const seen = new Set();
   const models = adapter.models.map((model) => {
@@ -30,6 +34,7 @@ function validateProviderAdapter(adapter) {
     name: String(adapter.name || id).slice(0, 120),
     version: String(adapter.version || '1').slice(0, 40),
     pricingTier: 'free',
+    costPolicy: Object.freeze({ currency: 'GBP', maxCostPence: 0, billingRequired: false, paidFallback: false }),
     models: Object.freeze(models),
     capabilities: Object.freeze(Array.isArray(adapter.capabilities) ? adapter.capabilities.map(String).slice(0, 40) : []),
     generate: adapter.generate,
@@ -56,7 +61,8 @@ function createProviderRegistry() {
     if (!adapter) return null;
     return {
       id: adapter.id, name: adapter.name, version: adapter.version,
-      pricingTier: adapter.pricingTier, capabilities: [...adapter.capabilities],
+      pricingTier: adapter.pricingTier, costPolicy: { ...adapter.costPolicy },
+      capabilities: [...adapter.capabilities],
       models: adapter.models.map((model) => ({ ...model }))
     };
   }
@@ -84,7 +90,7 @@ function createModelRouter({ registry, routes = {}, fallbacks = {} } = {}) {
       const candidate = candidates[index];
       const providerId = String(candidate.providerId || candidate.provider || '').toLowerCase();
       const adapter = registry.get(providerId);
-      if (!adapter || adapter.pricingTier !== 'free') continue;
+      if (!adapter || adapter.pricingTier !== 'free' || adapter.costPolicy?.maxCostPence !== 0 || adapter.costPolicy?.paidFallback !== false) continue;
       const requestedModel = candidate.modelId || candidate.model || (index === 0 ? preferredModel : null);
       const model = requestedModel
         ? adapter.models.find((item) => item.id === requestedModel && item.pricingTier === 'free')

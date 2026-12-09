@@ -6,6 +6,7 @@ Aster 1.2.0 establishes a provider-neutral agent architecture without connecting
 
 Hard constraints:
 - £0 operating cost. Only providers and individual models explicitly declared free may be registered by the future runtime.
+- Provider adapters must declare a zero-pence GBP ceiling, no billing requirement and no paid fallback. A provider must be rejected if it cannot enforce this policy.
 - No billing, paid fallback, automatic provider upgrade or external model call without explicit owner-authorised activation.
 - Discord, explicitly authorised applications and the Aster data directory are the permitted execution boundary.
 - Existing Memory records must be preserved. No destructive format migration is part of 1.2.0.
@@ -18,13 +19,14 @@ Hard constraints:
 The provider contract defines a stable adapter boundary with:
 - Stable provider and model identifiers.
 - Explicit free pricing declarations at both provider and model level.
+- A GBP £0 cost policy with no billing requirement or paid fallback.
 - Model capabilities and optional context-window metadata.
 - A generation method accepting structured messages, a tool-definition list and task metadata.
 - Status reporting separate from credentials.
 
 The registry rejects duplicate providers and refuses adapters or models not explicitly marked free. It exposes descriptive metadata only and does not expose credentials.
 
-The model router selects a configured provider/model for a task and can return an ordered fallback list. It never selects an unregistered provider or a model that is not explicitly marked free. This declaration is a local policy gate, not a guarantee that an external provider will never change its terms; provider-specific free-tier limits and terms must be checked before activation.
+The model router selects a configured provider/model for a task and can return an ordered fallback list. It never selects an unregistered provider or a model that is not explicitly marked free. The adapter's £0 declaration is a local policy gate, not a guarantee that an external provider will never change its terms; provider-specific free-tier limits and terms must be checked before activation.
 
 No real provider adapter is bundled or registered in this release.
 

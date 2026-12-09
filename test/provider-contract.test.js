@@ -7,23 +7,27 @@ const { validateProviderAdapter, createProviderRegistry, createModelRouter } = r
 function adapter(id = 'test-provider') {
   return {
     id, name: id, pricingTier: 'free',
+    costPolicy: { currency: 'GBP', maxCostPence: 0, billingRequired: false, paidFallback: false },
     models: [{ id: id + '-model', pricingTier: 'free', capabilities: ['text'] }],
     async generate() { return { text: 'ok' }; }
   };
 }
 
-test('provider contract accepts only explicit free models and stable identifiers', () => {
+test('provider contract accepts only explicitly £0 models and providers', () => {
   assert.equal(validateProviderAdapter(adapter()).id, 'test-provider');
   assert.throws(() => validateProviderAdapter({ ...adapter(), pricingTier: 'unknown' }), /explicitly free/);
+  assert.throws(() => validateProviderAdapter({ ...adapter(), costPolicy: { currency: 'GBP', maxCostPence: 100, billingRequired: true, paidFallback: false } }), /£0 ceiling/);
+  assert.throws(() => validateProviderAdapter({ ...adapter(), costPolicy: undefined }), /£0 ceiling/);
   assert.throws(() => validateProviderAdapter({ ...adapter(), models: [{ id: 'paid-model', pricingTier: 'paid' }] }), /explicitly marked free/);
   assert.throws(() => validateProviderAdapter({ ...adapter(), id: 'Bad Provider' }), /stable lowercase/);
 });
 
-test('registry rejects duplicate adapters and exposes metadata without credentials', () => {
+test('registry rejects duplicate adapters and exposes safe metadata without credentials', () => {
   const registry = createProviderRegistry();
   registry.register(adapter());
   assert.throws(() => registry.register(adapter()), /already registered/);
   assert.deepEqual(registry.list()[0].models.map((model) => model.id), ['test-provider-model']);
+  assert.equal(registry.describe('test-provider').costPolicy.maxCostPence, 0);
   assert.equal(Object.hasOwn(registry.describe('test-provider'), 'apiKey'), false);
 });
 
