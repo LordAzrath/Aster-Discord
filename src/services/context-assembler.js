@@ -37,7 +37,7 @@ function createContextAssembler({ memoryStore, limits = {} } = {}) {
     });
     const systemInstructions = String(memory.systemInstructions || '');
     const systemInstructionChars = JSON.stringify({ role: 'system', content: systemInstructions }).length;
-    let remaining = Math.max(0, budget - systemInstructionChars - 2); // Reserve the enclosing memoryGroups array.
+    let remaining = Math.max(0, budget - systemInstructionChars - 6); // Reserve all three output arrays.
 
     // Account for serialized metadata as well as body text. The protected Core
     // instructions are never truncated; reference material is the first thing trimmed.
