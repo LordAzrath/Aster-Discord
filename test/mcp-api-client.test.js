@@ -54,7 +54,14 @@ test('MCP API client reports bounded timeout and safe connection errors', async 
   const timeout = createMcpApiClient({
     token, timeoutMs: 100,
     fetchImpl: async (_url, options) => {
-      await new Promise((resolve, reject) => options.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }));
+      await new Promise((resolve, reject) => {
+        // Keep the test process alive while AbortSignal.timeout's unref timer runs.
+        const keepAlive = setTimeout(() => reject(new Error('Timeout signal did not fire.')), 500);
+        options.signal.addEventListener('abort', () => {
+          clearTimeout(keepAlive);
+          reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+        }, { once: true });
+      });
     }
   });
   await assert.rejects(() => timeout('GET', '/api/v1/health'), /timed out after 100 ms/);
