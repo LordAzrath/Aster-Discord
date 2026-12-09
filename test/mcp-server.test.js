@@ -143,4 +143,15 @@ test('MCP stdio registers read and proposal tools and never executes a write dir
   const archiveSearch = await rpc(13, 'tools/call', { name: 'aster_search_server_messages', arguments: { guildId: '12345678901234567', query: 'hello' } });
   assert.equal(archiveSearch.error, undefined);
 
+  const toolList = await rpc(14, 'tools/call', { name: 'aster_list_tools', arguments: {} });
+  assert.equal(toolList.error, undefined);
+  const toolExecute = await rpc(15, 'tools/call', {
+    name: 'aster_execute_read_tool',
+    arguments: { name: 'memory.search', input: { guildId: '12345678901234567', query: 'welcome' } }
+  });
+  assert.equal(toolExecute.error, undefined);
+  assert.ok(requests.some(item => item.url === '/api/v1/tools'));
+  assert.ok(requests.some(item => item.url === '/api/v1/tools/execute' && JSON.parse(item.body).name === 'memory.search'));
+  assert.equal(requests.some(item => /tools\/audit|approve/.test(item.url)), false);
+
 });
