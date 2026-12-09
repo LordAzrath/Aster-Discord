@@ -11,7 +11,7 @@ function renderActivity(){const query=$('activitySearch').value.trim().toLowerCa
 function renderMessages(items,guildId,channelId){$('discordMessages').innerHTML=items.length?items.map(m=>'<article class="item"><div class="item-head"><strong>'+esc(m.author)+(m.bot?' · bot':'')+'</strong><small>'+esc(m.time)+'</small></div><p>'+esc(m.content||'[No text content]')+'</p>'+(m.embeds||[]).map(e=>'<div class="item"><strong>'+esc(e.title||'Embed')+'</strong><p>'+esc(e.description||'')+'</p>'+(e.image?'<img src="'+esc(e.image)+'" alt="Embed media" loading="lazy" style="max-width:100%;border-radius:12px">':'')+(e.url?'<p><a href="'+esc(e.url)+'" target="_blank" rel="noopener noreferrer">Open embed link</a></p>':'')+'</div>').join('')+(m.attachments||[]).map(a=>'<p><a href="'+esc(a.url)+'" target="_blank" rel="noopener noreferrer">'+esc(a.name||'Attachment')+'</a></p>').join('')+(m.stickers||[]).map(s=>'<span class="pill">'+esc(s.name)+' sticker</span>').join('')+'<div class="actions">'+(m.reactions||[]).map(r=>'<button class="btn secondary" data-react="'+esc(m.id)+'" data-emoji="'+esc(r.emoji)+'">'+esc(r.emoji)+' '+r.count+(r.me?' ✓':'')+'</button>').join('')+(m.components||[]).map(row=>(row.components||[]).map(component=>'<span class="pill">'+esc(component.label||'Embedded button')+(component.disabled?' · disabled':' · visible only')+'</span>').join('')).join('')+'<button class="btn secondary" data-browse-reply="'+esc(m.id)+'">Reply</button><button class="btn secondary" data-react="'+esc(m.id)+'" data-emoji="👍">👍</button><button class="btn secondary" data-react="'+esc(m.id)+'" data-emoji="❤️">❤️</button>'+(m.authorId&&m.authorId===state?.userId?'<button class="btn secondary" data-edit-message="'+esc(m.id)+'">Edit Aster message</button><button class="btn secondary" data-delete-message="'+esc(m.id)+'">Delete Aster message</button>':'')+'<a href="https://discord.com/channels/'+esc(guildId)+'/'+esc(channelId)+'/'+esc(m.id)+'" target="_blank" rel="noopener noreferrer">Open in Discord</a></div></article>').join(''):'<div class="empty">No messages found.</div>';}
 function render(){if(!state)return;latest=state.activity||[];
 const serverOptions='<option value="">Choose a server…</option>'+(state.servers||[]).filter(x=>x.allowed).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join('');
-for(const id of ['serverInspect','memberServer']){const el=$(id);if(el&&el.dataset.optionsMarkup!==serverOptions){const old=el.value;el.innerHTML=serverOptions;el.dataset.optionsMarkup=serverOptions;if((state.servers||[]).some(x=>x.id===old&&x.allowed))el.value=old;}}
+for(const id of ['serverInspect','memberServer','identityServer']){const el=$(id);if(el&&el.dataset.optionsMarkup!==serverOptions){const old=el.value;el.innerHTML=serverOptions;el.dataset.optionsMarkup=serverOptions;if((state.servers||[]).some(x=>x.id===old&&x.allowed))el.value=old;}}
 const parentOptions='<option value="">Choose a channel…</option>'+(state.channels||[]).filter(c=>[0,5,15].includes(c.type)).map(c=>'<option value="'+esc(c.id)+'">#'+esc(c.name)+' · '+esc(c.guildName)+(c.type===15?' · Forum':'')+'</option>').join('');
 const parent=$('threadParent');if(parent&&parent.dataset.optionsMarkup!==parentOptions){const old=parent.value;parent.innerHTML=parentOptions;parent.dataset.optionsMarkup=parentOptions;if((state.channels||[]).some(c=>c.id===old))parent.value=old;}const online=state.status==='online';$('connection').textContent=online?'● Connected':'○ Offline';$('connection').className='pill '+(online?'online':'');$('botStatus').textContent=online?'Online':'Offline';$('botName').textContent=state.username||'Aster not connected';$('latency').textContent=state.latency==null?'—':state.latency+' ms';$('provider').textContent=state.provider||'Mock';$('uptime').textContent=formatUptime(state.uptimeSeconds);$('alertCount').textContent=latest.filter(x=>x.alert).length;
 setHTML('servers',state.servers.length?state.servers.map(s=>'<div class="server"><span>'+esc(s.name)+'</span><span class="muted">'+(s.allowed?'Allowed':'Blocked')+'</span></div>').join(''):'<div class="empty">No servers found.</div>');
@@ -114,6 +114,65 @@ if($('agentChatForm')){
   $('agentChatClear').addEventListener('click',async()=>{
     try{await api('/api/agent/clear',{method:'POST',body:'{}'});await loadAgentChat();$('agentChatStatus').textContent='Temporary chat cleared.';}
     catch(error){$('agentChatStatus').textContent=error.message;}
+  });
+}
+
+/* Aster 1.2.4: persistent owner-controlled identity settings. */
+async function loadIdentityControls(){
+  try{
+    const result=await api('/api/identity/status');
+    const identity=result.identity||{};
+    if($('identityMode'))$('identityMode').value=identity.mode||'balanced';
+    if($('identityModeState'))$('identityModeState').textContent=(identity.mode||'balanced')+' · '+(identity.persistent?'saved locally':'session only');
+    if($('identityModeStatus'))$('identityModeStatus').textContent='Owner-only · '+(identity.serverProfiles||0)+' server profile(s) saved on this device.';
+  }catch(error){
+    if($('identityModeState'))$('identityModeState').textContent='Unavailable';
+    if($('identityModeStatus'))$('identityModeStatus').textContent=error.message;
+  }
+}
+async function loadIdentityServerProfile(){
+  const guildId=$('identityServer')?.value;
+  if(!guildId)return;
+  try{
+    const result=await api('/api/identity/server-profile?guildId='+encodeURIComponent(guildId));
+    $('identityPurpose').value=result.profile?.purpose||'';
+    $('identityStyle').value=result.profile?.style||'';
+    $('identityProfileStatus').textContent=result.profile?'Loaded profile for '+guildId+'.':'No profile saved for this server yet.';
+  }catch(error){$('identityProfileStatus').textContent=error.message;}
+}
+if($('identityMode')){
+  loadIdentityControls();
+  $('saveIdentityMode').addEventListener('click',async()=>{
+    const button=$('saveIdentityMode');button.disabled=true;$('identityModeStatus').textContent='Saving…';
+    try{
+      const result=await api('/api/identity/mode',{method:'POST',body:JSON.stringify({mode:$('identityMode').value})});
+      $('identityModeState').textContent=result.identity.mode+' · saved locally';
+      $('identityModeStatus').textContent='Activity mode saved. It will remain active after restart.';
+    }catch(error){$('identityModeStatus').textContent='Save failed: '+error.message;}
+    finally{button.disabled=false;}
+  });
+  $('identityServer').addEventListener('change',loadIdentityServerProfile);
+  $('saveIdentityProfile').addEventListener('click',async()=>{
+    const guildId=$('identityServer').value;if(!guildId){$('identityProfileStatus').textContent='Choose an allowlisted server first.';return;}
+    const button=$('saveIdentityProfile');button.disabled=true;$('identityProfileStatus').textContent='Saving…';
+    try{
+      const result=await api('/api/identity/server-profile',{method:'POST',body:JSON.stringify({guildId,profile:{purpose:$('identityPurpose').value,style:$('identityStyle').value}})});
+      $('identityProfileStatus').textContent='Server profile saved for '+result.guildId+'.';
+      await loadIdentityControls();
+    }catch(error){$('identityProfileStatus').textContent='Save failed: '+error.message;}
+    finally{button.disabled=false;}
+  });
+  $('clearIdentityProfile').addEventListener('click',async()=>{
+    const guildId=$('identityServer').value;if(!guildId){$('identityProfileStatus').textContent='Choose a server first.';return;}
+    if(!confirm('Clear Aster’s saved identity profile for this server?'))return;
+    const button=$('clearIdentityProfile');button.disabled=true;
+    try{
+      const result=await api('/api/identity/server-profile/clear',{method:'POST',body:JSON.stringify({guildId})});
+      $('identityPurpose').value='';$('identityStyle').value='';
+      $('identityProfileStatus').textContent=result.cleared?'Server profile cleared.':'No saved profile existed.';
+      await loadIdentityControls();
+    }catch(error){$('identityProfileStatus').textContent='Clear failed: '+error.message;}
+    finally{button.disabled=false;}
   });
 }
 
