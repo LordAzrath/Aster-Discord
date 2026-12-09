@@ -5,6 +5,7 @@ $Root=(Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Data=Join-Path $Root "data"; $Logs=Join-Path $Root "logs"; $State=Join-Path $env:LOCALAPPDATA "Aster"
 $PidFile=Join-Path $State "aster.pid"; $OutLog=Join-Path $Logs "aster.out.log"; $ErrLog=Join-Path $Logs "aster.err.log"
 $Node=Join-Path $Root "runtime\node.exe"
+if (Test-Path (Join-Path $Root "runtime")) { $env:PATH=(Join-Path $Root "runtime")+";"+$env:PATH }
 if (!(Test-Path $Node)) { $nodeCommand=Get-Command node -ErrorAction SilentlyContinue; if($nodeCommand){$Node=$nodeCommand.Source}else{$Node=$null} }
 function Assert-Node {
   if (!$Node -or !(Test-Path $Node)) { throw "Node.js 20.11+ is required. Install Node.js LTS or use the packaged Windows build." }
@@ -39,8 +40,11 @@ function Setup-Aster {
     $acl.SetAccessRule($rule); Set-Acl -Path $envPath -AclObject $acl
   } catch {Write-Warning "Could not restrict .env ACL automatically. Review its Windows file permissions."}
   New-Item -ItemType Directory -Force -Path $Data,$Logs,$State | Out-Null
-  Push-Location $Root
-  try {npm install; if($LASTEXITCODE -ne 0){throw "npm install failed."}} finally {Pop-Location}
+  if (!(Test-Path (Join-Path $Root "node_modules"))) {
+    if (!(Get-Command npm -ErrorAction SilentlyContinue)) { throw "npm is not available. Install Node.js LTS or use the complete packaged build." }
+    Push-Location $Root
+    try {npm install; if($LASTEXITCODE -ne 0){throw "npm install failed."}} finally {Pop-Location}
+  } else { Write-Host "Production dependencies are already present; skipping installation." }
   Write-Host "Setup complete. Run Aster.cmd start."
 }
 function Start-Aster {

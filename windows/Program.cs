@@ -37,6 +37,7 @@ internal sealed class CompanionForm : Form
         AddButton(buttons,"Doctor",async()=>await Execute("doctor"));
         AddButton(buttons,"Logs",async()=>await Execute("logs"));
         AddButton(buttons,"Dashboard",async()=>await Execute("dashboard"));
+        AddButton(buttons,"Setup",OpenSetup);
         AddButton(buttons,"Connect / Actions",RefreshActions);
         AddButton(buttons,"Approve selected",()=>ResolveSelected(true));
         AddButton(buttons,"Reject selected",()=>ResolveSelected(false));
@@ -51,6 +52,14 @@ internal sealed class CompanionForm : Form
         button.FlatAppearance.BorderColor=Color.FromArgb(68,94,126);
         button.Click+=async(_,_)=>await action();
         panel.Controls.Add(button);
+    }
+
+    private Task OpenSetup()
+    {
+        var cmd=Path.Combine(root,"Aster.cmd");
+        if(!File.Exists(cmd)){Append("Aster.cmd is missing from this package.");return Task.CompletedTask;}
+        Process.Start(new ProcessStartInfo("cmd.exe"){Arguments="/k \\""+cmd+"\\" setup",WorkingDirectory=root,UseShellExecute=true});
+        return Task.CompletedTask;
     }
 
     private async Task Execute(string command)
