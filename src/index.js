@@ -19,7 +19,7 @@ const { createMemoryStore } = require('./services/memory-store');
 const { createContextAssembler } = require('./services/context-assembler');
 const { createAgentRuntime } = require('./services/agent-runtime');
 const { createAgentConversationStore } = require('./services/agent-conversation-store');
-const { createIdentityProfile } = require('./services/identity-profile');
+const { createIdentityProfile } = require('./services/identity-profile');\nconst { createToolRegistry } = require('./services/tool-registry');
 
 const activity = [];
 const replyTargetCache = new Map();
@@ -62,7 +62,7 @@ const client = new Client({
   ],
   partials: [Partials.Message, Partials.Channel, Partials.Reaction]
 });
-const discordService = createDiscordService({ client, config });
+const discordService = createDiscordService({ client, config });\nconst toolRegistry = createToolRegistry({ memoryStore, client, allowedGuildIds: config.allowedGuildIds });
 
 function isAuthorised(interaction) {
   if (config.authorisedUserIds.length === 0) return false;
@@ -598,7 +598,7 @@ process.on('SIGINT', () => { shutdownAster('SIGINT').catch(() => process.exit(1)
 process.on('SIGTERM', () => { shutdownAster('SIGTERM').catch(() => process.exit(1)); });
 
 const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter(item => !item.alert)].slice(0, 100);
-const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, agentRuntime, agentConversationStore });
+const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, agentRuntime, agentConversationStore, toolRegistry });
 let apiServer = { close() {} };
 try {
   apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, agentRuntime, agentConversationStore });
