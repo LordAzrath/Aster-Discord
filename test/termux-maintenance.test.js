@@ -264,3 +264,13 @@ test('Android workflows use current Node-compatible action majors and avoid canc
   assert.match(releaseWorkflow, /inputs\.request_id/);
   assert.match(releaseWorkflow, /cancel-in-progress: false/);
 });
+
+test('Termux start, update and diagnostics enforce the SQLite-compatible Node minimum', () => {
+  const update = fs.readFileSync(path.join(root, 'scripts/update-aster.sh'), 'utf8');
+  const run = fs.readFileSync(path.join(root, 'scripts/run-aster.sh'), 'utf8');
+  const service = fs.readFileSync(path.join(root, 'scripts/aster-service.sh'), 'utf8');
+  const doctor = fs.readFileSync(path.join(root, 'scripts/aster-doctor.sh'), 'utf8');
+  const windows = fs.readFileSync(path.join(root, 'windows/aster.ps1'), 'utf8');
+  for (const source of [update, run, service, doctor, windows]) assert.match(source, /22\.13/);
+  assert.match(readme, /Node\.js \*\*22\.13 or newer\*\*/);
+});
