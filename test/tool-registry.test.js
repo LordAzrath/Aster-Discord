@@ -14,7 +14,7 @@ function fixture() {
     getRecord: (id, filters) => id === 'note' && filters.guildId === GUILD ? { id, scope: 'server', guildId: GUILD, body: 'private' } : null,
     getStatus: () => ({ enabled: true, root: '/private/path', records: 2 }),
     verifyIntegrity: () => ({ ok: true, schemaVersion: 2, ftsAvailable: true }),
-    getRecordHistory: (id, limit) => [{ id, revision: 1, body: 'prior version', limit }],
+    getRecordHistory: (id, limit) => [{ id, revision: 1, scope: 'server', guildId: GUILD, body: 'prior version', limit }, { id, revision: 0, scope: 'server', guildId: OTHER, body: 'other server secret' }],
     getEventHistory: args => [{ guildId: args.guildId, type: args.type || 'message.created' }],
     searchMessages: args => [{ guildId: args.guildId, content: args.query }],
     getMessageHistory: args => [{ guildId: args.guildId, messageId: args.messageId || null }],
