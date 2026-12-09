@@ -1,0 +1,581 @@
+{
+  "version": 1,
+  "commands": [
+    {
+      "command": "open",
+      "synonyms": [
+        "enter",
+        "project",
+        "root",
+        "home",
+        "openproject",
+        "enterproject"
+      ],
+      "orientations": [
+        "open project",
+        "project open",
+        "enter project",
+        "project enter",
+        "open aster",
+        "aster open"
+      ]
+    },
+    {
+      "command": "backup",
+      "synonyms": [
+        "save",
+        "snapshot",
+        "archive",
+        "bkup",
+        "saveaster",
+        "createbackup",
+        "makebackup"
+      ],
+      "orientations": [
+        "back up",
+        "up back",
+        "save aster",
+        "aster save",
+        "create backup",
+        "backup create",
+        "make backup",
+        "backup make"
+      ]
+    },
+    {
+      "command": "update",
+      "synonyms": [
+        "pull",
+        "refresh",
+        "updatecode",
+        "fetchupdates",
+        "codeupdate",
+        "projectupdate"
+      ],
+      "orientations": [
+        "update code",
+        "code update",
+        "update project",
+        "project update",
+        "pull updates",
+        "updates pull"
+      ]
+    },
+    {
+      "command": "update-app",
+      "synonyms": [
+        "appupdate",
+        "companionupdate",
+        "apkupdate",
+        "updatecompanion",
+        "updateapk",
+        "companionappupdate"
+      ],
+      "orientations": [
+        "update app",
+        "app update",
+        "update companion",
+        "companion update",
+        "update apk",
+        "apk update",
+        "update companion app",
+        "companion app update",
+        "app companion update",
+        "update app companion"
+      ]
+    },
+    {
+      "command": "run",
+      "synonyms": [
+        "launch",
+        "execute",
+        "startbot",
+        "bringonline",
+        "golive",
+        "runbot"
+      ],
+      "orientations": [
+        "run aster",
+        "aster run",
+        "launch aster",
+        "start bot",
+        "bot start",
+        "bring aster online",
+        "aster online"
+      ]
+    },
+    {
+      "command": "start",
+      "synonyms": [
+        "enable",
+        "activate",
+        "poweron",
+        "beginservice",
+        "startservice",
+        "online"
+      ],
+      "orientations": [
+        "start service",
+        "service start",
+        "power on",
+        "turn on",
+        "switch on",
+        "bring up"
+      ]
+    },
+    {
+      "command": "stop",
+      "synonyms": [
+        "halt",
+        "disable",
+        "poweroff",
+        "shutdownbot",
+        "stopservice",
+        "offline"
+      ],
+      "orientations": [
+        "stop service",
+        "service stop",
+        "power off",
+        "turn off",
+        "switch off",
+        "shut down"
+      ]
+    },
+    {
+      "command": "restart",
+      "synonyms": [
+        "reload",
+        "cycle",
+        "restartservice",
+        "relaunch",
+        "restartbot",
+        "rebootaster"
+      ],
+      "orientations": [
+        "restart service",
+        "service restart",
+        "restart bot",
+        "bot restart",
+        "stop start",
+        "start again"
+      ]
+    },
+    {
+      "command": "status",
+      "synonyms": [
+        "state",
+        "info",
+        "report",
+        "servicestatus",
+        "currentstate",
+        "checkstatus"
+      ],
+      "orientations": [
+        "service status",
+        "status service",
+        "aster status",
+        "status aster",
+        "current status",
+        "show status"
+      ]
+    },
+    {
+      "command": "logs",
+      "synonyms": [
+        "log",
+        "output",
+        "viewlogs",
+        "logview",
+        "runtimeoutput",
+        "showlogs"
+      ],
+      "orientations": [
+        "view logs",
+        "logs view",
+        "show logs",
+        "logs show",
+        "aster logs",
+        "logs aster"
+      ]
+    },
+    {
+      "command": "dashboard",
+      "synonyms": [
+        "dash",
+        "web",
+        "controlpanel",
+        "browserpanel",
+        "webpanel",
+        "openpanel"
+      ],
+      "orientations": [
+        "open dashboard",
+        "dashboard open",
+        "show dashboard",
+        "view dashboard",
+        "launch dashboard",
+        "dashboard view",
+        "open web panel",
+        "web panel open"
+      ]
+    },
+    {
+      "command": "diagnose",
+      "synonyms": [
+        "doctor",
+        "diagnostics",
+        "troubleshoot",
+        "faultcheck",
+        "diagnostic",
+        "systemdiagnostics"
+      ],
+      "orientations": [
+        "run diagnostics",
+        "diagnostics run",
+        "system checkup",
+        "check system",
+        "aster doctor",
+        "doctor aster"
+      ]
+    },
+    {
+      "command": "health-checkup",
+      "synonyms": [
+        "health",
+        "healthcheck",
+        "systemhealth",
+        "checkhealth",
+        "healthcheckup",
+        "healthreport"
+      ],
+      "orientations": [
+        "health checkup",
+        "checkup health",
+        "health check",
+        "check health",
+        "system health",
+        "health system",
+        "checkup system",
+        "system checkup"
+      ]
+    },
+    {
+      "command": "check",
+      "synonyms": [
+        "tests",
+        "verify",
+        "validate",
+        "runchecks",
+        "checkall",
+        "testsuite"
+      ],
+      "orientations": [
+        "run checks",
+        "checks run",
+        "full check",
+        "check full",
+        "verify aster",
+        "aster verify",
+        "run test suite",
+        "test suite run"
+      ]
+    },
+    {
+      "command": "maintenance",
+      "synonyms": [
+        "maintain",
+        "upkeep",
+        "reliability",
+        "stability",
+        "security",
+        "featurefreeze",
+        "maintainaster"
+      ],
+      "orientations": [
+        "system maintenance",
+        "maintenance system",
+        "maintenance check",
+        "check maintenance",
+        "run maintenance",
+        "maintenance run",
+        "feature freeze",
+        "freeze feature",
+        "freeze features",
+        "features freeze",
+        "security check",
+        "check security"
+      ]
+    },
+    {
+      "command": "shortcuts",
+      "synonyms": [
+        "widgets",
+        "widget",
+        "installshortcuts",
+        "refreshshortcuts",
+        "setupwidgets",
+        "widgetsetup"
+      ],
+      "orientations": [
+        "install shortcuts",
+        "shortcuts install",
+        "refresh shortcuts",
+        "shortcuts refresh",
+        "setup widgets",
+        "widgets setup",
+        "widget setup",
+        "setup widget"
+      ]
+    },
+    {
+      "command": "app-setup",
+      "synonyms": [
+        "signingsetup",
+        "androidsetup",
+        "apksetup",
+        "configuresigning",
+        "appsigning",
+        "setupandroidapp"
+      ],
+      "orientations": [
+        "app setup",
+        "setup app",
+        "android setup",
+        "setup android",
+        "signing setup",
+        "setup signing",
+        "apk setup",
+        "setup apk",
+        "configure signing",
+        "signing configure"
+      ]
+    },
+    {
+      "command": "companion-setup",
+      "synonyms": [
+        "termuxsetup",
+        "configurecompanion",
+        "companioninstall",
+        "termuxintegration",
+        "setuptermux",
+        "connectcompanion"
+      ],
+      "orientations": [
+        "companion setup",
+        "setup companion",
+        "termux setup",
+        "setup termux",
+        "configure companion",
+        "companion configure",
+        "companion install",
+        "install companion",
+        "termux integration",
+        "integration termux"
+      ]
+    },
+    {
+      "command": "boot-setup",
+      "synonyms": [
+        "startupsetup",
+        "autostartsetup",
+        "bootinstall",
+        "configureboot",
+        "startupinstall",
+        "setupautostart"
+      ],
+      "orientations": [
+        "boot setup",
+        "setup boot",
+        "startup setup",
+        "setup startup",
+        "auto start setup",
+        "setup auto start",
+        "autostart setup",
+        "setup autostart",
+        "configure boot",
+        "boot configure"
+      ]
+    },
+    {
+      "command": "notifications-test",
+      "synonyms": [
+        "testalerts",
+        "alerttest",
+        "notificationcheck",
+        "checkalerts",
+        "testnotifications",
+        "alertscheck"
+      ],
+      "orientations": [
+        "notifications test",
+        "test notifications",
+        "notification test",
+        "test notification",
+        "alert test",
+        "test alert",
+        "alerts test",
+        "test alerts",
+        "notification check",
+        "check notifications"
+      ]
+    },
+    {
+      "command": "notifications-setup",
+      "synonyms": [
+        "alertsetup",
+        "connectalerts",
+        "configurealerts",
+        "notificationsconnect",
+        "setupalerts",
+        "alertsconnect"
+      ],
+      "orientations": [
+        "notifications setup",
+        "setup notifications",
+        "notification setup",
+        "setup notification",
+        "alert setup",
+        "setup alert",
+        "alerts setup",
+        "setup alerts",
+        "connect alerts",
+        "alerts connect"
+      ]
+    },
+    {
+      "command": "memory-status",
+      "synonyms": [
+        "memoryinfo",
+        "memorysummary",
+        "memoryoverview",
+        "memorystate",
+        "memoryreport"
+      ],
+      "orientations": [
+        "memory status",
+        "status memory",
+        "memory info",
+        "info memory",
+        "memory summary",
+        "summary memory",
+        "memory overview",
+        "overview memory"
+      ]
+    },
+    {
+      "command": "memory-reindex",
+      "synonyms": [
+        "memoryindex",
+        "rebuildmemory",
+        "indexmemory",
+        "reindexmemory",
+        "rebuildindex"
+      ],
+      "orientations": [
+        "memory reindex",
+        "reindex memory",
+        "rebuild memory",
+        "memory rebuild",
+        "index memory",
+        "memory index",
+        "rebuild memory index"
+      ]
+    },
+    {
+      "command": "memory-search",
+      "synonyms": [
+        "searchmemory",
+        "findmemory",
+        "lookupmemory",
+        "memoryfind",
+        "memorylookup"
+      ],
+      "orientations": [
+        "memory search",
+        "search memory",
+        "find memory",
+        "memory find",
+        "lookup memory",
+        "memory lookup"
+      ]
+    },
+    {
+      "command": "memory-events",
+      "synonyms": [
+        "eventhistory",
+        "memoryhistory",
+        "serverevents",
+        "eventlog",
+        "guildhistory"
+      ],
+      "orientations": [
+        "memory events",
+        "events memory",
+        "event history",
+        "history events",
+        "server events",
+        "events server",
+        "memory history"
+      ]
+    },
+    {
+      "command": "memory-messages",
+      "synonyms": [
+        "messagehistory",
+        "messagearchive",
+        "transcripts",
+        "searchmessages",
+        "memorytranscripts"
+      ],
+      "orientations": [
+        "memory messages",
+        "messages memory",
+        "message history",
+        "history messages",
+        "message archive",
+        "archive messages",
+        "search messages",
+        "memory transcripts"
+      ]
+    },
+    {
+      "command": "memory-snapshot",
+      "synonyms": [
+        "serversnapshot",
+        "memorysnapshot",
+        "snapshotserver",
+        "guildsnapshot",
+        "snapshotguild"
+      ],
+      "orientations": [
+        "memory snapshot",
+        "snapshot memory",
+        "server snapshot",
+        "snapshot server",
+        "guild snapshot",
+        "snapshot guild",
+        "server memory snapshot"
+      ]
+    },
+    {
+      "command": "help",
+      "synonyms": [
+        "commands",
+        "usage",
+        "guide",
+        "commandlist",
+        "helpaster",
+        "manual"
+      ],
+      "orientations": [
+        "aster help",
+        "help aster",
+        "list commands",
+        "commands list",
+        "show commands",
+        "command guide"
+      ]
+    }
+  ]
+}
