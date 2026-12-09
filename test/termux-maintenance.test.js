@@ -88,7 +88,7 @@ test('installed shell exposes every standalone command word and dispatches stand
     const words = new Set();
     for (const entry of commandMap.commands) {
       for (const phrase of [entry.command, ...entry.synonyms, ...entry.orientations]) {
-        const first = phrase.split(/\\s+/)[0];
+        const first = phrase.split(/\s+/)[0];
         if (/^[a-z][a-z0-9_]*$/i.test(first)) words.add(titlePhrase(first));
       }
     }
@@ -103,14 +103,14 @@ test('installed shell exposes every standalone command word and dispatches stand
       'source "$HOME/.bashrc"; Backup; App Update; Test Notifications; Memory Search sample; Open Dashboard'
     ], { encoding: 'utf8', env: { ...process.env, HOME: home, ASTER_COMMAND_RESOLVE_ONLY: '1' } });
     assert.equal(standalone.status, 0, standalone.stderr || standalone.stdout);
-    const standaloneResults = standalone.stdout.trim().split(/\\r?\\n/).map((line) => JSON.parse(line));
+    const standaloneResults = standalone.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
     assert.deepEqual(standaloneResults.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'dashboard']);
 
     const prefixed = spawnSync('bash', ['--noprofile', '--norc', '-c',
       'source "$HOME/.bashrc"; Aster Backup; Aster App Update; Aster Test Notifications; Aster Memory Search sample; Aster Open Dashboard'
     ], { encoding: 'utf8', env: { ...process.env, HOME: home, ASTER_COMMAND_RESOLVE_ONLY: '1' } });
     assert.equal(prefixed.status, 0, prefixed.stderr || prefixed.stdout);
-    const prefixedResults = prefixed.stdout.trim().split(/\\r?\\n/).map((line) => JSON.parse(line));
+    const prefixedResults = prefixed.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
     assert.deepEqual(prefixedResults.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'dashboard']);
 
     const open = spawnSync('bash', ['--noprofile', '--norc', '-c',
