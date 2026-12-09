@@ -68,7 +68,7 @@ Aster uses one canonical command registry for standalone shell commands, `Aster 
 | Shortcuts | `Shortcuts` | `Widgets`, `Widget`, `refreshshortcuts`, `setupwidgets` |
 | App / Companion / Boot setup | `App Setup`, `Companion Setup`, `Boot Setup` | `Setup App`, `Android Setup`; `Setup Companion`, `Termux Setup`; `Setup Boot`, `Startup Setup` |
 | Notifications | `Notifications Test`, `Notifications Setup` | `Alert Test`, `Test Alerts`; `Alert Setup`, `Connect Alerts` |
-| Memory | `Memory Status`, `Memory Verify`, `Memory Optimize`, `Memory Reindex`, `Memory Search`, `Memory History`, `Memory Events`, `Memory Messages`, `Memory Snapshot` | `Status Memory`, `Verify Memory`, `Optimize Memory`, `Rebuild Memory`, `Search Memory`, `Record History`, `Event History`, `Message History`, `Server Snapshot` |
+| Memory | `Memory Status`, `Memory Verify`, `Memory Optimize`, `Memory Reindex`, `Memory Search`, `Record History`, `Memory Events`, `Memory Messages`, `Memory Snapshot` | `Status Memory`, `Verify Memory`, `Optimize Memory`, `Rebuild Memory`, `Search Memory`, `Record History`, `Event History`, `Message History`, `Server Snapshot` |
 | Help | `Help` | `Commands`, `Usage`, `Guide`, `Manual` |
 
 Examples (all equivalent):
