@@ -56,14 +56,14 @@ Aster uses one canonical command registry for standalone shell commands, `Aster 
 |---|---|---|
 | Open project | `Open` | `Enter`, `Project`, `Root`, `Home`; `Open Project` / `Project Open` |
 | Backup | `Backup` | `Save`, `Snapshot`, `Archive`, `Bkup`; `Back Up` / `Up Back` |
-| Update code | `Update` | `Pull`, `Refresh`, `updatecode`; `Update Code` / `Code Update` |
+| Update code | `Update` | `Pull`, `Sync`, `Refresh`, `updatecode`; `Update Code` / `Code Update` |
 | Update Companion APK | `Update App` | `App Update`, `Companion Update`, `APK Update` |
 | Run | `Run` | `Launch`, `Execute`, `startbot`, `bringonline` |
-| Start / stop / restart | `Start`, `Stop`, `Restart` | `Activate`, `PowerOn`; `Halt`, `Disable`; `Reload`, `Cycle`, `ReLaunch` |
+| Start / stop / restart | `Start`, `Stop`, `Restart` | `Activate`, `PowerOn`, `On`; `Halt`, `Disable`, `Off`; `Reload`, `Cycle`, `Relaunch`, `Reboot` |
 | Status / logs | `Status`, `Logs` | `State`, `Info`, `Report`; `Log`, `Output`, `viewlogs` |
 | Dashboard | `Dashboard` | `Dash`, `Web`, `controlpanel`; `Open Dashboard` / `Dashboard Open` |
-| Diagnose / health | `Diagnose`, `Health Checkup` | `Doctor`, `Troubleshoot`; `Health`, `System Health`, `Check Health` |
-| Check / maintenance | `Check`, `Maintenance` | `Tests`, `Verify`, `Validate`; `Maintain`, `Reliability`, `Stability`, `Security`, `Feature Freeze` |
+| Diagnose / health | `Diagnose`, `Health Checkup` | `Doctor`, `Diag`, `Troubleshoot`; `Health`, `System Health`, `Check Health` |
+| Check / maintenance | `Check`, `Maintenance` | `Test`, `Tests`, `Verify`, `Validate`; `Maintain`, `Reliability`, `Stability`, `Security`, `Feature Freeze` |
 | Shortcuts | `Shortcuts` | `Widgets`, `Widget`, `refreshshortcuts`, `setupwidgets` |
 | App / Companion / Boot setup | `App Setup`, `Companion Setup`, `Boot Setup` | `Setup App`, `Android Setup`; `Setup Companion`, `Termux Setup`; `Setup Boot`, `Startup Setup` |
 | Notifications | `Notifications Test`, `Notifications Setup` | `Alert Test`, `Test Alerts`; `Alert Setup`, `Connect Alerts` |
