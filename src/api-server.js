@@ -572,11 +572,22 @@ function startApiServer({
       return send(res, 404, { error: 'Unknown API route.' });
     } catch (error) {
       const message = String(error?.message || 'Request failed').slice(0, 240);
-      const statusCode = /no longer pending|expired/.test(message) ? 409
-        : /exceeds 16 KB/.test(message) ? 413
-          : /needs View Channel|cannot view|permission/.test(message) ? 403
-            : /allowlisted|not found|unavailable|Unknown Member/.test(message) ? 404 : 400;
-      return send(res, statusCode, { error: message });
+      const upstreamStatus = Number(error?.status ?? error?.httpStatus ?? error?.rawError?.status ?? 0);
+      const retryAfterSeconds = Number(error?.retryAfter ?? error?.rawError?.retry_after ?? 0);
+      const statusCode = upstreamStatus === 429 ? 429
+        : upstreamStatus >= 500 ? 502
+          : upstreamStatus === 403 ? 403
+            : upstreamStatus === 404 ? 404
+              : /no longer pending|expired/.test(message) ? 409
+                : /exceeds 16 KB/.test(message) ? 413
+                  : /needs View Channel|cannot view|permission/.test(message) ? 403
+                    : /allowlisted|not found|unavailable|Unknown Member/.test(message) ? 404
+                      : error?.name === 'TypeError' ? 502 : 400;
+      return send(res, statusCode, {
+        error: upstreamStatus === 429 ? 'Discord rate limit reached. Retry shortly.' : message,
+        ...(statusCode === 429 && Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
+          ? { retryAfterSeconds: Math.min(retryAfterSeconds, 3600) } : {})
+      });
     }
   });
 
