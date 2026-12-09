@@ -86,7 +86,8 @@ function harness() {
     createThread: async (value) => { calls.push(['createThread', value]); return { threadId: 'thread-1' }; },
     createForumPost: async (value) => { calls.push(['createForumPost', value]); return { threadId: 'forum-1' }; },
     editOwnMessage: async (value) => { calls.push(['editOwnMessage', value]); return { messageId: value.messageId }; },
-    deleteOwnMessage: async (value) => { calls.push(['deleteOwnMessage', value]); return { messageId: value.messageId }; }
+    deleteOwnMessage: async (value) => { calls.push(['deleteOwnMessage', value]); return { messageId: value.messageId }; },
+    addReaction: async (value) => { calls.push(['addReaction', value]); return { messageId: value.messageId }; }
   };
   const api = startApiServer({
     client, config: { allowedGuildIds: [GUILD_ID], aiProvider: 'mock' }, discordService,
@@ -240,6 +241,45 @@ test('delete proposals require a second confirmation at approval time', async (t
   });
   assert.equal(approved.status, 200);
   assert.equal(calls[0][0], 'deleteOwnMessage');
+});
+
+
+test('REST can propose a rich embed and Companion approval executes the validated payload', async (t) => {
+  const { base, mcp, companion, calls } = await setup(t);
+  const proposal = await fetch(base + '/api/v1/actions/messages', {
+    method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ channelId: CHANNEL_ID, embeds: [{ title: 'Aster', description: 'Status update', image: { url: 'https://cdn.example/image.png' } }] })
+  });
+  assert.equal(proposal.status, 202);
+  const id = (await proposal.json()).action.id;
+  assert.equal(calls.length, 0);
+  const approval = await fetch(base + '/api/v1/actions/' + id + '/approve', {
+    method: 'POST', headers: { ...companion, 'Content-Type': 'application/json' }, body: '{}'
+  });
+  assert.equal(approval.status, 200);
+  assert.equal(calls[0][1].payload.embeds[0].title, 'Aster');
+  const unsafe = await fetch(base + '/api/v1/actions/messages', {
+    method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ channelId: CHANNEL_ID, embeds: [{ image: { url: 'http://insecure.example/image.png' } }] })
+  });
+  assert.equal(unsafe.status, 400);
+});
+
+test('REST reaction proposals require Companion approval', async (t) => {
+  const { base, mcp, companion, calls } = await setup(t);
+  const proposal = await fetch(base + '/api/v1/actions/reactions', {
+    method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ channelId: CHANNEL_ID, messageId: MESSAGE_ID, emoji: '👍' })
+  });
+  assert.equal(proposal.status, 202);
+  const id = (await proposal.json()).action.id;
+  assert.equal(calls.length, 0);
+  const approval = await fetch(base + '/api/v1/actions/' + id + '/approve', {
+    method: 'POST', headers: { ...companion, 'Content-Type': 'application/json' }, body: '{}'
+  });
+  assert.equal(approval.status, 200);
+  assert.equal(calls[0][0], 'addReaction');
+  assert.equal(calls[0][1].emoji, '👍');
 });
 
 test('API rejects unexpected Host headers', async (t) => {
