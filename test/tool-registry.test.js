@@ -13,6 +13,8 @@ function fixture() {
     search: (query, filters) => { calls.push(['search', query, filters]); return [{ id: 'note', score: 12 }]; },
     getRecord: (id, filters) => id === 'note' && filters.guildId === GUILD ? { id, scope: 'server', guildId: GUILD, body: 'private' } : null,
     getStatus: () => ({ enabled: true, root: '/private/path', records: 2 }),
+    verifyIntegrity: () => ({ ok: true, schemaVersion: 2, ftsAvailable: true }),
+    getRecordHistory: (id, limit) => [{ id, revision: 1, body: 'prior version', limit }],
     getEventHistory: args => [{ guildId: args.guildId, type: args.type || 'message.created' }],
     searchMessages: args => [{ guildId: args.guildId, content: args.query }],
     getMessageHistory: args => [{ guildId: args.guildId, messageId: args.messageId || null }],
@@ -25,7 +27,7 @@ function fixture() {
 test('registry exposes bounded schemas and metadata without handlers or secrets', () => {
   const { registry } = fixture();
   const tools = registry.list();
-  assert.deepEqual(tools.map(item => item.name), ['memory.search', 'memory.get', 'memory.status', 'memory.events', 'memory.messages.search', 'memory.messages.list', 'memory.snapshot', 'discord.status']);
+  assert.deepEqual(tools.map(item => item.name), ['memory.search', 'memory.get', 'memory.status', 'memory.verify', 'memory.history', 'memory.events', 'memory.messages.search', 'memory.messages.list', 'memory.snapshot', 'discord.status']);
   assert.ok(tools.every(item => item.risk === 'read-only'));
   assert.equal(JSON.stringify(tools).includes('/private/path'), false);
 });
@@ -82,4 +84,13 @@ test('Historian tools expose bounded events, message search, message listing and
   assert.equal(history.result.messages[0].messageId, '32345678901234567');
   const snapshot = await registry.execute('memory.snapshot', { guildId: GUILD }, { scope: 'read' });
   assert.equal(snapshot.result.snapshot.channels, 3);
+});
+
+test('Memory integrity and revision history tools expose safe bounded results', async () => {
+  const { registry } = fixture();
+  const integrity = await registry.execute('memory.verify', {}, { scope: 'read' });
+  assert.equal(integrity.result.ok, true);
+  const history = await registry.execute('memory.history', { guildId: GUILD, id: 'note', limit: 5 }, { scope: 'read' });
+  assert.equal(history.result.revisions[0].body, 'prior version');
+  await assert.rejects(() => registry.execute('memory.history', { guildId: OTHER, id: 'note' }, { scope: 'read' }), /not allowlisted/);
 });
