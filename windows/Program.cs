@@ -19,7 +19,9 @@ internal sealed record PendingAction(string Id,string Type,string Title,string T
 internal sealed class CompanionForm : Form
 {
     private readonly string root=AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
-    private readonly TextBox output=new(){Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.Gainsboro,Font=new Font("Consolas",9)};\n    private readonly ComboBox activityMode=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=135,Margin=new Padding(5)};\n    private readonly TextBox chatInput=new(){Width=360,Height=30,PlaceholderText="Message Aster privately…",Margin=new Padding(5)};
+    private readonly TextBox output=new(){Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.Gainsboro,Font=new Font("Consolas",9)};
+    private readonly ComboBox activityMode=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=135,Margin=new Padding(5)};
+    private readonly TextBox chatInput=new(){Width=360,Height=30,PlaceholderText="Message Aster privately…",Margin=new Padding(5)};
     private readonly ListView actions=new(){View=View.Details,FullRowSelect=true,GridLines=true,Dock=DockStyle.Top,Height=170,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.Gainsboro};
     private readonly List<PendingAction> pending=new();
     private readonly HashSet<string> knownActionIds=new(StringComparer.OrdinalIgnoreCase);
@@ -48,7 +50,10 @@ internal sealed class CompanionForm : Form
         AddButton(buttons,"Logs",async()=>await Execute("logs"));
         AddButton(buttons,"Dashboard",async()=>await Execute("dashboard"));
         AddButton(buttons,"API docs",async()=>await Execute("api-docs"));
-        AddButton(buttons,"Setup",OpenSetup);\n        activityMode.Items.AddRange(new object[]{"balanced","focused","creative","quiet"});activityMode.SelectedItem="balanced";\n        buttons.Controls.Add(activityMode);\n        AddButton(buttons,"Save mode",SaveActivityMode);\n        buttons.Controls.Add(chatInput);\n        AddButton(buttons,"Send private chat",SendChat);\n        AddButton(buttons,"Refresh identity",RefreshIdentity);
+        AddButton(buttons,"Setup",OpenSetup);
+        activityMode.Items.AddRange(new object[]{"balanced","focused","creative","quiet"});activityMode.SelectedItem="balanced";
+        buttons.Controls.Add(activityMode);\n        AddButton(buttons,"Save mode",SaveActivityMode);
+        buttons.Controls.Add(chatInput);\n        AddButton(buttons,"Send private chat",SendChat);\n        AddButton(buttons,"Refresh identity",RefreshIdentity);
         AddButton(buttons,"Connect / Actions",async()=>await RefreshActions());
         AddButton(buttons,"Approve selected",()=>ResolveSelected(true));
         AddButton(buttons,"Reject selected",()=>ResolveSelected(false));
