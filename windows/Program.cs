@@ -156,7 +156,7 @@ internal sealed class CompanionForm : Form
         chatStatus.Text="Sending to the local Aster runtime…";
         try{
             var script=Path.Combine(root,"windows","companion-api.ps1");
-            var result=await RunPowerShell(script,"chat",message,chatSessionId);
+            var result=await RunPowerShell(script,"chat","","",message,chatSessionId);
             if(result.Code!=0)throw new InvalidOperationException(result.Error.Length>0?result.Error:result.Output);
             using var json=JsonDocument.Parse(result.Output);
             var rootElement=json.RootElement;
