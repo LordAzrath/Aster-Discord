@@ -60,3 +60,8 @@ The native Windows Companion now provides a private message box for the local As
 Server-specific identity profiles (purpose and communication style) can be inspected, saved and cleared in the local dashboard. They are isolated by allowlisted Discord server ID and can only be changed by the configured creator. Windows API helper commands also support the profile endpoints for future native controls.
 
 All Companion API requests remain loopback-only and use the independent Windows Companion credential protected with Windows DPAPI. No cloud service, paid model, or external network connection is added.
+
+
+## SQLite Memory controls (1.2.5)
+
+The Windows Companion includes **Memory status**, **Verify Memory** and **Optimize Memory** actions. Status and integrity checks use the authenticated local API. Optimization is accepted only from the authenticated Windows Companion credential when the configured owner is authorised. The database remains local in the private `Memory/aster-memory.sqlite` file; it is included in normal Aster backups. Source checkouts require Node.js 22.13+ for the built-in SQLite runtime; the portable package includes its own supported Node runtime.
