@@ -10,8 +10,9 @@ const {createMemoryStore,DEFAULT_CORE}=require('../src/services/memory-store');
 const GUILD='12345678901234567',CHANNEL='23456789012345678',MESSAGE='34567890123456789',OWNER='45678901234567890';
 function fixture(t){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'aster-sqlite-memory-'));
-  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
-  return {root,store:createMemoryStore({root,ownerUserIds:[OWNER]})};
+  const store=createMemoryStore({root,ownerUserIds:[OWNER]});
+  t.after(()=>{store.close();fs.rmSync(root,{recursive:true,force:true});});
+  return {root,store};
 }
 
 test('Memory initialises one private SQLite database and seeds protected Core instructions',t=>{
