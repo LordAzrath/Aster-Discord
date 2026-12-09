@@ -3,11 +3,14 @@
 // MCP stdio must remain protocol-clean: never write diagnostics to stdout.
 const fs = require('node:fs');
 const path = require('node:path');
+const { createMcpApiClient } = require('./services/mcp-api-client');
 
 const credentialsPath = process.env.ASTER_API_CREDENTIALS_PATH || path.join(__dirname, '..', 'data', 'api-credentials.json');
 
 function readMcpToken() {
-  const value = JSON.parse(fs.readFileSync(credentialsPath, 'utf8'));
+  let value;
+  try { value = JSON.parse(fs.readFileSync(credentialsPath, 'utf8')); }
+  catch { throw new Error('Aster MCP credentials could not be read. Start Aster once to initialise local API credentials.'); }
   const token = value?.mcp?.token;
   if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
     throw new Error('Aster MCP credential is missing. Start Aster once to initialise local API credentials.');
@@ -23,30 +26,19 @@ async function main() {
   ]);
   const token = readMcpToken();
   const baseUrl = process.env.ASTER_API_URL || 'http://127.0.0.1:8788';
-  if (!/^http:\/\/127\.0\.0\.1(?::\d+)?$/.test(baseUrl)) throw new Error('ASTER_API_URL must use the local 127.0.0.1 address.');
+  const api = createMcpApiClient({ baseUrl, token });
 
-  async function api(method, route, body) {
-    const response = await fetch(baseUrl + route, {
-      method,
-      headers: { Authorization: 'Bearer ' + token, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
-      ...(body ? { body: JSON.stringify(body) } : {})
-    });
-    const text = await response.text();
-    let value;
-    try { value = JSON.parse(text); } catch { throw new Error('Aster API returned an invalid response.'); }
-    if (!response.ok) throw new Error(value.error || 'Aster API request failed with HTTP ' + response.status + '.');
-    return value;
-  }
-
-  const server = new McpServer({ name: 'aster-local', version: '1.1.7' });
+  const server = new McpServer({ name: 'aster-local', version: '1.1.8' });
   const output = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
   const failure = (error) => ({ content: [{ type: 'text', text: String(error?.message || 'Aster request failed.').slice(0, 500) }], isError: true });
+  const readAnnotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+  const proposalAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
   const registerRead = (name, description, schema, route) => {
-    server.registerTool(name, { description, inputSchema: schema }, async (args) => {
+    server.registerTool(name, { description, inputSchema: schema, annotations: readAnnotations }, async (args) => {
       try { return output(await api('GET', route(args))); } catch (error) { return failure(error); }
     });
   };
-  const id = z.string().regex(/^\d{17,20}$/);
+  const id = z.string().regex(/^\\d{17,20}$/);
   const text = z.string().min(1).max(2000);
   const embed = z.object({
     title: z.string().max(256).optional(),
@@ -65,7 +57,6 @@ async function main() {
   registerRead('aster_list_guilds', 'List only servers explicitly allowlisted in Aster.', z.object({}), () => '/api/v1/guilds');
   registerRead('aster_get_guild', 'Read metadata for one allowlisted Discord server.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId);
   registerRead('aster_list_channels', 'List channels visible to Aster in one allowlisted server.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/channels');
-
   registerRead('aster_get_server_explorer', 'Explore an allowlisted server in one response: server profile, categories, visible channels, channel permission overwrites, role hierarchy and permissions, custom emojis and stickers.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/explorer');
   registerRead('aster_list_guild_emojis', 'List custom emojis and their availability, animation, managed status and role restrictions in an allowlisted server.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/emojis');
   registerRead('aster_list_guild_stickers', 'List server stickers with format, description, tags and availability.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/stickers');
@@ -80,7 +71,11 @@ async function main() {
   registerRead('aster_capabilities', 'List Aster API/MCP capabilities and write approval rules.', z.object({}), () => '/api/v1/capabilities');
 
   const registerProposal = (name, description, schema, route, bodyBuilder, method = 'POST') => {
-    server.registerTool(name, { description: description + ' This creates a pending proposal; Aster Companion approval is required before Discord changes.', inputSchema: schema }, async (args) => {
+    server.registerTool(name, {
+      description: description + ' This creates a pending proposal; Aster Companion approval is required before Discord changes.',
+      inputSchema: schema,
+      annotations: proposalAnnotations
+    }, async (args) => {
       try { return output(await api(method, route(args), bodyBuilder(args))); } catch (error) { return failure(error); }
     });
   };
@@ -94,12 +89,11 @@ async function main() {
 
   // MCP's write tools intentionally only create proposals. Approval credentials
   // are held by Companion and are never available to this stdio process.
-
   const transport = new StdioServerTransport();
   await server.connect(transport);
 }
 
 main().catch((error) => {
-  process.stderr.write('Aster MCP failed: ' + String(error?.message || error) + '\n');
+  process.stderr.write('Aster MCP failed: ' + String(error?.message || error) + '\\n');
   process.exitCode = 1;
 });
