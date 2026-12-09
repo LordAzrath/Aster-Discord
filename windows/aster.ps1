@@ -29,28 +29,40 @@ function Set-PrivateDirectory([string]$Path) {
   $acl.SetAccessRule($rule)
   Set-Acl -Path $Path -AclObject $acl
 }
+function Set-PrivateFile([string]$Path) {
+  $acl=Get-Acl $Path
+  $acl.SetAccessRuleProtection($true,$false)
+  foreach($entry in @($acl.Access)){[void]$acl.RemoveAccessRuleSpecific($entry)}
+  $identity=[Security.Principal.WindowsIdentity]::GetCurrent().Name
+  $rule=New-Object Security.AccessControl.FileSystemAccessRule($identity,"FullControl","Allow")
+  $acl.SetAccessRule($rule)
+  Set-Acl -Path $Path -AclObject $acl
+}
 function Setup-Aster {
   Assert-Node
   Write-Host "Aster Windows setup" -ForegroundColor Cyan
-  $appId=Read-Host "Discord Application ID"
-  if ($appId -notmatch '^\d{17,20}$') { throw "Application ID must be a 17–20 digit Discord ID." }
-  $secure=Read-Host "Discord bot token (hidden input)" -AsSecureString
-  $ptr=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-  try {$token=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)} finally {[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)}
-  if ([string]::IsNullOrWhiteSpace($token)) {throw "A bot token is required."}
-  $envPath=Join-Path $Root ".env"
-  if ((Test-Path $envPath) -and (Read-Host ".env exists. Replace it? (y/N)") -notmatch '^(y|yes)$') {Write-Host "Existing .env preserved."; return}
-  @("DISCORD_APPLICATION_ID=$appId","DISCORD_TOKEN=$token","LOG_LEVEL=info") | Set-Content -Path $envPath -Encoding UTF8
-  $token=$null
-  try {
-    $acl=Get-Acl $envPath; $acl.SetAccessRuleProtection($true,$false)
-    $identity=[Security.Principal.WindowsIdentity]::GetCurrent().Name
-    $rule=New-Object Security.AccessControl.FileSystemAccessRule($identity,"FullControl","Allow")
-    $acl.SetAccessRule($rule); Set-Acl -Path $envPath -AclObject $acl
-  } catch {Write-Warning "Could not restrict .env ACL automatically. Review its Windows file permissions."}
   New-Item -ItemType Directory -Force -Path $Data,$Logs,$State | Out-Null
   Set-PrivateDirectory $Data
   Set-PrivateDirectory $Logs
+  $envPath=Join-Path $Root ".env"
+  $writeConfig=$true
+  if (Test-Path $envPath) {
+    if ((Read-Host ".env already exists. Replace it? (y/N)") -notmatch '^(y|yes)$') {
+      $writeConfig=$false
+      Write-Host "Existing .env preserved."
+    }
+  }
+  if ($writeConfig) {
+    $appId=Read-Host "Discord Application ID"
+    if ($appId -notmatch '^\d{17,20}$') { throw "Application ID must be a 17–20 digit Discord ID." }
+    $secure=Read-Host "Discord bot token (hidden input)" -AsSecureString
+    $ptr=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try {$token=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)} finally {[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)}
+    if ([string]::IsNullOrWhiteSpace($token)) {throw "A bot token is required."}
+    @("DISCORD_APPLICATION_ID=$appId","DISCORD_TOKEN=$token","LOG_LEVEL=info") | Set-Content -Path $envPath -Encoding UTF8
+    $token=$null
+  }
+  Set-PrivateFile $envPath
   if (!(Test-Path (Join-Path $Root "node_modules"))) {
     if (!(Get-Command npm.cmd -ErrorAction SilentlyContinue)) { throw "npm is not available. Install Node.js LTS or use the complete packaged build." }
     Push-Location $Root
