@@ -439,40 +439,40 @@ function startApiServer({
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/guilds') return send(res, 200, { guilds: listGuilds() });
 
-      const explorerMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/explorer$/);
+      const explorerMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/explorer$/);
       if (req.method === 'GET' && explorerMatch) {
         const result = await guildExplorer(explorerMatch[1]);
         return result ? send(res, 200, result) : send(res, 404, { error: 'Guild is not allowlisted.' });
       }
 
-      const emojiMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/emojis$/);
+      const emojiMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/emojis$/);
       if (req.method === 'GET' && emojiMatch) {
         const explorer = await guildExplorer(emojiMatch[1]);
         return explorer ? send(res, 200, { guildId: emojiMatch[1], emojis: explorer.emojis }) : send(res, 404, { error: 'Guild is not allowlisted.' });
       }
-      const stickerMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/stickers$/);
+      const stickerMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/stickers$/);
       if (req.method === 'GET' && stickerMatch) {
         const explorer = await guildExplorer(stickerMatch[1]);
         return explorer ? send(res, 200, { guildId: stickerMatch[1], stickers: explorer.stickers }) : send(res, 404, { error: 'Guild is not allowlisted.' });
       }
-      const channelDetailMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/channels\\/([0-9]{17,20})$/);
+      const channelDetailMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/channels\/([0-9]{17,20})$/);
       if (req.method === 'GET' && channelDetailMatch) {
         const result = await channelDetails(channelDetailMatch[1], channelDetailMatch[2]);
         return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested allowlisted guild or is not visible to Aster.' });
       }
-      const singleMessageMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/channels\\/([0-9]{17,20})\\/messages\\/([0-9]{17,20})$/);
+      const singleMessageMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/channels\/([0-9]{17,20})\/messages\/([0-9]{17,20})$/);
       if (req.method === 'GET' && singleMessageMatch) {
         const result = await singleChannelMessage(singleMessageMatch[1], singleMessageMatch[2], singleMessageMatch[3]);
         return result ? send(res, 200, result) : send(res, 404, { error: 'Message is not in the requested allowlisted guild/channel.' });
       }
-      const messagesMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/channels\\/([0-9]{17,20})\\/messages$/);
+      const messagesMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/channels\/([0-9]{17,20})\/messages$/);
       if (req.method === 'GET' && messagesMatch) {
         const limit = Number(url.searchParams.get('limit') || 25);
         if (!Number.isInteger(limit) || limit < 1 || limit > 50) return send(res, 400, { error: 'limit must be an integer from 1 to 50.' });
         const result = await channelMessages(messagesMatch[1], messagesMatch[2], limit);
         return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested allowlisted guild.' });
       }
-      const threadsMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/channels\\/([0-9]{17,20})\\/threads$/);
+      const threadsMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/channels\/([0-9]{17,20})\/threads$/);
       if (req.method === 'GET' && threadsMatch) {
         const result = await channelThreads(threadsMatch[1], threadsMatch[2]);
         return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested allowlisted guild.' });
