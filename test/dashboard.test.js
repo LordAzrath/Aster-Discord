@@ -461,11 +461,14 @@ test('notification preferences reject malformed payloads instead of silently sav
 
 test('dashboard exposes owner-only SQLite Memory status and maintenance controls', async (t) => {
   const h = await setup(t);
-  const status = await fetch(h.base + '/api/memory/status', { headers: { Authorization: 'Bearer ' + h.token } });
+  const auth = { Authorization: 'Bearer ' + h.token };
+  const agentStatus = await fetch(h.base + '/api/agent/status', { headers: auth });
+  assert.equal(agentStatus.status, 200);
+  const status = await fetch(h.base + '/api/memory/status', { headers: auth });
   assert.equal(status.status, 200);
   assert.equal((await status.json()).memory.backend, 'sqlite');
 
-  const headers = { 'X-Aster-Dashboard-Token': h.token, 'Content-Type': 'application/json', Origin: h.base };
+  const headers = { ...auth, 'Content-Type': 'application/json', Origin: h.base };
   const verify = await fetch(h.base + '/api/memory/verify', { method: 'POST', headers, body: '{}' });
   assert.equal(verify.status, 200);
   assert.equal((await verify.json()).ok, true);
