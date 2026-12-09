@@ -10,9 +10,8 @@ const {createIdentityProfile}=require('../src/services/identity-profile');
 const OWNER='12345678901234567',OTHER='22345678901234567',GUILD_A='32345678901234567',GUILD_B='42345678901234567';
 function fixture(t){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'aster-identity-sqlite-'));
-  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const memory=createMemoryStore({root,ownerUserIds:[OWNER]});
-  t.after(()=>memory.close());
+  t.after(()=>{memory.close();fs.rmSync(root,{recursive:true,force:true});});
   return {root,memory,identity:createIdentityProfile({ownerUserIds:[OWNER],creatorUserIds:[OWNER],storage:memory})};
 }
 
