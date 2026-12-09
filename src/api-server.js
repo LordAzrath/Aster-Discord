@@ -525,6 +525,8 @@ function startApiServer({
         let type, input;
         if (url.pathname === '/api/v1/actions/messages') {
           type = 'send_message'; input = body;
+        } else if (url.pathname === '/api/v1/actions/reactions') {
+          type = 'add_reaction'; input = body;
         } else if (url.pathname === '/api/v1/actions/threads') {
           type = 'create_thread'; input = body;
         } else {
