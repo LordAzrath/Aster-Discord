@@ -48,7 +48,8 @@
         "updatecode",
         "fetchupdates",
         "codeupdate",
-        "projectupdate"
+        "projectupdate",
+        "sync"
       ],
       "orientations": [
         "update code",
@@ -107,7 +108,8 @@
         "poweron",
         "beginservice",
         "startservice",
-        "online"
+        "online",
+        "on"
       ],
       "orientations": [
         "start service",
@@ -126,7 +128,9 @@
         "poweroff",
         "shutdownbot",
         "stopservice",
-        "offline"
+        "offline",
+        "off",
+        "shutdown"
       ],
       "orientations": [
         "stop service",
@@ -145,7 +149,8 @@
         "restartservice",
         "relaunch",
         "restartbot",
-        "rebootaster"
+        "rebootaster",
+        "reboot"
       ],
       "orientations": [
         "restart service",
@@ -221,7 +226,8 @@
         "troubleshoot",
         "faultcheck",
         "diagnostic",
-        "systemdiagnostics"
+        "systemdiagnostics",
+        "diag"
       ],
       "orientations": [
         "run diagnostics",
@@ -259,7 +265,8 @@
         "validate",
         "runchecks",
         "checkall",
-        "testsuite"
+        "testsuite",
+        "test"
       ],
       "orientations": [
         "run checks",
@@ -349,7 +356,8 @@
         "companioninstall",
         "termuxintegration",
         "setuptermux",
-        "connectcompanion"
+        "connectcompanion",
+        "setup"
       ],
       "orientations": [
         "companion setup",
