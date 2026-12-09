@@ -425,7 +425,7 @@ function startApiServer({
     const isAgentChat = req.method === 'POST' && url.pathname === '/api/v1/agent/chat';
     const requiredScope = (isAgentChat || isToolExecution) ? 'read' : url.pathname.includes('/approve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
-        : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' ? 'review'
+        : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' || url.pathname === '/api/v1/tools/audit' ? 'review'
           : isWrite ? 'propose' : 'read';
     const clientName = authenticate(req, requiredScope);
     if (clientName === null) return send(res, 401, { error: 'A valid Aster API credential is required.' });
@@ -606,7 +606,8 @@ function startApiServer({
         return send(res, 200, {
           version: packageInfo.version, transports: ['rest', 'mcp-stdio'],
           reads: ['health', 'status', 'memory-status', 'memory-search', 'server-event-history', 'server-message-archive', 'server-snapshots', 'discord-status', 'guilds', 'guild-explorer', 'channels', 'channel-details', 'roles', 'emojis', 'stickers', 'channel-permissions', 'guild-member-by-id', 'enriched-message-history', 'single-message', 'active-threads', 'activity', 'capabilities'],
-          toolRegistry: toolRegistry?.list?.().map(item => ({ name: item.name, risk: item.risk, category: item.category })) || [],\n          memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
+          toolRegistry: toolRegistry?.list?.().map(item => ({ name: item.name, risk: item.risk, category: item.category })) || [],
+          memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
           writes: ['send-message', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message'],
           writeMode: 'approval-required', approvalSurface: 'Aster Companion',
           deferred: ['moderation', 'role-management-writes', 'permission-modification', 'bulk-member-listing', 'arbitrary-shell', 'filesystem']
