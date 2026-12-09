@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Drawing;
+using System.Text.Json;
 using System.Windows.Forms;
 
 namespace Aster.Companion;
@@ -13,46 +14,108 @@ internal static class Program
     }
 }
 
+internal sealed record PendingAction(string Id,string Type,string Title,string Target,string Preview,string MessageId);
+
 internal sealed class CompanionForm : Form
 {
-    private readonly string root = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
-    private readonly TextBox output = new() { Multiline=true, ReadOnly=true, ScrollBars=ScrollBars.Vertical, Dock=DockStyle.Fill, BackColor=Color.FromArgb(17,23,34), ForeColor=Color.Gainsboro, Font=new Font("Consolas",9) };
+    private readonly string root=AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+    private readonly TextBox output=new(){Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.Gainsboro,Font=new Font("Consolas",9)};
+    private readonly ListView actions=new(){View=View.Details,FullRowSelect=true,GridLines=true,Dock=DockStyle.Top,Height=170,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.Gainsboro};
+    private readonly List<PendingAction> pending=new();
+
     public CompanionForm()
     {
-        Text="Aster Companion"; MinimumSize=new Size(760,520); Size=new Size(960,660);
-        BackColor=Color.FromArgb(11,16,26); ForeColor=Color.White; StartPosition=FormStartPosition.CenterScreen;
-        var header=new Label { Text="ASTER  /  WINDOWS COMPANION", Dock=DockStyle.Top, Height=58, TextAlign=ContentAlignment.MiddleLeft, Padding=new Padding(18,0,0,0), Font=new Font("Segoe UI Semibold",15), ForeColor=Color.White, BackColor=Color.FromArgb(22,31,47) };
-        var buttons=new FlowLayoutPanel { Dock=DockStyle.Top, Height=100, Padding=new Padding(10), BackColor=Color.FromArgb(15,22,35), WrapContents=true };
-        foreach(var item in new[]{("Start","start"),("Stop","stop"),("Restart","restart"),("Status","status"),("Update","update"),("Backup","backup"),("Doctor","doctor"),("Logs","logs"),("Dashboard","dashboard"),("MCP help","mcp-help")})
-        {
-            var b=new Button { Text=item.Item1, Tag=item.Item2, AutoSize=true, Height=36, FlatStyle=FlatStyle.Flat, BackColor=Color.FromArgb(37,55,78), ForeColor=Color.White, Margin=new Padding(5) };
-            b.Click+=async (_,_)=>await Execute((string)b.Tag!); buttons.Controls.Add(b);
-        }
-        Controls.Add(output); Controls.Add(buttons); Controls.Add(header);
-        Shown+=async (_,_)=>await Execute("status");
+        Text="Aster Companion";MinimumSize=new Size(780,580);Size=new Size(1020,720);BackColor=Color.FromArgb(11,16,26);ForeColor=Color.White;StartPosition=FormStartPosition.CenterScreen;
+        var header=new Label{Text="ASTER  /  WINDOWS COMPANION",Dock=DockStyle.Top,Height=58,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(18,0,0,0),Font=new Font("Segoe UI Semibold",15),ForeColor=Color.White,BackColor=Color.FromArgb(22,31,47)};
+        var buttons=new FlowLayoutPanel{Dock=DockStyle.Top,Height=108,Padding=new Padding(10),BackColor=Color.FromArgb(15,22,35),WrapContents=true};
+        AddButton(buttons,"Start",async()=>await Execute("start"));
+        AddButton(buttons,"Stop",async()=>await Execute("stop"));
+        AddButton(buttons,"Restart",async()=>await Execute("restart"));
+        AddButton(buttons,"Status",async()=>await Execute("status"));
+        AddButton(buttons,"Update",async()=>await Execute("update"));
+        AddButton(buttons,"Backup",async()=>await Execute("backup"));
+        AddButton(buttons,"Doctor",async()=>await Execute("doctor"));
+        AddButton(buttons,"Logs",async()=>await Execute("logs"));
+        AddButton(buttons,"Dashboard",async()=>await Execute("dashboard"));
+        AddButton(buttons,"Connect / Actions",RefreshActions);
+        AddButton(buttons,"Approve selected",()=>ResolveSelected(true));
+        AddButton(buttons,"Reject selected",()=>ResolveSelected(false));
+        actions.Columns.Add("Type",130);actions.Columns.Add("Proposal",190);actions.Columns.Add("Target",160);actions.Columns.Add("Preview",430);
+        Controls.Add(output);Controls.Add(actions);Controls.Add(buttons);Controls.Add(header);
+        Shown+=async(_,_)=>await Execute("status");
     }
+
+    private static void AddButton(FlowLayoutPanel panel,string label,Func<Task> action)
+    {
+        var button=new Button{Text=label,AutoSize=true,Height=36,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(37,55,78),ForeColor=Color.White,Margin=new Padding(5)};
+        button.FlatAppearance.BorderColor=Color.FromArgb(68,94,126);
+        button.Click+=async(_,_)=>await action();
+        panel.Controls.Add(button);
+    }
+
     private async Task Execute(string command)
     {
-        if(command=="mcp-help"){Append("Configure your MCP host to launch powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows\\run-aster-mcp.ps1. Start Aster once first. MCP uses local stdio.");return;}
-        if(command=="logs"){var log=Path.Combine(root,"logs","aster.out.log");Append(File.Exists(log)?await File.ReadAllTextAsync(log):"No logs yet.");return;}
         if(command=="dashboard"){Process.Start(new ProcessStartInfo("http://127.0.0.1:8787"){UseShellExecute=true});return;}
+        if(command=="logs"){var log=Path.Combine(root,"logs","aster.out.log");Append(File.Exists(log)?await File.ReadAllTextAsync(log):"No logs yet.");return;}
         var script=Path.Combine(root,"windows","aster.ps1");
-        if(!File.Exists(script)){Append("Aster scripts are missing. Extract the complete Aster Windows package.");return;}
+        if(!File.Exists(script)){Append("Aster scripts are missing. Extract the complete Windows package.");return;}
         if(command=="setup"){Append("Run Aster.cmd setup in Command Prompt or PowerShell for hidden token input.");return;}
-        var psi=new ProcessStartInfo("powershell.exe"){WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
-        foreach(var arg in new[]{"-NoLogo","-NoProfile","-ExecutionPolicy","Bypass","-File",script,command})psi.ArgumentList.Add(arg);
-        Append("> Aster "+command);
-        try{
-            using var p=new Process{StartInfo=psi,EnableRaisingEvents=true};
-            p.OutputDataReceived+=(_,e)=>{if(e.Data!=null)Append(e.Data);};
-            p.ErrorDataReceived+=(_,e)=>{if(e.Data!=null)Append(e.Data);};
-            p.Start();p.BeginOutputReadLine();p.BeginErrorReadLine();await p.WaitForExitAsync();Append("Exit code: "+p.ExitCode);
-        }catch(Exception ex){Append("Companion error: "+ex.Message);}
+        var result=await RunPowerShell(script,command);
+        Append("> Aster "+command+"\r\n"+result.Output+"\r\n"+result.Error+"\r\nExit code: "+result.Code);
     }
+
+    private async Task RefreshActions()
+    {
+        var script=Path.Combine(root,"windows","companion-api.ps1");
+        if(!File.Exists(script)){Append("Windows Companion API helper is missing.");return;}
+        var result=await RunPowerShell(script,"actions");
+        if(result.Code!=0){Append("Actions error: "+result.Error);return;}
+        try{
+            using var json=JsonDocument.Parse(result.Output);
+            var list=json.RootElement.GetProperty("actions");
+            pending.Clear();actions.Items.Clear();
+            foreach(var item in list.EnumerateArray()){
+                string Get(string key)=>item.TryGetProperty(key,out var v)&&v.ValueKind!=JsonValueKind.Null?v.ToString():"";
+                var action=new PendingAction(Get("id"),Get("type"),Get("title"),Get("targetName"),Get("preview"),Get("messageId"));
+                pending.Add(action);
+                var row=new ListViewItem(action.Type);row.SubItems.Add(action.Title);row.SubItems.Add(action.Target);row.SubItems.Add(action.Preview);row.Tag=action;actions.Items.Add(row);
+            }
+            Append("Loaded "+pending.Count+" pending proposal(s). First connection consumes the one-time bootstrap token and stores it using Windows DPAPI for this account.");
+        }catch(Exception ex){Append("Could not read pending actions: "+ex.Message+"\r\n"+result.Output);}
+    }
+
+    private async Task ResolveSelected(bool approve)
+    {
+        if(actions.SelectedItems.Count==0){Append("Select a pending proposal first.");return;}
+        var item=(PendingAction)actions.SelectedItems[0].Tag!;
+        var confirmation="";
+        if(approve && item.Type.Contains("delete",StringComparison.OrdinalIgnoreCase)){
+            confirmation="DELETE "+item.MessageId;
+            if(string.IsNullOrWhiteSpace(item.MessageId)){Append("Cannot approve deletion: the exact message ID is missing from the proposal.");return;}
+            if(MessageBox.Show("This permanently deletes Aster's own Discord message.\r\n\r\n"+confirmation+"\r\n\r\nContinue?","Confirm deletion",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
+        }else if(MessageBox.Show((approve?"Approve":"Reject")+" proposal: "+item.Title+"?","Confirm proposal",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+        var script=Path.Combine(root,"windows","companion-api.ps1");
+        var result=await RunPowerShell(script,approve?"approve":"reject",item.Id,confirmation);
+        Append(result.Code==0?result.Output:"Action failed: "+result.Error);
+        await RefreshActions();
+    }
+
+    private async Task<(int Code,string Output,string Error)> RunPowerShell(string script,params string[] args)
+    {
+        var psi=new ProcessStartInfo("powershell.exe"){WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
+        foreach(var arg in new[]{"-NoLogo","-NoProfile","-ExecutionPolicy","Bypass","-File",script})psi.ArgumentList.Add(arg);
+        foreach(var arg in args)psi.ArgumentList.Add(arg);
+        try{
+            using var p=new Process{StartInfo=psi};
+            p.Start();var stdout=p.StandardOutput.ReadToEndAsync();var stderr=p.StandardError.ReadToEndAsync();await p.WaitForExitAsync();
+            return(p.ExitCode,await stdout,await stderr);
+        }catch(Exception ex){return(1,"",ex.Message);}
+    }
+
     private void Append(string text)
     {
         if(output.IsDisposed)return;
-        if(output.InvokeRequired)output.BeginInvoke(()=>output.AppendText(text+Environment.NewLine));
+        if(output.InvokeRequired)output.BeginInvoke(new Action(()=>output.AppendText(text+Environment.NewLine)));
         else output.AppendText(text+Environment.NewLine);
     }
 }
