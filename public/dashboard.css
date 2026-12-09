@@ -167,3 +167,104 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  #serviceLogs{max-height:none!important;overflow:visible!important}
  #activity,#discordMessages,#serviceLogs{overscroll-behavior:auto;-webkit-overflow-scrolling:auto}
 }
+
+/* Aster 1.1.2 visual system: midnight glass, aurora blue and restrained brass. */
+:root{
+ --bg:#050914;--bg2:#0a1428;--panel:#0d1a2d;--panel2:#14253c;--line:#253b58;
+ --line-bright:#41668e;--text:#f4f7fb;--muted:#a5b5c9;--blue:#6aa8ff;--cyan:#a8e5ee;
+ --green:#8de0b5;--red:#ff9ba8;--gold:#e5c18a;--shadow:0 22px 60px rgba(0,0,0,.28);
+}
+html{background:var(--bg);scroll-padding-top:96px}
+body{
+ background:
+  radial-gradient(ellipse at 82% -12%,rgba(73,126,189,.23),transparent 40%),
+  radial-gradient(ellipse at 0% 56%,rgba(38,90,116,.13),transparent 38%),
+  linear-gradient(145deg,#0a1528 0%,#050914 55%,#080d18 100%);
+}
+.wrap{width:min(1440px,100%);padding:26px 24px max(48px,env(safe-area-inset-bottom))}
+.top{padding:8px 2px 18px;border-bottom:1px solid rgba(105,139,175,.16);margin-bottom:20px}
+.logo{
+ border-radius:19px;background:radial-gradient(circle at 48% 40%,#27476a 0,#122a45 54%,#081323 100%);
+ border:1px solid rgba(154,207,222,.55);
+ box-shadow:0 0 0 5px rgba(117,180,205,.055),0 12px 34px rgba(0,0,0,.25),inset 0 1px rgba(255,255,255,.2);
+}
+.logo svg{filter:drop-shadow(0 0 8px rgba(119,202,218,.6))}
+.eyebrow{color:#b7d1d8;letter-spacing:.22em}
+.brand h1{font-size:27px;letter-spacing:.09em}
+.pill{border-color:rgba(118,157,190,.35);background:rgba(12,25,43,.78);backdrop-filter:blur(14px)}
+.stat,.panel{
+ background:linear-gradient(155deg,rgba(20,38,61,.94),rgba(9,19,33,.96));
+ border-color:rgba(91,125,158,.28);border-radius:21px;
+ box-shadow:0 18px 48px rgba(0,0,0,.22),inset 0 1px rgba(255,255,255,.035);
+}
+.stat{padding:17px 18px}
+.stat:before{background:linear-gradient(90deg,transparent,rgba(164,213,219,.42),transparent)}
+.stat .label{color:#9bb7c7;letter-spacing:.14em}
+.stat .value{font-variant-numeric:tabular-nums}
+.aster-navigation{
+ position:sticky;top:8px;z-index:20;display:flex;align-items:center;gap:8px;
+ padding:8px;margin:0 0 18px;border:1px solid rgba(104,143,174,.25);border-radius:18px;
+ background:rgba(7,16,29,.88);backdrop-filter:blur(18px);
+ box-shadow:0 12px 34px rgba(0,0,0,.24);overflow-x:auto;scrollbar-width:none;
+}
+.aster-navigation::-webkit-scrollbar{display:none}
+.aster-navigation-label{padding:0 12px 0 8px;color:#8faabd;font-size:10px;font-weight:800;letter-spacing:.17em;white-space:nowrap}
+.aster-nav-button{
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;
+ padding:0 16px;border:1px solid transparent;border-radius:12px;
+ color:#b9c9d8;background:transparent;font-size:12px;font-weight:700;white-space:nowrap;
+ transition:background .18s ease,border-color .18s ease,color .18s ease,transform .18s ease;
+}
+.aster-nav-button svg{width:16px;height:16px;opacity:.8}
+.aster-nav-button:hover{background:rgba(85,127,160,.13);color:#fff}
+.aster-nav-button[aria-pressed="true"]{
+ color:#f8fcff;border-color:rgba(130,191,205,.42);
+ background:linear-gradient(135deg,rgba(48,104,132,.46),rgba(33,66,101,.55));
+ box-shadow:inset 0 1px rgba(255,255,255,.08),0 5px 18px rgba(0,0,0,.14);
+}
+.aster-nav-button[aria-pressed="true"] svg{color:var(--gold);opacity:1}
+.layout{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;align-items:start}
+.layout main,.layout aside{display:contents}
+.layout .panel{grid-column:span 6;margin:0 0 2px;padding:20px}
+.layout .panel[data-panel-kind="activity"]{grid-column:span 8}
+.layout .panel[data-panel-kind="servers"],
+.layout .panel[data-panel-kind="channels"]{grid-column:span 4}
+.layout .panel[data-panel-kind="access"]{grid-column:span 8}
+.panel h2{font-size:16px;letter-spacing:.015em;margin-bottom:12px}
+.panel h2:after{content:"";display:block;width:34px;height:2px;margin-top:10px;border-radius:2px;background:linear-gradient(90deg,var(--gold),rgba(168,229,238,.1))}
+.muted,.item small{color:#a5b5c9}
+.tab,.btn{
+ border-radius:13px;border-color:rgba(102,148,181,.4);
+ background:linear-gradient(145deg,#284c6a,#17334d);box-shadow:inset 0 1px rgba(255,255,255,.09);
+}
+.tab{background:rgba(16,34,53,.9);border-color:rgba(91,124,155,.28);color:#b4c4d2}
+.tab.active{background:linear-gradient(135deg,#376b82,#254d70);border-color:#78aebe;box-shadow:0 7px 20px rgba(15,64,89,.25)}
+.btn{background:linear-gradient(135deg,#4c8298,#2b5d7c);border-color:#78aebe}
+.btn.secondary{background:linear-gradient(145deg,#1a3048,#12253b);border-color:rgba(102,143,175,.35);color:#dce8f0}
+.item{border-color:rgba(91,126,157,.28);background:linear-gradient(145deg,rgba(14,30,48,.96),rgba(8,19,32,.96));border-radius:15px}
+select,input,textarea{background:#091625;border-color:rgba(104,143,174,.38);border-radius:13px;color:#f4f7fb}
+select:focus,input:focus,textarea:focus{border-color:#8bc5d0;box-shadow:0 0 0 3px rgba(122,188,201,.15)}
+.empty{border-color:rgba(110,152,177,.35);background:rgba(10,24,39,.6);color:#a7bdc8}
+.notice{background:#3a222b;border-color:#82505c;color:#ffe0e4}
+.foot{color:#8da4b5}
+.panel[hidden]{display:none!important}
+@media(max-width:900px){
+ .wrap{width:100%;padding:18px 14px max(42px,env(safe-area-inset-bottom))}
+ .layout .panel,.layout .panel[data-panel-kind="activity"],.layout .panel[data-panel-kind="servers"],.layout .panel[data-panel-kind="channels"],.layout .panel[data-panel-kind="access"]{grid-column:span 12}
+}
+@media(max-width:600px){
+ .wrap{padding:12px 10px max(28px,env(safe-area-inset-bottom))}
+ .top{padding-bottom:13px}
+ .brand h1{font-size:23px}
+ .aster-navigation{top:4px;margin:0 -1px 12px;padding:6px;border-radius:15px}
+ .aster-navigation-label{display:none}
+ .aster-nav-button{flex:1 0 auto;min-height:42px;padding:0 13px}
+ .layout{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+ .layout .panel,.layout .panel[data-panel-kind="activity"],.layout .panel[data-panel-kind="servers"],.layout .panel[data-panel-kind="channels"],.layout .panel[data-panel-kind="access"]{grid-column:1;padding:15px}
+ .panel h2{font-size:15px}
+ .stat,.panel{border-radius:17px}
+}
+@media(prefers-reduced-motion:reduce){
+ .aster-nav-button,.btn,.tab{transition:none}
+ html{scroll-behavior:auto}
+}
