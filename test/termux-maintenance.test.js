@@ -24,9 +24,12 @@ test('Termux commands expose standalone and Aster-prefixed app update synonyms',
 });
 
 test('Termux Widget exposes standalone operational and maintenance shortcuts', () => {
-  for (const value of ['"Health Checkup"', '"Maintenance"', '"Reliability"', '"Stability"', '"Security"', '"Feature Freeze"', '"App Update"', '"Update App"', '"Notifications Test"']) {
+  for (const value of ['"Health Checkup"', '"Maintenance"', '"Reliability"', '"Stability"', '"Security"', '"Feature Freeze"', '"Update App"', '"Notifications Test"']) {
     assert.ok(shortcuts.includes(value), 'missing Widget shortcut: ' + value);
   }
+  assert.match(shortcuts, /write_shortcut "Update App"/);
+  assert.doesNotMatch(shortcuts, /write_shortcut "App Update"/);
+  assert.match(shortcuts, /rm -f "\$SHORTCUTS\/App Update"/);
   assert.match(shortcuts, /name without the "Aster " prefix|entries are intentionally standalone/i);
 });
 
