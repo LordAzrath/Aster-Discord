@@ -38,7 +38,7 @@ internal sealed class CompanionForm : Form
     {
         Text="Aster Companion";MinimumSize=new Size(780,580);Size=new Size(1020,720);BackColor=Color.FromArgb(11,16,26);ForeColor=Color.White;StartPosition=FormStartPosition.CenterScreen;
         var header=new Label{Text="ASTER  /  WINDOWS COMPANION",Dock=DockStyle.Top,Height=58,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(18,0,0,0),Font=new Font("Segoe UI Semibold",15),ForeColor=Color.White,BackColor=Color.FromArgb(22,31,47)};
-        var buttons=new FlowLayoutPanel{Dock=DockStyle.Top,Height=230,Padding=new Padding(10),BackColor=Color.FromArgb(15,22,35),WrapContents=true};
+        var buttons=new FlowLayoutPanel{Dock=DockStyle.Top,Height=275,Padding=new Padding(10),BackColor=Color.FromArgb(15,22,35),WrapContents=true};
         AddButton(buttons,"Start",async()=>await Execute("start"));
         AddButton(buttons,"Stop",async()=>await Execute("stop"));
         AddButton(buttons,"Restart",async()=>await Execute("restart"));
@@ -57,6 +57,9 @@ internal sealed class CompanionForm : Form
         buttons.Controls.Add(chatInput);
         AddButton(buttons,"Send private chat",SendChat);
         AddButton(buttons,"Refresh identity",RefreshIdentity);
+        AddButton(buttons,"Memory status",()=>MemoryCommand("memory-status"));
+        AddButton(buttons,"Verify Memory",()=>MemoryCommand("memory-verify"));
+        AddButton(buttons,"Optimize Memory",()=>MemoryCommand("memory-optimize"));
         AddButton(buttons,"Connect / Actions",async()=>await RefreshActions());
         AddButton(buttons,"Approve selected",()=>ResolveSelected(true));
         AddButton(buttons,"Reject selected",()=>ResolveSelected(false));
@@ -149,6 +152,14 @@ internal sealed class CompanionForm : Form
             chatInput.Clear();
         }catch(Exception ex){Append("Could not read Aster's chat response: "+ex.Message);}
         finally{chatInput.Enabled=true;chatInput.Focus();}
+    }
+
+    private async Task MemoryCommand(string command)
+    {
+        var script=Path.Combine(root,"windows","companion-api.ps1");
+        if(!File.Exists(script)){Append("Windows Companion API helper is missing.");return;}
+        var result=await RunPowerShell(script,command);
+        Append(result.Code==0?"Aster "+command+": "+result.Output:"Aster "+command+" failed: "+result.Error);
     }
 
     private async Task RefreshActions(bool notifyOnNew = false)
