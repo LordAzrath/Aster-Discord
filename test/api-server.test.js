@@ -12,6 +12,7 @@ const { createMemoryStore } = require('../src/services/memory-store');
 const { createContextAssembler } = require('../src/services/context-assembler');
 const { createAgentRuntime } = require('../src/services/agent-runtime');
 const { createAgentConversationStore } = require('../src/services/agent-conversation-store');
+const { createApprovalBroker } = require('../src/services/approval-broker');
 const { startApiServer } = require('../src/api-server');
 
 const MCP_TOKEN = 'a'.repeat(64);
@@ -43,6 +44,7 @@ function harness() {
   const memoryStore = createMemoryStore({ root: memoryRoot, ownerUserIds: [MEMBER_ID] });
   const agentRuntime = createAgentRuntime({ contextAssembler: createContextAssembler({ memoryStore }), ownerUserIds: [MEMBER_ID] });
   const agentConversationStore = createAgentConversationStore();
+  const approvalBroker = createApprovalBroker({ discordService: { sendMessage: async value => { calls.push(['sendMessage', value]); return { id: 'sent-1' }; }, createThread: async value => { calls.push(['createThread', value]); return { threadId: 'thread-1' }; }, createForumPost: async value => { calls.push(['createForumPost', value]); return { threadId: 'forum-1' }; }, editOwnMessage: async value => { calls.push(['editOwnMessage', value]); return { messageId: value.messageId }; }, deleteOwnMessage: async value => { calls.push(['deleteOwnMessage', value]); return { messageId: value.messageId }; }, addReaction: async value => { calls.push(['addReaction', value]); return { messageId: value.messageId }; } }, storagePath: path.join(memoryRoot, 'approval-state.json') });
   memoryStore.createRecord({ id: 'server-welcome', scope: 'server', guildId: GUILD_ID, title: 'Welcome', body: 'Welcome to the community server.' }, MEMBER_ID);
   memoryStore.appendEvent('channel.created', { channelId: CHANNEL_ID, name: 'general' }, { guildId: GUILD_ID });
   memoryStore.captureMessage({ id: MESSAGE_ID, guildId: GUILD_ID, channelId: CHANNEL_ID, content: 'Searchable archived message', author: { id: MEMBER_ID, username: 'test-user' }, attachments: new Map(), embeds: [] });
@@ -108,7 +110,7 @@ function harness() {
   const api = startApiServer({
     client, config: { allowedGuildIds: [GUILD_ID], authorisedUserIds: [MEMBER_ID], ownerUserIds: [MEMBER_ID], aiProvider: 'mock' }, discordService,
     getActivity: () => [{ source: 'discord', category: 'mention', severity: 'info', content: 'private body', time: '2026-12-08T00:00:00Z' }],
-    memoryStore, agentRuntime, agentConversationStore,
+    memoryStore, agentRuntime, agentConversationStore, approvalBroker,
     credentials: {
       mcp: { token: MCP_TOKEN, scopes: ['read', 'propose'] },
       rest: { token: REST_TOKEN, scopes: ['read', 'propose'] },
