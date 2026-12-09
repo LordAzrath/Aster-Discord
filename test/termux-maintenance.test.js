@@ -81,3 +81,29 @@ test('backup script verifies archives and excludes recursive backup contents and
   assert.ok(backup.includes('Shared storage does not provide reliable per-file chmod isolation'));
   assert.ok(backup.includes('mv "$TEMP_ARCHIVE" "$ARCHIVE"'));
 });
+
+
+test('App updater waits for the exact workflow dispatch it created', () => {
+  const updater = fs.readFileSync(path.join(root, 'scripts/update-aster-app.sh'), 'utf8');
+  assert.match(updater, /REQUEST_ID=.*date -u/);
+  assert.match(updater, /--field "request_id=\$REQUEST_ID"/);
+  assert.match(updater, /--event workflow_dispatch/);
+  assert.match(updater, /displayTitle/);
+  assert.match(updater, /contains\(\$request_id\)/);
+  assert.match(updater, /gh run watch "\$RUN_ID"/);
+  assert.doesNotMatch(updater, /--json databaseId --jq '\.\[0\]\.databaseId/);
+});
+
+test('Android workflows use current Node 24 compatible action majors and avoid canceling dispatch builds', () => {
+  const releaseWorkflow = fs.readFileSync(path.join(root, '.github/workflows/android-floating.yml'), 'utf8');
+  const checksWorkflow = fs.readFileSync(path.join(root, '.github/workflows/aster-checks.yml'), 'utf8');
+  for (const workflow of [releaseWorkflow, checksWorkflow]) {
+    assert.doesNotMatch(workflow, /actions\/checkout@v4/);
+    assert.doesNotMatch(workflow, /actions\/setup-java@v4/);
+    assert.doesNotMatch(workflow, /gradle\/actions\/setup-gradle@v4/);
+  }
+  assert.match(checksWorkflow, /actions\/setup-node@v5/);
+  assert.match(releaseWorkflow, /actions\/setup-java@v5/);
+  assert.match(releaseWorkflow, /inputs\.request_id/);
+  assert.match(releaseWorkflow, /cancel-in-progress: false/);
+});
