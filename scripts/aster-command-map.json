@@ -609,7 +609,7 @@
       ]
     },
     {
-      "command": "memory-history",
+      "command": "memory-record-history",
       "synonyms": [
         "memoryrecordhistory",
         "recordhistory",
@@ -621,7 +621,6 @@
         "record history",
         "history record",
         "memory record history",
-        "history memory record",
         "record revisions",
         "revisions record"
       ]
