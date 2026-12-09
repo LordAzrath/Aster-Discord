@@ -102,3 +102,13 @@ Message transcripts can contain personal information. Server owners and members 
 - Termux: `Aster Memory Status`, `Aster Memory Reindex`, `Aster Memory Search <terms>`, `Aster Memory Events <guild-id>`, `Aster Memory Messages <guild-id> [search terms]`, `Aster Memory Snapshot <guild-id>`; standalone `Memory ...` equivalents are also available.
 - Windows: `Aster.cmd memory status|reindex|search|events|messages|snapshot` (PowerShell: `./windows/aster.ps1 memory ...`).
 - These are local read-only inspection commands. Record mutations remain owner-gated in the Memory service and are not exposed to untrusted Discord speakers.
+
+
+## Startup reconciliation and archive layout
+
+- Each server's latest snapshot is stored at `Memory/Servers/<guild-id>/Snapshots/latest.json`; timestamped snapshots are retained alongside it.
+- Startup reconciliation refreshes the server structure and performs a bounded message backfill: up to 25 most recent messages in each of at most 50 ordinary text/announcement channels. Existing messages are not duplicated by repeated startup backfills.
+- This is a recent-history seed, not a complete import of all historical messages. Events received while online remain the authoritative live capture; gateway disconnect/resume markers document possible gaps.
+- Event and message JSONL files are partitioned by UTC day to avoid indefinitely growing monthly files.
+- Channel records and global/per-server user profile records have indexed metadata so the AI context retriever can find them without mixing one server's private profile with another.
+- Member profiles are created for members observed through Gateway events. Aster does not bulk-enumerate every server member in this release.

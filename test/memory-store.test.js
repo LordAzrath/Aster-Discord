@@ -84,6 +84,39 @@ test('Memory refuses to traverse outside its root and cannot edit protected core
   assert.throws(() => store.createRecord({ id: 'bad-scope', scope: 'core', body: 'no' }, OWNER), /Unsupported memory record scope/);
 });
 
+test('server and user profiles are indexed with strict global/server separation', (t) => {
+  const { store, root } = fixture(t);
+  const member = {
+    id: OWNER, guild: { id: GUILD }, user: { id: OWNER, username: 'azure-test', globalName: 'Azure Test', bot: false },
+    displayName: 'Server Nickname', nickname: 'Server Nickname',
+    roles: { cache: new Map([['56789012345678901', {}]]) }
+  };
+  store.captureMember(member, 'joined');
+  const serverResults = store.search('Server Nickname', { scope: 'server', guildId: GUILD });
+  assert.ok(serverResults.some(item => item.id === 'server-user-' + GUILD + '-' + OWNER));
+  assert.equal(store.search('Azure Test', { scope: 'server', guildId: '99999999999999999' }).length, 0);
+  assert.ok(store.getRecord('user-' + OWNER, { userId: OWNER }));
+  assert.ok(fs.existsSync(path.join(root, 'Users', OWNER, 'profile.md')));
+  assert.ok(fs.existsSync(path.join(root, 'Servers', GUILD, 'Users', OWNER + '.md')));
+});
+
+test('startup backfill is idempotent and snapshots are stored inside each server', (t) => {
+  const { store, root } = fixture(t);
+  const message = { id: MESSAGE, guildId: GUILD, channelId: CHANNEL, content: 'backfill this message', author: { id: OWNER, username: 'owner' }, createdTimestamp: Date.now(), attachments: new Map(), embeds: [] };
+  assert.ok(store.captureMessage(message, 'startup-backfill'));
+  assert.equal(store.captureMessage(message, 'startup-backfill'), null);
+  const guild = {
+    id: GUILD, name: 'Snapshot server', description: null, ownerId: OWNER, verificationLevel: 0,
+    explicitContentFilter: 0, defaultMessageNotifications: 0, preferredLocale: 'en-GB', premiumTier: 0,
+    channels: { cache: new Map([[CHANNEL, { id: CHANNEL, name: 'general', type: 0, parentId: null, topic: 'chat', position: 0, nsfw: false, rateLimitPerUser: 0 }]]) },
+    roles: { cache: new Map() }, emojis: { cache: new Map() }, stickers: { cache: new Map() }
+  };
+  store.captureGuildSnapshot(guild);
+  assert.ok(fs.existsSync(path.join(root, 'Servers', GUILD, 'Snapshots', 'latest.json')));
+  assert.ok(fs.readdirSync(path.join(root, 'Servers', GUILD, 'Snapshots')).some(name => name !== 'latest.json'));
+  assert.ok(store.search('general', { scope: 'server', guildId: GUILD }).some(item => item.id === 'channel-' + CHANNEL));
+});
+
 test('server events and message revisions/deletions are persisted as append-only JSONL', (t) => {
   const { store } = fixture(t);
   store.appendEvent('channel.created', { id: CHANNEL }, { guildId: GUILD });

@@ -38,7 +38,7 @@ function listFilesBySuffix(root, folderName, suffix) {
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
     if (!entry.isDirectory() || !/^\d{17,20}$/.test(entry.name)) continue;
     const dir = path.join(root, entry.name, 'Archive', folderName);
-    if (fs.existsSync(dir)) count += fs.readdirSync(dir).filter(name => name.endsWith(suffix) && !fs.lstatSync(path.join(dir,name)).isSymbolicLink()).length;
+    if (fs.existsSync(dir) && !fs.lstatSync(dir).isSymbolicLink() && fs.lstatSync(dir).isDirectory()) count += fs.readdirSync(dir).filter(name => name.endsWith(suffix) && !fs.lstatSync(path.join(dir,name)).isSymbolicLink()).length;
   }
   return count;
 }
@@ -56,7 +56,7 @@ function redactMessageContent(content) {
 }
 function dateBucket(date = new Date()) {
   const d = new Date(date);
-  return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0');
+  return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
 }
 function frontmatter(meta, body) {
   return '---\n' + JSON.stringify(meta, null, 2) + '\n---\n\n' + String(body || '').trim() + '\n';
@@ -102,6 +102,24 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
     if (fs.existsSync(resolved) && fs.lstatSync(resolved).isSymbolicLink()) throw new Error('Memory files cannot be symbolic links.');
     return resolved;
   }
+  function ensureDirectory(directory) {
+    const resolved = path.resolve(directory);
+    if (resolved !== memoryRoot && !within(memoryRoot, resolved)) throw new Error('Memory directory escaped the configured Memory directory.');
+    if (!fs.existsSync(memoryRoot)) fs.mkdirSync(memoryRoot, { recursive: true, mode: 0o700 });
+    if (fs.lstatSync(memoryRoot).isSymbolicLink() || !fs.statSync(memoryRoot).isDirectory()) throw new Error('Memory root must be a real directory.');
+    let cursor = memoryRoot;
+    const relative = path.relative(memoryRoot, resolved);
+    for (const segment of relative ? relative.split(path.sep) : []) {
+      cursor = path.join(cursor, segment);
+      if (fs.existsSync(cursor)) {
+        const stat = fs.lstatSync(cursor);
+        if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error('Memory directories cannot traverse symbolic links or files.');
+      } else {
+        fs.mkdirSync(cursor, { mode: 0o700 });
+      }
+    }
+    return resolved;
+  }
   function loadCatalogue() {
     const records = [];
     for (const dir of [dirs.servers, dirs.users, dirs.misc]) for (const file of listFiles(dir)) {
@@ -121,7 +139,7 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
     if (initialized) return;
     fs.mkdirSync(memoryRoot, { recursive: true, mode: 0o700 });
     if (fs.lstatSync(memoryRoot).isSymbolicLink()) throw new Error('Memory root cannot be a symbolic link.');
-    for (const dir of Object.values(dirs)) { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); if (fs.lstatSync(dir).isSymbolicLink()) throw new Error('Memory directories cannot be symbolic links.'); }
+    for (const dir of Object.values(dirs)) ensureDirectory(dir);
     if (process.platform !== 'win32') { fs.chmodSync(memoryRoot, 0o700); for (const dir of Object.values(dirs)) fs.chmodSync(dir, 0o700); }
     for (const [name, body] of Object.entries(DEFAULT_CORE)) {
       const file = path.join(dirs.core, name);
@@ -151,6 +169,18 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
   function readRecordByPath(file) {
     const parsed = parseMarkdown(fs.readFileSync(file, 'utf8'));
     return { ...parsed.metadata, body: parsed.body, path: path.relative(memoryRoot, file).split(path.sep).join('/') };
+  }
+  function updateManagedDocument(file, meta, heading, sectionBody) {
+    const target = ensureInside(file);
+    const parsed = fs.existsSync(target) ? parseMarkdown(fs.readFileSync(target, 'utf8')) : { metadata: {}, body: '# ' + meta.title };
+    const sections = String(parsed.body || '# ' + meta.title).split(/\n(?=## )/);
+    const section = '## ' + heading + '\n' + sectionBody;
+    const index = sections.findIndex(item => item.startsWith('## ' + heading + '\n'));
+    if (index >= 0) sections[index] = section; else sections.push(section);
+    const nextMeta = { ...parsed.metadata, ...meta, createdAt: parsed.metadata.createdAt || meta.createdAt || now().toISOString(), updatedAt: meta.updatedAt || now().toISOString() };
+    atomicWrite(target, frontmatter(nextMeta, sections.join('\n\n')));
+    upsertCatalogue(nextMeta, target);
+    return target;
   }
   function listFiles(dir) {
     if (!fs.existsSync(dir)) return [];
@@ -204,15 +234,20 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
     if (!/^\d{17,20}$/.test(guildId) || !/^\d{17,20}$/.test(userId)) return null;
     const user = member.user || {};
     const stamp = now().toISOString();
-    const globalDir = path.join(dirs.users, userId);
-    const serverDir = path.join(dirs.servers, guildId, 'Users');
-    fs.mkdirSync(globalDir, { recursive: true, mode: 0o700 });
-    fs.mkdirSync(serverDir, { recursive: true, mode: 0o700 });
-    const profile = ensureInside(path.join(globalDir, 'profile.md'));
-    if (!fs.existsSync(profile)) atomicWrite(profile, '# ' + String(user.globalName || user.username || userId).replace(/[\\r\\n]/g, ' ').slice(0, 120) + '\\n\\n- Discord user ID: ' + userId + '\\n- First observed: ' + stamp + '\\n- Username at first observation: ' + String(user.username || 'unknown').replace(/[\\r\\n]/g, ' ').slice(0, 100) + '\\n\\nThis is a factual identity index. Aster has not inferred personality, occupation or other personal attributes.\\n');
-    const serverProfile = ensureInside(path.join(serverDir, userId + '.md'));
-    const serverBody = '# ' + String(member.displayName || user.globalName || user.username || userId).replace(/[\\r\\n]/g, ' ').slice(0, 120) + '\\n\\n- User ID: ' + userId + '\\n- Server ID: ' + guildId + '\\n- Current nickname: ' + String(member.nickname || 'None').replace(/[\\r\\n]/g, ' ').slice(0, 100) + '\\n- Current role IDs: ' + [...(member.roles?.cache?.keys?.() || [])].join(', ') + '\\n- Last observed: ' + stamp + '\\n';
-    atomicWrite(serverProfile, serverBody);
+    const globalDir = ensureDirectory(path.join(dirs.users, userId));
+    const serverDir = ensureDirectory(path.join(dirs.servers, guildId, 'Users'));
+    const safeName = String(user.globalName || user.username || userId).replace(/[\r\n]/g, ' ').slice(0, 120);
+    const username = String(user.username || 'unknown').replace(/[\r\n]/g, ' ').slice(0, 100);
+    updateManagedDocument(path.join(globalDir, 'profile.md'), {
+      schemaVersion: 1, id: 'user-' + userId, title: safeName, type: 'user-profile', scope: 'user',
+      userId, tags: ['discord-user'], status: 'active'
+    }, 'Current Discord identity', '- Discord user ID: ' + userId + '\n- Global name: ' + safeName + '\n- Username: ' + username + '\n- Bot account: ' + Boolean(user.bot) + '\n- Last observed: ' + stamp + '\n\nA factual identity index. No personality, occupation or sensitive traits are inferred.');
+    updateManagedDocument(path.join(serverDir, userId + '.md'), {
+      schemaVersion: 1, id: 'server-user-' + guildId + '-' + userId,
+      title: String(member.displayName || safeName).replace(/[\r\n]/g, ' ').slice(0, 120),
+      type: 'server-user-profile', scope: 'server', guildId, userId,
+      tags: ['server-member'], status: 'active'
+    }, 'Current server membership', '- User ID: ' + userId + '\n- Server ID: ' + guildId + '\n- Username: ' + username + '\n- Display name: ' + String(member.displayName || safeName).replace(/[\r\n]/g, ' ').slice(0, 120) + '\n- Current nickname: ' + String(member.nickname || 'None').replace(/[\r\n]/g, ' ').slice(0, 100) + '\n- Current role IDs: ' + [...(member.roles?.cache?.keys?.() || [])].join(', ') + '\n- Membership status: ' + action + '\n- Last observed: ' + stamp);
     return { guildId, userId, action, recordedAt: stamp };
   }
   function captureGuildSnapshot(guild, { reason = 'startup' } = {}) {
@@ -232,19 +267,18 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
     const emojis = Array.from(guild.emojis?.cache?.values?.() || []).map(item => ({ id: item.id, name: item.name || null, animated: Boolean(item.animated), managed: Boolean(item.managed) })).sort((a,b)=>a.id.localeCompare(b.id));
     const stickers = Array.from(guild.stickers?.cache?.values?.() || []).map(item => ({ id: item.id, name: item.name || null, description: item.description || null, tags: item.tags || null, format: item.format ?? null })).sort((a,b)=>a.id.localeCompare(b.id));
     const snapshot = { schemaVersion: 1, guildId, guild: { id: guild.id, name: guild.name, description: guild.description || null, ownerId: guild.ownerId || null, verificationLevel: guild.verificationLevel ?? null, explicitContentFilter: guild.explicitContentFilter ?? null, defaultMessageNotifications: guild.defaultMessageNotifications ?? null, preferredLocale: guild.preferredLocale || null, premiumTier: guild.premiumTier ?? null, memberCount: Number.isInteger(guild.memberCount) ? guild.memberCount : null, systemChannelId: guild.systemChannelId || null, rulesChannelId: guild.rulesChannelId || null, publicUpdatesChannelId: guild.publicUpdatesChannelId || null, afkChannelId: guild.afkChannelId || null, afkTimeout: guild.afkTimeout ?? null, features: [...(guild.features || [])].sort() }, channels, roles, emojis, stickers, memberCoverage: 'gateway-events-only; no bulk member enumeration', capturedAt: stamp, reason };
-    const serverDir = path.join(dirs.servers, guildId);
-    fs.mkdirSync(path.join(serverDir, 'Channels'), { recursive: true, mode: 0o700 });
-    fs.mkdirSync(path.join(serverDir, 'Users'), { recursive: true, mode: 0o700 });
-    fs.mkdirSync(path.join(serverDir, 'Archive', 'Events'), { recursive: true, mode: 0o700 });
-    fs.mkdirSync(path.join(serverDir, 'Archive', 'Messages'), { recursive: true, mode: 0o700 });
-    const serverDoc = ensureInside(path.join(serverDir, 'server.md'));
-    if (!fs.existsSync(serverDoc)) atomicWrite(serverDoc, '# ' + String(guild.name || 'Discord server').replace(/[\\r\\n]/g, ' ').slice(0, 120) + '\n\n- Server ID: ' + guildId + '\n- First catalogued: ' + stamp + '\n- Current description: ' + String(guild.description || 'Not set').replace(/[\\r\\n]/g, ' ').slice(0, 500) + '\n\nThis folder contains Aster-curated server knowledge. High-volume events and message revisions live in Archive/.\n');
-    else {
-      const prior = fs.readFileSync(serverDoc, 'utf8');
-      const next = prior.replace(/^# .*$/m, '# ' + String(guild.name || 'Discord server').replace(/[\\r\\n]/g, ' ').slice(0, 120));
-      if (next !== prior) atomicWrite(serverDoc, next);
-    }
-    const file = ensureInside(path.join(dirs.snapshots, guildId + '.json'));
+    const serverDir = ensureDirectory(path.join(dirs.servers, guildId));
+    ensureDirectory(path.join(serverDir, 'Channels'));
+    ensureDirectory(path.join(serverDir, 'Users'));
+    ensureDirectory(path.join(serverDir, 'Archive', 'Events'));
+    ensureDirectory(path.join(serverDir, 'Archive', 'Messages'));
+    const snapshotDir = ensureDirectory(path.join(serverDir, 'Snapshots'));
+    const serverName = String(guild.name || 'Discord server').replace(/[\r\n]/g, ' ').slice(0, 120);
+    updateManagedDocument(path.join(serverDir, 'server.md'), {
+      schemaVersion: 1, id: 'server-' + guildId, title: serverName, type: 'server', scope: 'server',
+      guildId, tags: ['discord-server'], status: 'active'
+    }, 'Current server details', '- Server ID: ' + guildId + '\n- Server name: ' + serverName + '\n- Owner ID: ' + String(guild.ownerId || 'Unknown') + '\n- Current description: ' + String(guild.description || 'Not set').replace(/[\r\n]/g, ' ').slice(0, 500) + '\n- Member count reported by Discord: ' + String(guild.memberCount ?? 'Unknown') + '\n- Last catalogued: ' + stamp + '\n\nThis folder contains Aster-curated server knowledge. High-volume events and message revisions live in Archive/.');
+    const file = ensureInside(path.join(snapshotDir, 'latest.json'));
     let previous = null;
     try { previous = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
     if (previous) {
@@ -266,10 +300,16 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
       appendEvent('snapshot.baseline', { guildName: snapshot.guild.name, channelCount: channels.length, roleCount: roles.length }, { guildId, source: 'snapshot-reconciliation', observedAt: stamp });
     }
     atomicWrite(file, JSON.stringify(snapshot, null, 2) + '\n');
+    const historicalSnapshot = path.join(snapshotDir, stamp.replace(/[:.]/g, '-') + '.json');
+    atomicWrite(ensureInside(historicalSnapshot), JSON.stringify(snapshot, null, 2) + '\n');
     for (const channel of channels) {
       const channelFile = path.join(serverDir, 'Channels', channel.id + '.md');
-      const body = '# ' + (channel.name || 'Channel') + '\n\n- Channel ID: ' + channel.id + '\n- Type: ' + channel.type + '\n- Parent ID: ' + (channel.parentId || 'None') + '\n- Topic: ' + String(channel.topic || 'Not set').replace(/[\r\n]/g, ' ').slice(0, 500) + '\n';
-      atomicWrite(ensureInside(channelFile), body);
+      updateManagedDocument(channelFile, {
+        schemaVersion: 1, id: 'channel-' + channel.id, title: channel.name || 'Channel',
+        type: 'channel', scope: 'server', guildId,
+        parentId: channel.parentId ? 'channel-' + channel.parentId : null,
+        tags: ['discord-channel'], status: 'active'
+      }, 'Current channel details', '- Channel ID: ' + channel.id + '\n- Type: ' + channel.type + '\n- Parent channel/category ID: ' + (channel.parentId || 'None') + '\n- Topic: ' + String(channel.topic || 'Not set').replace(/[\r\n]/g, ' ').slice(0, 500) + '\n- Position: ' + String(channel.position ?? 'Unknown') + '\n- NSFW: ' + Boolean(channel.nsfw) + '\n- Slowmode seconds: ' + String(channel.rateLimitPerUser || 0));
     }
     return { guildId, channels: channels.length, roles: roles.length, emojis: emojis.length, stickers: stickers.length, compared: Boolean(previous), capturedAt: stamp };
   }
@@ -442,11 +482,11 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
   function getSnapshot(guildId) {
     ensureInitialized();
     if (!/^\d{17,20}$/.test(String(guildId || ''))) return null;
-    try { return JSON.parse(fs.readFileSync(ensureInside(path.join(dirs.snapshots, String(guildId) + '.json')), 'utf8')); } catch { return null; }
+    try { return JSON.parse(fs.readFileSync(ensureInside(path.join(dirs.servers, String(guildId), 'Snapshots', 'latest.json')), 'utf8')); } catch { try { return JSON.parse(fs.readFileSync(ensureInside(path.join(dirs.snapshots, String(guildId) + '.json')), 'utf8')); } catch { return null; } }
   }
   function getStatus() {
     ensureInitialized();
-    return { enabled: true, root: memoryRoot, schemaVersion: 1, records: catalogue.records.length, scopes: ['core','server','user','misc'], eventFiles: listFilesBySuffix(dirs.servers, 'Events', '.jsonl'), guildArchives: fs.existsSync(dirs.servers) ? fs.readdirSync(dirs.servers).filter(name=>/^\d{17,20}$/.test(name) && fs.statSync(path.join(dirs.servers,name)).isDirectory()).length : 0, protectedCoreFiles: Object.keys(DEFAULT_CORE), cloudBackup: 'deferred', initialized: true };
+    return { enabled: true, root: memoryRoot, schemaVersion: 1, records: catalogue.records.length, scopes: ['core','server','user','misc'], eventFiles: listFilesBySuffix(dirs.servers, 'Events', '.jsonl'), guildArchives: fs.existsSync(dirs.servers) ? fs.readdirSync(dirs.servers).filter(name=>/^\d{17,20}$/.test(name) && fs.lstatSync(path.join(dirs.servers,name)).isDirectory() && !fs.lstatSync(path.join(dirs.servers,name)).isSymbolicLink()).length : 0, protectedCoreFiles: Object.keys(DEFAULT_CORE), cloudBackup: 'deferred', initialized: true };
   }
 
   ensureInitialized();
