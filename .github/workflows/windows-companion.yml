@@ -43,22 +43,10 @@ jobs:
           Copy-Item artifacts/companion/Aster.exe -Destination (Join-Path $root "Aster.exe") -Force
           npm install --omit=dev
           Copy-Item node_modules -Destination (Join-Path $root "node_modules") -Recurse -Force
-          $nodeRelease=Invoke-RestMethod https://nodejs.org/dist/index.json | Where-Object { $_.lts -and $_.version -match "^v22\." } | Select-Object -First 1
-          if(!$nodeRelease){throw "Could not resolve the current Node.js 22 LTS release."}
-          $zipName="node-$($nodeRelease.version)-win-x64.zip"
-          $archive=Join-Path $env:TEMP $zipName
-          $releaseUrl="https://nodejs.org/dist/$($nodeRelease.version)"
-          Invoke-WebRequest "$releaseUrl/$zipName" -OutFile $archive
-          $sums=Invoke-WebRequest "$releaseUrl/SHASUMS256.txt"
-          $sumLine=$sums.Content -split "`n" | Where-Object { $_ -match "\s+$([regex]::Escape($zipName))\s*$" } | Select-Object -First 1
-          if(!$sumLine){throw "Node.js archive checksum is missing."}
-          $expected=($sumLine -split "\s+")[0].ToLowerInvariant()
-          $actual=(Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-          if($actual -ne $expected){throw "Node.js archive checksum verification failed."}
-          $runtimeTemp=Join-Path $env:TEMP ("aster-node-"+[guid]::NewGuid().ToString("N"))
-          Expand-Archive -Path $archive -DestinationPath $runtimeTemp -Force
-          Copy-Item (Join-Path $runtimeTemp ("node-"+$nodeRelease.version+"-win-x64\*")) -Destination (Join-Path $root "runtime") -Recurse -Force
-          Remove-Item $runtimeTemp,$archive -Recurse -Force
+          $nodePath=(Get-Command node.exe -ErrorAction Stop).Source
+          $nodeHome=Split-Path $nodePath -Parent
+          Copy-Item (Join-Path $nodeHome "*") -Destination (Join-Path $root "runtime") -Recurse -Force
+          if(!(Test-Path (Join-Path $root "runtime/npm.cmd"))){throw "The packaged Node.js runtime is missing npm.cmd."}
           Compress-Archive -Path (Join-Path $root "*") -DestinationPath artifacts/Aster-Windows-x64.zip -CompressionLevel Optimal
       - uses: actions/upload-artifact@v6
         with:
