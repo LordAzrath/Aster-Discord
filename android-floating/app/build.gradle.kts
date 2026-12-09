@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.1.7: Windows Companion tray support
+// 1.1.8: API and MCP hardening
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 31
-        versionName = "1.1.7"
+        versionCode = 32
+        versionName = "1.1.8"
     }
 
     signingConfigs {
