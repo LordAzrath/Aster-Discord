@@ -240,6 +240,40 @@ function startApiServer({
     };
   }
 
+
+  async function channelDetails(guildId, channelId) {
+    if (!config.allowedGuildIds.includes(guildId)) return null;
+    const channel = await client.channels.fetch(channelId);
+    if (!channel || channel.guildId !== guildId || !channel.permissionsFor(client.user)?.has('ViewChannel')) return null;
+    const permissions = channel.permissionsFor(client.user);
+    return {
+      id: channel.id, guildId, name: channel.name || null, type: channel.type,
+      topic: channel.topic || null, parentId: channel.parentId || null,
+      position: channel.position ?? null, nsfw: Boolean(channel.nsfw),
+      rateLimitPerUser: channel.rateLimitPerUser || 0,
+      bitrate: channel.bitrate || null, userLimit: channel.userLimit || null,
+      isThread: Boolean(channel.isThread?.()), isTextBased: Boolean(channel.isTextBased?.()),
+      isVoiceBased: Boolean(channel.isVoiceBased?.()),
+      permissions: permissions?.toArray?.() || [],
+      permissionOverwrites: valuesOf(channel.permissionOverwrites?.cache).map((overwrite) => ({
+        id: overwrite.id, type: overwrite.type,
+        allow: overwrite.allow?.toArray?.() || [], deny: overwrite.deny?.toArray?.() || []
+      }))
+    };
+  }
+
+  async function singleChannelMessage(guildId, channelId, messageId) {
+    if (!config.allowedGuildIds.includes(guildId)) return null;
+    const channel = await client.channels.fetch(channelId);
+    if (!channel || channel.guildId !== guildId || !channel.messages) return null;
+    const permissions = channel.permissionsFor(client.user);
+    if (!permissions?.has('ViewChannel') || !permissions?.has('ReadMessageHistory')) {
+      throw new Error('Aster needs View Channel and Read Message History to fetch messages.');
+    }
+    const message = await channel.messages.fetch(messageId);
+    return serializeMessage(message);
+  }
+
   async function channelMessages(guildId, channelId, limit = 25) {
     if (!config.allowedGuildIds.includes(guildId)) return null;
     const channel = await client.channels.fetch(channelId);
@@ -409,6 +443,27 @@ function startApiServer({
       if (req.method === 'GET' && explorerMatch) {
         const result = await guildExplorer(explorerMatch[1]);
         return result ? send(res, 200, result) : send(res, 404, { error: 'Guild is not allowlisted.' });
+      }
+
+      const emojiMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/emojis$/);
+      if (req.method === 'GET' && emojiMatch) {
+        const explorer = await guildExplorer(emojiMatch[1]);
+        return explorer ? send(res, 200, { guildId: emojiMatch[1], emojis: explorer.emojis }) : send(res, 404, { error: 'Guild is not allowlisted.' });
+      }
+      const stickerMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/stickers$/);
+      if (req.method === 'GET' && stickerMatch) {
+        const explorer = await guildExplorer(stickerMatch[1]);
+        return explorer ? send(res, 200, { guildId: stickerMatch[1], stickers: explorer.stickers }) : send(res, 404, { error: 'Guild is not allowlisted.' });
+      }
+      const channelDetailMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/channels\\/([0-9]{17,20})$/);
+      if (req.method === 'GET' && channelDetailMatch) {
+        const result = await channelDetails(channelDetailMatch[1], channelDetailMatch[2]);
+        return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested allowlisted guild or is not visible to Aster.' });
+      }
+      const singleMessageMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/channels\\/([0-9]{17,20})\\/messages\\/([0-9]{17,20})$/);
+      if (req.method === 'GET' && singleMessageMatch) {
+        const result = await singleChannelMessage(singleMessageMatch[1], singleMessageMatch[2], singleMessageMatch[3]);
+        return result ? send(res, 200, result) : send(res, 404, { error: 'Message is not in the requested allowlisted guild/channel.' });
       }
       const messagesMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/channels\\/([0-9]{17,20})\\/messages$/);
       if (req.method === 'GET' && messagesMatch) {
