@@ -95,6 +95,10 @@ function validateAction(type, input) {
     requireId('channelId'); requireId('messageId'); requireContent();
   } else if (type === 'delete_own_message') {
     requireId('channelId'); requireId('messageId');
+  } else if (type === 'add_reaction') {
+    requireId('channelId'); requireId('messageId');
+    if (typeof data.emoji !== 'string' || !data.emoji.trim() || data.emoji.length > 100) throw new Error('emoji must contain 1–100 characters.');
+    data.emoji = data.emoji.trim();
   } else {
     throw new Error('Unsupported action type.');
   }
@@ -108,7 +112,8 @@ function describe(type, data) {
     create_thread: 'Create thread',
     create_forum_post: 'Create forum post',
     edit_own_message: 'Edit Aster message',
-    delete_own_message: 'Delete Aster message',\n    add_reaction: 'Add reaction'
+    delete_own_message: 'Delete Aster message',
+    add_reaction: 'Add reaction'
   };
   return {
     title: labels[type],
@@ -230,7 +235,8 @@ function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = ()
       else if (action.type === 'create_thread') result = await discordService.createThread({ channelId: action.data.channelId, name: action.data.name, content: action.data.content });
       else if (action.type === 'create_forum_post') result = await discordService.createForumPost({ channelId: action.data.channelId, name: action.data.name, content: action.data.content });
       else if (action.type === 'edit_own_message') result = await discordService.editOwnMessage({ channelId: action.data.channelId, messageId: action.data.messageId, content: action.data.content });
-      else if (action.type === 'delete_own_message') result = await discordService.deleteOwnMessage({ channelId: action.data.channelId, messageId: action.data.messageId });\n      else if (action.type === 'add_reaction') result = await discordService.addReaction({ channelId: action.data.channelId, messageId: action.data.messageId, emoji: action.data.emoji });
+      else if (action.type === 'delete_own_message') result = await discordService.deleteOwnMessage({ channelId: action.data.channelId, messageId: action.data.messageId });
+      else if (action.type === 'add_reaction') result = await discordService.addReaction({ channelId: action.data.channelId, messageId: action.data.messageId, emoji: action.data.emoji });
       action.status = 'completed';
       record({ id: action.id, client: action.client, actor, type: action.type, status: 'completed', targetId: action.targetId });
       return { id: action.id, status: action.status, result: result && { id: result.id || result.messageId || result.threadId || null } };
