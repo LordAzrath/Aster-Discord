@@ -89,11 +89,11 @@ if [ -z "$APK" ]; then
   echo "[2/4] No reusable build found. Starting a new signed build..."
   # Give this dispatch a unique visible run name so we never accidentally
   # watch an older push/dispatch run on the same branch.
-  REQUEST_ID="$(date -u +%Y%m%dT%H%M%SZ)-$-${RANDOM}"
+  REQUEST_ID="$(date -u +%Y%m%dT%H%M%SZ)-${RANDOM}-${RANDOM}"
   gh workflow run "$WORKFLOW" --repo "$REPO" --ref main --field "request_id=$REQUEST_ID"
   RUN_ID=""
   for _ in $(seq 1 60); do
-    RUN_ID="$(gh run list --repo "$REPO" --workflow "$WORKFLOW" --branch main --event workflow_dispatch --limit 20 --json databaseId,displayTitle --jq --arg request_id "$REQUEST_ID" '[.[] | select((.displayTitle // "") | contains($request_id))] | first | .databaseId // empty' 2>/dev/null || true)"
+    RUN_ID="$(gh run list --repo "$REPO" --workflow "$WORKFLOW" --branch main --event workflow_dispatch --limit 20 --json databaseId,displayTitle --jq "[.[] | select((.displayTitle // \"\") | contains(\"$REQUEST_ID\"))] | first | .databaseId // empty" 2>/dev/null || true)"
     [ -n "$RUN_ID" ] && break
     sleep 2
   done
