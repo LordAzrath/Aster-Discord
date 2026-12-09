@@ -23,15 +23,17 @@ test('agent runtime cannot be enabled without authenticated owner authority', ()
   assert.throws(() => runtime.setEnabled(true), /authenticated configured owner/);
   assert.throws(() => runtime.setEnabled(true, { actorId: '22345678901234567' }), /authenticated configured owner/);
   assert.equal(runtime.setEnabled(true, { actorId: OWNER }).enabled, true);
+  assert.equal(runtime.getStatus().modelCallsEnabled, false);
 });
 
 test('enabled runtime calls only the selected registered adapter and bounds output', async () => {
   let received = null;
   const runtime = createAgentRuntime({
-    enabled: true, maxOutputChars: 4,
+    maxOutputChars: 4, ownerUserIds: [OWNER],
     contextAssembler: { assemble: () => ({ systemInstructions: 'core', memoryGroups: [], conversation: [], relevantHistory: [], scope: {}, query: 'hello', trustBoundary: 'untrusted' }) },
     router: { select: () => ({ providerId: 'free-provider', modelId: 'free-model', model: { id: 'free-model' }, adapter: { async generate(input) { received = input; return { text: 'response' }; } } }) }
   });
+  runtime.setEnabled(true, { actorId: OWNER });
   const result = await runtime.respond({ message: 'hello' });
   assert.equal(result.text, 'resp');
   assert.equal(result.provider, 'free-provider');
