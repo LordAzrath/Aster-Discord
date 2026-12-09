@@ -63,6 +63,9 @@ test('backup script verifies archives and excludes recursive backup contents and
   assert.ok(backup.includes('tar -tzf "$TEMP_ARCHIVE"'));
   assert.ok(backup.includes("--exclude='./Aster Back Up'"));
   assert.ok(backup.includes("--exclude='./Aster-Backups'"));
+  assert.ok(backup.includes('BACKUP_DIR="$STORAGE_ROOT/Aster/Aster-Backups"'));
+  assert.ok(backup.includes('Shared internal storage is not available to Termux.'));
+  assert.ok(backup.includes('termux-setup-storage'));
   assert.ok(backup.includes("--exclude='./node_modules'"));
   assert.ok(backup.includes("--exclude='./.git'"));
   assert.ok(backup.includes('chmod 600 "$ARCHIVE"'));
