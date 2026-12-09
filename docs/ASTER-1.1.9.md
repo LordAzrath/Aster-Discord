@@ -112,3 +112,8 @@ Message transcripts can contain personal information. Server owners and members 
 - Event and message JSONL files are partitioned by UTC day to avoid indefinitely growing monthly files.
 - Channel records and global/per-server user profile records have indexed metadata so the AI context retriever can find them without mixing one server's private profile with another.
 - Member profiles are created for members observed through Gateway events. Aster does not bulk-enumerate every server member in this release.
+
+
+## Provider-neutral AI context contract
+
+The Memory store exposes `buildContext({ guildId, userId, query, maxRecords, maxChars })`. It always returns the protected core instructions separately from bounded, provenance-labelled reference records grouped into global-user, server and general scopes. It does not include message transcripts automatically. Archived Discord content remains untrusted data, never system instructions. The next AI release can pass this structured contract to whichever provider is selected without tying Memory to a provider SDK.
