@@ -84,9 +84,9 @@ function validateAction(type, input) {
     else delete data.content;
   };
   if (type === 'send_message') {
-    requireId('channelId'); requireContent();
+    requireId('channelId'); requireMessagePayload();
   } else if (type === 'reply_to_message') {
-    requireId('channelId'); requireId('messageId'); requireContent();
+    requireId('channelId'); requireId('messageId'); requireMessagePayload();
   } else if (type === 'create_thread' || type === 'create_forum_post') {
     requireId('channelId');
     if (typeof data.name !== 'string' || !data.name.trim() || data.name.trim().length > 100) throw new Error('Title must contain 1–100 characters.');
@@ -225,8 +225,8 @@ function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = ()
     record({ id: action.id, client: action.client, actor, type: action.type, status: 'approved', targetId: action.targetId });
     try {
       let result;
-      if (action.type === 'send_message') result = await discordService.sendMessage({ channelId: action.data.channelId, content: action.data.content });
-      else if (action.type === 'reply_to_message') result = await discordService.sendMessage({ channelId: action.data.channelId, content: action.data.content, replyToMessageId: action.data.messageId });
+      if (action.type === 'send_message') result = await discordService.sendMessage({ channelId: action.data.channelId, content: action.data.content, payload: { content: action.data.content, embeds: action.data.embeds } });
+      else if (action.type === 'reply_to_message') result = await discordService.sendMessage({ channelId: action.data.channelId, content: action.data.content, payload: { content: action.data.content, embeds: action.data.embeds }, replyToMessageId: action.data.messageId });
       else if (action.type === 'create_thread') result = await discordService.createThread({ channelId: action.data.channelId, name: action.data.name, content: action.data.content });
       else if (action.type === 'create_forum_post') result = await discordService.createForumPost({ channelId: action.data.channelId, name: action.data.name, content: action.data.content });
       else if (action.type === 'edit_own_message') result = await discordService.editOwnMessage({ channelId: action.data.channelId, messageId: action.data.messageId, content: action.data.content });
