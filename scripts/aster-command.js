@@ -150,4 +150,6 @@ function main() {
   }
 }
 
-process.exitCode = main();
+if (require.main === module) process.exitCode = main();
+
+module.exports = { resolve, registry };
