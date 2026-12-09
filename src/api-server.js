@@ -10,7 +10,7 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, agentRuntime = null, agentConversationStore = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -421,7 +421,8 @@ function startApiServer({
 
     if (!url.pathname.startsWith('/api/v1/')) return send(res, 404, { error: 'Not found.' });
     const isWrite = ['POST', 'PATCH', 'DELETE'].includes(req.method);
-    const requiredScope = url.pathname.includes('/approve') ? 'approve'
+    const isAgentChat = req.method === 'POST' && url.pathname === '/api/v1/agent/chat';
+    const requiredScope = isAgentChat ? 'read' : url.pathname.includes('/approve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
         : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' ? 'review'
           : isWrite ? 'propose' : 'read';
@@ -434,6 +435,56 @@ function startApiServer({
     }
 
     try {
+      if (req.method === 'GET' && url.pathname === '/api/v1/agent/status') {
+        return send(res, 200, {
+          runtime: agentRuntime?.getStatus?.() || { enabled: false, mode: 'unavailable', modelCallsEnabled: false },
+          conversations: agentConversationStore?.getStatus?.() || { available: false }
+        });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/v1/agent/chat') {
+        if (!agentRuntime || !agentConversationStore) return send(res, 503, { error: 'The local agent runtime is unavailable.' });
+        if (!/^companion(?:Windows)?$/i.test(clientName)) return send(res, 403, { error: 'Agent chat is available only to an authenticated Aster Companion.' });
+        const ownerId = String(config.ownerUserIds?.[0] || '');
+        if (!/^\\d{17,20}$/.test(ownerId) || !config.authorisedUserIds?.includes(ownerId)) {
+          return send(res, 403, { error: 'A configured, authorised Aster owner is required for Companion chat.' });
+        }
+        const body = await readBody(req);
+        const message = String(body.message || '').trim().slice(0, 12000);
+        if (!message) return send(res, 400, { error: 'message is required.' });
+        const guildId = body.guildId == null || body.guildId === '' ? null : String(body.guildId);
+        if (guildId && (!/^\\d{17,20}$/.test(guildId) || !config.allowedGuildIds.includes(guildId))) {
+          return send(res, 404, { error: 'Guild is not allowlisted.' });
+        }
+        const sessionId = String(body.sessionId || 'companion');
+        const channelId = String(body.channelId || sessionId);
+        if (!/^[A-Za-z0-9_-]{1,80}$/.test(sessionId) || !/^[A-Za-z0-9_-]{1,80}$/.test(channelId)) {
+          return send(res, 400, { error: 'Invalid Companion conversation session.' });
+        }
+        const scope = { guildId, channelId, userId: ownerId };
+        agentConversationStore.append({ ...scope, role: 'user', content: message, source: 'companion' });
+        const result = await agentRuntime.respond({
+          ...scope, message, conversation: agentConversationStore.get(scope)
+        });
+        if (result.status === 'complete' && result.text) {
+          agentConversationStore.append({ ...scope, role: 'assistant', content: result.text, source: 'agent-runtime' });
+        }
+        return send(res, 200, {
+          status: result.status,
+          reply: result.status === 'complete' ? result.text : null,
+          message: result.status === 'disabled'
+            ? 'Aster chat is connected, but its AI provider is not configured. No model request was made.'
+            : result.status === 'unavailable'
+              ? 'No approved free AI provider is available. No paid fallback will be used.'
+              : result.reason || null,
+          sessionId,
+          context: result.context ? {
+            scope: result.context.scope,
+            memoryRecords: (result.context.memoryGroups || []).reduce((count, group) => count + group.records.length, 0),
+            historyMessages: (result.context.relevantHistory || []).length,
+            budget: result.context.budget
+          } : null
+        });
+      }
       if (req.method === 'GET' && url.pathname === '/api/v1/health') {
         return send(res, 200, { ok: true, api: packageInfo.version, gatewayConnected: client.isReady(), uptimeSeconds: Math.floor(process.uptime()) });
       }

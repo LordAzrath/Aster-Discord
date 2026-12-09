@@ -201,6 +201,8 @@ function startDashboard({ client, config, discordService = createDiscordService(
         return;
       }
       if (req.method === 'POST' && url.pathname === '/api/agent/chat') {
+        if (!validOrigin(req)) { sendJson(res, 403, { error: 'Cross-origin agent chat requests are not allowed.' }); return; }
+        if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) { sendJson(res, 415, { error: 'Agent chat requests must use application/json.' }); return; }
         if (!rateLimit(req, res)) return;
         readBody(req).then(async body => {
           const message = String(body.message || '').trim().slice(0, 12000);
@@ -228,6 +230,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
         return;
       }
       if (req.method === 'POST' && url.pathname === '/api/agent/clear') {
+        if (!validOrigin(req)) { sendJson(res, 403, { error: 'Cross-origin agent chat requests are not allowed.' }); return; }
         agentConversationStore.clear({ userId: ownerId, channelId: 'companion' });
         sendJson(res, 200, { cleared: true });
         return;

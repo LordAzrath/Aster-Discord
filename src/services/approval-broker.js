@@ -1,6 +1,8 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const SNOWFLAKE = /^\d{17,20}$/;
 const MAX_PENDING = 100;
@@ -128,32 +130,93 @@ function describe(type, data) {
   };
 }
 
-function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = () => Date.now() } = {}) {
+function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = () => Date.now(), storagePath = null } = {}) {
   if (!discordService) throw new TypeError('discordService is required.');
   const pending = new Map();
   const idempotency = new Map();
   const destinationLimits = new Map();
   const audit = [];
+  const stateFile = storagePath ? path.resolve(storagePath) : null;
+
+  function persist() {
+    if (!stateFile) return;
+    fs.mkdirSync(path.dirname(stateFile), { recursive: true, mode: 0o700 });
+    if (fs.existsSync(stateFile) && fs.lstatSync(stateFile).isSymbolicLink()) throw new Error('Approval state cannot be a symbolic link.');
+    const value = {
+      schemaVersion: 1,
+      pending: [...pending.values()].filter(action => action.status === 'pending' || action.status === 'executing').map(action => ({
+        id: action.id, client: action.client, type: action.type, idempotencyKey: action.idempotencyKey,
+        fingerprint: action.fingerprint, data: action.data, status: action.status,
+        createdAtMs: action.createdAtMs, expiresAtMs: action.expiresAtMs
+      })),
+      audit: audit.slice(-250)
+    };
+    const temporary = stateFile + '.' + crypto.randomBytes(6).toString('hex') + '.tmp';
+    fs.writeFileSync(temporary, JSON.stringify(value, null, 2) + '\n', { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    try { fs.renameSync(temporary, stateFile); }
+    catch (error) { try { fs.unlinkSync(temporary); } catch {} throw error; }
+    if (process.platform !== 'win32') fs.chmodSync(stateFile, 0o600);
+  }
 
   function record(entry) {
     audit.push({ ...entry, at: new Date(now()).toISOString() });
     if (audit.length > 250) audit.shift();
+    persist();
+  }
+
+  function restore() {
+    if (!stateFile || !fs.existsSync(stateFile)) return;
+    if (fs.lstatSync(stateFile).isSymbolicLink() || !fs.statSync(stateFile).isFile()) throw new Error('Approval state must be a regular file.');
+    let saved;
+    try { saved = JSON.parse(fs.readFileSync(stateFile, 'utf8')); }
+    catch { throw new Error('Approval state file is invalid JSON; it was not overwritten.'); }
+    if (!saved || saved.schemaVersion !== 1 || !Array.isArray(saved.pending) || !Array.isArray(saved.audit)) {
+      throw new Error('Approval state file has an unsupported format; it was not overwritten.');
+    }
+    audit.push(...saved.audit.filter(item => item && typeof item === 'object').slice(-250));
+    for (const item of saved.pending.slice(0, MAX_PENDING)) {
+      if (!item || !/^[a-f0-9-]{36}$/i.test(String(item.id || '')) || !Number.isFinite(item.createdAtMs) || !Number.isFinite(item.expiresAtMs)) continue;
+      let data;
+      try { data = validateAction(item.type, item.data); } catch { continue; }
+      if (item.status === 'executing') {
+        audit.push({ id: item.id, client: String(item.client || 'unknown').slice(0, 80), type: item.type, status: 'interrupted-on-restart', at: new Date(now()).toISOString() });
+        continue;
+      }
+      if (item.status !== 'pending' || item.expiresAtMs <= now()) continue;
+      const details = describe(item.type, data);
+      const action = {
+        id: item.id, client: String(item.client || 'unknown').slice(0, 80),
+        type: item.type, idempotencyKey: String(item.idempotencyKey || ''),
+        fingerprint: crypto.createHash('sha256').update(item.type + ':' + JSON.stringify(data)).digest('hex'), data: Object.freeze(data),
+        title: details.title, targetId: details.targetId, targetName: details.targetName,
+        preview: details.preview, status: 'pending',
+        createdAtMs: item.createdAtMs, expiresAtMs: item.expiresAtMs
+      };
+      pending.set(action.id, action);
+      if (action.idempotencyKey) idempotency.set(action.client + ':' + action.idempotencyKey, action.id);
+    }
+    if (audit.length > 250) audit.splice(0, audit.length - 250);
+    persist();
   }
 
   function expire() {
     const current = now();
+    let changed = false;
     for (const [id, action] of pending) {
       if (action.status === 'pending' && action.expiresAtMs <= current) {
         action.status = 'expired';
         record({ id, client: action.client, type: action.type, status: 'expired' });
+        changed = true;
       }
     }
     for (const [id, action] of pending) {
       if (action.status !== 'pending' && current - action.createdAtMs > ttlMs * 2) {
         pending.delete(id);
         if (action.idempotencyKey) idempotency.delete(action.client + ':' + action.idempotencyKey);
+        changed = true;
       }
     }
+    if (changed) persist();
   }
 
   function propose({ client = 'unknown', type, input, idempotencyKey = '' }) {
@@ -261,6 +324,7 @@ function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = ()
     return { id: action.id, status: action.status };
   }
 
+  restore();
   return Object.freeze({ propose, listPending, approve, reject, getAudit: () => audit.map((item) => ({ ...item })) });
 }
 
