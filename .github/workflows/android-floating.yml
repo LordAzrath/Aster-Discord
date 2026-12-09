@@ -76,7 +76,7 @@ jobs:
         run: gradle --no-daemon :app:assembleRelease
 
       - name: Upload signed APK
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: aster-companion-app
           path: android-floating/app/build/outputs/apk/release/app-release.apk
