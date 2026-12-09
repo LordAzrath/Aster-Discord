@@ -126,6 +126,19 @@ test('Aster prefix enters the project before dispatch and Aster alone opens the 
   assert.match(shortcuts, /aster\(\) \{ Aster "\$@"\; \}/);
 });
 
+test('generated aliases do not shadow critical Bash builtins', () => {
+  const home = createInstalledShell();
+  try {
+    const result = spawnSync('bash', ['--noprofile', '--norc', '-c',
+      'source "$HOME/.bashrc"; printf "%s %s %s %s %s\\n" "$(type -t command)" "$(type -t test)" "$(type -t history)" "$(type -t help)" "$(type -t enable)"'
+    ], { encoding: 'utf8', env: { ...process.env, HOME: home } });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), 'builtin builtin builtin builtin builtin');
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('Termux Widget has one prefix-free entry per action and no duplicate App Update entry', () => {
   const labels = ['"Backup"', '"Update"', '"Update App"', '"Run"', '"Start"', '"Stop"', '"Restart"', '"Status"', '"Logs"', '"Dashboard"', '"Diagnose"', '"Health Checkup"', '"Check"', '"Maintenance"', '"Shortcuts"', '"App Setup"', '"Companion Setup"', '"Boot Setup"', '"Notifications Test"', '"Notifications Setup"', '"Memory Status"'];
   for (const label of labels) assert.ok(shortcuts.includes('write_shortcut ' + label), 'missing Widget entry: ' + label);
