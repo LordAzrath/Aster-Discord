@@ -12,8 +12,8 @@ Aster creates a private \`Memory/\` directory beside the application source on b
 - \`Servers/<guild-id>/\` — server index, channel reference files and server-scoped curated records.
 - \`Users/<user-id>/\` — global user-scoped curated records.
 - \`Misc/\` — miscellaneous curated records.
-- \`Archive/Events/YYYY-MM.jsonl\` — append-only observed server events.
-- \`Archive/Messages/<guild-id>/YYYY-MM.jsonl\` — message creation/edit revisions and deletion markers.
+- \`Servers/<guild-id>/Archive/Events/YYYY-MM.jsonl\` — append-only observed server events.
+- \`Servers/<guild-id>/Archive/Messages/YYYY-MM.jsonl\` — message creation/edit revisions and deletion markers.
 - \`Archive/Snapshots/<guild-id>.json\` — latest server structure snapshot.
 - \`Archive/Revisions/<record-id>/\` — prior Markdown revisions of curated records.
 - \`catalogue.json\` — rebuildable record catalogue.

@@ -235,11 +235,11 @@ client.on(Events.MessageReactionRemoveEmoji, reaction => {
 });
 client.on(Events.MessagePollVoteAdd, (pollAnswer, user) => {
   const message = pollAnswer.poll?.message;
-  if (message?.guild && config.allowedGuildIds.includes(message.guild.id)) memoryStore.appendEvent('message.poll-vote-added', { messageId: message.id, channelId: message.channelId, userId: user.id, answerId: pollAnswer.id }, { guildId: message.guild.id });
+  if (message?.guild && config.allowedGuildIds.includes(message.guild.id)) memoryStore.appendEvent('message.poll-vote-added', { messageId: message.id, channelId: message.channelId, userId: String(user?.id || user || ''), answerId: pollAnswer.id }, { guildId: message.guild.id });
 });
 client.on(Events.MessagePollVoteRemove, (pollAnswer, user) => {
   const message = pollAnswer.poll?.message;
-  if (message?.guild && config.allowedGuildIds.includes(message.guild.id)) memoryStore.appendEvent('message.poll-vote-removed', { messageId: message.id, channelId: message.channelId, userId: user.id, answerId: pollAnswer.id }, { guildId: message.guild.id });
+  if (message?.guild && config.allowedGuildIds.includes(message.guild.id)) memoryStore.appendEvent('message.poll-vote-removed', { messageId: message.id, channelId: message.channelId, userId: String(user?.id || user || ''), answerId: pollAnswer.id }, { guildId: message.guild.id });
 });
 client.on(Events.GuildScheduledEventUserAdd, (event, user) => archiveGuildEvent('scheduled-event.user-added', event.guild, { eventId: event.id, userId: user.id }));
 client.on(Events.GuildScheduledEventUserRemove, (event, user) => archiveGuildEvent('scheduled-event.user-removed', event.guild, { eventId: event.id, userId: user.id }));

@@ -32,6 +32,16 @@ function appendJsonl(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   fs.appendFileSync(file, JSON.stringify(value) + '\n', { encoding: 'utf8', mode: 0o600 });
 }
+function listFilesBySuffix(root, folderName, suffix) {
+  if (!fs.existsSync(root)) return 0;
+  let count = 0;
+  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !/^\d{17,20}$/.test(entry.name)) continue;
+    const dir = path.join(root, entry.name, 'Archive', folderName);
+    if (fs.existsSync(dir)) count += fs.readdirSync(dir).filter(name => name.endsWith(suffix) && !fs.lstatSync(path.join(dir,name)).isSymbolicLink()).length;
+  }
+  return count;
+}
 function readJsonl(file) {
   if (!fs.existsSync(file)) return [];
   return fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).flatMap(line => {
@@ -82,6 +92,14 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
   function ensureInside(file) {
     const resolved = path.resolve(file);
     if (resolved !== memoryRoot && !within(memoryRoot, resolved)) throw new Error('Memory path escaped the configured Memory directory.');
+    if (fs.existsSync(memoryRoot) && fs.lstatSync(memoryRoot).isSymbolicLink()) throw new Error('Memory root cannot be a symbolic link.');
+    const relative = path.relative(memoryRoot, resolved);
+    let cursor = memoryRoot;
+    for (const segment of relative.split(path.sep).slice(0, -1)) {
+      cursor = path.join(cursor, segment);
+      if (fs.existsSync(cursor) && fs.lstatSync(cursor).isSymbolicLink()) throw new Error('Memory paths cannot traverse symbolic links.');
+    }
+    if (fs.existsSync(resolved) && fs.lstatSync(resolved).isSymbolicLink()) throw new Error('Memory files cannot be symbolic links.');
     return resolved;
   }
   function loadCatalogue() {
@@ -106,7 +124,9 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
   function ensureInitialized() {
     if (initialized) return;
     fs.mkdirSync(memoryRoot, { recursive: true, mode: 0o700 });
-    for (const dir of Object.values(dirs)) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (fs.lstatSync(memoryRoot).isSymbolicLink()) throw new Error('Memory root cannot be a symbolic link.');
+    for (const dir of Object.values(dirs)) { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); if (fs.lstatSync(dir).isSymbolicLink()) throw new Error('Memory directories cannot be symbolic links.'); }
+    if (process.platform !== 'win32') { fs.chmodSync(memoryRoot, 0o700); for (const dir of Object.values(dirs)) fs.chmodSync(dir, 0o700); }
     for (const [name, body] of Object.entries(DEFAULT_CORE)) {
       const file = path.join(dirs.core, name);
       if (!fs.existsSync(file)) atomicWrite(file, body);
@@ -147,7 +167,8 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
     ensureInitialized();
     const stamp = now().toISOString();
     const event = { id: crypto.randomUUID(), type: safeSegment(type), guildId: guildId ? String(guildId) : null, source, observedAt: observedAt || stamp, recordedAt: stamp, payload: jsonSafe(payload) };
-    appendJsonl(path.join(dirs.events, dateBucket(stamp) + '.jsonl'), event);
+    const eventDir = guildId ? path.join(dirs.servers, safeId(guildId), 'Archive', 'Events') : dirs.events;
+    appendJsonl(ensureInside(path.join(eventDir, dateBucket(stamp) + '.jsonl')), event);
     return event;
   }
   function captureMessage(message, action = 'create') {
@@ -169,7 +190,7 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
       reference: message.reference ? { messageId: message.reference.messageId || null, channelId: message.reference.channelId || null } : null,
       recordedAt: stamp
     };
-    appendJsonl(path.join(dirs.messages, guildId, dateBucket(stamp) + '.jsonl'), record);
+    appendJsonl(ensureInside(path.join(dirs.servers, safeId(guildId), 'Archive', 'Messages', dateBucket(stamp) + '.jsonl')), record);
     return record;
   }
   function captureDeletion({ guildId, channelId, messageId, bulk = false }) {
@@ -177,23 +198,23 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
     if (!/^\d{17,20}$/.test(String(guildId || '')) || !/^\d{17,20}$/.test(String(channelId || '')) || !/^\d{17,20}$/.test(String(messageId || ''))) return null;
     const stamp = now().toISOString();
     const record = { id: crypto.randomUUID(), action: bulk ? 'bulk-delete' : 'delete', guildId: String(guildId), channelId: String(channelId), messageId: String(messageId), recordedAt: stamp, contentIncludedInDeleteEvent: false };
-    appendJsonl(path.join(dirs.messages, String(guildId), dateBucket(stamp) + '.jsonl'), record);
+    appendJsonl(ensureInside(path.join(dirs.servers, safeId(guildId), 'Archive', 'Messages', dateBucket(stamp) + '.jsonl')), record);
     return record;
   }
   function captureMember(member, action = 'observed') {
     ensureInitialized();
     const guildId = String(member.guild?.id || '');
     const userId = String(member.id || member.user?.id || '');
-    if (!/^\\d{17,20}$/.test(guildId) || !/^\\d{17,20}$/.test(userId)) return null;
+    if (!/^\d{17,20}$/.test(guildId) || !/^\d{17,20}$/.test(userId)) return null;
     const user = member.user || {};
     const stamp = now().toISOString();
     const globalDir = path.join(dirs.users, userId);
     const serverDir = path.join(dirs.servers, guildId, 'Users');
     fs.mkdirSync(globalDir, { recursive: true, mode: 0o700 });
     fs.mkdirSync(serverDir, { recursive: true, mode: 0o700 });
-    const profile = path.join(globalDir, 'profile.md');
+    const profile = ensureInside(path.join(globalDir, 'profile.md'));
     if (!fs.existsSync(profile)) atomicWrite(profile, '# ' + String(user.globalName || user.username || userId).replace(/[\\r\\n]/g, ' ').slice(0, 120) + '\\n\\n- Discord user ID: ' + userId + '\\n- First observed: ' + stamp + '\\n- Username at first observation: ' + String(user.username || 'unknown').replace(/[\\r\\n]/g, ' ').slice(0, 100) + '\\n\\nThis is a factual identity index. Aster has not inferred personality, occupation or other personal attributes.\\n');
-    const serverProfile = path.join(serverDir, userId + '.md');
+    const serverProfile = ensureInside(path.join(serverDir, userId + '.md'));
     const serverBody = '# ' + String(member.displayName || user.globalName || user.username || userId).replace(/[\\r\\n]/g, ' ').slice(0, 120) + '\\n\\n- User ID: ' + userId + '\\n- Server ID: ' + guildId + '\\n- Current nickname: ' + String(member.nickname || 'None').replace(/[\\r\\n]/g, ' ').slice(0, 100) + '\\n- Current role IDs: ' + [...(member.roles?.cache?.keys?.() || [])].join(', ') + '\\n- Last observed: ' + stamp + '\\n';
     atomicWrite(serverProfile, serverBody);
     return { guildId, userId, action, recordedAt: stamp };
@@ -205,26 +226,29 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
     const channels = Array.from(guild.channels?.cache?.values?.() || []).map(channel => ({
       id: channel.id, name: channel.name || null, type: channel.type, parentId: channel.parentId || null,
       topic: channel.topic || null, position: channel.position ?? null, nsfw: Boolean(channel.nsfw),
-      rateLimitPerUser: channel.rateLimitPerUser || 0
+      rateLimitPerUser: channel.rateLimitPerUser || 0,
+      permissionOverwrites: Array.from(channel.permissionOverwrites?.cache?.values?.() || []).map(item => ({ id: item.id, type: item.type, allow: item.allow.bitfield.toString(), deny: item.deny.bitfield.toString() })).sort((a,b)=>a.id.localeCompare(b.id))
     })).sort((a,b)=>a.id.localeCompare(b.id));
     const roles = Array.from(guild.roles?.cache?.values?.() || []).map(role => ({
       id: role.id, name: role.name, color: role.hexColor || null, position: role.position, hoist: Boolean(role.hoist),
-      mentionable: Boolean(role.mentionable), permissions: role.permissions?.bitfield?.toString?.() || '0'
+      mentionable: Boolean(role.mentionable), managed: Boolean(role.managed), permissions: role.permissions?.bitfield?.toString?.() || '0'
     })).sort((a,b)=>a.id.localeCompare(b.id));
     const emojis = Array.from(guild.emojis?.cache?.values?.() || []).map(item => ({ id: item.id, name: item.name || null, animated: Boolean(item.animated), managed: Boolean(item.managed) })).sort((a,b)=>a.id.localeCompare(b.id));
     const stickers = Array.from(guild.stickers?.cache?.values?.() || []).map(item => ({ id: item.id, name: item.name || null, description: item.description || null, tags: item.tags || null, format: item.format ?? null })).sort((a,b)=>a.id.localeCompare(b.id));
-    const snapshot = { schemaVersion: 1, guildId, guild: { id: guild.id, name: guild.name, description: guild.description || null, ownerId: guild.ownerId || null, verificationLevel: guild.verificationLevel ?? null, explicitContentFilter: guild.explicitContentFilter ?? null, defaultMessageNotifications: guild.defaultMessageNotifications ?? null, preferredLocale: guild.preferredLocale || null, premiumTier: guild.premiumTier ?? null }, channels, roles, emojis, stickers, memberCoverage: 'gateway-events-only; no bulk member enumeration', capturedAt: stamp, reason };
+    const snapshot = { schemaVersion: 1, guildId, guild: { id: guild.id, name: guild.name, description: guild.description || null, ownerId: guild.ownerId || null, verificationLevel: guild.verificationLevel ?? null, explicitContentFilter: guild.explicitContentFilter ?? null, defaultMessageNotifications: guild.defaultMessageNotifications ?? null, preferredLocale: guild.preferredLocale || null, premiumTier: guild.premiumTier ?? null, memberCount: Number.isInteger(guild.memberCount) ? guild.memberCount : null, systemChannelId: guild.systemChannelId || null, rulesChannelId: guild.rulesChannelId || null, publicUpdatesChannelId: guild.publicUpdatesChannelId || null, afkChannelId: guild.afkChannelId || null, afkTimeout: guild.afkTimeout ?? null, features: [...(guild.features || [])].sort() }, channels, roles, emojis, stickers, memberCoverage: 'gateway-events-only; no bulk member enumeration', capturedAt: stamp, reason };
     const serverDir = path.join(dirs.servers, guildId);
     fs.mkdirSync(path.join(serverDir, 'Channels'), { recursive: true, mode: 0o700 });
     fs.mkdirSync(path.join(serverDir, 'Users'), { recursive: true, mode: 0o700 });
-    const serverDoc = path.join(serverDir, 'server.md');
+    fs.mkdirSync(path.join(serverDir, 'Archive', 'Events'), { recursive: true, mode: 0o700 });
+    fs.mkdirSync(path.join(serverDir, 'Archive', 'Messages'), { recursive: true, mode: 0o700 });
+    const serverDoc = ensureInside(path.join(serverDir, 'server.md'));
     if (!fs.existsSync(serverDoc)) atomicWrite(serverDoc, '# ' + String(guild.name || 'Discord server').replace(/[\\r\\n]/g, ' ').slice(0, 120) + '\n\n- Server ID: ' + guildId + '\n- First catalogued: ' + stamp + '\n- Current description: ' + String(guild.description || 'Not set').replace(/[\\r\\n]/g, ' ').slice(0, 500) + '\n\nThis folder contains Aster-curated server knowledge. High-volume events and message revisions live in Archive/.\\n');
     else {
       const prior = fs.readFileSync(serverDoc, 'utf8');
       const next = prior.replace(/^# .*$/m, '# ' + String(guild.name || 'Discord server').replace(/[\\r\\n]/g, ' ').slice(0, 120));
       if (next !== prior) atomicWrite(serverDoc, next);
     }
-    const file = path.join(dirs.snapshots, guildId + '.json');
+    const file = ensureInside(path.join(dirs.snapshots, guildId + '.json'));
     let previous = null;
     try { previous = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
     if (previous) {
@@ -316,8 +340,8 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
     const oldFile = ensureInside(path.join(memoryRoot, item.path));
     const current = readRecordByPath(oldFile);
     const next = { ...current, scope: String(destination.scope || current.scope), guildId: destination.guildId ? String(destination.guildId) : null, userId: destination.userId ? String(destination.userId) : null, updatedAt: now().toISOString(), revision: Number(current.revision || 1) + 1 };
-    if (next.scope === 'server' && !/^\\d{17,20}$/.test(next.guildId || '')) throw new Error('Server memory requires a Discord guild ID.');
-    if (next.scope === 'user' && !/^\\d{17,20}$/.test(next.userId || '')) throw new Error('User memory requires a Discord user ID.');
+    if (next.scope === 'server' && !/^\d{17,20}$/.test(next.guildId || '')) throw new Error('Server memory requires a Discord guild ID.');
+    if (next.scope === 'user' && !/^\d{17,20}$/.test(next.userId || '')) throw new Error('User memory requires a Discord user ID.');
     const newFile = recordPath(next);
     if (newFile !== oldFile && fs.existsSync(newFile)) throw new Error('A record already exists at the destination.');
     atomicWrite(path.join(dirs.revisions, safeId(id), String(current.revision || 1) + '.md'), frontmatter(current, current.body));
@@ -370,10 +394,11 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
   }
   function getEventHistory({ guildId = null, type = null, limit = 100, before = null } = {}) {
     ensureInitialized();
-    const files = fs.existsSync(dirs.events) ? fs.readdirSync(dirs.events).filter(name=>name.endsWith('.jsonl')).sort().reverse() : [];
+    const dir = guildId ? ensureInside(path.join(dirs.servers, safeId(guildId), 'Archive', 'Events')) : dirs.events;
+    const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter(name=>name.endsWith('.jsonl') && !fs.lstatSync(path.join(dir,name)).isSymbolicLink()).sort().reverse() : [];
     const results = [];
     for (const name of files) {
-      for (const event of readJsonl(path.join(dirs.events,name)).reverse()) {
+      for (const event of readJsonl(path.join(dir,name)).reverse()) {
         if (guildId && event.guildId !== String(guildId)) continue;
         if (type && event.type !== type) continue;
         if (before && event.recordedAt >= before) continue;
@@ -386,8 +411,8 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
   function getMessageHistory({ guildId, channelId = null, messageId = null, limit = 100 } = {}) {
     ensureInitialized();
     if (!/^\d{17,20}$/.test(String(guildId || ''))) return [];
-    const dir = path.join(dirs.messages, String(guildId));
-    const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter(name=>name.endsWith('.jsonl')).sort().reverse() : [];
+    const dir = ensureInside(path.join(dirs.servers, safeId(guildId), 'Archive', 'Messages'));
+    const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter(name=>name.endsWith('.jsonl') && !fs.lstatSync(path.join(dir,name)).isSymbolicLink()).sort().reverse() : [];
     const results = [];
     for (const name of files) for (const record of readJsonl(path.join(dir,name)).reverse()) {
       if (channelId && record.channelId !== String(channelId)) continue;
@@ -399,11 +424,11 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
   }
   function searchMessages({ guildId, query, channelId = null, limit = 100 } = {}) {
     ensureInitialized();
-    if (!/^\\d{17,20}$/.test(String(guildId || ''))) return [];
-    const terms = String(query || '').toLowerCase().trim().split(/\\s+/).filter(Boolean).slice(0, 20);
+    if (!/^\d{17,20}$/.test(String(guildId || ''))) return [];
+    const terms = String(query || '').toLowerCase().trim().split(/\s+/).filter(Boolean).slice(0, 20);
     if (!terms.length) return [];
-    const dir = path.join(dirs.messages, String(guildId));
-    const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter(name => name.endsWith('.jsonl')).sort().reverse() : [];
+    const dir = ensureInside(path.join(dirs.servers, safeId(guildId), 'Archive', 'Messages'));
+    const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter(name => name.endsWith('.jsonl') && !fs.lstatSync(path.join(dir,name)).isSymbolicLink()).sort().reverse() : [];
     const results = [];
     for (const name of files) for (const record of readJsonl(path.join(dir, name)).reverse()) {
       if (channelId && record.channelId !== String(channelId)) continue;
@@ -416,11 +441,11 @@ function createMemoryStore({ root = process.env.ASTER_MEMORY_DIR || path.join(__
   function getSnapshot(guildId) {
     ensureInitialized();
     if (!/^\d{17,20}$/.test(String(guildId || ''))) return null;
-    try { return JSON.parse(fs.readFileSync(path.join(dirs.snapshots, String(guildId) + '.json'), 'utf8')); } catch { return null; }
+    try { return JSON.parse(fs.readFileSync(ensureInside(path.join(dirs.snapshots, String(guildId) + '.json')), 'utf8')); } catch { return null; }
   }
   function getStatus() {
     ensureInitialized();
-    return { enabled: true, root: memoryRoot, schemaVersion: 1, records: catalogue.records.length, scopes: ['core','server','user','misc'], eventFiles: fs.existsSync(dirs.events) ? fs.readdirSync(dirs.events).filter(name=>name.endsWith('.jsonl')).length : 0, guildArchives: fs.existsSync(dirs.messages) ? fs.readdirSync(dirs.messages).filter(name=>fs.statSync(path.join(dirs.messages,name)).isDirectory()).length : 0, protectedCoreFiles: Object.keys(DEFAULT_CORE), cloudBackup: 'deferred', initialized: true };
+    return { enabled: true, root: memoryRoot, schemaVersion: 1, records: catalogue.records.length, scopes: ['core','server','user','misc'], eventFiles: listFilesBySuffix(dirs.servers, 'Events', '.jsonl'), guildArchives: fs.existsSync(dirs.servers) ? fs.readdirSync(dirs.servers).filter(name=>/^\d{17,20}$/.test(name) && fs.statSync(path.join(dirs.servers,name)).isDirectory()).length : 0, protectedCoreFiles: Object.keys(DEFAULT_CORE), cloudBackup: 'deferred', initialized: true };
   }
 
   ensureInitialized();

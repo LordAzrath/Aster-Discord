@@ -77,6 +77,8 @@ test('server events and message revisions/deletions are persisted as append-only
   assert.deepEqual(history.map(item => item.action), ['delete', 'edit', 'create']);
   assert.equal(history[1].content, 'edited version');
   assert.equal(store.getEventHistory({ guildId: GUILD })[0].type, 'channel.created');
+  assert.ok(fs.existsSync(path.join(store.dirs.servers, GUILD, 'Archive', 'Events')));
+  assert.ok(fs.existsSync(path.join(store.dirs.servers, GUILD, 'Archive', 'Messages')));
   assert.equal(store.searchMessages({ guildId: GUILD, query: 'edited version' })[0].messageId, MESSAGE);
 });
 
