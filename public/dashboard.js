@@ -64,3 +64,74 @@ document.querySelectorAll('[data-thread-action]').forEach(b=>b.addEventListener(
 
 $('loadThreads').addEventListener('click',async()=>{const channelId=$('threadParent').value;if(!channelId){notice('Choose a forum or text-channel parent first.');return;}try{const data=await api('/api/threads?channelId='+encodeURIComponent(channelId));$('threadList').innerHTML=data.threads.length?data.threads.map(t=>'<div class="item"><strong>'+esc(t.name)+'</strong><p class="muted">Thread ID: '+esc(t.id)+' · '+(t.archived?'Archived':'Active')+' · '+(t.locked?'Locked':'Open')+'</p><div class="actions"><button class="btn secondary" data-open-thread="'+esc(t.id)+'">Browse / reply</button><button class="btn secondary" data-manage-thread="'+esc(t.id)+'">Manage</button></div></div>').join(''):'<div class="empty">No active threads found.</div>';}catch(e){notice(e.message);}});
 $('threadList').addEventListener('click',e=>{const open=e.target.closest('[data-open-thread]'),manage=e.target.closest('[data-manage-thread]');if(open){const id=open.dataset.openThread;const label=open.closest('.item')?.querySelector('strong')?.textContent||'thread';for(const selectId of ['browseChannel','channel']){const sel=$(selectId);if(![...sel.options].some(o=>o.value===id))sel.add(new Option('↳ '+label+' · thread',id));sel.value=id;}$('manageThreadId').value=id;loadMessages();$('sendStatus').textContent='Thread selected as destination';$('message').focus();}if(manage)$('manageThreadId').value=manage.dataset.manageThread;});
+
+/* Aster 1.1.2: compact, task-oriented dashboard navigation. */
+(function installAsterNavigation(){
+  const layout=document.querySelector('.layout');
+  if(!layout||document.getElementById('asterNavigation'))return;
+  const mainPanels=[...layout.querySelectorAll('main > .panel')];
+  const sidePanels=[...layout.querySelectorAll('aside > .panel')];
+  const groups={
+    overview:[mainPanels[0],sidePanels[0],sidePanels[1]],
+    discord:[mainPanels[1],mainPanels[2],mainPanels[3],mainPanels[4],mainPanels[5]],
+    access:[mainPanels[6]],
+    system:[sidePanels[2],sidePanels[3],sidePanels[4],sidePanels[5]]
+  };
+  const labels={
+    overview:['Overview','Live activity and server status'],
+    discord:['Discord','Browse, inspect and manage Discord spaces'],
+    access:['Access','Owner controls and allowlists'],
+    system:['System','Health, notifications and runtime diagnostics']
+  };
+  const icons={
+    overview:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 12 12 3l9 9M5 10v10h14V10M9 20v-6h6v6"/></svg>',
+    discord:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M7 7.5c3.3-2 6.7-2 10 0l2 9c-2 1.5-3.7 2-5 2l-.8-1.5M7 7.5l-2 9c2 1.5 3.7 2 5 2l.8-1.5M8.5 13h.01M15.5 13h.01M9 16c2 1 4 1 6 0"/></svg>',
+    access:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg>',
+    system:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1"/><circle cx="12" cy="12" r="5"/></svg>'
+  };
+  const allPanels=[...mainPanels,...sidePanels];
+  const kindByPanel=new Map([
+    [mainPanels[0],'activity'],[mainPanels[6],'access'],
+    [sidePanels[0],'servers'],[sidePanels[1],'channels']
+  ]);
+  allPanels.forEach((panel,index)=>{
+    if(!panel)return;
+    panel.dataset.view=Object.keys(groups).find(key=>groups[key].includes(panel))||'system';
+    panel.dataset.panelKind=kindByPanel.get(panel)||'standard';
+  });
+  const nav=document.createElement('nav');
+  nav.id='asterNavigation';
+  nav.className='aster-navigation';
+  nav.setAttribute('aria-label','Aster dashboard sections');
+  nav.innerHTML='<span class="aster-navigation-label">ASTER / CONSOLE</span>'+Object.entries(labels).map(([key,value])=>
+    '<button type="button" class="aster-nav-button" data-aster-view="'+key+'" aria-pressed="false">'+icons[key]+'<span>'+value[0]+'</span></button>'
+  ).join('');
+  const heading=document.createElement('div');
+  heading.className='aster-view-heading';
+  heading.setAttribute('aria-live','polite');
+  heading.innerHTML='<strong>Overview</strong><span>'+labels.overview[1]+'</span>';
+  layout.parentNode.insertBefore(nav,layout);
+  layout.parentNode.insertBefore(heading,layout);
+  function activate(key){
+    if(!groups[key])return;
+    allPanels.forEach(panel=>{if(panel)panel.hidden=panel.dataset.view!==key;});
+    nav.querySelectorAll('[data-aster-view]').forEach(button=>{
+      const active=button.dataset.asterView===key;
+      button.setAttribute('aria-pressed',String(active));
+    });
+    heading.innerHTML='<strong>'+labels[key][0]+'</strong><span>'+labels[key][1]+'</span>';
+    document.body.dataset.asterView=key;
+  }
+  nav.addEventListener('click',event=>{
+    const button=event.target.closest('[data-aster-view]');
+    if(button)activate(button.dataset.asterView);
+  });
+  nav.addEventListener('keydown',event=>{
+    if(!['ArrowLeft','ArrowRight'].includes(event.key))return;
+    const buttons=[...nav.querySelectorAll('[data-aster-view]')];
+    const current=buttons.findIndex(button=>button.getAttribute('aria-pressed')==='true');
+    const next=(current+(event.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;
+    event.preventDefault();buttons[next].focus();activate(buttons[next].dataset.asterView);
+  });
+  activate('overview');
+})();
