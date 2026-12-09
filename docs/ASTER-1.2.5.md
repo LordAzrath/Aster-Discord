@@ -48,7 +48,7 @@ New local commands (standalone and `Aster`-prefixed forms):
 
 - `Memory Verify` — run SQLite integrity checks.
 - `Memory Optimize` — run `PRAGMA optimize` and record maintenance metadata.
-- `Memory History <record-id>` — inspect bounded curated-record revisions.
+- `Record History <record-id>` — inspect bounded curated-record revisions.
 - `Memory Reindex` — rebuild derived full-text indexes.
 - Existing `Memory Status`, Search, Events, Messages and Snapshot commands now read SQLite.
 
