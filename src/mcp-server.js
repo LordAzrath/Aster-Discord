@@ -48,6 +48,17 @@ async function main() {
   };
   const id = z.string().regex(/^\d{17,20}$/);
   const text = z.string().min(1).max(2000);
+  const embed = z.object({
+    title: z.string().max(256).optional(),
+    description: z.string().max(4096).optional(),
+    url: z.string().url().optional(),
+    color: z.number().int().min(0).max(16777215).optional(),
+    image: z.object({ url: z.string().url() }).optional(),
+    thumbnail: z.object({ url: z.string().url() }).optional(),
+    footer: z.object({ text: z.string().max(2048), icon_url: z.string().url().optional() }).optional(),
+    author: z.object({ name: z.string().min(1).max(256), url: z.string().url().optional(), icon_url: z.string().url().optional() }).optional(),
+    fields: z.array(z.object({ name: z.string().min(1).max(256), value: z.string().min(1).max(1024), inline: z.boolean().optional() })).max(10).optional()
+  });
   registerRead('aster_health', 'Read Aster API and Gateway health.', z.object({}), () => '/api/v1/health');
   registerRead('aster_get_status', 'Read Aster runtime status without private message content.', z.object({}), () => '/api/v1/status');
   registerRead('aster_discord_status', 'Read Discord Gateway connection status.', z.object({}), () => '/api/v1/discord/status');
@@ -73,12 +84,12 @@ async function main() {
       try { return output(await api(method, route(args), bodyBuilder(args))); } catch (error) { return failure(error); }
     });
   };
-  registerProposal('aster_send_message', 'Propose sending a message to an allowlisted channel.', z.object({ channelId: id, content: text }), () => '/api/v1/actions/messages', (a) => a);
-  registerProposal('aster_reply_to_message', 'Propose replying to a specific Discord message.', z.object({ channelId: id, messageId: id, content: text }), (a) => '/api/v1/actions/messages/' + a.messageId + '/replies', (a) => ({ channelId: a.channelId, content: a.content }));
+  registerProposal('aster_send_message', 'Propose sending a message to an allowlisted channel.', z.object({ channelId: id, content: text.optional(), embeds: z.array(embed).min(1).max(5).optional() }), () => '/api/v1/actions/messages', (a) => a);
+  registerProposal('aster_reply_to_message', 'Propose replying to a specific Discord message.', z.object({ channelId: id, messageId: id, content: text.optional(), embeds: z.array(embed).min(1).max(5).optional() }), (a) => '/api/v1/actions/messages/' + a.messageId + '/replies', (a) => ({ channelId: a.channelId, content: a.content, embeds: a.embeds }));
   registerProposal('aster_create_thread', 'Propose creating a public thread in an allowlisted text channel.', z.object({ channelId: id, name: z.string().min(1).max(100), content: text }), () => '/api/v1/actions/threads', (a) => a);
   registerProposal('aster_create_forum_post', 'Propose creating a post in an allowlisted Forum channel.', z.object({ channelId: id, name: z.string().min(1).max(100), content: text }), (a) => '/api/v1/actions/forums/' + a.channelId + '/posts', (a) => ({ name: a.name, content: a.content }));
   registerProposal('aster_edit_own_message', 'Propose editing a message authored by Aster.', z.object({ channelId: id, messageId: id, content: text }), (a) => '/api/v1/actions/messages/' + a.messageId, (a) => ({ channelId: a.channelId, content: a.content }), 'PATCH');
-  registerProposal('aster_delete_own_message', 'Propose deleting a message authored by Aster. Companion requires a second destructive-action confirmation.', z.object({ channelId: id, messageId: id }), (a) => '/api/v1/actions/messages/' + a.messageId, (a) => ({ channelId: a.channelId }), 'DELETE');
+  registerProposal('aster_add_reaction', 'Propose adding a Unicode or custom Discord emoji reaction to a message. Companion approval is required.', z.object({ channelId: id, messageId: id, emoji: z.string().min(1).max(100) }), () => '/api/v1/actions/reactions', (a) => a);\n  registerProposal('aster_delete_own_message', 'Propose deleting a message authored by Aster. Companion requires a second destructive-action confirmation.', z.object({ channelId: id, messageId: id }), (a) => '/api/v1/actions/messages/' + a.messageId, (a) => ({ channelId: a.channelId }), 'DELETE');
 
   // MCP's write tools intentionally only create proposals. Approval credentials
   // are held by Companion and are never available to this stdio process.
