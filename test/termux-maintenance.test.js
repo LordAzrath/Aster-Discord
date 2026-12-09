@@ -101,18 +101,18 @@ test('installed shell exposes every standalone command word and dispatches stand
     assert.equal(checkFunctions.status, 0, checkFunctions.stderr || checkFunctions.stdout);
 
     const standalone = spawnSync('bash', ['--noprofile', '--norc', '-c',
-      'source "$HOME/.bashrc"; Backup; App Update; Test Notifications; Memory Search sample; Memory Verify; Memory Optimize; Open Dashboard'
+      'source "$HOME/.bashrc"; Backup; App Update; Test Notifications; Memory Search sample; Memory Verify; Memory Optimize; Record History note-1; Open Dashboard'
     ], { encoding: 'utf8', env: { ...process.env, HOME: home, ASTER_COMMAND_RESOLVE_ONLY: '1' } });
     assert.equal(standalone.status, 0, standalone.stderr || standalone.stdout);
     const standaloneResults = standalone.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
     assert.deepEqual(standaloneResults.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'memory-verify', 'memory-optimize', 'memory-history', 'dashboard']);
 
     const prefixed = spawnSync('bash', ['--noprofile', '--norc', '-c',
-      'source "$HOME/.bashrc"; Aster Backup; Aster App Update; Aster Test Notifications; Aster Memory Search sample; Aster Memory Verify; Aster Memory Optimize; Aster Open Dashboard'
+      'source "$HOME/.bashrc"; Aster Backup; Aster App Update; Aster Test Notifications; Aster Memory Search sample; Aster Memory Verify; Aster Memory Optimize; Aster Record History note-1; Aster Open Dashboard'
     ], { encoding: 'utf8', env: { ...process.env, HOME: home, ASTER_COMMAND_RESOLVE_ONLY: '1' } });
     assert.equal(prefixed.status, 0, prefixed.stderr || prefixed.stdout);
     const prefixedResults = prefixed.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
-    assert.deepEqual(prefixedResults.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'memory-verify', 'memory-optimize', 'dashboard']);
+    assert.deepEqual(prefixedResults.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'memory-verify', 'memory-optimize', 'memory-history', 'dashboard']);
 
     const open = spawnSync('bash', ['--noprofile', '--norc', '-c',
       'source "$HOME/.bashrc"; cd /; Open Project; printf "%s" "$PWD"'
