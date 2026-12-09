@@ -1,6 +1,6 @@
 # Aster
 
-Aster is an independent Discord bot and local control centre. It runs on your Android phone through Termux. The current build provides Discord connectivity, a responsive multi-workspace dashboard, message browsing, owner-managed access lists, and local startup tools.
+Aster is an independent Discord bot and local control centre for Android and Windows. The same Node.js bot, REST API, MCP stdio server, dashboard and approval broker run on both platforms. Android uses Termux and Aster Companion; Windows includes Command Prompt and PowerShell commands plus a desktop Companion executable.
 
 ## Current status
 
@@ -10,8 +10,9 @@ Aster is an independent Discord bot and local control centre. It runs on your An
 - Send messages and reply to selected Discord messages
 - Manage authorised Discord user IDs and allowed servers from the local dashboard
 - Android app named **Aster Companion App**, with a dashboard-first main screen, collapsible native controls, and optional draggable dashboard overlay
+- Windows desktop **Aster.exe** Companion with service controls and authenticated proposal review; Command Prompt and PowerShell command runners
 - No configured AI provider and no paid model calls
-- Discord token remains in Termux's local `.env`
+- Discord token remains in a platform-local `.env`; Windows setup restricts its ACL to the current account
 
 ## Aster 1.1.2 — command, UI and graphics overhaul
 
@@ -82,7 +83,7 @@ Logs are stored at `~/Aster/logs/aster.log`. The process manager uses a Termux w
 
 ## Android app
 
-The companion app is version 1.0.1 (version code 23). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
+The Android Companion app is version 1.1.6 (version code 30). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
 
 The Android companion is named **Aster Companion App**. Opening the app no longer starts or restarts Aster automatically; use **Start** when you want to run the bot. The main app gives the embedded dashboard the full available space by default; open **Command & Tools** to access the grouped native control panel. The dashboard is organised into Overview, Discord, Access and System workspaces, with a refreshed responsive visual system. The browser and floating dashboard remain optional.
 
@@ -237,3 +238,8 @@ Aster 1.1.5 expands the local API and MCP stdio surface for richer server inspec
 - **New MCP tools:** `aster_get_server_explorer`, `aster_list_guild_emojis`, `aster_list_guild_stickers`, `aster_get_channel_details`, `aster_get_channel_messages`, `aster_get_channel_message`, and `aster_list_active_threads`.
 
 New REST routes are documented in the local OpenAPI 3.1 reference at `http://127.0.0.1:8788/docs`. Message history requires both **View Channel** and **Read Message History**. Every read remains restricted to allowlisted guilds and channels visible to Aster; message history is capped at 50 per request. The MCP server remains stdio/local-only. Rich embed sends (up to five validated embeds) and Unicode/custom emoji reactions are now available as proposal tools; they still require explicit Companion approval. No privileged Server Members intent, bulk member enumeration, remote listener, model calls or direct MCP write execution are introduced.
+
+
+## Windows desktop support (1.1.6)
+
+See [Windows installation and usage](docs/WINDOWS.md). Windows 10/11 x64 is supported through Aster.exe (desktop Companion), Aster.cmd (Command Prompt and PowerShell), and the windows PowerShell command runner. The packaged build includes a private Node.js runtime and production dependencies. REST API and dashboard remain loopback-only; MCP remains stdio-only. Android/Termux support is retained.

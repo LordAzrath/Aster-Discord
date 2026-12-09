@@ -24,6 +24,7 @@ function validateCredentials(value) {
   const mcp = value.mcp;
   const rest = value.rest;
   const companion = value.companion;
+  const companionWindows = value.companionWindows;
   if (!mcp || typeof mcp.token !== 'string' || !/^[a-f0-9]{64}$/.test(mcp.token) || !Array.isArray(mcp.scopes)) {
     throw new Error('API credentials file is invalid.');
   }
@@ -33,6 +34,7 @@ function validateCredentials(value) {
   if (!companion || (!hasLegacyToken && !hasHash) || !Array.isArray(companion.scopes)) {
     throw new Error('API credentials file is invalid.');
   }
+  if (companionWindows && (typeof companionWindows.tokenHash !== 'string' || !/^[a-f0-9]{64}$/.test(companionWindows.tokenHash) || !Array.isArray(companionWindows.scopes))) throw new Error('Windows Companion credentials are invalid.');
   return value;
 }
 
@@ -59,6 +61,12 @@ function ensureApiCredentials(
       value.companion.scopes.push('review');
       changed = true;
     }
+    if (!value.companionWindows) {
+      const windowsToken = createToken();
+      value.companionWindows = { tokenHash: hashToken(windowsToken), scopes: ['read', 'review', 'approve', 'reject'] };
+      writePrivate(path.join(path.dirname(filePath), 'api-companion-windows-bootstrap'), windowsToken + '\n');
+      changed = true;
+    }
     if (changed) writePrivate(filePath, JSON.stringify(value, null, 2) + '\n');
     try { fs.chmodSync(filePath, 0o600); } catch { /* Best effort on filesystems without POSIX modes. */ }
     try { fs.chmodSync(path.dirname(filePath), 0o700); } catch { /* Best effort. */ }
@@ -68,14 +76,17 @@ function ensureApiCredentials(
   }
 
   const companionToken = createToken();
+  const companionWindowsToken = createToken();
   const credentials = {
     version: 2,
     mcp: { token: createToken(), scopes: ['read', 'propose'] },
     rest: { token: createToken(), scopes: ['read', 'propose'] },
-    companion: { tokenHash: hashToken(companionToken), scopes: ['read', 'review', 'approve', 'reject'] }
+    companion: { tokenHash: hashToken(companionToken), scopes: ['read', 'review', 'approve', 'reject'] },
+    companionWindows: { tokenHash: hashToken(companionWindowsToken), scopes: ['read', 'review', 'approve', 'reject'] }
   };
   writePrivate(filePath, JSON.stringify(credentials, null, 2) + '\n');
   writePrivate(bootstrapPath, companionToken + '\n');
+  writePrivate(path.join(path.dirname(filePath), 'api-companion-windows-bootstrap'), companionWindowsToken + '\n');
   try { fs.chmodSync(path.dirname(filePath), 0o700); } catch { /* Best effort. */ }
   return credentials;
 }

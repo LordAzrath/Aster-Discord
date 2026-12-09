@@ -9,6 +9,7 @@ const { startApiServer } = require('../src/api-server');
 const MCP_TOKEN = 'a'.repeat(64);
 const REST_TOKEN = 'c'.repeat(64);
 const COMPANION_TOKEN = 'b'.repeat(64);
+const WINDOWS_COMPANION_TOKEN = 'd'.repeat(64);
 const GUILD_ID = '12345678901234567';
 const CHANNEL_ID = '23456789012345678';
 const MESSAGE_ID = '34567890123456789';
@@ -95,7 +96,8 @@ function harness() {
     credentials: {
       mcp: { token: MCP_TOKEN, scopes: ['read', 'propose'] },
       rest: { token: REST_TOKEN, scopes: ['read', 'propose'] },
-      companion: { tokenHash: crypto.createHash('sha256').update(COMPANION_TOKEN).digest('hex'), scopes: ['read', 'review', 'approve', 'reject'] }
+      companion: { tokenHash: crypto.createHash('sha256').update(COMPANION_TOKEN).digest('hex'), scopes: ['read', 'review', 'approve', 'reject'] },
+      companionWindows: { tokenHash: crypto.createHash('sha256').update(WINDOWS_COMPANION_TOKEN).digest('hex'), scopes: ['read', 'review', 'approve', 'reject'] }
     },
     port: 0
   });
@@ -107,7 +109,7 @@ async function setup(t) {
   const address = await h.api.ready;
   const base = 'http://127.0.0.1:' + address.port;
   t.after(() => h.api.close());
-  return { ...h, base, mcp: { Authorization: 'Bearer ' + MCP_TOKEN }, rest: { Authorization: 'Bearer ' + REST_TOKEN }, companion: { Authorization: 'Bearer ' + COMPANION_TOKEN } };
+  return { ...h, base, mcp: { Authorization: 'Bearer ' + MCP_TOKEN }, rest: { Authorization: 'Bearer ' + REST_TOKEN }, companion: { Authorization: 'Bearer ' + COMPANION_TOKEN }, windowsCompanion: { Authorization: 'Bearer ' + WINDOWS_COMPANION_TOKEN } };
 }
 
 test('API requires a valid scoped bearer credential', async (t) => {
@@ -225,6 +227,25 @@ test('MCP can propose a write but only Companion can approve it', async (t) => {
   assert.equal(approved.status, 200);
   assert.equal(calls.length, 1);
   assert.equal(calls[0][1].content, 'Approved message');
+});
+
+
+test('Windows Companion has an independent credential that can review and approve proposals', async (t) => {
+  const { base, mcp, companion, windowsCompanion, calls } = await setup(t);
+  const proposed = await fetch(base + '/api/v1/actions/messages', {
+    method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ channelId: CHANNEL_ID, content: 'Windows approved message' })
+  });
+  assert.equal(proposed.status, 202);
+  const action = (await proposed.json()).action;
+  assert.equal((await fetch(base + '/api/v1/actions/pending', { headers: windowsCompanion })).status, 200);
+  assert.equal((await fetch(base + '/api/v1/actions/pending', { headers: mcp })).status, 403);
+  const approved = await fetch(base + '/api/v1/actions/' + action.id + '/approve', {
+    method: 'POST', headers: { ...windowsCompanion, 'Content-Type': 'application/json' }, body: '{}'
+  });
+  assert.equal(approved.status, 200);
+  assert.equal(calls[0][1].content, 'Windows approved message');
+  assert.equal((await fetch(base + '/api/v1/actions/pending', { headers: companion })).status, 200);
 });
 
 test('delete proposals require a second confirmation at approval time', async (t) => {

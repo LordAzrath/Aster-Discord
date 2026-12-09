@@ -38,7 +38,7 @@ async function main() {
     return value;
   }
 
-  const server = new McpServer({ name: 'aster-local', version: '1.1.5' });
+  const server = new McpServer({ name: 'aster-local', version: '1.1.6' });
   const output = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
   const failure = (error) => ({ content: [{ type: 'text', text: String(error?.message || 'Aster request failed.').slice(0, 500) }], isError: true });
   const registerRead = (name, description, schema, route) => {
