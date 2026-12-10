@@ -100,7 +100,9 @@ if [ "$RUN_STATUS" != "completed" ] || [ "$RUN_CONCLUSION" != "success" ]; then
       printf '%s' "$JOBS_JSON" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{for(const j of JSON.parse(s).jobs||[])console.log('Job: '+j.name+' | result: '+j.conclusion+' | runner: '+(j.runner_name||'not assigned')+' | steps: '+(j.steps||[]).length)}catch{}})"
       NO_RUNNER="$(printf '%s' "$JOBS_JSON" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const a=JSON.parse(s).jobs||[];process.stdout.write(String(a.length>0&&a.every(x=>!x.runner_id&&!(x.steps||[]).length)))}catch{process.stdout.write('false')}})")"
       if [ "$NO_RUNNER" = "true" ]; then
-        echo "GitHub Actions did not assign a runner; no build steps ran."
+        echo "GitHub Actions runner-provisioning failure: no runner was assigned and no build steps ran."
+      else
+        echo "A runner started the job or build steps ran; inspect the build logs for the actual failure."
       fi
     fi
     echo "No APK was downloaded or installed. Inspect: https://github.com/$REPO/actions/runs/$RUN_ID"
