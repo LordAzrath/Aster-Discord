@@ -215,7 +215,7 @@ class CompanionUi(
             isFillViewport = false
             clipToPadding = false
             setPadding(0, 0, 0, 0)
-            addView(content, ScrollView.LayoutParams(-1, -2))
+            addView(content, FrameLayout.LayoutParams(-1, -2))
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         }
         return scroll to content
@@ -429,7 +429,7 @@ class CompanionUi(
         empty.addView(actionButton("Check Aster status", false) { showTab(0) }, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(7) })
         empty.addView(actionButton("Browse tools", false) { showTab(3) }, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(7) })
         empty.addView(actionButton("Manage devices", false) { showTab(4) }, LinearLayout.LayoutParams(-1, dp(48)))
-        conversationScroll.addView(empty, ScrollView.LayoutParams(-1, -1))
+        conversationScroll.addView(empty, FrameLayout.LayoutParams(-1, -1))
         page.addView(conversationScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val composer = LinearLayout(activity).apply {
@@ -480,7 +480,7 @@ class CompanionUi(
             setHintTextColor(muted)
             setTextColor(this@CompanionUi.text)
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             background = rounded(surface, Color.rgb(55, 77, 92), 12)
             setPadding(dp(13), dp(11), dp(13), dp(11))
         }
@@ -604,7 +604,7 @@ class CompanionUi(
             setHintTextColor(muted)
             setTextColor(this@CompanionUi.text)
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             background = rounded(surface, Color.rgb(55, 77, 92), 12)
             setPadding(dp(13), dp(11), dp(13), dp(11))
         }
@@ -1052,7 +1052,7 @@ class CompanionUi(
             }
         }
         checks.forEach { list.addView(it) }
-        val scroll = ScrollView(activity).apply { addView(list, ScrollView.LayoutParams(-1, -2)) }
+        val scroll = ScrollView(activity).apply { addView(list, FrameLayout.LayoutParams(-1, -2)) }
         AlertDialog.Builder(activity).setTitle("Quick Actions")
             .setMessage("Choose up to eight actions for Home.")
             .setView(scroll)
@@ -1189,7 +1189,7 @@ class CompanionUi(
             textSize = 12f
             isAllCaps = false
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(if (primary) Color.rgb(12, 30, 39) else text)
+            setTextColor(if (primary) Color.rgb(12, 30, 39) else this@CompanionUi.text)
             backgroundTintList = null
             background = rounded(if (primary) accent else surfaceAlt, if (primary) accent else Color.rgb(66, 91, 108), 12)
             stateListAnimator = null
