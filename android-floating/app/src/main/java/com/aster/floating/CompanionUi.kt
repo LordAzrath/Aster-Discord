@@ -184,8 +184,10 @@ class CompanionUi(
             else -> settingsPage()
         }
         pageHost.addView(page, FrameLayout.LayoutParams(-1, -1))
-        activeScrollView = findScrollView(page)
-        activeScrollView?.post { activeScrollView?.scrollTo(0, scrollPositions[selectedTab] ?: 0) }
+        val targetTab = selectedTab
+        val nextScrollView = findScrollView(page)
+        activeScrollView = nextScrollView
+        nextScrollView?.post { nextScrollView.scrollTo(0, scrollPositions[targetTab] ?: 0) }
         refreshNavigation()
         prefs.edit().putInt("last_tab", selectedTab).apply()
     }
