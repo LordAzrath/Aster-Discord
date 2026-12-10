@@ -150,6 +150,7 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
     for (const rule of state.eventRules.filter(item => item.enabled).sort((a, b) => b.priority - a.priority)) {
       const ok = Object.entries(rule.conditions).every(([key, value]) => {
         if (key === 'contentIncludes') return String(input.content || '').toLocaleLowerCase().includes(value.toLocaleLowerCase());
+        if (key === 'roleId' && Array.isArray(input.roleIds)) return input.roleIds.map(String).includes(String(value));
         return String(input[key] ?? '') === String(value);
       });
       if (!ok || (rule.lastTriggeredAt && at - Date.parse(rule.lastTriggeredAt) < rule.cooldownSeconds * 1000)) continue;
