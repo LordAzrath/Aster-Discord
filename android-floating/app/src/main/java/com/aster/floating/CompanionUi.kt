@@ -208,7 +208,8 @@ class CompanionUi(
         addStatusRow(card, "Termux", if (termuxInstalled) "Installed" else "Not detected", if (termuxInstalled) success else warning)
         addStatusRow(card, "Termux command permission", if (termuxPermission) "Granted" else "Not granted", if (termuxPermission) success else warning)
         val polling = activity.getSharedPreferences("aster_companion_polling", Context.MODE_PRIVATE)
-        addStatusRow(card, "Alert polling", if (polling.getBoolean("active", false)) "Running" else "Stopped", if (polling.getBoolean("active", false)) success else muted)
+        val pollingActive = polling.getBoolean("active", false) && System.currentTimeMillis() - polling.getLong("heartbeat_at", 0L) < 30000L
+        addStatusRow(card, "Alert polling", if (pollingActive) "Running" else if (polling.getBoolean("active", false)) "Stale / unknown" else "Stopped", if (pollingActive) success else muted)
         if (fresh) addStatusRow(card, "Last process check", java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(verifiedAt)), muted)
         statusView.apply {
             text = when { !fresh -> "Aster process state is unknown or stale. Refresh to verify."; verifiedState == "running" -> "Aster process is running. Discord gateway connectivity is a separate check."; verifiedState == "stopped" -> "Aster process is stopped."; else -> "Aster process state could not be verified." }
@@ -288,7 +289,8 @@ class CompanionUi(
         addStatusRow(card, "Android display permission", notificationPermissionLabel(), if (notificationPermissionGranted()) success else warning)
         addStatusRow(card, "Notification listener", if (notificationListenerEnabled()) "Enabled" else "Optional · disabled", if (notificationListenerEnabled()) success else muted)
         val polling = activity.getSharedPreferences("aster_companion_polling", Context.MODE_PRIVATE)
-        addStatusRow(card, "Alert polling service", if (polling.getBoolean("active", false)) "Running" else "Stopped", if (polling.getBoolean("active", false)) success else muted)
+        val pollingActive = polling.getBoolean("active", false) && System.currentTimeMillis() - polling.getLong("heartbeat_at", 0L) < 30000L
+        addStatusRow(card, "Alert polling service", if (pollingActive) "Running" else if (polling.getBoolean("active", false)) "Stale / unknown" else "Stopped", if (pollingActive) success else muted)
         val lastPoll = polling.getLong("last_success_at", 0L)
         addStatusRow(card, "Last verified poll", if (lastPoll > 0L) java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(lastPoll)) else "Not yet verified", muted)
         card.addView(actionButton("Notification settings", false) { actions["notificationAccess"]?.invoke() }, matchWrap(dp(44)))
@@ -540,7 +542,8 @@ class CompanionUi(
             appendLine("RUN_COMMAND permission: " + if (TermuxBridge.hasPermission(activity)) "Granted" else "Not granted")
             appendLine("Aster process: " + if (fresh) state else "Unknown / stale")
             appendLine("Notification display permission: " + notificationPermissionLabel())
-            appendLine("Notification polling service: " + if (polling.getBoolean("active", false)) "Running" else "Stopped")
+            val pollingActive = polling.getBoolean("active", false) && System.currentTimeMillis() - polling.getLong("heartbeat_at", 0L) < 30000L
+            appendLine("Notification polling service: " + if (pollingActive) "Running" else if (polling.getBoolean("active", false)) "Stale / unknown" else "Stopped")
             appendLine("Last successful poll: " + polling.getLong("last_success_at", 0L))
             appendLine("Last polling error: " + (polling.getString("last_error", null) ?: "None recorded"))
             appendLine("No API tokens, passwords or message contents are included.")

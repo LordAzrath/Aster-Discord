@@ -66,7 +66,7 @@ class MainActivity : Activity() {
         createNotificationChannel()
         buildInterface()
         handleIncomingShare(intent)
-        status.text = "Aster Companion is ready. Open Home to check the current status."
+        status.text = "Aster process state has not been verified. Refresh status from Home."
     }
 
     private fun buildInterface() {

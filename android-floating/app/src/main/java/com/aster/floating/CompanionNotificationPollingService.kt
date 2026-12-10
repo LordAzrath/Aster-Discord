@@ -92,6 +92,9 @@ class CompanionNotificationPollingService : Service() {
     private fun pollLoop() {
         var delayMs = POLL_INTERVAL_MS
         while (running.get()) {
+            getSharedPreferences("aster_companion_polling", MODE_PRIVATE).edit()
+                .putLong("heartbeat_at", System.currentTimeMillis())
+                .apply()
             try {
                 val legacyPrefs = getSharedPreferences("aster_notification_bridge", MODE_PRIVATE)
                 var token = AsterSecretStore.get(this, "notification_token").orEmpty()
