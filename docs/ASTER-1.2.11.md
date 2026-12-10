@@ -118,10 +118,11 @@ The complete original numbered list is restored here from the accepted planning 
 
 #### Current reconciliation notes
 
-- Existing foundations already cover parts of the list: task labels/categories/deadlines/milestones/comments/references/progress/result packages; server/channel/role directories; notification categories and event history; tool registry and grouping; provider-neutral runtime foundations; context budgeting; and approval-gated action proposals.
-- The 1.2.11 work now adds dashboard convenience controls, Memory copy/comparison/selective export controls, live read-only action previews, and explicit manual reaction-preset application.
-- The following areas remain incomplete or require dedicated implementation/review before the 110-item programme can be called complete: Memory bookmarks/categories/aliases/pinning/expiry/reminders/collections/annotations/access labels; most identity preferences and change history; task ownership/handover; message bookmarks/annotations/pins/quotes/forwarding/scheduling; channel topic/slowmode changes and role presets; member notes/activity summaries/event bookmarks/channel statistics/welcome profiles/resource index/config snapshots; custom event definitions/conditions/action chains/priorities/calendar/countdown/quiet hours/one-time scheduling; Android clipboard/file/share/device metadata capabilities; and provider capability profiles/tool result references.
-- Existing foundations must be checked against each exact acceptance criterion; a similarly named feature is not automatically considered complete.
+- Existing foundations cover task metadata/comments/references/progress/result packages; server/channel/role directories; notification categories and event history; tool registry and grouping; provider-neutral conversation structure; context budgets; and approval-gated action proposals.
+- The final 1.2.11 pass adds durable Memory organisation, identity preferences/history, task ownership/handover, event/calendar/quiet-hours foundations, server intelligence records and summaries, message bookmarks/annotations/quotes, explicit tool-result references, metadata-only free-provider profiles and Android local-device tools.
+- The remaining intentionally deferred boundaries are: approved Discord pin/unpin and message-forward actions; channel topic and slowmode mutations; a background scheduler and automatic proposal handoff for scheduled actions; automatic welcome-message and role-preset execution; configuration snapshot restoration; recursive file indexing or file-content transfer; and complete live activity analytics.
+- Expiry and reminder fields are metadata only, not deletion or notification schedulers. Scheduled actions, welcome profiles and role presets remain inert until their dedicated approved execution paths exist. Provider profiles are metadata only; no AI calls are enabled.
+- Each item must meet its exact acceptance criterion; similarly named foundations are not automatically counted as complete.
 
 ### 30 convenience additions (items 81–110)
 
@@ -219,7 +220,7 @@ The complete original numbered list is restored here from the accepted planning 
 - Exposed the existing effective channel-permission preview through a read-only API endpoint scoped to an allowlisted guild and a channel that actually belongs to that guild. Supported previews are view, send, react, manageMessages, createThreads and manageChannels; every result is explicitly a snapshot and real writes still recheck permissions.
 - Added local terminal `permission-preview <channelId> <action>` for checking one current channel permission without changing Discord.
 - Added local terminal reaction-preset management (`reaction-preset list`, `add`, and `remove`) so saved owner-controlled presets are accessible without a Companion UI. Presets remain stored data; they do not automatically react to messages or execute reaction actions.
-- Added a regression test for guild/channel mismatch in permission previews. Tests remain intentionally unrun until the implementation phase is declared complete.
+- Added a regression test for guild/channel mismatch in permission previews. These tests are included in the final suite; the complete 266-test suite now passes.
 
 ### Slice 4 — dashboard controls and completion of recorded convenience items
 
@@ -227,7 +228,7 @@ The complete original numbered list is restored here from the accepted planning 
 - Added explicit manual application of a selected reaction preset to one explicitly selected message. The owner must choose the preset, channel and message and confirm before the dashboard applies reactions. Automatic reactions to incoming messages remain disabled; no unsolicited message reaction policy was invented.
 - Added a live action preview that validates the action payload and reads the current allowlisted channel, target message where required, bot ownership where relevant, and effective permissions. It creates no proposal and executes nothing. Approval/execution still rechecks state.
 - Added Memory Workspace copy, revision comparison, exact-ID opening, scope shortcuts and selective export controls. Copies remain separate records in the same privacy scope and retain source provenance. Exports require 1–100 explicitly entered IDs and do not delete or move records.
-- Added tests for Memory copy/comparison, dashboard convenience controls and live Discord previews. Tests remain unrun until the implementation phase is declared complete.
+- Added tests for Memory copy/comparison, dashboard convenience controls and live Discord previews. These tests are included in the final suite; the complete 266-test suite now passes.
 - The full original 80-item list has now been restored above and in the Notion project record. Many items remain incomplete; the reconciliation notes identify the major outstanding areas without marking similar existing foundations as complete by assumption.
 
 
@@ -242,7 +243,7 @@ The complete original numbered list is restored here from the accepted planning 
 - Added owner-only APIs and OpenAPI descriptions for Memory metadata/collections, identity preferences/history, task ownership/handover, calendar, quiet hours, event rules, scheduled-action drafts, member notes/activity, resources, event/message bookmarks, quotes, role/welcome templates, configuration snapshots, provider profiles and tool-result references.
 - Added explicit opt-in saving of bounded, metadata-only tool-result references. No full tool result payload is copied into the reference store; credential-like strings are redacted.
 - Added Android Companion clipboard read/status-copy controls, Android Storage Access Framework file selection and metadata inspection, explicit one-level folder indexing capped at 200 entries, share-sheet intake for text/files, and network transport reporting alongside battery state. These operations are user-initiated; file contents are not scanned or uploaded.
-- Added regression tests for Memory metadata and collections, identity preference migration/history, task ownership/handover, quiet-hour suppression, capability workspace persistence, event rules, scheduled-action draft boundaries, server templates/snapshots and message bookmarks. Tests have been written but remain unrun until the implementation pass is declared complete.
+- Added regression tests for Memory metadata and collections, identity preference migration/history, task ownership/handover, quiet-hour suppression, capability workspace persistence, event rules, scheduled-action draft boundaries, server templates/snapshots and message bookmarks. The full Node suite now passes: 266 tests, 0 failures.
 
 ### Remaining boundaries — not silently marked complete
 
