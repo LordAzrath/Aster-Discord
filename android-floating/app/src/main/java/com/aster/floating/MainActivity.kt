@@ -723,6 +723,14 @@ class MainActivity : Activity() {
                         val result = getSharedPreferences("aster_terminal", MODE_PRIVATE).getString("result_$requestId", null)
                         if (result != null) {
                             output.text = result
+                            getSharedPreferences("aster_terminal", MODE_PRIVATE).edit()
+                                .remove("result_$requestId")
+                                .remove("exit_$requestId")
+                                .remove("internal_error_$requestId")
+                                .remove("result_time_$requestId")
+                                .remove("submitted_$requestId")
+                                .remove("pending_$requestId")
+                                .apply()
                         } else if (dialog.isShowing && checks++ < 360) {
                             handler.postDelayed(this, 500)
                         } else if (dialog.isShowing) {
