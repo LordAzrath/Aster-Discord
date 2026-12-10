@@ -10,7 +10,7 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, agentRuntime = null, agentConversationStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, agentRuntime = null, agentConversationStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -637,6 +637,21 @@ function startApiServer({
         if (memberId && !/^[0-9]{17,20}$/.test(memberId)) return send(res, 400, { error: 'memberId must be a valid Discord ID.' });
         const result = await channelPermissions(permissionsMatch[1], permissionsMatch[2], memberId);
         return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested allowlisted guild.' });
+      }
+      if (url.pathname === '/api/v1/memory/maintenance' || url.pathname === '/api/v1/memory/timeline') {
+        if (!ownerCompanion) return send(res, 403, { error: 'Memory maintenance requires an authenticated owner in Aster Companion.' });
+        if (!memoryMaintenance) return send(res, 503, { error: 'Memory maintenance is unavailable.' });
+        if (req.method === 'GET' && url.pathname === '/api/v1/memory/maintenance') {
+          const guildId = url.searchParams.get('guildId') || null;
+          if (guildId && !config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+          return send(res, 200, memoryMaintenance.report({ guildId }, identityOwnerId));
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v1/memory/timeline') {
+          const recordId = String(url.searchParams.get('recordId') || '');
+          if (!recordId) return send(res, 400, { error: 'recordId is required.' });
+          return send(res, 200, memoryMaintenance.timeline(recordId, identityOwnerId, Number(url.searchParams.get('limit') || 50)));
+        }
+        return send(res, 404, { error: 'Unknown Memory maintenance route.' });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/memory/status') return send(res, 200, memoryStore?.getStatus?.() || { enabled: false });
       if (req.method === 'GET' && url.pathname === '/api/v1/memory/intelligence/status') return send(res, 200, memoryIntelligence?.getStatus?.() || { enabled: false });
