@@ -35,12 +35,30 @@ class CompanionUi(
     private val actions: Map<String, () -> Unit>
 ) {
     private val prefs = activity.getSharedPreferences("aster_companion_ui", Context.MODE_PRIVATE)
-    private val bg = Color.rgb(17, 27, 39)
-    private val surface = Color.rgb(27, 42, 56)
-    private val surfaceAlt = Color.rgb(32, 55, 70)
-    private val accent = Color.rgb(128, 200, 209)
-    private val text = Color.rgb(237, 243, 247)
-    private val muted = Color.rgb(169, 186, 200)
+    private var bg = Color.rgb(17, 27, 39)
+    private var surface = Color.rgb(27, 42, 56)
+    private var surfaceAlt = Color.rgb(32, 55, 70)
+    private var accent = Color.rgb(128, 200, 209)
+    private var accentSecondary = Color.rgb(190, 151, 220)
+    private var text = Color.rgb(237, 243, 247)
+    private var muted = Color.rgb(169, 186, 200)
+    private val accentPresets = linkedMapOf(
+        "Aster Teal" to Pair("#80C8D1", "#BE97DC"),
+        "Ocean" to Pair("#3B82F6", "#22C1C3"),
+        "Royal" to Pair("#6366F1", "#A78BFA"),
+        "Amethyst" to Pair("#9B6DCC", "#D58BC8"),
+        "Rose" to Pair("#E8799A", "#B58AE8"),
+        "Crimson" to Pair("#D94B62", "#F29A72"),
+        "Ember" to Pair("#D97745", "#E9B65C"),
+        "Gold" to Pair("#C49A45", "#E6C875"),
+        "Sage" to Pair("#729B78", "#B7C98A"),
+        "Forest" to Pair("#28765D", "#79B69B"),
+        "Mint" to Pair("#45A99A", "#9AD9C2"),
+        "Arctic" to Pair("#67A9D8", "#A5D7E8"),
+        "Silver" to Pair("#8C9AA8", "#C4CCD4"),
+        "Monochrome" to Pair("#A1A1AA", "#E4E4E7"),
+        "Sunset" to Pair("#E27670", "#E8A65C")
+    )
     private val success = Color.rgb(112, 201, 154)
     private val warning = Color.rgb(232, 173, 115)
     private val error = Color.rgb(220, 119, 119)
@@ -71,6 +89,95 @@ class CompanionUi(
     private fun dp(value: Int): Int = (value * activity.resources.displayMetrics.density * densityScale).toInt()
     private fun prefDensity(): String = prefs.getString("density", "Comfortable") ?: "Comfortable"
 
+    private fun refreshThemeColors() {
+        val light = prefs.getString("theme_mode", "Dark") == "Light"
+        val style = prefs.getString("theme_style", "Minimal") ?: "Minimal"
+        val palettes = when (style) {
+            "Celestial" -> if (light) intArrayOf(0xFFF0F3FA.toInt(), 0xFFFFFFFF.toInt(), 0xFFE3EAF7.toInt(), 0xFF263D70.toInt(), 0xFF18233D.toInt(), 0xFF64748B.toInt()) else intArrayOf(0xFF252B38.toInt(), 0xFF30394A.toInt(), 0xFF39465B.toInt(), 0xFF8DB8FF.toInt(), 0xFFF0F3FA.toInt(), 0xFFB6C3D8.toInt())
+            "Fantasy" -> if (light) intArrayOf(0xFFF5F0E7.toInt(), 0xFFFFFCF5.toInt(), 0xFFEDE2D2.toInt(), 0xFF805B91.toInt(), 0xFF30283A.toInt(), 0xFF82766D.toInt()) else intArrayOf(0xFF302C32.toInt(), 0xFF3B3540.toInt(), 0xFF4A414D.toInt(), 0xFFD0A6E0.toInt(), 0xFFF5F0E7.toInt(), 0xFFC6B9C8.toInt())
+            "Aurora" -> if (light) intArrayOf(0xFFEDF5F1.toInt(), 0xFFFAFFFC.toInt(), 0xFFDDECE5.toInt(), 0xFF287E72.toInt(), 0xFF203B36.toInt(), 0xFF6B827B.toInt()) else intArrayOf(0xFF242F2E.toInt(), 0xFF2E3C39.toInt(), 0xFF394B46.toInt(), 0xFF80D6C0.toInt(), 0xFFEDF5F1.toInt(), 0xFFB1C8BF.toInt())
+            "Ember" -> if (light) intArrayOf(0xFFF7F0E9.toInt(), 0xFFFFFBF6.toInt(), 0xFFEFE0D1.toInt(), 0xFFAD6545.toInt(), 0xFF382A24.toInt(), 0xFF88766A.toInt()) else intArrayOf(0xFF302B28.toInt(), 0xFF3D3530.toInt(), 0xFF4B4038.toInt(), 0xFFE2A477.toInt(), 0xFFF7F0E9.toInt(), 0xFFC9B9AA.toInt())
+            else -> if (light) intArrayOf(0xFFF1F3F5.toInt(), 0xFFFFFFFF.toInt(), 0xFFE5E9ED.toInt(), 0xFF526D82.toInt(), 0xFF202B35.toInt(), 0xFF71808D.toInt()) else intArrayOf(0xFF272B30.toInt(), 0xFF32373D.toInt(), 0xFF3D444C.toInt(), 0xFF80C8D1.toInt(), 0xFFF0F3F5.toInt(), 0xFFB4BEC7.toInt())
+        }
+        bg = palettes[0]; surface = palettes[1]; surfaceAlt = palettes[2]
+        text = palettes[4]; muted = palettes[5]
+        val primary = prefs.getString("accent_primary", "#80C8D1") ?: "#80C8D1"
+        val secondary = prefs.getString("accent_secondary", "#BE97DC") ?: "#BE97DC"
+        accent = Color.parseColor(primary)
+        accentSecondary = Color.parseColor(secondary)
+        activity.window.statusBarColor = bg
+        activity.window.navigationBarColor = bg
+        if (Build.VERSION.SDK_INT >= 29) activity.window.isNavigationBarContrastEnforced = false
+        activity.window.decorView.systemUiVisibility = if (light) {
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        } else 0
+        if (::headerSubtitle.isInitialized) headerSubtitle.setTextColor(accentSecondary)
+    }
+
+    private fun chooseThemeStyle() {
+        val values = arrayOf("Minimal", "Celestial", "Fantasy", "Aurora", "Ember")
+        val current = values.indexOf(prefs.getString("theme_style", "Minimal")).coerceAtLeast(0)
+        AlertDialog.Builder(activity).setTitle("Visual theme")
+            .setMessage("Themes change colours and surfaces only. Your layout and Aster data stay untouched.")
+            .setSingleChoiceItems(values, current) { dialog, which ->
+                prefs.edit().putString("theme_style", values[which]).apply()
+                dialog.dismiss(); showTab(5)
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun chooseThemeMode() {
+        val values = arrayOf("Light", "Ash Dark")
+        val current = if (prefs.getString("theme_mode", "Dark") == "Light") 0 else 1
+        AlertDialog.Builder(activity).setTitle("Light or dark mode")
+            .setSingleChoiceItems(values, current) { dialog, which ->
+                prefs.edit().putString("theme_mode", if (which == 0) "Light" else "Dark").apply()
+                dialog.dismiss(); showTab(5)
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun chooseAccent(primary: Boolean) {
+        val names = accentPresets.keys.toTypedArray()
+        val key = if (primary) "accent_primary" else "accent_secondary"
+        val currentColor = prefs.getString(key, if (primary) "#80C8D1" else "#BE97DC")
+        val current = names.indexOfFirst { accentPresets[it]?.let { pair -> (if (primary) pair.first else pair.second).equals(currentColor, true) } == true }.coerceAtLeast(0)
+        AlertDialog.Builder(activity).setTitle(if (primary) "Primary accent colour" else "Secondary accent colour")
+            .setItems(names) { _, which ->
+                val pair = accentPresets[names[which]]!!
+                prefs.edit().putString(key, if (primary) pair.first else pair.second).apply()
+                showTab(5)
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun chooseAppIcon() {
+        val names = arrayOf("Minimal", "Celestial", "Fantasy", "Aurora", "Ember")
+        val current = prefs.getString("app_icon", "Minimal") ?: "Minimal"
+        AlertDialog.Builder(activity).setTitle("App icon preset")
+            .setMessage("Changes the Aster launcher icon. Android may take a moment to refresh it.")
+            .setSingleChoiceItems(names, names.indexOf(current).coerceAtLeast(0)) { dialog, which ->
+                val selected = names[which]
+                prefs.edit().putString("app_icon", selected).apply()
+                applyLauncherIcon(selected)
+                dialog.dismiss()
+                Toast.makeText(activity, selected + " icon selected.", Toast.LENGTH_SHORT).show()
+                showTab(5)
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun applyLauncherIcon(preset: String) {
+        val aliases = mapOf(
+            "Minimal" to "com.aster.floating.LauncherMinimal",
+            "Celestial" to "com.aster.floating.LauncherCelestial",
+            "Fantasy" to "com.aster.floating.LauncherFantasy",
+            "Aurora" to "com.aster.floating.LauncherAurora",
+            "Ember" to "com.aster.floating.LauncherEmber"
+        )
+        val manager = activity.packageManager
+        aliases.forEach { (name, className) ->
+            val state = if (name == preset) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            manager.setComponentEnabledSetting(android.content.ComponentName(activity.packageName, className), state, android.content.pm.PackageManager.DONT_KILL_APP)
+        }
+    }
+
     fun refreshVisiblePage() {
         if (::pageHost.isInitialized) showTab(selectedTab)
     }
@@ -84,6 +191,8 @@ class CompanionUi(
     }
 
     fun build(): View {
+        refreshThemeColors()
+        applyLauncherIcon(prefs.getString("app_icon", "Minimal") ?: "Minimal")
         densityScale = when (prefDensity()) {
             "Compact" -> 0.88f
             "Spacious" -> 1.12f
@@ -166,6 +275,7 @@ class CompanionUi(
     }
 
     private fun showTab(index: Int) {
+        refreshThemeColors()
         activeScrollView?.let { scrollPositions[selectedTab] = it.scrollY }
         selectedTab = index.coerceIn(0, 5)
         headerTitle.text = tabNames[selectedTab].uppercase()
@@ -837,7 +947,17 @@ class CompanionUi(
 
     private fun settingsPage(): View {
         val (scroll, content) = scrollPage()
-        val appearance = card(content, "Appearance", "Keep Aster's existing minimal visual identity.")
+        val appearance = card(content, "Appearance", "Personalise the Companion's look. These choices are cosmetic only.")
+        appearance.addView(settingRow("Visual theme", prefs.getString("theme_style", "Minimal") ?: "Minimal", "Minimal, Celestial, Fantasy, Aurora or Ember") { chooseThemeStyle() })
+        appearance.addView(divider())
+        appearance.addView(settingRow("Colour mode", if (prefs.getString("theme_mode", "Dark") == "Light") "Light" else "Ash Dark", "Soft ash surfaces in dark mode — never pure black") { chooseThemeMode() })
+        appearance.addView(divider())
+        appearance.addView(settingRow("App icon", prefs.getString("app_icon", "Minimal") ?: "Minimal", "Choose a preset launcher icon") { chooseAppIcon() })
+        appearance.addView(divider())
+        appearance.addView(settingRow("Primary accent", prefs.getString("accent_primary", "#80C8D1") ?: "#80C8D1", "Main highlights, active navigation and primary actions") { chooseAccent(true) })
+        appearance.addView(divider())
+        appearance.addView(settingRow("Secondary accent", prefs.getString("accent_secondary", "#BE97DC") ?: "#BE97DC", "Supporting highlights and secondary details") { chooseAccent(false) })
+        appearance.addView(divider())
         appearance.addView(settingRow("Display density", prefDensity(), "Compact, comfortable or spacious") { chooseDensity() })
         appearance.addView(divider())
         appearance.addView(settingRow("Home screen", "Custom cards and order", "Choose visible cards and reorder them") { showHomeCustomiser() })
@@ -868,7 +988,7 @@ class CompanionUi(
         privacy.addView(settingRow("Clipboard", "Foreground only", "Read clipboard only when explicitly opened") { actions["clipboard"]?.invoke() })
         content.addView(privacy, matchWrap())
         val app = card(content, "Application", "Aster Companion Android release.")
-        addStatusRow(app, "Companion version", "1.2.12", text)
+        addStatusRow(app, "Companion version", "1.2.14", text)
         addStatusRow(app, "Android API", Build.VERSION.SDK_INT.toString(), muted)
         app.addView(actionButton("Check for Companion update", false) { actions["confirmAppUpdate"]?.invoke() }, matchWrap(dp(48)))
         app.addView(actionButton("Open project dashboard", false) { actions["browser"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
@@ -1149,7 +1269,7 @@ class CompanionUi(
         runOperation(operation, true)
     }
 
-    private fun section(title: String): View = label(title.uppercase(), 10f, accent, true).apply {
+    private fun section(title: String): View = label(title.uppercase(), 10f, accentSecondary, true).apply {
         letterSpacing = 0.1f
         setPadding(dp(3), dp(12), dp(3), dp(8))
     }
