@@ -222,6 +222,12 @@ function startDashboard({ client, config, discordService = createDiscordService(
       return;
     }
 
+    if (req.method === 'GET' && url.pathname === '/api/actions/audit') {
+      const ownerId = String(config.ownerUserIds?.[0] || '');
+      if (!approvalBroker || !isSnowflake(ownerId) || !config.authorisedUserIds.includes(ownerId)) return sendJson(res, 403, { error: 'Action history requires an authorised owner.' });
+      return sendJson(res, 200, { entries: approvalBroker.getAudit().slice(-50).reverse() });
+    }
+
     if (url.pathname.startsWith('/api/convenience/')) {
       const ownerId = String(config.ownerUserIds?.[0] || '');
       if (!convenienceKit || !isSnowflake(ownerId) || !config.authorisedUserIds.includes(ownerId)) {
@@ -242,9 +248,6 @@ function startDashboard({ client, config, discordService = createDiscordService(
       }
       if (req.method === 'GET' && url.pathname === '/api/convenience/repeat-preview') {
         sendJson(res, 200, { preview: convenienceKit.previewRepeatLastCommand() }); return;
-      }
-      if (req.method === 'GET' && url.pathname === '/api/actions/audit') {
-        sendJson(res, 200, { entries: (approvalBroker?.getAudit?.() || []).slice(-50).reverse() }); return;
       }
       const writePath = ['POST','DELETE'].includes(req.method);
       if (writePath) {
