@@ -50,6 +50,9 @@ class MainActivity : Activity() {
     private var dashboardRetry: Runnable? = null
     private val filePickerRequest = 4101
     private val folderPickerRequest = 4102
+    private val commandQueue = java.util.ArrayDeque<Pair<String, Boolean>>()
+    private var commandInProgress = false
+    private var activeOperation: String? = null
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
@@ -171,13 +174,35 @@ class MainActivity : Activity() {
             showTermuxSetupHelp("Android has not granted Aster the Run commands in Termux permission.")
             return
         }
+        if (commandInProgress) {
+            if (operation == activeOperation || commandQueue.any { it.first == operation }) {
+                Toast.makeText(this, "That operation is already running or queued.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            if (commandQueue.size >= 8) {
+                Toast.makeText(this, "Aster's command queue is full. Wait for an operation to finish.", Toast.LENGTH_LONG).show()
+                return
+            }
+            commandQueue.addLast(operation to showOutput)
+            status.text = operation + " queued · " + commandQueue.size + " waiting"
+            Toast.makeText(this, operation + " added to the command queue.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        commandInProgress = true
+        activeOperation = operation
+        dispatchControl(operation, showOutput)
+    }
+
+    private fun dispatchControl(operation: String, showOutput: Boolean) {
         val requestId = TermuxBridge.run(this, operation)
         if (requestId == null) {
             status.text = "Termux rejected the command request."
+            CompanionUi.recordActivity(this, operation, false, "Termux rejected the RUN_COMMAND request.")
             showTermuxSetupHelp("Aster could not submit the command. Check Termux, its RUN_COMMAND permission and allow-external-apps setting.")
+            finishCurrentCommand(true)
             return
         }
-        status.text = "Sending $operation to Termux…"
+        status.text = "Sending " + operation + " to Termux…"
         if (showOutput) {
             val output = TextView(this).apply {
                 text = "Waiting for Termux to execute the command…"
@@ -190,7 +215,7 @@ class MainActivity : Activity() {
             val scroll = android.widget.ScrollView(this).apply {
                 addView(output, android.widget.FrameLayout.LayoutParams(-1, -2))
             }
-            val dialog = AlertDialog.Builder(this).setTitle("Aster · $operation")
+            val dialog = AlertDialog.Builder(this).setTitle("Aster · " + operation)
                 .setView(scroll).setPositiveButton("Close", null).create()
             dialog.show()
             dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), dp(420))
@@ -199,6 +224,21 @@ class MainActivity : Activity() {
             watchCommandResult(requestId, operation, null, null)
         }
         Toast.makeText(this, "Sent to Termux. Waiting for its result…", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun finishCurrentCommand(continueQueue: Boolean) {
+        commandInProgress = false
+        activeOperation = null
+        if (!continueQueue) {
+            val discarded = commandQueue.size
+            commandQueue.clear()
+            if (discarded > 0) Toast.makeText(this, "Command queue paused after a timeout. Check Termux before retrying.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (commandQueue.isNotEmpty()) {
+            val next = commandQueue.removeFirst()
+            handler.post { runControl(next.first, next.second) }
+        }
     }
 
     private fun watchCommandResult(
@@ -212,34 +252,37 @@ class MainActivity : Activity() {
         val poll = object : Runnable {
             override fun run() {
                 val prefs = getSharedPreferences("aster_terminal", MODE_PRIVATE)
-                val result = prefs.getString("result_$requestId", null)
+                val result = prefs.getString("result_" + requestId, null)
                 if (result != null) {
-                    val exitCode = prefs.getInt("exit_$requestId", -1)
-                    val internalError = prefs.getInt("internal_error_$requestId", 0)
+                    val exitCode = prefs.getInt("exit_" + requestId, -1)
+                    val internalError = prefs.getInt("internal_error_" + requestId, 0)
                     val succeeded = exitCode == 0 && internalError == 0
                     CompanionUi.recordActivity(this@MainActivity, operation, succeeded, result.take(1800))
-                    status.text = if (succeeded) {
-                        "Termux completed: $operation"
-                    } else {
-                        "Termux failed: $operation · exit $exitCode"
-                    }
+                    status.text = if (succeeded) "Termux completed: " + operation else "Termux failed: " + operation + " · exit " + exitCode
                     output?.text = result
                     prefs.edit()
-                        .remove("result_$requestId")
-                        .remove("exit_$requestId")
-                        .remove("internal_error_$requestId")
-                        .remove("result_time_$requestId")
-                        .remove("submitted_$requestId")
+                        .remove("result_" + requestId)
+                        .remove("exit_" + requestId)
+                        .remove("internal_error_" + requestId)
+                        .remove("result_time_" + requestId)
+                        .remove("submitted_" + requestId)
+                        .remove("pending_" + requestId)
                         .apply()
+                    finishCurrentCommand(true)
                     return
                 }
                 if (System.currentTimeMillis() - started >= timeoutMs) {
-                    status.text = "No result received from Termux for $operation."
+                    status.text = "No result received from Termux for " + operation + "."
                     CompanionUi.recordActivity(this@MainActivity, operation, false, "Timed out waiting for Termux result.")
-                    output?.text = "No result received within ${timeoutMs / 60000} minutes.\n\nCheck Termux notifications and run Health Checkup from the app or Termux. Confirm Termux is version 0.109 or newer."
+                    output?.text = "No result received within " + (timeoutMs / 60000) + " minutes.\n\nCheck Termux notifications and run Health Checkup from the app or Termux. Confirm Termux is version 0.109 or newer."
+                    finishCurrentCommand(false)
                     return
                 }
-                if (dialog == null || dialog.isShowing) handler.postDelayed(this, 400)
+                if (output != null && (dialog == null || dialog.isShowing)) {
+                    val elapsed = ((System.currentTimeMillis() - started) / 1000L)
+                    if (elapsed > 2L) output.text = "Running " + operation + "…\nElapsed: " + elapsed + " seconds\n\nClose this window to return to Aster. The operation will continue in the background."
+                }
+                handler.postDelayed(this, 400)
             }
         }
         handler.post(poll)

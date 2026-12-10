@@ -394,7 +394,6 @@ class CompanionUi(
         }
         render("")
         search.addTextChangedListener(SimpleTextWatcher { render(it) })
-        content.addView(actionButton("Open notification inbox", false) { actions["inbox"]?.invoke() }, matchWrap(dp(44)))
         content.addView(actionButton("Refresh history", false) { showTab(2) }, matchWrap(dp(44)))
         return scroll
     }
@@ -416,23 +415,9 @@ class CompanionUi(
         val entries = listOf(
             "Commands" to listOf(Triple("Run Aster", "start", "Start the bot service"), Triple("Stop Aster", "stop", "Stop the bot service"), Triple("Restart Aster", "restart", "Restart the bot service"), Triple("Status", "status", "Check actual service state"), Triple("Update project", "update", "Pull updates and install dependencies"), Triple("Update Companion", "app-update", "Build and install the Android app"), Triple("Health check", "health", "Run health diagnostics"), Triple("Diagnose", "doctor", "Inspect common setup issues"), Triple("Logs", "logs", "View recent service logs"), Triple("Maintenance", "maintenance", "Run safe maintenance")),
             "Discord and approvals" to listOf(Triple("Pending actions", "pending", "Review owner approval requests"), Triple("Local dashboard", "dashboard", "Open Discord dashboard")),
-            "Memory and tasks" to listOf(Triple("Memory workspace", "memory", "Open the existing Memory workspace"), Triple("Task workspace", "tasks", "Open Aster task management")),
-            "Shortcuts and setup" to listOf(Triple("Install shortcuts", "shortcuts", "Refresh Termux and widget shortcuts"), Triple("Companion setup", "setup", "Reconnect Termux integration")),
-            "Terminal and files" to listOf(Triple("Terminal", "terminal", "Run an owner-entered command"), Triple("Choose files", "files", "Inspect selected file metadata"), Triple("Index folder", "index", "Index immediate folder metadata"), Triple("Clipboard", "clipboard", "View clipboard while foregrounded")),
+            "Terminal and files" to listOf(Triple("Terminal", "terminal", "Run an owner-entered command"), Triple("Choose file", "files", "Inspect selected file metadata"), Triple("Index folder", "index", "Index immediate folder metadata"), Triple("Clipboard", "clipboard", "View clipboard while foregrounded")),
             "Notifications" to listOf(Triple("Notification inbox", "inbox", "Review available notifications"), Triple("Connect alerts", "connect-alerts", "Start notification polling"), Triple("Test alerts", "test-alerts", "Test notification delivery"), Triple("Stop alerts", "stop-alerts", "Stop notification polling"))
         )
-        val allTools = entries.flatMap { it.second }
-        val favourites = card(content, "Favourites", "Your locally pinned Companion tools.")
-        val favouriteIds = prefs.getStringSet("favourite_tools", emptySet()) ?: emptySet()
-        val favouriteItems = allTools.filter { favouriteIds.contains(it.second) }
-        if (favouriteItems.isEmpty()) {
-            favourites.addView(label("No favourites yet. Use the star beside a tool to pin it here.", 11f, muted, false))
-        } else {
-            favouriteItems.forEach { item ->
-                favourites.addView(actionButton(item.first, false) { runTool(item.second) }, matchWrap(dp(42)))
-            }
-        }
-        content.addView(favourites,  matchWrap())
         fun render(query: String) {
             tools.removeAllViews()
             entries.forEach { group ->
@@ -448,15 +433,7 @@ class CompanionUi(
                             isFocusable = true
                             setOnClickListener { runTool(item.second) }
                         }
-                        val titleRow = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
-                        titleRow.addView(label(item.first, 13f, text, true), LinearLayout.LayoutParams(0, -2, 1f))
-                        val pinned = (prefs.getStringSet("favourite_tools", emptySet()) ?: emptySet()).contains(item.second)
-                        titleRow.addView(label(if (pinned) "★" else "☆", 18f, accent, true).apply {
-                            contentDescription = if (pinned) "Remove favourite" else "Add favourite"
-                            isClickable = true
-                            setOnClickListener { toggleFavouriteTool(item.second) }
-                        })
-                        row.addView(titleRow)
+                        row.addView(label(item.first, 13f, text, true))
                         row.addView(label(item.third, 11f, muted, false))
                         tools.addView(row, matchWrap().apply { bottomMargin = dp(7) })
                     }
@@ -478,9 +455,7 @@ class CompanionUi(
             "update" -> actions["confirmUpdate"]?.invoke()
             "app-update" -> actions["confirmAppUpdate"]?.invoke()
             "pending" -> actions["pendingActions"]?.invoke()
-            "dashboard", "memory", "tasks" -> actions["browser"]?.invoke()
-            "shortcuts" -> runOperation("shortcuts", true)
-            "setup" -> runOperation("setup", true)
+            "dashboard" -> actions["browser"]?.invoke()
             "terminal" -> actions["terminal"]?.invoke()
             "files" -> actions["files"]?.invoke()
             "index" -> actions["indexFolder"]?.invoke()
@@ -491,14 +466,6 @@ class CompanionUi(
             "stop-alerts" -> actions["stopAlerts"]?.invoke()
             else -> runOperation(id, true)
         }
-    }
-
-    private fun toggleFavouriteTool(id: String) {
-        val favourites = (prefs.getStringSet("favourite_tools", emptySet()) ?: emptySet()).toMutableSet()
-        if (!favourites.add(id)) favourites.remove(id)
-        prefs.edit().putStringSet("favourite_tools", favourites).apply()
-        showTab(3)
-        Toast.makeText(activity, if (favourites.contains(id)) "Tool added to favourites." else "Tool removed from favourites.", Toast.LENGTH_SHORT).show()
     }
 
     private fun devicesPage(): View {
@@ -666,23 +633,6 @@ class CompanionUi(
         prefs.getStringSet("home_cards", setOf("status", "quick", "activity", "notifications", "termux"))?.toSet()
             ?: setOf("status", "quick", "activity", "notifications", "termux")
 
-    private fun showCardSizeEditor() {
-        val cards = arrayOf("Aster Status", "Quick Actions", "Recent Activity", "Notifications", "Termux", "Tasks", "Updates")
-        AlertDialog.Builder(activity).setTitle("Choose a card")
-            .setItems(cards) { _, index ->
-                val key = "home_card_size_" + cards[index].lowercase().replace(Regex("[^a-z0-9]+"), "_")
-                val sizes = arrayOf("Compact", "Comfortable", "Expanded")
-                val current = sizes.indexOf(prefs.getString(key, "Comfortable")).coerceAtLeast(0)
-                AlertDialog.Builder(activity).setTitle(cards[index] + " size")
-                    .setSingleChoiceItems(sizes, current) { dialog, which ->
-                        prefs.edit().putString(key, sizes[which]).apply()
-                        dialog.dismiss()
-                        showTab(0)
-                        Toast.makeText(activity, cards[index] + " size saved.", Toast.LENGTH_SHORT).show()
-                    }.setNegativeButton("Cancel", null).show()
-            }.setNegativeButton("Close", null).show()
-    }
-
     private fun confirmResetLayout() {
         AlertDialog.Builder(activity).setTitle("Restore default layout?")
             .setMessage("This resets Home cards, quick actions, display density and the default opening tab. It does not delete Aster data, credentials or history.")
@@ -746,12 +696,9 @@ class CompanionUi(
     }
 
     private fun card(parent: LinearLayout, title: String, subtitle: String? = null): LinearLayout {
-        val sizeKey = "home_card_size_" + title.lowercase().replace(Regex("[^a-z0-9]+"), "_")
-        val cardSize = prefs.getString(sizeKey, "Comfortable")
-        val verticalPadding = when (cardSize) { "Compact" -> 8; "Expanded" -> 19; else -> 13 }
         val panel = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(verticalPadding), dp(14), dp(verticalPadding))
+            setPadding(dp(14), dp(13), dp(14), dp(13))
             background = rounded(surface, Color.rgb(48, 69, 84), 17)
         }
         panel.addView(label(title, 15f, text, true))
