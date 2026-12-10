@@ -53,6 +53,8 @@ class CompanionUi(
     private var selectedTab = 0
     private var pendingToolSearch = ""
     private var densityScale = 1f
+    private val scrollPositions = mutableMapOf<Int, Int>()
+    private var activeScrollView: ScrollView? = null
 
     private fun performUiAction(click: () -> Unit) {
         try {
@@ -137,7 +139,7 @@ class CompanionUi(
                 setOnClickListener { showTab(index) }
             }
             val mark = label(tabMarks[index], 19f, muted, false).apply { gravity = Gravity.CENTER }
-            val caption = label(name, 9f, muted, false).apply { gravity = Gravity.CENTER }
+            val caption = label(name, 10f, muted, false).apply { gravity = Gravity.CENTER }
             item.addView(mark)
             item.addView(caption)
             item.layoutParams = LinearLayout.LayoutParams(0, -1, 1f)
@@ -161,6 +163,7 @@ class CompanionUi(
     }
 
     private fun showTab(index: Int) {
+        activeScrollView?.let { scrollPositions[selectedTab] = it.scrollY }
         selectedTab = index.coerceIn(0, 5)
         headerTitle.text = tabNames[selectedTab].uppercase()
         headerSubtitle.text = when (selectedTab) {
@@ -181,8 +184,21 @@ class CompanionUi(
             else -> settingsPage()
         }
         pageHost.addView(page, FrameLayout.LayoutParams(-1, -1))
+        activeScrollView = findScrollView(page)
+        activeScrollView?.post { activeScrollView?.scrollTo(0, scrollPositions[selectedTab] ?: 0) }
         refreshNavigation()
         prefs.edit().putInt("last_tab", selectedTab).apply()
+    }
+
+    private fun findScrollView(view: View): ScrollView? {
+        if (view is ScrollView) return view
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                val found = findScrollView(view.getChildAt(index))
+                if (found != null) return found
+            }
+        }
+        return null
     }
 
     private fun scrollPage(): Pair<ScrollView, LinearLayout> {
@@ -1071,7 +1087,7 @@ class CompanionUi(
 
     private fun openGlobalSearch() {
         val input = EditText(activity).apply {
-            hint = "Search commands and activity"
+            hint = "Search tools and commands"
             setHintTextColor(muted)
             setTextColor(this@CompanionUi.text)
         }
