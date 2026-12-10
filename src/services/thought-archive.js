@@ -263,6 +263,33 @@ function createThoughtArchive({ root, now = () => new Date(), checkpointMs = 150
     return updateIdea(id, { status: 'Archived' });
   }
 
+  function listRuntimeArchives({ limit = 50 } = {}) {
+    const max = Math.max(1, Math.min(200, Number(limit) || 50));
+    return fs.readdirSync(thoughtsDir, { withFileTypes: true })
+      .filter(entry => entry.isFile() && /^Runtime-[A-Za-z0-9T_.-]+\.md$/.test(entry.name))
+      .map(entry => {
+        const file = path.join(thoughtsDir, entry.name);
+        const stat = fs.lstatSync(file);
+        if (stat.isSymbolicLink() || !stat.isFile()) return null;
+        const content = fs.readFileSync(file, 'utf8').slice(0, 120000);
+        const match = content.match(/^- Runtime: (.+)$/m);
+        const started = content.match(/^- Started: (.+)$/m);
+        const status = content.match(/^- Status: (.+)$/m);
+        const count = content.match(/^Entries: (\d+)$/m);
+        return { id: entry.name, runtimeId: match?.[1] || entry.name.slice(0, -3), startedAt: started?.[1] || null, status: status?.[1] || 'unknown', entries: Number(count?.[1] || 0), updatedAt: stat.mtime.toISOString() };
+      }).filter(Boolean).sort((a,b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, max);
+  }
+
+  function readRuntimeArchive(id) {
+    const name = String(id || '');
+    if (!/^Runtime-[A-Za-z0-9T_.-]+\.md$/.test(name) || path.basename(name) !== name) throw new Error('Invalid runtime archive ID.');
+    const file = path.join(thoughtsDir, name);
+    const stat = fs.lstatSync(file);
+    if (stat.isSymbolicLink() || !stat.isFile()) throw new Error('Runtime archive must be a regular file.');
+    if (stat.size > 120000) throw new Error('Runtime archive exceeds the read limit.');
+    return { id: name, content: fs.readFileSync(file, 'utf8') };
+  }
+
   function getStatus() {
     return {
       active: !closed,
@@ -294,7 +321,7 @@ function createThoughtArchive({ root, now = () => new Date(), checkpointMs = 150
 
   // Do not create empty runtime thought files. A runtime is archived only after an actual thought is recorded.
   return Object.freeze({
-    recordThought, recordTaskNote, recordIdleThought, saveIdea, listIdeas, updateIdea, linkIdeas, archiveIdea,
+    recordThought, recordTaskNote, recordIdleThought, saveIdea, listIdeas, updateIdea, linkIdeas, archiveIdea, listRuntimeArchives, readRuntimeArchive,
     checkpoint: () => checkpoint('running'), close, getStatus
   });
 }
