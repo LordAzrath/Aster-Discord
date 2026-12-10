@@ -224,18 +224,27 @@ class MainActivity : Activity() {
             val output = TextView(this).apply {
                 text = "Waiting for Termux to execute the command…"
                 textSize = 12f
-                typeface = android.graphics.Typeface.MONOSPACE
-                setTextColor(0xFFE3EEF0.toInt())
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-                setBackgroundColor(0xFF091725.toInt())
+                setPadding(dp(14), dp(14), dp(14), dp(16))
             }
             val scroll = android.widget.ScrollView(this).apply {
+                isFillViewport = true
+                setPadding(0, dp(8), 0, 0)
                 addView(output, android.widget.FrameLayout.LayoutParams(-1, -2))
             }
+            val heading = TextView(this).apply {
+                text = "LIVE COMMAND OUTPUT  ·  " + operation.uppercase()
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val panel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(heading, LinearLayout.LayoutParams(-1, -2))
+                addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(9) })
+            }
+            companionUi.styleCommandOutput(output, scroll, heading, panel)
             val dialog = AlertDialog.Builder(this).setTitle("Aster · " + operation)
-                .setView(scroll).setPositiveButton("Close", null).create()
+                .setView(panel).setPositiveButton("Close", null).create()
             dialog.show()
-            dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), dp(420))
+            dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), dp(440))
             watchCommandResult(requestId, operation, output, dialog)
         } else {
             watchCommandResult(requestId, operation, null, null)
@@ -288,7 +297,7 @@ class MainActivity : Activity() {
                     if (operation in setOf("start", "stop", "restart") && commandQueue.none { it.first == "status" }) {
                         commandQueue.addFirst("status" to false)
                     }
-                    status.text = if (succeeded) "Termux completed: " + operation else "Termux failed: " + operation + " · exit " + exitCode
+                    status.text = if (succeeded) "Termux completed: " + operation else "Termux could not complete: " + operation
                     if (::companionUi.isInitialized) companionUi.refreshVisiblePage()
                     Toast.makeText(this@MainActivity, if (succeeded) "Aster " + operation + " completed." else "Aster " + operation + " failed. See Activity for details.", Toast.LENGTH_LONG).show()
                     output?.text = result
