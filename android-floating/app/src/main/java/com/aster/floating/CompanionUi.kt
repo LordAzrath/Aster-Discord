@@ -104,7 +104,7 @@ class CompanionUi(
             .setMessage("A theme changes the Companion's palette, surfaces and matching launcher identity. Brightness is controlled separately.")
             .setSingleChoiceItems(values, current) { dialog, which ->
                 val selected = values[which]
-                prefs.edit().putString("theme_style", selected).putString("app_icon", selected).apply()
+                prefs.edit().putString("theme_style", selected).apply()
                 applyLauncherIcon(selected)
                 dialog.dismiss()
                 showTab(5)
