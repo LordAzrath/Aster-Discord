@@ -67,6 +67,7 @@ The original 80 are tracked in the 1.2.11 planning record from the preceding rel
 - Exposed the existing Discord role-hierarchy preview through the read-only local API and documented it in OpenAPI. It does not change role permissions or positions.
 - Added owner-controlled task snoozing. A future snooze timestamp hides the task from the default queue; it reappears automatically in listings once due, without a background scheduler. Owners can include snoozed tasks or clear a snooze explicitly.
 - Added an owner-only action payload preview endpoint. It validates and describes a proposed Discord action without creating a pending proposal or executing anything; it explicitly does not replace live permission checks in the proposal/approval path.
+- Added local terminal `channel` and `member` read-only shortcuts. Channel lookup uses the existing allowlist/visibility checks; member lookup requires an allowlisted guild and fetches only the explicitly requested member.
 - Documented the new endpoints in the local OpenAPI description. These are authenticated API integrations, not yet Companion screen/UI controls. Reaction presets are managed but are not automatically applied, and command history is recorded only when a caller submits an outcome; it is not silently inferred from every command.
 
 ### Slice 2 — owner-authenticated Companion API exposure
