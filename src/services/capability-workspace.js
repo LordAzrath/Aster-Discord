@@ -167,7 +167,7 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
     if (!['send_message', 'add_reaction', 'create_thread'].includes(type)) throw new Error('Scheduled action type is not supported.');
     if (!input.payload || typeof input.payload !== 'object' || Array.isArray(input.payload)) throw new Error('Scheduled action payload must be an object.');
     const targetGuild = input.guildId ? guildId(input.guildId) : null;
-    const payloadText = JSON.stringify(input.payload).replace(/\\b[A-Za-z0-9_-]{20,}\\.[A-Za-z0-9_-]{6,}\\.[A-Za-z0-9_-]{20,}\\b/g, '[REDACTED_DISCORD_TOKEN]').replace(/(Bearer\\s+)[^\\s]+/gi, '$1[REDACTED]');
+    const payloadText = JSON.stringify(input.payload).replace(/\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{20,}\b/g, '[REDACTED_DISCORD_TOKEN]').replace(/(Bearer\s+)[^\s]+/gi, '$1[REDACTED]');
     if (payloadText.length > 8000) throw new Error('Scheduled action payloads are limited to 8,000 characters.');
     const safePayload = JSON.parse(payloadText);
     const draft = { id: randomUUID(), type, runAt, guildId: targetGuild, payload: safePayload, status: 'draft',
