@@ -449,6 +449,9 @@ function startApiServer({
         if (req.method === 'GET' && url.pathname === '/api/v1/identity/status') {
           return send(res, 200, { identity: identityProfile.getStatus() });
         }
+        if (req.method === 'GET' && url.pathname === '/api/v1/identity/preferences') return send(res, 200, { preferences: identityProfile.getPreferences() });
+        if (req.method === 'GET' && url.pathname === '/api/v1/identity/history') return send(res, 200, { history: identityProfile.getHistory(Number(url.searchParams.get('limit') || 20), { actorId: identityOwnerId }) });
+        if (req.method === 'POST' && url.pathname === '/api/v1/identity/preferences') return send(res, 200, identityProfile.setPreferences(await readBody(req), { actorId: identityOwnerId }));
         if (req.method === 'GET' && url.pathname === '/api/v1/identity/server-profile') {
           const guildId = String(url.searchParams.get('guildId') || '');
           if (!/^\d{17,20}$/.test(guildId) || !config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
@@ -533,6 +536,19 @@ function startApiServer({
         const live = await discordService.previewAction({ type: preview.type, input: body.input });
         return send(res, 200, { ...preview, live, canProceed: live.canProceed, proposalCreated: false, executed: false });
       }
+      if (url.pathname.startsWith('/api/v1/memory/')) {
+        if (!ownerCompanion) return send(res, 403, { error: 'Memory workspace operations require an authenticated owner in Aster Companion.' });
+        if (!memoryWorkspace) return send(res, 503, { error: 'Memory workspace is unavailable.' });
+        if (req.method === 'GET' && url.pathname === '/api/v1/memory/bookmarks') return send(res, 200, { bookmarks: memoryWorkspace.listBookmarks({ scope: url.searchParams.get('scope') || 'misc', guildId: url.searchParams.get('guildId') || undefined }, identityOwnerId) });
+        if (req.method === 'GET' && url.pathname === '/api/v1/memory/categories') return send(res, 200, { categories: memoryWorkspace.listCategories({ scope: url.searchParams.get('scope') || 'misc', guildId: url.searchParams.get('guildId') || undefined }, identityOwnerId) });
+        if (req.method === 'GET' && url.pathname === '/api/v1/memory/aliases') return send(res, 200, { matches: memoryWorkspace.findByAlias(url.searchParams.get('q') || '', identityOwnerId) });
+        if (url.pathname === '/api/v1/memory/collections') {
+          if (req.method === 'GET') return send(res, 200, { collections: memoryWorkspace.listCollections({ scope: url.searchParams.get('scope') || 'misc', guildId: url.searchParams.get('guildId') || undefined }, identityOwnerId) });
+          if (req.method === 'POST') return send(res, 201, { collection: memoryWorkspace.createCollection(await readBody(req), identityOwnerId) });
+        }
+        const collectionMatch = url.pathname.match(/^\\/api\\/v1\\/memory\\/collections\\/([a-f0-9-]{36})\\/(add|remove)$/i);
+        if (collectionMatch && req.method === 'POST') return send(res, 200, { collection: memoryWorkspace.updateCollection(collectionMatch[1], collectionMatch[2], String((await readBody(req)).recordId || ''), identityOwnerId) });
+      }
       if (url.pathname === '/api/v1/memory/records' || url.pathname.startsWith('/api/v1/memory/records/')) {
         if (!ownerCompanion) return send(res, 403, { error: 'Memory workspace operations require an authenticated owner in Aster Companion.' });
         if (!memoryWorkspace) return send(res, 503, { error: 'Memory workspace is unavailable.' });
@@ -553,7 +569,7 @@ function startApiServer({
           if (records.some(record => !record)) return send(res, 404, { error: 'Every exported record must exist in the owner-authorised scope.' });
           return send(res, 200, { format: 'aster-memory-export-v1', exportedAt: new Date().toISOString(), count: records.length, records });
         }
-        const recordMatch = url.pathname.match(/^\/api\/v1\/memory\/records\/([A-Za-z0-9_-]{1,100})(?:\/(history|copy))?$/);
+        const recordMatch = url.pathname.match(/^\/api\/v1\/memory\/records\/([A-Za-z0-9_-]{1,100})(?:\/(history|copy|compare|metadata|annotations))?$/);
         if (!recordMatch) return send(res, 404, { error: 'Unknown Memory record route.' });
         const recordId = recordMatch[1], action = recordMatch[2] || null;
         if (req.method === 'GET' && action === null) {
@@ -563,6 +579,10 @@ function startApiServer({
         if (req.method === 'GET' && action === 'history') {
           return send(res, 200, { history: memoryWorkspace.history(recordId, identityOwnerId, 50) });
         }
+        if (req.method === 'GET' && action === 'metadata') return send(res, 200, { metadata: memoryWorkspace.getMetadata(recordId, identityOwnerId) });
+        if (req.method === 'PATCH' && action === 'metadata') return send(res, 200, { metadata: memoryWorkspace.updateMetadata(recordId, await readBody(req), identityOwnerId) });
+        if (req.method === 'POST' && action === 'annotations') return send(res, 201, { metadata: memoryWorkspace.addAnnotation(recordId, (await readBody(req)).note, identityOwnerId) });
+        if (req.method === 'GET' && action === 'compare') return send(res, 200, { comparison: memoryWorkspace.compare(recordId, Number(url.searchParams.get('revision')), identityOwnerId) });
         if (req.method === 'POST' && action === 'copy') {
           const source = memoryWorkspace.get(recordId, identityOwnerId);
           if (!source) return send(res, 404, { error: 'Memory record not found in your authorised scope.' });
@@ -661,7 +681,7 @@ function startApiServer({
           const body = await readBody(req);
           return send(res, 201, { task: agentRuntime.createTask(body) });
         }
-        const taskMatch = url.pathname.match(/^\/api\/v1\/agent\/tasks\/([A-Za-z0-9_-]{1,80})(?:\/(pause|resume|cancel|reflect|package|comments|references|snooze|unsnooze))?$/);
+        const taskMatch = url.pathname.match(/^\/api\/v1\/agent\/tasks\/([A-Za-z0-9_-]{1,80})(?:\/(pause|resume|cancel|reflect|package|comments|references|snooze|unsnooze|ownership|handover))?$/);
         if (!taskMatch) return send(res, 404, { error: 'Unknown task route.' });
         const taskId = taskMatch[1], action = taskMatch[2] || null;
         if (req.method === 'GET' && !action) {
@@ -682,6 +702,8 @@ function startApiServer({
         const body = await readBody(req);
         if (action === 'comments') return send(res, 201, { task: agentRuntime.addTaskComment(taskId, body.comment, { actorId: identityOwnerId }) });
         if (action === 'references') return send(res, 201, { task: agentRuntime.addTaskReference(taskId, body.reference, { actorId: identityOwnerId }) });
+        if (action === 'ownership') return send(res, 200, { task: agentRuntime.assignTaskOwner(taskId, body.owner, { actorId: identityOwnerId, approved: body.approved === true, reason: body.reason || '' }) });
+        if (action === 'handover') return send(res, 200, { task: agentRuntime.handoverTask(taskId, body.target, { actorId: identityOwnerId, approved: body.approved === true, reason: body.reason || '' }) });
         if (action === 'snooze') return send(res, 200, { task: agentRuntime.snoozeTask(taskId, body.until, { actorId: identityOwnerId }) });
         if (action === 'unsnooze') return send(res, 200, { task: agentRuntime.snoozeTask(taskId, null, { actorId: identityOwnerId }) });
         if (action === 'pause') return send(res, 200, { task: agentRuntime.transitionTask(taskId, 'paused') });
