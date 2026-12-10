@@ -374,6 +374,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
       if (memoryRecordMatch && req.method === 'GET' && memoryRecordMatch[2] === 'history') {
         sendJson(res, 200, { history: memoryWorkspace.history(memoryRecordMatch[1], ownerId) });
         return;
+      }
       if (memoryRecordMatch && req.method === 'GET' && memoryRecordMatch[2] === 'compare') {
         try { sendJson(res, 200, { comparison: memoryWorkspace.compare(memoryRecordMatch[1], url.searchParams.get('revision'), ownerId) }); }
         catch (error) { sendJson(res, 400, { error: String(error?.message || 'Revision comparison failed.').slice(0, 200) }); }
