@@ -99,6 +99,7 @@ Implemented on the release branch:
 - Added owner-authenticated, read-only maintenance reports covering stale records, uncertain confidence levels, missing provenance, duplicate candidates and SQLite integrity.
 - Reports can include one explicitly selected allowlisted server; otherwise they review only the owner's private user records and general misc records.
 - Added a record timeline that combines preserved revision history with the current revision, in chronological order.
+- Added owner-reviewed updates to memory confidence and provenance, with revision history preserved by the existing SQLite store.
 - Added focused tests for report contents, read-only behaviour, owner gating and scope-safe timeline access.
 - No schema migration, database rewrite, record mutation, provider call or new dependency was introduced.
 
