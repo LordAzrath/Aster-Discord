@@ -204,3 +204,23 @@ test('task comments and safe references are bounded, deduplicated and persisted'
   assert.equal(reopened.getTask(task.id).comments[0].body, 'Remember to verify the Android build.');
   reopened.close();
 });
+
+
+test('task ownership and handover are owner-approved, bounded and persistent', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-task-owner-'));
+  const OWNER = '12345678901234567', USER = '22345678901234567', OTHER = '32345678901234567';
+  const store = createAgentTaskStore({ root, ownerUserIds: [OWNER], allowedUserIds: [OWNER, USER] });
+  t.after(() => { try { store.close(); } catch {} fs.rmSync(root, { recursive: true, force: true }); });
+  const task = store.createTask({ title: 'Review task ownership' });
+  assert.deepEqual(task.owner, { type: 'aster', id: null, label: 'Aster' });
+  assert.throws(() => store.assignOwner(task.id, { type: 'user', id: USER }, { actorId: OTHER, approved: true }), /authenticated configured owner/);
+  assert.throws(() => store.assignOwner(task.id, { type: 'user', id: OTHER }, { actorId: OWNER, approved: true }), /configured authorised user/);
+  assert.throws(() => store.handover(task.id, { type: 'user', id: USER }, { actorId: OWNER, approved: false }), /explicit owner confirmation/);
+  const handed = store.handover(task.id, { type: 'user', id: USER, label: 'Delegate' }, { actorId: OWNER, approved: true, reason: 'Delegate the documentation review.' });
+  assert.equal(handed.owner.id, USER);
+  assert.equal(handed.handoverHistory.length, 1);
+  store.close();
+  const reopened = createAgentTaskStore({ root, ownerUserIds: [OWNER], allowedUserIds: [OWNER, USER] });
+  assert.equal(reopened.getTask(task.id).owner.label, 'Delegate');
+  reopened.close();
+});
