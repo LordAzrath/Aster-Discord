@@ -114,3 +114,31 @@ test('corrupt task data is not overwritten during recovery', t => {
   assert.equal(fs.readFileSync(path.join(directory, 'tasks.json'), 'utf8'), '{bad json');
   fs.rmSync(root, { recursive: true, force: true });
 });
+
+
+test('task dependencies are cycle-checked and block execution until prerequisites complete', t => {
+  const { store } = fixture(t);
+  assert.throws(() => store.createTask({ title: 'Cycle', steps: [
+    { id: 'a', title: 'A', dependsOn: ['b'] },
+    { id: 'b', title: 'B', dependsOn: ['a'] }
+  ] }), /cannot contain cycles/);
+  const task = store.createTask({ title: 'Ordered work', steps: [
+    { id: 'prepare', title: 'Prepare' },
+    { id: 'publish', title: 'Publish', dependsOn: ['prepare'] }
+  ] });
+  assert.equal(task.steps[1].status, 'blocked');
+  store.transition(task.id, 'running');
+  assert.throws(() => store.checkpoint(task.id, { stepId: 'publish', status: 'running' }), /blocked until all dependencies/);
+  const ready = store.checkpoint(task.id, { stepId: 'prepare', status: 'completed' });
+  assert.equal(ready.steps[1].status, 'pending');
+  store.checkpoint(task.id, { stepId: 'publish', status: 'running' });
+});
+
+test('task queue prioritises higher-priority work and validates priority bounds', t => {
+  const { store } = fixture(t);
+  const low = store.createTask({ title: 'Low priority', priority: 1 });
+  const high = store.createTask({ title: 'High priority', priority: 5 });
+  assert.equal(store.listTasks()[0].id, high.id);
+  assert.equal(store.listTasks()[1].id, low.id);
+  assert.throws(() => store.createTask({ title: 'Invalid priority', priority: 6 }), /integer from 1 to 5/);
+});
