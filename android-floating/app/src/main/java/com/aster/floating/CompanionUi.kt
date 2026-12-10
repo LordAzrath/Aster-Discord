@@ -57,8 +57,9 @@ class CompanionUi(
     private fun performUiAction(click: () -> Unit) {
         try {
             click()
-        } catch (_: Exception) {
-            Toast.makeText(activity, "Action failed. Check Activity or Devices for details.", Toast.LENGTH_LONG).show()
+        } catch (error: Exception) {
+            recordActivity(activity, "Companion UI action", false, "Could not complete: " + error.javaClass.simpleName)
+            Toast.makeText(activity, "Action failed (" + error.javaClass.simpleName + "). Check Activity or Devices for details.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -67,6 +68,14 @@ class CompanionUi(
 
     fun refreshVisiblePage() {
         if (::pageHost.isInitialized) showTab(selectedTab)
+    }
+
+    fun handleBack(): Boolean {
+        if (selectedTab != 0) {
+            showTab(0)
+            return true
+        }
+        return false
     }
 
     fun build(): View {
