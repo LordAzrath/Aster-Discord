@@ -1,6 +1,6 @@
 'use strict';
 
-function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = [], maxOutputChars = 12000 } = {}) {
+function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = [], maxOutputChars = 12000, thoughtArchive = null, taskStore = null } = {}) {
   if (!contextAssembler || typeof contextAssembler.assemble !== 'function') throw new TypeError('A context assembler is required.');
   const owners = new Set(ownerUserIds.map(String));
   const outputLimit = Math.max(100, Math.min(50000, Number(maxOutputChars) || 12000));
@@ -79,7 +79,7 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
     };
   }
 
-  return Object.freeze({ getStatus, setEnabled, prepare, respond });
+  return Object.freeze({ getStatus, setEnabled, prepare, respond, createTask, getTask, listTasks, checkpointTask, transitionTask, resumeTask });
 }
 
 module.exports = { createAgentRuntime };
