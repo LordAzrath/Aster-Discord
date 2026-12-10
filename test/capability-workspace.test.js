@@ -29,7 +29,7 @@ test('calendar records persist with validated dates, timezone and countdowns', t
   storage.close();
   const reopenedStorage = createMemoryStore({ root, ownerUserIds: [OWNER] });
   const reopened = createCapabilityWorkspace({ storage: reopenedStorage, ownerUserIds: [OWNER], allowedGuildIds: [GUILD] });
-  assert.equal(reopened.listCalendar({ guild: GUILD })[0].title, 'Release review');
+  assert.equal(reopened.listCalendar({ guild: GUILD }, OWNER)[0].title, 'Release review');
   reopenedStorage.close();
 });
 
