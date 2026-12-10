@@ -90,6 +90,17 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
     if (!taskStore || typeof taskStore.snooze !== 'function') throw new Error('Task snoozing is unavailable.');
     return taskStore.snooze(id, until);
   }
+  function assignTaskOwner(id, owner, { actorId = null, approved = false, reason = '' } = {}) {
+    if (!actorId || !owners.has(String(actorId))) throw new Error('Task ownership changes require an authenticated configured owner.');
+    if (!taskStore || typeof taskStore.assignOwner !== 'function') throw new Error('Task ownership controls are unavailable.');
+    return taskStore.assignOwner(id, owner, { actorId, approved, reason });
+  }
+  function handoverTask(id, target, { actorId = null, approved = false, reason = '' } = {}) {
+    if (!actorId || !owners.has(String(actorId))) throw new Error('Task handover requires an authenticated configured owner.');
+    if (!taskStore || typeof taskStore.handover !== 'function') throw new Error('Task handover is unavailable.');
+    return taskStore.handover(id, target, { actorId, approved, reason });
+  }
+
   function checkpointTask(id, checkpoint) {
     if (!taskStore) throw new Error('Durable agent task storage is unavailable.');
     return taskStore.checkpoint(id, checkpoint);
@@ -186,7 +197,7 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
     };
   }
 
-  return Object.freeze({ getStatus, setEnabled, prepare, respond, createTask, getTask, listTasks, snoozeTask, checkpointTask, transitionTask, resumeTask, retryTaskStep, updateTaskDetails, addTaskComment, addTaskReference, listTaskTemplates, createTaskFromTemplate, listThoughtArchives, readThoughtArchive, recordTaskReflection });
+  return Object.freeze({ getStatus, setEnabled, prepare, respond, createTask, getTask, listTasks, snoozeTask, assignTaskOwner, handoverTask, checkpointTask, transitionTask, resumeTask, retryTaskStep, updateTaskDetails, addTaskComment, addTaskReference, listTaskTemplates, createTaskFromTemplate, listThoughtArchives, readThoughtArchive, recordTaskReflection });
 }
 
 module.exports = { createAgentRuntime };
