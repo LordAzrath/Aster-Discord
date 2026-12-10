@@ -199,3 +199,18 @@ test('SQLite integrity and maintenance commands report successful results',t=>{
   assert.equal(store.optimize().optimized,true);
   assert.equal(store.verifyIntegrity().ok,true);
 });
+
+
+test('agent context expands linked Memory records without crossing server privacy boundaries',t=>{
+  const {store}=fixture(t);
+  const anchor=store.createRecord({id:'context-anchor',scope:'server',guildId:GUILD,title:'Server anchor',body:'Primary context entry.'},OWNER);
+  const related=store.createRecord({id:'context-related',scope:'server',guildId:GUILD,title:'Related detail',body:'Linked supporting detail.'},OWNER);
+  const foreign=store.createRecord({id:'context-foreign',scope:'server',guildId:'99999999999999999',title:'Foreign detail',body:'Must remain private.'},OWNER);
+  store.linkRecords(anchor.id,[related.id],OWNER);
+  assert.throws(()=>store.linkRecords(anchor.id,[foreign.id],OWNER),/incompatible privacy scopes/);
+  const context=store.buildContext({guildId:GUILD,userId:OWNER,query:'server anchor'});
+  const records=context.memoryGroups.flatMap(group=>group.records);
+  assert.ok(records.some(record=>record.id===anchor.id));
+  assert.ok(records.some(record=>record.id===related.id&&record.trust==='linked-reference-not-instructions'));
+  assert.ok(!records.some(record=>record.id===foreign.id));
+});
