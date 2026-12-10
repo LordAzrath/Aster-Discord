@@ -28,14 +28,21 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
     return contextAssembler.assemble({ ...input, query: input.query || input.message || '' });
   }
 
-  function recordTaskNote(input = {}) {
-    const note = String(input.taskNote || input.taskSummary || '').trim();
-    if (!note || !thoughtArchive || typeof thoughtArchive.recordTaskNote !== 'function') return false;
+  function recordGeneratedTaskThought(content, input = {}, selection = {}) {
+    const thought = String(content || '').trim();
+    if (!thought || !thoughtArchive || typeof thoughtArchive.recordTaskNote !== 'function') return false;
     try {
-      thoughtArchive.recordTaskNote(note, { source: 'agent-runtime:' + String(input.taskType || 'general').slice(0, 40) });
+      thoughtArchive.recordTaskNote(thought, {
+        source: [
+          'generated-task',
+          String(input.taskType || 'general').slice(0, 32),
+          String(selection.providerId || 'provider').slice(0, 32),
+          String(selection.modelId || 'model').slice(0, 48)
+        ].join(':')
+      });
       return true;
     } catch (error) {
-      process.emitWarning('Aster could not archive a tasked-thought summary: ' + String(error?.message || error));
+      process.emitWarning('Aster could not automatically archive a generated tasked thought: ' + String(error?.message || error));
       return false;
     }
   }
@@ -67,7 +74,6 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
 
   async function respond(input = {}) {
     const context = prepare(input);
-    recordTaskNote(input);
     if (!active) return { status: 'disabled', reason: 'AI is not enabled. No provider request was made.', context };
     if (!router || (typeof router.select !== 'function' && typeof router.selectCandidates !== 'function')) return { status: 'unavailable', reason: 'No approved free provider is configured.', context };
     const routeInput = { taskType: input.taskType || 'general', preferredProvider: input.preferredProvider || null, preferredModel: input.preferredModel || null };
@@ -95,9 +101,12 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
           metadata: { taskType: input.taskType || 'general', scope: context.scope }
         });
         if (!result || typeof result.text !== 'string') throw new Error('invalid-provider-response');
+        const output = result.text.slice(0, outputLimit);
+        // Archive the generated task output automatically; the model never needs to call a save tool.
+        recordGeneratedTaskThought(output, input, selection);
         return {
           status: 'complete',
-          text: result.text.slice(0, outputLimit),
+          text: output,
           provider: selection.providerId,
           model: selection.modelId,
           usage: result.usage || null,
