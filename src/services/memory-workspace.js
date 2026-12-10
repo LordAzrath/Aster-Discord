@@ -231,10 +231,11 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
   // Owner-scoped organisation metadata lives in the existing SQLite settings
   // table. It never changes a record's actual privacy scope or grants access.
   const META_KEY = 'memory-workspace-metadata-v1';
-  let metadata = memoryStore.getSetting(META_KEY) || { version: 1, records: {}, collections: [] };
-  if (!metadata || metadata.version !== 1 || !metadata.records || typeof metadata.records !== 'object' || Array.isArray(metadata.records) || !Array.isArray(metadata.collections)) {
-    metadata = { version: 1, records: {}, collections: [] };
+  const savedMetadata = memoryStore.getSetting(META_KEY);
+  if (savedMetadata != null && (!savedMetadata || savedMetadata.version !== 1 || !savedMetadata.records || typeof savedMetadata.records !== 'object' || Array.isArray(savedMetadata.records) || !Array.isArray(savedMetadata.collections))) {
+    throw new Error('Stored Memory organisation metadata is malformed; it was not overwritten.');
   }
+  let metadata = savedMetadata == null ? { version: 1, records: {}, collections: [] } : savedMetadata;
   function persistMetadata(actorId) {
     memoryStore.setSetting(META_KEY, metadata, requireOwner(actorId));
   }
