@@ -480,7 +480,7 @@ class MainActivity : Activity() {
     }
 
     private fun handleIncomingShare(intent: Intent?) {
-        if (intent?.action !in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)) return
+        if (intent == null || (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE)) return
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
         val allUris = sharedUris(intent)
         val uris = allUris.distinct().take(10)
