@@ -46,9 +46,11 @@ test('Memory writes are owner-gated and preserve transactional revisions',t=>{
   assert.throws(()=>store.createRecord({id:'server-purpose',scope:'server',guildId:GUILD,title:'Purpose',body:'A test server.'},'99999999999999999'),/configured Aster owner/);
   const created=store.createRecord({id:'server-purpose',scope:'server',guildId:GUILD,title:'Purpose',body:'A test server.',tags:['purpose'],source:'owner'},OWNER);
   assert.equal(created.revision,1);
-  const updated=store.updateRecord(created.id,{body:'A community server.'},OWNER);
+  const updated=store.updateRecord(created.id,{body:'A community server.',confidence:'confirmed',source:'owner-reviewed'},OWNER);
   assert.equal(updated.revision,2);
   assert.equal(updated.body,'A community server.');
+  assert.equal(updated.confidence,'confirmed');
+  assert.equal(updated.source,'owner-reviewed');
   assert.equal(store.getRecordHistory(created.id)[0].body,'A test server.');
   assert.equal(store.search('community',{scope:'server',guildId:GUILD})[0].id,'server-purpose');
 });

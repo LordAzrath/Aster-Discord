@@ -56,6 +56,8 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
     tasks = saved.tasks.filter(task => task && typeof task === 'object' && typeof task.id === 'string').slice(-MAX_TASKS);
     let changed = false;
     for (const task of tasks) {
+      if (!Number.isInteger(task.priority) || task.priority < 1 || task.priority > 5) { task.priority = 3; changed = true; }
+      for (const step of task.steps || []) if (!Array.isArray(step.dependsOn)) { step.dependsOn = []; changed = true; }
       if (task.status === 'running') {
         task.status = 'interrupted';
         task.updatedAt = now().toISOString();
@@ -71,11 +73,13 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
   function find(id) { return tasks.find(task => task.id === String(id)) || null; }
   function snapshot(task) { return task ? JSON.parse(JSON.stringify(task)) : null; }
 
-  function createTask({ id = null, title, goal = '', steps = [], idempotencyKey = null, source = 'agent' } = {}) {
+  function createTask({ id = null, title, goal = '', steps = [], idempotencyKey = null, source = 'agent', priority = 3 } = {}) {
     ensureOpen();
     const cleanTitle = text(title, 180);
     if (!cleanTitle) throw new Error('A task title is required.');
     if (!Array.isArray(steps) || steps.length > MAX_STEPS) throw new Error('A task may contain at most 25 steps.');
+    const taskPriority = Number(priority);
+    if (!Number.isInteger(taskPriority) || taskPriority < 1 || taskPriority > 5) throw new Error('Task priority must be an integer from 1 to 5.');
     const cleanSteps = steps.map((step, index) => {
       const label = text(typeof step === 'string' ? step : step?.title, 180);
       if (!label) throw new Error('Every task step requires a title.');
@@ -83,6 +87,7 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
         id: text(step?.id, 80) || 'step-' + (index + 1),
         title: label,
         status: 'pending',
+        dependsOn: Array.isArray(step?.dependsOn) ? [...new Set(step.dependsOn.map(value => text(value, 80)).filter(Boolean))] : [],
         replaySafe: Boolean(step && typeof step === 'object' && step.replaySafe === true),
         idempotencyKey: text(step?.idempotencyKey, 128) || null,
         attempts: 0,
@@ -92,15 +97,28 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
     const key = text(idempotencyKey, 128);
     if (key && !/^[A-Za-z0-9._:-]{8,128}$/.test(key)) throw new Error('Task idempotency keys must be 8–128 safe characters.');
     if (new Set(cleanSteps.map(step => step.id)).size !== cleanSteps.length) throw new Error('Task step IDs must be unique.');
+    const stepIds = new Set(cleanSteps.map(step => step.id));
     for (const step of cleanSteps) {
       if (step.idempotencyKey && !/^[A-Za-z0-9._:-]{8,128}$/.test(step.idempotencyKey)) throw new Error('Step idempotency keys must be 8–128 safe characters.');
+      if (step.dependsOn.some(id => !stepIds.has(id) || id === step.id)) throw new Error('Task step dependencies must reference different steps in the same task.');
     }
+    const graph = new Map(cleanSteps.map(step => [step.id, step.dependsOn]));
+    const visiting = new Set(), visited = new Set();
+    function visit(id) {
+      if (visiting.has(id)) throw new Error('Task step dependencies cannot contain cycles.');
+      if (visited.has(id)) return;
+      visiting.add(id);
+      for (const dependency of graph.get(id) || []) visit(dependency);
+      visiting.delete(id); visited.add(id);
+    }
+    for (const step of cleanSteps) visit(step.id);
+    for (const step of cleanSteps) if (step.dependsOn.length) step.status = 'blocked';
     if (key) {
       const existing = tasks.find(task => task.idempotencyKey === key);
       if (existing) {
-        const existingSteps = (existing.steps || []).map(step => ({ title: step.title, replaySafe: Boolean(step.replaySafe), idempotencyKey: step.idempotencyKey || null }));
-        const requestedSteps = cleanSteps.map(step => ({ title: step.title, replaySafe: step.replaySafe, idempotencyKey: step.idempotencyKey }));
-        const same = existing.title === cleanTitle && existing.goal === text(goal, 4000) && JSON.stringify(existingSteps) === JSON.stringify(requestedSteps);
+        const existingSteps = (existing.steps || []).map(step => ({ title: step.title, replaySafe: Boolean(step.replaySafe), idempotencyKey: step.idempotencyKey || null, dependsOn: step.dependsOn || [] }));
+        const requestedSteps = cleanSteps.map(step => ({ title: step.title, replaySafe: step.replaySafe, idempotencyKey: step.idempotencyKey, dependsOn: step.dependsOn }));
+        const same = existing.title === cleanTitle && existing.goal === text(goal, 4000) && Number(existing.priority || 3) === taskPriority && JSON.stringify(existingSteps) === JSON.stringify(requestedSteps);
         if (!same) throw new Error('Idempotency key was already used for a different task.');
         return snapshot(existing);
       }
@@ -113,6 +131,7 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
       goal: text(goal, 4000),
       source: text(source, 80) || 'agent',
       idempotencyKey: key || null,
+      priority: taskPriority,
       status: 'queued',
       steps: cleanSteps,
       createdAt,
@@ -164,9 +183,15 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
     const step = task.steps.find(item => item.id === String(stepId));
     if (!step) throw new Error('Task step not found.');
     if (TERMINAL.has(task.status) || task.status === 'interrupted') throw new Error('A terminal or interrupted task cannot be checkpointed.');
+    if (status === 'running' && step.dependsOn.some(id => task.steps.find(item => item.id === id)?.status !== 'completed')) throw new Error('Task step is blocked until all dependencies are completed.');
     step.status = status;
     if (status === 'running') step.attempts = Math.min(100, step.attempts + 1);
     step.checkpoint = summary === null ? step.checkpoint : { summary: text(summary, 2000), at: now().toISOString() };
+    if (status === 'completed') {
+      for (const candidate of task.steps) {
+        if (candidate.status === 'blocked' && candidate.dependsOn.every(id => task.steps.find(item => item.id === id)?.status === 'completed')) candidate.status = 'pending';
+      }
+    }
     task.updatedAt = now().toISOString();
     persist();
     return snapshot(task);
@@ -189,12 +214,31 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
     return snapshot(task);
   }
 
+  function retryStep(id, stepId, { approved = false, maxAttempts = 3 } = {}) {
+    ensureOpen();
+    const task = find(id);
+    if (!task || task.status !== 'failed') throw new Error('Only a failed task can enter the controlled retry path.');
+    if (approved !== true) throw new Error('Retrying a failed task requires explicit owner approval.');
+    const limit = Math.max(1, Math.min(5, Number(maxAttempts) || 3));
+    const step = task.steps.find(item => item.id === String(stepId));
+    if (!step || step.status !== 'failed') throw new Error('The requested task step is not in a failed state.');
+    if (!step.replaySafe || !step.idempotencyKey) throw new Error('This step is not marked replay-safe with an idempotency key; create a fresh task after manual review.');
+    if (step.attempts >= limit) throw new Error('The bounded retry limit has been reached for this step.');
+    step.status = 'pending';
+    task.status = 'queued';
+    task.errorCode = null;
+    task.recovery = { status: 'owner-approved-retry', stepId: step.id, approvedAt: now().toISOString(), attempt: step.attempts + 1, maxAttempts: limit };
+    task.updatedAt = now().toISOString();
+    persist();
+    return snapshot(task);
+  }
+
   function getTask(id) { ensureOpen(); return snapshot(find(id)); }
   function listTasks({ status = null, limit = 50 } = {}) {
     ensureOpen();
     const max = Math.max(1, Math.min(MAX_TASKS, Number(limit) || 50));
     return tasks.filter(task => !status || task.status === status)
-      .slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, max).map(snapshot);
+      .slice().sort((a, b) => Number(b.priority || 3) - Number(a.priority || 3) || b.updatedAt.localeCompare(a.updatedAt)).slice(0, max).map(snapshot);
   }
   function getStatus() {
     ensureOpen();
@@ -203,7 +247,7 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
   function close() { if (closed) return; persist(); closed = true; }
 
   load();
-  return Object.freeze({ createTask, transition, checkpoint, resume, getTask, listTasks, getStatus, close });
+  return Object.freeze({ createTask, transition, checkpoint, resume, retryStep, getTask, listTasks, getStatus, close });
 }
 
 module.exports = { createAgentTaskStore, MAX_TASKS, MAX_STEPS };

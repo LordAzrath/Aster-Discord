@@ -82,3 +82,34 @@ test('agent runtime retries once through the free fallback and reports total fai
   assert.equal(failed.attempts, 2);
   assert.equal(JSON.stringify(failed).includes('secret error detail'), false);
 });
+
+test('agent runtime exposes task templates and owner-approved retry delegation without enabling AI', () => {
+  const created = [];
+  const taskStore = {
+    createTask(input) { created.push(input); return { id: 'task-1', ...input }; },
+    retryStep(id, stepId, options) { return { id, stepId, options }; }
+  };
+  const runtime = createAgentRuntime({ contextAssembler, taskStore });
+  assert.equal(runtime.getStatus().modelCallsEnabled, false);
+  assert.ok(runtime.listTaskTemplates().some(item => item.id === 'release-validation'));
+  const task = runtime.createTaskFromTemplate('memory-review', { title: 'Review Memory' });
+  assert.equal(task.title, 'Review Memory');
+  assert.equal(created[0].source, 'template:memory-review');
+  assert.equal(runtime.retryTaskStep('task-1', 'step-1', { approved: true }).options.approved, true);
+});
+
+
+test('task reflections require owner authority and terminal task status', () => {
+  const notes = [];
+  const taskStore = {
+    createTask(input) { return input; },
+    getTask() { return { id: 'task-1', title: 'Audit', status: 'completed' }; }
+  };
+  const thoughtArchive = { recordTaskNote(content, options) { notes.push({ content, options }); } };
+  const runtime = createAgentRuntime({ contextAssembler, ownerUserIds: [OWNER], taskStore, thoughtArchive });
+  assert.throws(() => runtime.recordTaskReflection('task-1', { outcome: 'Done' }), /authenticated configured owner/);
+  const result = runtime.recordTaskReflection('task-1', { outcome: 'Done', learned: 'Check permissions first.' }, { actorId: OWNER });
+  assert.equal(result.saved, true);
+  assert.match(notes[0].content, /Check permissions first/);
+  assert.throws(() => runtime.recordTaskReflection('task-1', { improvement: 'More checks' }, { actorId: '22345678901234567' }), /authenticated configured owner/);
+});

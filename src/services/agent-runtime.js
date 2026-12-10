@@ -1,9 +1,12 @@
 'use strict';
 
+const { createTaskTemplates } = require('./task-templates');
+
 function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = [], maxOutputChars = 12000, thoughtArchive = null, taskStore = null } = {}) {
   if (!contextAssembler || typeof contextAssembler.assemble !== 'function') throw new TypeError('A context assembler is required.');
   const owners = new Set(ownerUserIds.map(String));
   const outputLimit = Math.max(100, Math.min(50000, Number(maxOutputChars) || 12000));
+  const taskTemplates = taskStore ? createTaskTemplates({ taskStore }) : null;
   let active = false;
 
   function getStatus() {
@@ -47,6 +50,29 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
     }
   }
 
+  function listThoughtArchives(options) {
+    if (!thoughtArchive || typeof thoughtArchive.listRuntimeArchives !== 'function') throw new Error('Runtime journal browsing is unavailable.');
+    return thoughtArchive.listRuntimeArchives(options);
+  }
+  function readThoughtArchive(id) {
+    if (!thoughtArchive || typeof thoughtArchive.readRuntimeArchive !== 'function') throw new Error('Runtime journal browsing is unavailable.');
+    return thoughtArchive.readRuntimeArchive(id);
+  }
+  function recordTaskReflection(id, reflection, { actorId = null } = {}) {
+    if (!actorId || !owners.has(String(actorId))) throw new Error('Task reflections require an authenticated configured owner.');
+    const task = getTask(id);
+    if (!task) throw new Error('Task not found.');
+    if (!['completed', 'failed', 'cancelled'].includes(task.status)) throw new Error('Reflections are available only after a task reaches a terminal state.');
+    if (!thoughtArchive || typeof thoughtArchive.recordTaskNote !== 'function') throw new Error('Task reflection archive is unavailable.');
+    const outcome = String(reflection?.outcome || '').trim().slice(0, 800);
+    const learned = String(reflection?.learned || '').trim().slice(0, 800);
+    const improvement = String(reflection?.improvement || '').trim().slice(0, 800);
+    if (!outcome && !learned && !improvement) throw new Error('A reflection needs at least one concise note.');
+    const note = ['Task reflection: ' + task.title, 'Outcome: ' + (outcome || 'Not supplied'), 'Learned: ' + (learned || 'Not supplied'), 'Improvement: ' + (improvement || 'Not supplied')].join('\n');
+    thoughtArchive.recordTaskNote(note, { source: 'owner-task-reflection:' + task.id });
+    return { saved: true, taskId: task.id };
+  }
+
   function createTask(input) {
     if (!taskStore) throw new Error('Durable agent task storage is unavailable.');
     return taskStore.createTask(input);
@@ -70,6 +96,19 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
   function resumeTask(id, options) {
     if (!taskStore) throw new Error('Durable agent task storage is unavailable.');
     return taskStore.resume(id, options);
+  }
+
+  function retryTaskStep(id, stepId, options) {
+    if (!taskStore || typeof taskStore.retryStep !== 'function') throw new Error('Controlled task retry is unavailable.');
+    return taskStore.retryStep(id, stepId, options);
+  }
+  function listTaskTemplates() {
+    if (!taskTemplates) throw new Error('Durable agent task storage is unavailable.');
+    return taskTemplates.list();
+  }
+  function createTaskFromTemplate(templateId, overrides) {
+    if (!taskTemplates) throw new Error('Durable agent task storage is unavailable.');
+    return taskTemplates.create(templateId, overrides);
   }
 
   async function respond(input = {}) {
@@ -126,7 +165,7 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
     };
   }
 
-  return Object.freeze({ getStatus, setEnabled, prepare, respond, createTask, getTask, listTasks, checkpointTask, transitionTask, resumeTask });
+  return Object.freeze({ getStatus, setEnabled, prepare, respond, createTask, getTask, listTasks, checkpointTask, transitionTask, resumeTask, retryTaskStep, listTaskTemplates, createTaskFromTemplate, listThoughtArchives, readThoughtArchive, recordTaskReflection });
 }
 
 module.exports = { createAgentRuntime };

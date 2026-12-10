@@ -74,7 +74,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     const current = get(id, actorId);
     if (!current) throw new Error('Memory record not found in your authorised scope.');
     return memoryStore.updateRecord(id, {
-      title: patch.title, type: patch.type, tags: patch.tags, body: patch.body === undefined ? undefined : redactMessageContent(String(patch.body))
+      title: patch.title, type: patch.type, tags: patch.tags, confidence: patch.confidence, source: patch.source, body: patch.body === undefined ? undefined : redactMessageContent(String(patch.body))
     }, actorId);
   }
   function archive(id, actorId) {
