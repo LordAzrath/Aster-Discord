@@ -225,7 +225,7 @@ function createThoughtArchive({ root, now = () => new Date(), checkpointMs = 150
     const title = patch.title === undefined ? current.title : cleanText(patch.title, 160);
     const content = patch.content === undefined ? current.content : cleanText(patch.content, MAX_IDEA_CHARS);
     const status = patch.status === undefined ? current.status : cleanText(patch.status, 24);
-    const allowedStatuses = new Set(['New', 'Developing', 'Parked', 'Implemented', 'Discarded', 'Archived']);
+    const allowedStatuses = new Set(['New', 'Developing', 'Planned', 'In Progress', 'Completed', 'Archived', 'Parked', 'Implemented', 'Discarded']);
     if (!title || !content || !allowedStatuses.has(status)) throw new Error('Idea updates require valid title, content and status.');
     const tags = patch.tags === undefined ? current.tags : Array.isArray(patch.tags) ? [...new Set(patch.tags.map(tag => cleanText(tag, 40)).filter(Boolean))].slice(0, 12) : null;
     if (!tags) throw new Error('Idea tags must be an array.');
