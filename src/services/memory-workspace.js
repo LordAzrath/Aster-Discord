@@ -102,6 +102,59 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     if (!get(id, actorId)) throw new Error('Memory record not found in your authorised scope.');
     return memoryStore.getRecordHistory(id, limit).filter((record) => canSee(record, actorId));
   }
+  function sameScope(a, b) {
+    return a.scope === b.scope &&
+      (a.scope !== 'server' || a.guildId === b.guildId) &&
+      (a.scope !== 'user' || a.userId === b.userId);
+  }
+  function merge(sourceId, targetId, actorId) {
+    requireOwner(actorId);
+    if (!targetId || String(sourceId) === String(targetId)) throw new Error('Choose two different Memory records.');
+    const source = get(sourceId, actorId), target = get(targetId, actorId);
+    if (!source || !target) throw new Error('Both Memory records must be visible in your authorised scope.');
+    if (!sameScope(source, target)) throw new Error('Memory records can only be merged within the same privacy scope.');
+    const sourceBody = String(source.body || '').trim();
+    const targetBody = String(target.body || '').trim();
+    const marker = '[Merged from ' + source.id + ']';
+    const body = targetBody.includes(marker) ? targetBody : [targetBody, marker, sourceBody].filter(Boolean).join('\\n\\n');
+    const tags = [...new Set([...(target.tags || []), ...(source.tags || [])])].slice(0, 30);
+    // Preserve both records and every revision. The source is archived last,
+    // so a failed intermediate step never destroys the original content.
+    memoryStore.updateRecord(target.id, { body, tags }, actorId);
+    memoryStore.linkRecords(target.id, [source.id], actorId);
+    return memoryStore.archiveRecord(source.id, actorId);
+  }
+  function findDuplicates(input = {}, actorId) {
+    requireOwner(actorId);
+    const filter = scopeFilter(String(input.scope || 'misc'), actorId, input.guildId);
+    const rows = memoryStore.listRecords({ ...filter, limit: 500 });
+    const groups = new Map();
+    for (const row of rows) {
+      const full = memoryStore.getRecord(row.id, filter);
+      if (!full || !canSee(full, actorId)) continue;
+      const key = String(full.title || '').toLowerCase().normalize('NFKC').replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim();
+      if (!key) continue;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(full);
+    }
+    const candidates = [];
+    for (const group of groups.values()) {
+      if (group.length < 2) continue;
+      group.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+      const target = group[0];
+      for (const source of group.slice(1)) {
+        const sameContent = String(target.body || '').replace(/\\s+/g, ' ').trim() === String(source.body || '').replace(/\\s+/g, ' ').trim();
+        candidates.push({
+          title: target.title, targetId: target.id, sourceId: source.id,
+          targetUpdatedAt: target.updatedAt, sourceUpdatedAt: source.updatedAt,
+          kind: sameContent ? 'same-content' : 'possible-conflict',
+          explanation: sameContent ? 'Matching title and identical content.' : 'Matching title but different content; review the dates and sources before merging.'
+        });
+      }
+    }
+    return candidates.slice(0, 100);
+  }
+
   function propose(input, actorId) {
     requireOwner(actorId);
     const queue = memoryStore.getSetting('workspace-review-queue') || [];
@@ -111,8 +164,12 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
       payload: input.payload && typeof input.payload === 'object' ? input.payload : {},
       createdAt: new Date().toISOString(), status: 'pending'
     };
-    if (!['create', 'update', 'archive'].includes(proposal.action)) throw new Error('Unsupported Memory review action.');
+    if (!['create', 'update', 'archive', 'merge'].includes(proposal.action)) throw new Error('Unsupported Memory review action.');
     if (proposal.action !== 'create' && !get(proposal.recordId, actorId)) throw new Error('Target record is outside your authorised scope.');
+    if (proposal.action === 'merge') {
+      const source = get(proposal.recordId, actorId), target = get(String(proposal.payload.targetId || ''), actorId);
+      if (!source || !target || !sameScope(source, target)) throw new Error('Merge candidates must be visible and share the same privacy scope.');
+    }
     if (proposal.action === 'create') scopeFilter(String(proposal.payload.scope || 'misc'), actorId, proposal.payload.guildId);
     const next = [proposal, ...queue].slice(0, 100);
     memoryStore.setSetting('workspace-review-queue', next, actorId);
@@ -128,6 +185,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
       if (proposal.action === 'create') result = create(proposal.payload, actorId);
       else if (proposal.action === 'update') result = update(proposal.recordId, proposal.payload, actorId);
       else if (proposal.action === 'archive') result = archive(proposal.recordId, actorId);
+      else if (proposal.action === 'merge') result = merge(proposal.recordId, String(proposal.payload.targetId || ''), actorId);
     } else if (decision !== 'reject') throw new Error('Decision must be approve or reject.');
     const updated = queue.map((item) => item.id === proposalId ? { ...item, status: decision === 'approve' ? 'approved' : 'rejected', reviewedAt: new Date().toISOString() } : item);
     memoryStore.setSetting('workspace-review-queue', updated.slice(0, 100), actorId);
@@ -137,7 +195,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     requireOwner(actorId);
     return memoryStore.getSetting('workspace-review-queue') || [];
   }
-  return Object.freeze({ list, get, create, update, archive, restore, link, history, propose, review, getQueue });
+  return Object.freeze({ list, get, create, update, archive, restore, link, history, findDuplicates, merge, propose, review, getQueue });
 }
 
 module.exports = { createMemoryWorkspace };
