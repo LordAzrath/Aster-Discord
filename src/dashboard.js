@@ -7,10 +7,12 @@ const crypto = require('node:crypto');
 const { PermissionFlagsBits } = require('discord.js');
 const { createDiscordService } = require('./services/discord-service');
 const { spawn } = require('node:child_process');
+const { createMemoryWorkspace } = require('./services/memory-workspace');
 
 function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, getNotificationHealth = null, notificationSettingsPath = null, companionTokenPath = null, accessFilePath = null, logDirectory = null, memoryStore = null, agentRuntime = null, agentConversationStore = null, identityProfile = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('ASTER_DASHBOARD_PORT must be an integer from 0 to 65535.');
   const token = crypto.randomBytes(32).toString('hex');
+  const memoryWorkspace = memoryStore ? createMemoryWorkspace({ memoryStore, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds }) : null;
   const root = path.join(__dirname, '..');
   const htmlPath = path.join(root, 'public', 'dashboard.html');
   const manifestPath = path.join(root, 'public', 'manifest.webmanifest');
@@ -222,6 +224,77 @@ function startDashboard({ client, config, discordService = createDiscordService(
       const ownerId = String(config.ownerUserIds?.[0] || '');
       if (!memoryStore || !isSnowflake(ownerId) || !config.authorisedUserIds.includes(ownerId)) {
         sendJson(res, 403, { error: 'Owner-authorised Memory controls are unavailable.' });
+        return;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/memory/records') {
+        if (!memoryWorkspace) return sendJson(res, 503, { error: 'Memory Workspace is unavailable.' });
+        const result = memoryWorkspace.list({
+          scope: url.searchParams.get('scope') || 'misc',
+          guildId: url.searchParams.get('guildId'),
+          query: url.searchParams.get('q') || '',
+          type: url.searchParams.get('type') || undefined,
+          limit: Number(url.searchParams.get('limit') || 50),
+          offset: Number(url.searchParams.get('offset') || 0)
+        }, ownerId);
+        sendJson(res, 200, result);
+        return;
+      }
+      const memoryRecordMatch = url.pathname.match(/^\\/api\\/memory\\/records\\/([A-Za-z0-9][A-Za-z0-9._-]{0,127})(?:\\/(history|archive|restore|links))?$/);
+      if (memoryRecordMatch && req.method === 'GET' && !memoryRecordMatch[2]) {
+        const record = memoryWorkspace?.get(memoryRecordMatch[1], ownerId);
+        sendJson(res, record ? 200 : 404, record ? { record } : { error: 'Memory record not found.' });
+        return;
+      }
+      if (memoryRecordMatch && req.method === 'GET' && memoryRecordMatch[2] === 'history') {
+        sendJson(res, 200, { history: memoryWorkspace.history(memoryRecordMatch[1], ownerId) });
+        return;
+      }
+      if (url.pathname === '/api/memory/review' && req.method === 'GET') {
+        sendJson(res, 200, { proposals: memoryWorkspace?.getQueue(ownerId) || [] });
+        return;
+      }
+      if (url.pathname === '/api/memory/records' && req.method === 'POST') {
+        if (!validOrigin(req)) return sendJson(res, 403, { error: 'Cross-origin Memory writes are not allowed.' });
+        if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) return sendJson(res, 415, { error: 'Memory writes must use application/json.' });
+        if (!rateLimit(req, res)) return;
+        readBody(req).then(body => sendJson(res, 201, { record: memoryWorkspace.create(body, ownerId) }))
+          .catch(error => sendJson(res, 400, { error: String(error?.message || 'Memory record creation failed.').slice(0, 240) }));
+        return;
+      }
+      if (memoryRecordMatch && req.method === 'PATCH' && !memoryRecordMatch[2]) {
+        if (!validOrigin(req)) return sendJson(res, 403, { error: 'Cross-origin Memory writes are not allowed.' });
+        if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) return sendJson(res, 415, { error: 'Memory writes must use application/json.' });
+        if (!rateLimit(req, res)) return;
+        readBody(req).then(body => sendJson(res, 200, { record: memoryWorkspace.update(memoryRecordMatch[1], body, ownerId) }))
+          .catch(error => sendJson(res, 400, { error: String(error?.message || 'Memory update failed.').slice(0, 240) }));
+        return;
+      }
+      if (memoryRecordMatch && req.method === 'POST' && ['archive','restore','links'].includes(memoryRecordMatch[2])) {
+        if (!validOrigin(req)) return sendJson(res, 403, { error: 'Cross-origin Memory writes are not allowed.' });
+        if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) return sendJson(res, 415, { error: 'Memory writes must use application/json.' });
+        if (!rateLimit(req, res)) return;
+        readBody(req).then(body => {
+          if (memoryRecordMatch[2] === 'archive') return sendJson(res, 200, { record: memoryWorkspace.archive(memoryRecordMatch[1], ownerId) });
+          if (memoryRecordMatch[2] === 'restore') return sendJson(res, 200, { record: memoryWorkspace.restore(memoryRecordMatch[1], ownerId) });
+          return sendJson(res, 200, { record: memoryWorkspace.link(memoryRecordMatch[1], Array.isArray(body.relatedIds) ? body.relatedIds : [], ownerId) });
+        }).catch(error => sendJson(res, 400, { error: String(error?.message || 'Memory action failed.').slice(0, 240) }));
+        return;
+      }
+      if (url.pathname === '/api/memory/proposals' && req.method === 'POST') {
+        if (!validOrigin(req)) return sendJson(res, 403, { error: 'Cross-origin Memory writes are not allowed.' });
+        if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) return sendJson(res, 415, { error: 'Memory writes must use application/json.' });
+        if (!rateLimit(req, res)) return;
+        readBody(req).then(body => sendJson(res, 201, { proposal: memoryWorkspace.propose(body, ownerId) }))
+          .catch(error => sendJson(res, 400, { error: String(error?.message || 'Memory proposal failed.').slice(0, 240) }));
+        return;
+      }
+      const memoryReviewMatch = url.pathname.match(/^\\/api\\/memory\\/review\\/([a-f0-9-]{36})$/i);
+      if (memoryReviewMatch && req.method === 'POST') {
+        if (!validOrigin(req)) return sendJson(res, 403, { error: 'Cross-origin Memory writes are not allowed.' });
+        if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) return sendJson(res, 415, { error: 'Memory writes must use application/json.' });
+        if (!rateLimit(req, res)) return;
+        readBody(req).then(body => sendJson(res, 200, memoryWorkspace.review(memoryReviewMatch[1], String(body.decision || ''), ownerId)))
+          .catch(error => sendJson(res, 400, { error: String(error?.message || 'Memory review failed.').slice(0, 240) }));
         return;
       }
       if (req.method === 'GET' && url.pathname === '/api/memory/status') {
