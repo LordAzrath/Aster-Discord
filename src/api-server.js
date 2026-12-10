@@ -10,7 +10,7 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, agentRuntime = null, agentConversationStore = null, toolRegistry = null, identityProfile = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, agentRuntime = null, agentConversationStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -425,7 +425,8 @@ function startApiServer({
     const isAgentChat = req.method === 'POST' && url.pathname === '/api/v1/agent/chat';
     const isIdentityControl = req.method === 'POST' && url.pathname.startsWith('/api/v1/identity/');
     const isMemoryMaintenance = req.method === 'POST' && url.pathname === '/api/v1/memory/optimize';
-    const requiredScope = (isAgentChat || isToolExecution || isIdentityControl || isMemoryMaintenance) ? 'read' : url.pathname.includes('/approve') ? 'approve'
+    const isTaskControl = url.pathname.startsWith('/api/v1/agent/tasks/');
+    const requiredScope = (isAgentChat || isToolExecution || isIdentityControl || isMemoryMaintenance || isTaskControl) ? 'read' : url.pathname.includes('/approve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
         : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' || url.pathname === '/api/v1/tools/audit' ? 'review'
           : isWrite ? 'propose' : 'read';
@@ -521,6 +522,38 @@ function startApiServer({
             budget: result.context.budget
           } : null
         });
+      }
+      const ownerCompanion = /^companion(?:Windows)?$/i.test(clientName)
+        && /^\d{17,20}$/.test(identityOwnerId) && config.authorisedUserIds?.includes(identityOwnerId);
+      if (url.pathname.startsWith('/api/v1/agent/thoughts')) {
+        if (!ownerCompanion) return send(res, 403, { error: 'Runtime journals require an authenticated owner in Aster Companion.' });
+        if (!agentRuntime) return send(res, 503, { error: 'Agent runtime is unavailable.' });
+        if (req.method === 'GET' && url.pathname === '/api/v1/agent/thoughts') {
+          return send(res, 200, { archives: agentRuntime.listThoughtArchives({ limit: Number(url.searchParams.get('limit') || 50) }) });
+        }
+        const archiveMatch = url.pathname.match(/^\/api\/v1\/agent\/thoughts\/(Runtime-[A-Za-z0-9T_.-]+\.md)$/);
+        if (req.method === 'GET' && archiveMatch) return send(res, 200, agentRuntime.readThoughtArchive(archiveMatch[1]));
+        return send(res, 404, { error: 'Unknown runtime journal route.' });
+      }
+      if (url.pathname === '/api/v1/agent/tasks' || url.pathname.startsWith('/api/v1/agent/tasks/')) {
+        if (!ownerCompanion) return send(res, 403, { error: 'Task controls require an authenticated owner in Aster Companion.' });
+        if (!agentRuntime) return send(res, 503, { error: 'Agent runtime is unavailable.' });
+        if (req.method === 'GET' && url.pathname === '/api/v1/agent/tasks') {
+          return send(res, 200, { tasks: agentRuntime.listTasks({ status: url.searchParams.get('status') || null, limit: Number(url.searchParams.get('limit') || 50) }) });
+        }
+        const taskMatch = url.pathname.match(/^\/api\/v1\/agent\/tasks\/([A-Za-z0-9_-]{1,80})(?:\/(pause|resume|cancel|reflect))?$/);
+        if (!taskMatch) return send(res, 404, { error: 'Unknown task route.' });
+        const taskId = taskMatch[1], action = taskMatch[2] || null;
+        if (req.method === 'GET' && !action) {
+          const task = agentRuntime.getTask(taskId);
+          return task ? send(res, 200, { task }) : send(res, 404, { error: 'Task not found.' });
+        }
+        if (req.method !== 'POST' || !action) return send(res, 405, { error: 'Use GET for task details or POST for a task control.' });
+        const body = await readBody(req);
+        if (action === 'pause') return send(res, 200, { task: agentRuntime.transitionTask(taskId, 'paused') });
+        if (action === 'cancel') return send(res, 200, { task: agentRuntime.transitionTask(taskId, 'cancelled') });
+        if (action === 'resume') return send(res, 200, { task: agentRuntime.resumeTask(taskId, { approved: body.approved === true }) });
+        if (action === 'reflect') return send(res, 200, agentRuntime.recordTaskReflection(taskId, body, { actorId: identityOwnerId }));
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/tools') {
         return send(res, 200, { tools: toolRegistry?.list?.() || [], count: toolRegistry?.list?.().length || 0, execution: 'read-only tools only; Discord writes remain Companion-approved proposals' });
