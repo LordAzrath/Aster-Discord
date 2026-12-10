@@ -441,7 +441,12 @@ function startTerminalConsole() {
   const terminal = readline.createInterface({
     input: process.stdin,
     output: process.stdout,
-    prompt: 'Aster> '
+    prompt: 'Aster> ',
+    completer: (line) => {
+      const commands = ['help', 'status', 'dashboard', 'memory', 'servers', 'channels', 'send', 'reply', 'quit', 'alias', 'favourite', 'favorite', 'history', 'chain', 'timestamp', 'mention', 'message-link', 'repeat', 'example', ...convenienceKit.listAliases().map(item => item.name)];
+      const matches = [...new Set(commands)].filter(item => item.startsWith(line.toLowerCase()));
+      return [matches.length ? matches : commands, line];
+    }
   });
 
   const help = () => {
@@ -460,6 +465,8 @@ function startTerminalConsole() {
       '  timestamp <date|unix-ms>     Format a Discord timestamp',
       '  mention <type> <id>          Format a user, role or channel mention',
       '  message-link <url>           Parse a Discord message link without fetching it',
+      '  repeat                       Preview the last command; never re-executes it',
+      '  example <command>            Show a built-in command example',
       '  servers                      List servers Aster has joined',
       '  channels [server_id]         List channels (defaults to your only allowed server)',
       '  send <channel_id> <message>  Send a message to a server channel',
@@ -506,6 +513,11 @@ function startTerminalConsole() {
         else if (action === 'add') console.log(JSON.stringify(convenienceKit.addFavourite(args.join(' '), config.ownerUserIds[0]), null, 2));
         else if (action === 'remove') console.log(JSON.stringify(convenienceKit.removeFavourite(args.join(' '), config.ownerUserIds[0]), null, 2));
         else console.log('Usage: favourite [list|add <command>|remove <command>]');
+      } else if (command === 'repeat') {
+        console.log(JSON.stringify(convenienceKit.previewRepeatLastCommand(), null, 2));
+      } else if (command === 'example') {
+        const example = convenienceKit.getCommandExample(args.join(' '));
+        console.log(example || 'No example is registered for that command.');
       } else if (command === 'history') {
         console.log(JSON.stringify(convenienceKit.listHistory({ limit: Number(args[0] || 20) }), null, 2));
       } else if (command === 'chain') {
