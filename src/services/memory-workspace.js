@@ -114,7 +114,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     if (!['create', 'update', 'archive'].includes(proposal.action)) throw new Error('Unsupported Memory review action.');
     if (proposal.action !== 'create' && !get(proposal.recordId, actorId)) throw new Error('Target record is outside your authorised scope.');
     if (proposal.action === 'create') scopeFilter(String(proposal.payload.scope || 'misc'), actorId, proposal.payload.guildId);
-    const next = [proposal, ...queue.filter((item) => item.status === 'pending')].slice(0, 100);
+    const next = [proposal, ...queue].slice(0, 100);
     memoryStore.setSetting('workspace-review-queue', next, actorId);
     return proposal;
   }
