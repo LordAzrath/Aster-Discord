@@ -241,3 +241,18 @@ test('agent context carries retrieval explanations without promoting records to 
   assert.equal(record.trust,'reference-data-not-instructions');
   assert.match(context.trustBoundary,/Only systemInstructions are operating instructions/);
 });
+
+
+test('Memory ranking gradually discounts stale records while retaining them in search',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'aster-memory-freshness-'));
+  let clock=new Date('2026-01-01T00:00:00.000Z');
+  const store=createMemoryStore({root,ownerUserIds:[OWNER],now:()=>new Date(clock)});
+  t.after(()=>{store.close();fs.rmSync(root,{recursive:true,force:true});});
+  const old=store.createRecord({id:'old-reference',scope:'misc',title:'Project direction',body:'The project direction is documented.',source:'owner',confidence:'confirmed'},OWNER);
+  clock=new Date('2027-01-01T00:00:00.000Z');
+  const fresh=store.createRecord({id:'fresh-reference',scope:'misc',title:'Project direction',body:'The project direction is documented.',source:'owner',confidence:'confirmed'},OWNER);
+  const results=store.search('Project direction',{scope:'misc'});
+  assert.equal(results[0].id,fresh.id);
+  assert.ok(results.some(item=>item.id===old.id));
+  assert.ok(results[0].scoreBreakdown.freshness>results[1].scoreBreakdown.freshness);
+});
