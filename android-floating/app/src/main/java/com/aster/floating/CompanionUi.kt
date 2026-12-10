@@ -1189,15 +1189,33 @@ class CompanionUi(
     }
 
     companion object {
-        fun recordActivity(context: Context, operation: String, succeeded: Boolean, details: String) {
+        fun recordActivity(
+            context: Context,
+            operation: String,
+            succeeded: Boolean,
+            details: String,
+            source: String = "companion"
+        ) {
             val prefs = context.getSharedPreferences("aster_companion_ui", Context.MODE_PRIVATE)
             val array = try { JSONArray(prefs.getString("activity", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+            val normalized = operation.lowercase()
+            val category = when {
+                normalized.contains("notification") || normalized.contains("alert") -> "Notifications"
+                normalized.contains("update") -> "Updates"
+                normalized in setOf("start", "stop", "restart", "status") -> "Services"
+                normalized.contains("api") || normalized.contains("connect") -> "Connections"
+                else -> "Commands"
+            }
+            val now = System.currentTimeMillis()
             val entry = JSONObject()
                 .put("title", operation.replaceFirstChar { it.uppercase() })
+                .put("category", category)
+                .put("source", source.take(32))
                 .put("success", succeeded)
                 .put("result", if (succeeded) "Succeeded" else "Failed")
                 .put("details", details.take(1800))
-                .put("time", java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date()))
+                .put("timeMs", now)
+                .put("time", java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(now)))
             val next = JSONArray()
             next.put(entry)
             for (i in 0 until minOf(array.length(), 99)) next.put(array.getJSONObject(i))
