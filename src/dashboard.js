@@ -388,7 +388,6 @@ function startDashboard({ client, config, discordService = createDiscordService(
           .catch(error => sendJson(res, 400, { error: String(error?.message || 'Memory copy failed.').slice(0, 200) }));
         return;
       }
-      }
       if (url.pathname === '/api/memory/duplicates' && req.method === 'GET') {
         const candidates = memoryWorkspace?.findDuplicates({
           scope: url.searchParams.get('scope') || 'misc',
