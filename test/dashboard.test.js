@@ -9,6 +9,7 @@ const path = require('node:path');
 const { startDashboard } = require('../src/dashboard');
 const { createEventEngine } = require('../src/services/event-engine');
 const { createMemoryStore } = require('../src/services/memory-store');
+const { createMemoryWorkspace } = require('../src/services/memory-workspace');
 const { createContextAssembler } = require('../src/services/context-assembler');
 const { createAgentRuntime } = require('../src/services/agent-runtime');
 const { createAgentConversationStore } = require('../src/services/agent-conversation-store');
@@ -76,6 +77,7 @@ function makeHarness() {
   const agentRuntime = createAgentRuntime({ contextAssembler: createContextAssembler({ memoryStore }), ownerUserIds });
   const agentConversationStore = createAgentConversationStore();
   const identityProfile = createIdentityProfile({ ownerUserIds, creatorUserIds: ownerUserIds, storage: memoryStore });
+  const memoryWorkspace = createMemoryWorkspace({ memoryStore, ownerUserIds, allowedGuildIds: config.allowedGuildIds });
   const convenienceKit = createConvenienceKit({ ownerUserIds, storage: memoryStore });
   const approvalBroker = { getAudit: () => [{ id: 'audit-1', type: 'send_message', status: 'completed', targetId: 'channel-allowed', at: '2026-12-10T00:00:00.000Z' }] };
   const eventEngine = createEventEngine();
@@ -90,10 +92,10 @@ function makeHarness() {
     accessFilePath: path.join(testDir, 'access-control.json'),
     logDirectory: logDir,
     getActivity: () => [{ id: 'message-1', content: 'hello', alert: true }],
-    memoryStore, agentRuntime, agentConversationStore, identityProfile, convenienceKit, approvalBroker,
+    memoryStore, memoryWorkspace, agentRuntime, agentConversationStore, identityProfile, convenienceKit, approvalBroker,
     port: 0
   });
-  return { dashboard, sent, deleted, testDir, eventEngine, agentConversationStore, identityProfile, memoryStore, convenienceKit };
+  return { dashboard, sent, deleted, testDir, eventEngine, agentConversationStore, identityProfile, memoryStore, memoryWorkspace, convenienceKit };
 }
 
 async function setup(t) {
