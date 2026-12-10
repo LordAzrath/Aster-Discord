@@ -62,7 +62,7 @@ class MainActivity : Activity() {
         createNotificationChannel()
         buildInterface()
         handleIncomingShare(intent)
-        status.text = "Aster Companion is ready. Open Home to check the current status."
+        status.text = "Local dashboard · use Start when you want to run Aster. Opening Companion will not start or restart the bot."
     }
 
     private fun buildInterface() {
@@ -640,17 +640,12 @@ class MainActivity : Activity() {
         val bytes = ByteArray(32)
         java.security.SecureRandom().nextBytes(bytes)
         val token = bytes.joinToString("") { "%02x".format(it) }
-        try {
-            AsterSecretStore.put(this, "notification_token", token)
-            getSharedPreferences("aster_notification_bridge", MODE_PRIVATE).edit().remove("token").apply()
-        } catch (_: Exception) {
-            status.text = "Could not securely store the notification credential."
-            Toast.makeText(this, "Android Keystore could not store the notification token.", Toast.LENGTH_LONG).show()
-            return
-        }
+        getSharedPreferences("aster_notification_bridge", MODE_PRIVATE).edit()
+            .putString("token", token)
+            .apply()
         val requestId = TermuxBridge.configureNativeAlerts(this, token)
         if (requestId == null) {
-            AsterSecretStore.remove(this, "notification_token")
+            getSharedPreferences("aster_notification_bridge", MODE_PRIVATE).edit().remove("token").apply()
             status.text = "Could not connect native notifications."
             Toast.makeText(this, "Termux rejected notification setup. Check its RUN_COMMAND permission.", Toast.LENGTH_LONG).show()
             return

@@ -41,12 +41,12 @@ class AsterWidgetProvider : AppWidgetProvider() {
         return views
     }
 
-    private fun pending(context: Context, action: String, code: Int): PendingIntent {
-        val intent = Intent(context, AsterWidgetActionReceiver::class.java).setAction(action)
-        return PendingIntent.getBroadcast(context, code, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    }
-
     companion object {
+        private fun pending(context: Context, action: String, code: Int): PendingIntent {
+            val intent = Intent(context, AsterWidgetActionReceiver::class.java).setAction(action)
+            return PendingIntent.getBroadcast(context, code, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, AsterWidgetProvider::class.java)

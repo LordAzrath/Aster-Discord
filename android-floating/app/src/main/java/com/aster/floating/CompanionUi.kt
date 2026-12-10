@@ -336,7 +336,7 @@ class CompanionUi(
         val input = EditText(activity).apply {
             hint = "Chat will be available after AI setup"
             setHintTextColor(muted)
-            setTextColor(text)
+            setTextColor(this@CompanionUi.text)
             textSize = 14f
             isEnabled = false
             isFocusable = false
@@ -370,7 +370,7 @@ class CompanionUi(
         val search = EditText(activity).apply {
             hint = "Search activity"
             setHintTextColor(muted)
-            setTextColor(text)
+            setTextColor(this@CompanionUi.text)
             textSize = 14f
             singleLine = true
             background = rounded(surface, Color.rgb(55, 77, 92), 12)
@@ -418,7 +418,7 @@ class CompanionUi(
         val search = EditText(activity).apply {
             hint = "Find a command or tool"
             setHintTextColor(muted)
-            setTextColor(text)
+            setTextColor(this@CompanionUi.text)
             textSize = 14f
             singleLine = true
             background = rounded(surface, Color.rgb(55, 77, 92), 12)
@@ -627,7 +627,7 @@ class CompanionUi(
         val checks = names.map { (key, title) ->
             CheckBox(activity).apply {
                 text = title
-                setTextColor(text)
+                setTextColor(this@CompanionUi.text)
                 textSize = 14f
                 isChecked = selected.contains(key) || key == "status"
                 isEnabled = key != "status"
@@ -699,7 +699,7 @@ class CompanionUi(
         val selected = prefs.getStringSet("quick_actions", setOf("start", "status", "update", "app-update"))?.toMutableSet() ?: mutableSetOf("start", "status", "update", "app-update")
         val checks = options.map { (key, title) -> CheckBox(activity).apply {
             text = title
-            setTextColor(text)
+            setTextColor(this@CompanionUi.text)
             textSize = 13f
             isChecked = selected.contains(key)
             setPadding(dp(8), dp(7), dp(8), dp(7))
@@ -747,7 +747,7 @@ class CompanionUi(
         val input = EditText(activity).apply {
             hint = "Search commands and activity"
             setHintTextColor(muted)
-            setTextColor(text)
+            setTextColor(this@CompanionUi.text)
         }
         AlertDialog.Builder(activity).setTitle("Search Aster")
             .setView(input)
