@@ -33,14 +33,15 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     const limit = Math.max(1, Math.min(200, Number(input.limit) || 50));
     const offset = Math.max(0, Math.min(10000, Number(input.offset) || 0));
     const query = String(input.query || '').trim().slice(0, 200);
-    let rows = query
+    const status = input.status === 'archived' ? 'archived' : 'active';
+    let rows = query && status === 'active'
       ? memoryStore.search(query, { ...filter, type: input.type || undefined, tags: Array.isArray(input.tags) ? input.tags.slice(0, 20) : undefined, limit: 50 })
-      : memoryStore.listRecords({ ...filter, limit: 500 });
+      : memoryStore.listRecords({ ...filter, status, limit: 500 });
     if (input.type) rows = rows.filter((row) => row.type === String(input.type));
     if (Array.isArray(input.tags) && input.tags.length) rows = rows.filter((row) => input.tags.every((tag) => row.tags.includes(String(tag))));
     const total = rows.length;
     const records = rows.slice(offset, offset + limit).map((row) => {
-      const full = memoryStore.getRecord(row.id, filter);
+      const full = memoryStore.getRecord(row.id, { ...filter, includeArchived: status === 'archived' });
       if (!full || !canSee(full, actorId)) return null;
       return { ...full, excerpt: String(full.body || '').replace(/\s+/g, ' ').trim().slice(0, 240), body: undefined };
     }).filter(Boolean);
@@ -83,7 +84,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
   function restore(id, actorId) {
     requireOwner(actorId);
     const history = memoryStore.getRecordHistory(id, 1);
-    const latest = memoryStore.getRecord(id);
+    const latest = memoryStore.getRecord(id, { includeArchived: true });
     if (!latest && !history.length) throw new Error('Archived Memory record not found.');
     const snapshot = latest || history[0];
     if (!canSee(snapshot, actorId)) throw new Error('Memory record is outside your authorised scope.');
