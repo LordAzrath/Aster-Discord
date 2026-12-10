@@ -156,7 +156,7 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
       rule.lastTriggeredAt = new Date(at).toISOString();
       matches.push({ ruleId: rule.id, name: rule.name, priority: rule.priority, actions: snapshot(rule.actions), note: 'Matched rule only. Actions are proposals/descriptions and were not executed.' });
     }
-    if (matches.length) storage.setSetting('capability-workspace-v1', state, 'system');
+    // Cooldown timestamps are runtime-only; persistent configuration remains owner-managed.
     return matches;
   }
   function createScheduledAction(input = {}, actorId) {
