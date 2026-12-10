@@ -272,6 +272,10 @@ class CompanionUi(
             setPadding(dp(10), dp(9), dp(10), dp(9))
             background = rounded(Color.rgb(20, 34, 47), Color.rgb(52, 72, 88), 10)
         }
+        // statusView is owned by MainActivity and reused across page refreshes.
+        // The previous Home page may still own it inside its detached card, so
+        // detach it before attaching it to the newly-created status card.
+        (statusView.parent as? ViewGroup)?.removeView(statusView)
         card.addView(statusView, matchWrap(dp(48)))
         card.addView(actionButton("Refresh status", true) { runOperation("status", false) }, matchWrap(dp(48)).apply { topMargin = dp(10) })
         parent.addView(card, matchWrap())
