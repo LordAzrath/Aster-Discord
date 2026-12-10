@@ -145,3 +145,33 @@ test('idle scheduler remains inert without an explicit generator', async t => {
   assert.equal(scheduler.getStatus().enabled, false);
   assert.equal(archive.getStatus().idleThoughts, 0);
 });
+
+
+test('ideas support development stages, priority ranking and validated relationships', t => {
+  const { archive } = fixture(t);
+  const first = archive.saveIdea({ title: 'First idea', content: 'A first proposal.', priority: 2 });
+  const second = archive.saveIdea({ title: 'Second idea', content: 'A second proposal.', priority: 5 });
+  const linked = archive.linkIdeas(first.id, second.id);
+  assert.deepEqual(linked.relatedIds, [second.id]);
+  assert.deepEqual(archive.listIdeas()[0].id, second.id);
+  assert.deepEqual(archive.listIdeas({ priority: 2 })[0].id, first.id);
+  const developed = archive.updateIdea(first.id, { status: 'Developing', priority: 4 });
+  assert.equal(developed.status, 'Developing');
+  assert.equal(developed.priority, 4);
+  assert.deepEqual(developed.relatedIds, [second.id]);
+  assert.deepEqual(archive.listIdeas().map(item => item.id), [first.id, second.id]);
+  assert.throws(() => archive.updateIdea(first.id, { relatedIds: ['missing-idea.md'] }), /ENOENT|no such file/i);
+  assert.throws(() => archive.updateIdea(first.id, { relatedIds: [first.id] }), /itself/);
+  assert.throws(() => archive.updateIdea(first.id, { priority: 9 }), /priority/);
+});
+
+test('older idea files retain default priority and empty relationships', t => {
+  const { root, archive } = fixture(t);
+  const idea = archive.saveIdea({ title: 'Legacy-compatible', content: 'Stored idea.' });
+  const file = fs.readFileSync(idea.path, 'utf8')
+    .split('\n').filter(line => !line.startsWith('- Priority:') && !line.startsWith('- Related ideas:')).join('\n');
+  fs.writeFileSync(idea.path, file);
+  const loaded = archive.listIdeas()[0];
+  assert.equal(loaded.priority, 3);
+  assert.deepEqual(loaded.relatedIds, []);
+});
