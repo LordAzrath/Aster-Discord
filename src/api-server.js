@@ -534,6 +534,10 @@ function startApiServer({
           const query = String(url.searchParams.get('query') || '').slice(0, 200);
           return send(res, 200, memoryWorkspace.list({ scope, guildId, query, limit: Number(url.searchParams.get('limit') || 50), offset: Number(url.searchParams.get('offset') || 0), status: url.searchParams.get('status') || 'active' }, identityOwnerId));
         }
+        if (req.method === 'POST' && url.pathname === '/api/v1/memory/records') {
+          const body = await readBody(req);
+          return send(res, 201, { record: memoryWorkspace.create(body, identityOwnerId) });
+        }
         if (req.method === 'POST' && url.pathname === '/api/v1/memory/records/export') {
           const body = await readBody(req);
           if (!Array.isArray(body.ids) || body.ids.length < 1 || body.ids.length > 100) return send(res, 400, { error: 'Selective export requires 1–100 explicit Memory record IDs.' });
@@ -614,6 +618,10 @@ function startApiServer({
         if (req.method === 'GET' && url.pathname === '/api/v1/convenience/history') {
           return send(res, 200, { history: convenienceKit.listHistory({ limit: Number(url.searchParams.get('limit') || 20) }) });
         }
+        if (req.method === 'POST' && url.pathname === '/api/v1/convenience/history') {
+          const body = await readBody(req);
+          return send(res, 201, { entry: convenienceKit.recordCommand(body.command, { status: body.status || 'accepted', source: body.source || 'companion' }) });
+        }
         if (req.method === 'GET' && url.pathname === '/api/v1/convenience/examples') {
           const example = convenienceKit.getCommandExample(url.searchParams.get('name'));
           return example ? send(res, 200, { example }) : send(res, 404, { error: 'No example is registered for that command.' });
@@ -641,12 +649,18 @@ function startApiServer({
         if (req.method === 'GET' && url.pathname === '/api/v1/agent/tasks') {
           return send(res, 200, { tasks: agentRuntime.listTasks({ status: url.searchParams.get('status') || null, limit: Number(url.searchParams.get('limit') || 50) }) });
         }
-        const taskMatch = url.pathname.match(/^\/api\/v1\/agent\/tasks\/([A-Za-z0-9_-]{1,80})(?:\/(pause|resume|cancel|reflect))?$/);
+        const taskMatch = url.pathname.match(/^\/api\/v1\/agent\/tasks\/([A-Za-z0-9_-]{1,80})(?:\/(pause|resume|cancel|reflect|package))?$/);
         if (!taskMatch) return send(res, 404, { error: 'Unknown task route.' });
         const taskId = taskMatch[1], action = taskMatch[2] || null;
         if (req.method === 'GET' && !action) {
           const task = agentRuntime.getTask(taskId);
           return task ? send(res, 200, { task }) : send(res, 404, { error: 'Task not found.' });
+        }
+        if (req.method === 'GET' && action === 'package') {
+          const task = agentRuntime.getTask(taskId);
+          if (!task) return send(res, 404, { error: 'Task not found.' });
+          if (!convenienceKit) return send(res, 503, { error: 'Task result packaging is unavailable.' });
+          return send(res, 200, { package: convenienceKit.createTaskResultPackage(task, task.references || []) });
         }
         if (req.method !== 'POST' || !action) return send(res, 405, { error: 'Use GET for task details or POST for a task control.' });
         const body = await readBody(req);
