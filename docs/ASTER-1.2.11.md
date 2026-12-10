@@ -75,6 +75,7 @@ The original 80 are tracked in the 1.2.11 planning record from the preceding rel
 - Command-chain parsing returns parsed segments with an explicit not-executed status. It never runs the chain.
 - The Termux/local terminal now exposes alias list/add/remove and resolves saved aliases through the existing command dispatcher. Built-in command names are reserved, lifecycle-changing targets are rejected, and aliases inherit the same underlying command checks.
 - The terminal exposes favourite list/add/remove, bounded command history, timestamp formatting, mention formatting and message-link parsing. Terminal command outcomes are added to the session-local history automatically.
+- Added terminal command-name autocomplete, built-in command examples and a repeat-last-command preview. The repeat command is preview-only and never re-executes a previous action.
 - These endpoints are API capabilities only; Android/Windows Companion screens and ordinary command-router invocation remain separate work.
 
 ## Release-wide safety and compatibility
