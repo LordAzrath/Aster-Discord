@@ -574,6 +574,28 @@ function startApiServer({
           if (req.method === 'GET') return send(res, 200, { bookmarks: capabilityWorkspace.listEventBookmarks(url.searchParams.get('guildId'), identityOwnerId) });
           if (req.method === 'POST') { const body = await readBody(req); return send(res, 201, { bookmark: capabilityWorkspace.bookmarkEvent(body.guildId, body.eventId, body.note, identityOwnerId) }); }
         }
+        if (url.pathname === base + '/message-bookmarks') {
+          if (req.method === 'GET') return send(res, 200, { bookmarks: capabilityWorkspace.listMessageBookmarks(url.searchParams.get('guildId'), identityOwnerId) });
+          if (req.method === 'POST') {
+            const body = await readBody(req);
+            return send(res, 201, { bookmark: capabilityWorkspace.bookmarkMessage(body.guildId, body.channelId, body.messageId, body.note, identityOwnerId) });
+          }
+        }
+        const messageAnnotationMatch = url.pathname.match(/^\\/api\\/v1\\/workspace\\/message-bookmarks\\/([0-9]{17,20})\\/annotations$/);
+        if (messageAnnotationMatch && req.method === 'POST') {
+          const body = await readBody(req);
+          return send(res, 201, { bookmark: capabilityWorkspace.annotateMessageBookmark(body.guildId, messageAnnotationMatch[1], body.note, identityOwnerId) });
+        }
+        if (req.method === 'GET' && url.pathname === base + '/message-quote') {
+          const guildId = String(url.searchParams.get('guildId') || ''), channelId = String(url.searchParams.get('channelId') || ''), messageId = String(url.searchParams.get('messageId') || '');
+          if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+          const message = await singleChannelMessage(guildId, channelId, messageId);
+          if (!message) return send(res, 404, { error: 'Message not found or unavailable.' });
+          const author = String(message.author?.displayName || message.author?.username || 'Unknown author').slice(0, 100);
+          const content = String(message.content || '[No text content]').slice(0, 1800).replace(/^/gm, '> ');
+          const source = 'https://discord.com/channels/' + guildId + '/' + channelId + '/' + messageId;
+          return send(res, 200, { quote: author + ' wrote:\\n' + content + '\\n\\nSource: ' + source, source, allowedMentions: { parse: [] } });
+        }
         if (url.pathname === base + '/provider-profiles') {
           if (req.method === 'GET') return send(res, 200, { profiles: capabilityWorkspace.listProviderProfiles(identityOwnerId), metadataOnly: true, providerCallsEnabled: false });
           if (req.method === 'POST') return send(res, 201, { profile: capabilityWorkspace.setProviderProfile(await readBody(req), identityOwnerId), metadataOnly: true, providerCallsEnabled: false });
