@@ -25,9 +25,14 @@ function loadAccessFile(filePath = path.join(__dirname, '..', 'data', 'access-co
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('Aster access-control settings must be a JSON object. Environment access lists were not used.');
   }
+  for (const key of ['authorisedUserIds', 'allowedGuildIds']) {
+    if (Object.hasOwn(value, key) && !Array.isArray(value[key])) {
+      throw new Error('Aster access-control setting ' + key + ' must be an array. Environment access lists were not used.');
+    }
+  }
   return {
-    authorisedUserIds: Array.isArray(value.authorisedUserIds) ? value.authorisedUserIds.filter((id) => /^\d{17,20}$/.test(String(id))) : null,
-    allowedGuildIds: Array.isArray(value.allowedGuildIds) ? value.allowedGuildIds.filter((id) => /^\d{17,20}$/.test(String(id))) : null
+    authorisedUserIds: Array.isArray(value.authorisedUserIds) ? value.authorisedUserIds.filter((id) => typeof id === 'string' && /^\d{17,20}$/.test(id)) : null,
+    allowedGuildIds: Array.isArray(value.allowedGuildIds) ? value.allowedGuildIds.filter((id) => typeof id === 'string' && /^\d{17,20}$/.test(id)) : null
   };
 }
 
