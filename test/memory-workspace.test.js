@@ -115,3 +115,22 @@ test('Memory Workspace redacts credential-shaped content before persisting recor
   assert.match(proposal.payload.body, /Bearer \[REDACTED\]/);
   assert.doesNotMatch(proposal.payload.body, /super-secret-value/);
 });
+
+
+test('Memory Workspace copies without changing the source and compares revisions safely', (t) => {
+  const { workspace } = fixture(t);
+  const source = workspace.create({ scope: 'misc', title: 'Original', body: 'First version.', tags: ['alpha'] }, OWNER);
+  workspace.update(source.id, { title: 'Updated title', body: 'Second version.', tags: ['alpha', 'beta'] }, OWNER);
+  const comparison = workspace.compare(source.id, 1, OWNER);
+  assert.equal(comparison.fromRevision, 1);
+  assert.equal(comparison.toRevision, 2);
+  assert.ok(comparison.changes.some(item => item.field === 'body' && item.before === 'First version.' && item.after === 'Second version.'));
+  const copied = workspace.copy(source.id, 'Separate copy', OWNER);
+  assert.equal(copied.copiedFrom, source.id);
+  assert.notEqual(copied.record.id, source.id);
+  assert.equal(copied.record.body, 'Second version.');
+  assert.equal(workspace.get(source.id, OWNER).status, 'active');
+  assert.match(copied.record.source, new RegExp(source.id));
+  assert.throws(() => workspace.copy(source.id, 'No access', '99999999999999999'), /authenticated Aster owner/);
+  assert.throws(() => workspace.compare(source.id, 2, OWNER), /earlier positive revision/);
+});
