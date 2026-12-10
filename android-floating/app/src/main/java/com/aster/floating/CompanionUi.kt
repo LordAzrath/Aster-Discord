@@ -326,30 +326,53 @@ class CompanionUi(
     }
 
     private fun chatPage(): View {
-        val page = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), 0, dp(16), dp(8)) }
-        val (scroll, content) = scrollPage()
-        val intro = card(content, "Aster Chat", "A dedicated conversation interface.")
-        val emblem = label("✦", 36f, accent, true).apply { gravity = Gravity.CENTER }
-        intro.addView(emblem, matchWrap(dp(48)))
-        intro.addView(label("Your conversations will live here.", 16f, text, true).apply { gravity = Gravity.CENTER })
-        intro.addView(label("The chat interface is ready for the planned AI connection. No provider is currently configured, so Aster will not invent or simulate responses.", 12f, muted, false).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(4), dp(8), dp(4), dp(8))
+        val page = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(2), dp(16), dp(8))
+        }
+        val chatHeader = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(8)) }
+        val titleBlock = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        titleBlock.addView(label("Aster", 17f, text, true))
+        titleBlock.addView(label("AI provider not connected", 10f, muted, false))
+        chatHeader.addView(titleBlock)
+        chatHeader.addView(smallAction("☷", "Conversation history") {
+            AlertDialog.Builder(activity).setTitle("Conversation history")
+                .setMessage("There are no saved conversations yet. Conversation storage will be enabled with the AI chat integration.")
+                .setPositiveButton("Close", null).show()
         })
-        addStatusRow(intro, "AI provider", "Not connected", warning)
-        addStatusRow(intro, "Conversation storage", "Not enabled in this release", muted)
-        content.addView(intro, matchWrap())
-        val history = card(content, "Conversation History", "Saved conversations will appear here when chat storage is introduced.")
-        history.addView(label("No conversations yet.", 12f, muted, false))
-        content.addView(history, matchWrap())
-        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        chatHeader.addView(smallAction("＋", "New conversation") {
+            AlertDialog.Builder(activity).setTitle("New conversation")
+                .setMessage("A conversation can be started after an AI provider is configured in the 1.3.x update.")
+                .setPositiveButton("Understood", null).show()
+        })
+        page.addView(chatHeader, LinearLayout.LayoutParams(-1, dp(54)))
+
+        val conversationScroll = ScrollView(activity).apply { isFillViewport = true; clipToPadding = false }
+        val empty = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(24), dp(12), dp(24))
+        }
+        val emblem = label("✦", 42f, accent, true).apply { gravity = Gravity.CENTER }
+        empty.addView(emblem, matchWrap(dp(58)))
+        empty.addView(label("What would you like to work on?", 19f, text, true).apply { gravity = Gravity.CENTER })
+        empty.addView(label("Aster's conversation interface is ready. Connect an AI provider in the planned 1.3.x release to start sending messages.", 12f, muted, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(8), dp(12), dp(14))
+        })
+        empty.addView(actionButton("Check Aster status", false) { showTab(0) }, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(7) })
+        empty.addView(actionButton("Browse tools", false) { showTab(3) }, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(7) })
+        empty.addView(actionButton("Manage devices", false) { showTab(4) }, LinearLayout.LayoutParams(-1, dp(44)))
+        conversationScroll.addView(empty, ScrollView.LayoutParams(-1, -1))
+        page.addView(conversationScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
         val composer = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(9), dp(12), dp(9))
             background = rounded(surface, Color.rgb(55, 77, 92), 18)
         }
         val input = EditText(activity).apply {
-            hint = "Chat will be available after AI setup"
+            hint = "Connect an AI provider to message Aster"
             setHintTextColor(muted)
             setTextColor(this@CompanionUi.text)
             textSize = 14f
@@ -357,16 +380,19 @@ class CompanionUi(
             isFocusable = false
             background = null
             minLines = 2
-            maxLines = 4
+            maxLines = 5
         }
         composer.addView(input, matchWrap())
         val composerRow = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
-        composerRow.addView(label("Provider connection required", 10f, muted, false), LinearLayout.LayoutParams(0, -2, 1f))
-        composerRow.addView(actionButton("AI setup", false) {
-            AlertDialog.Builder(activity).setTitle("AI provider not configured")
-                .setMessage("AI provider selection and connection are scheduled for Aster 1.3.0. The chat page is intentionally unavailable until then.")
-                .setPositiveButton("Understood", null).show()
-        })
+        val attach = smallAction("＋", "Attachments unavailable until chat is connected") { }
+        attach.isEnabled = false
+        attach.alpha = 0.45f
+        composerRow.addView(attach)
+        composerRow.addView(label("Provider connection required", 10f, muted, false), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(7) })
+        val send = actionButton("↑", true) { }
+        send.isEnabled = false
+        send.alpha = 0.45f
+        composerRow.addView(send, LinearLayout.LayoutParams(dp(48), dp(48)))
         composer.addView(composerRow)
         page.addView(composer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(4) })
         return page
@@ -642,6 +668,8 @@ class CompanionUi(
         val notifications = card(content, "Notifications", "Notification delivery preferences.")
         notifications.addView(settingRow("Notification access", if (notificationListenerEnabled()) "Enabled" else "Optional", "Open Android notification-listener settings") { actions["notificationAccess"]?.invoke() })
         notifications.addView(divider())
+        notifications.addView(settingRow("Alert behaviour", "Android channels", "Adjust sound, vibration, priority and Do Not Disturb behaviour") { openAlertChannelSettings() })
+        notifications.addView(divider())
         notifications.addView(settingRow("Send test alert", "Manual", "Create a local notification") { actions["sendAlert"]?.invoke() })
         content.addView(notifications, matchWrap())
         val privacy = card(content, "Privacy and Security", "Credentials remain in app-private storage.")
@@ -665,6 +693,17 @@ class CompanionUi(
         advanced.addView(settingRow("Clear local activity history", "Local history only", "Does not erase security audit records") { confirmClearActivity() })
         content.addView(advanced, matchWrap())
         return scroll
+    }
+
+    private fun openAlertChannelSettings() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, "aster-alerts")
+            activity.startActivity(intent)
+        } else {
+            activity.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName))
+        }
     }
 
     private fun chooseDensity() {
