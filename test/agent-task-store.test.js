@@ -142,3 +142,30 @@ test('task queue prioritises higher-priority work and validates priority bounds'
   assert.equal(store.listTasks()[1].id, low.id);
   assert.throws(() => store.createTask({ title: 'Invalid priority', priority: 6 }), /integer from 1 to 5/);
 });
+
+
+test('failed tasks only retry explicitly approved replay-safe idempotent steps within a bounded attempt limit', t => {
+  const { store } = fixture(t);
+  const task = store.createTask({ title: 'Safe retry', steps: [{ id: 'check', title: 'Read-only check', replaySafe: true, idempotencyKey: 'safe-check-001' }] });
+  store.transition(task.id, 'running');
+  store.checkpoint(task.id, { stepId: 'check', status: 'running' });
+  store.transition(task.id, 'failed', { errorCode: 'TEMPORARY' });
+  assert.throws(() => store.retryStep(task.id, 'check'), /explicit owner approval/);
+  const queued = store.retryStep(task.id, 'check', { approved: true, maxAttempts: 2 });
+  assert.equal(queued.status, 'queued');
+  assert.equal(queued.steps[0].status, 'pending');
+  assert.equal(queued.recovery.status, 'owner-approved-retry');
+  store.transition(task.id, 'running');
+  store.checkpoint(task.id, { stepId: 'check', status: 'running' });
+  store.transition(task.id, 'failed', { errorCode: 'TEMPORARY' });
+  assert.throws(() => store.retryStep(task.id, 'check', { approved: true, maxAttempts: 2 }), /retry limit/);
+});
+
+test('failed non-replay-safe steps cannot be retried', t => {
+  const { store } = fixture(t);
+  const task = store.createTask({ title: 'Unsafe retry', steps: [{ title: 'Send a message' }] });
+  store.transition(task.id, 'running');
+  store.checkpoint(task.id, { stepId: 'step-1', status: 'running' });
+  store.transition(task.id, 'failed');
+  assert.throws(() => store.retryStep(task.id, 'step-1', { approved: true }), /not marked replay-safe/);
+});
