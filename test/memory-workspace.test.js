@@ -89,7 +89,7 @@ test('duplicate detection flags same-title conflicts and merge requires review w
   const reviewed = workspace.review(proposal.id, 'approve', OWNER);
   assert.equal(reviewed.proposal.status, 'approved');
   const target = workspace.get(candidates[0].targetId, OWNER);
-  assert.match(target.body, /Revised rules\\.|Original rules\\./);
+  assert.match(target.body, /Revised rules\.|Original rules\./);
   const archived = workspace.list({ scope: 'misc', status: 'archived' }, OWNER);
   assert.ok(archived.records.some((record) => record.id === candidates[0].sourceId));
   assert.ok(store.getRecordHistory(candidates[0].sourceId).length >= 1);
