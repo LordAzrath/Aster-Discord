@@ -348,7 +348,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     const name = String(input.name || '').trim().replace(/[\u0000-\u001f]/g, '').slice(0, 80);
     if (!name) throw new Error('A collection name is required.');
     if (metadata.collections.length >= 100) throw new Error('The Memory collection limit has been reached.');
-    if (metadata.collections.some(item => item.scope === filter.scope && item.guildId === filter.guildId && item.name.toLowerCase() === name.toLowerCase())) throw new Error('A collection with that name already exists in this scope.');
+    if (metadata.collections.some(item => item.scope === filter.scope && (item.scope !== 'server' || item.guildId === filter.guildId) && (item.scope !== 'user' || item.userId === filter.userId) && item.name.toLowerCase() === name.toLowerCase())) throw new Error('A collection with that name already exists in this scope.');
     const collection = { id: randomUUID(), name, description: String(input.description || '').trim().slice(0, 300), ...filter, recordIds: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
     metadata.collections.unshift(collection);
     persistMetadata(actorId);
