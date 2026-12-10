@@ -566,7 +566,7 @@ function startApiServer({
             type: source.type,
             tags: source.tags,
             confidence: source.confidence,
-            source: 'owner-memory-copy',
+            source: 'owner-memory-copy:' + source.id + ':' + String(source.source || 'unknown').slice(0, 60),
             body: source.body
           }, identityOwnerId);
           return send(res, 201, { record: copy, copiedFrom: source.id });
@@ -649,12 +649,20 @@ function startApiServer({
         if (req.method === 'GET' && url.pathname === '/api/v1/agent/tasks') {
           return send(res, 200, { tasks: agentRuntime.listTasks({ status: url.searchParams.get('status') || null, limit: Number(url.searchParams.get('limit') || 50) }) });
         }
-        const taskMatch = url.pathname.match(/^\/api\/v1\/agent\/tasks\/([A-Za-z0-9_-]{1,80})(?:\/(pause|resume|cancel|reflect|package))?$/);
+        if (req.method === 'POST' && url.pathname === '/api/v1/agent/tasks') {
+          const body = await readBody(req);
+          return send(res, 201, { task: agentRuntime.createTask(body) });
+        }
+        const taskMatch = url.pathname.match(/^\/api\/v1\/agent\/tasks\/([A-Za-z0-9_-]{1,80})(?:\/(pause|resume|cancel|reflect|package|comments|references))?$/);
         if (!taskMatch) return send(res, 404, { error: 'Unknown task route.' });
         const taskId = taskMatch[1], action = taskMatch[2] || null;
         if (req.method === 'GET' && !action) {
           const task = agentRuntime.getTask(taskId);
           return task ? send(res, 200, { task }) : send(res, 404, { error: 'Task not found.' });
+        }
+        if (req.method === 'PATCH' && !action) {
+          const body = await readBody(req);
+          return send(res, 200, { task: agentRuntime.updateTaskDetails(taskId, body, { actorId: identityOwnerId }) });
         }
         if (req.method === 'GET' && action === 'package') {
           const task = agentRuntime.getTask(taskId);
@@ -662,8 +670,10 @@ function startApiServer({
           if (!convenienceKit) return send(res, 503, { error: 'Task result packaging is unavailable.' });
           return send(res, 200, { package: convenienceKit.createTaskResultPackage(task, task.references || []) });
         }
-        if (req.method !== 'POST' || !action) return send(res, 405, { error: 'Use GET for task details or POST for a task control.' });
+        if (req.method !== 'POST' || !action) return send(res, 405, { error: 'Use GET/PATCH for task details or POST for a task control.' });
         const body = await readBody(req);
+        if (action === 'comments') return send(res, 201, { task: agentRuntime.addTaskComment(taskId, body.comment, { actorId: identityOwnerId }) });
+        if (action === 'references') return send(res, 201, { task: agentRuntime.addTaskReference(taskId, body.reference, { actorId: identityOwnerId }) });
         if (action === 'pause') return send(res, 200, { task: agentRuntime.transitionTask(taskId, 'paused') });
         if (action === 'cancel') return send(res, 200, { task: agentRuntime.transitionTask(taskId, 'cancelled') });
         if (action === 'resume') return send(res, 200, { task: agentRuntime.resumeTask(taskId, { approved: body.approved === true }) });
