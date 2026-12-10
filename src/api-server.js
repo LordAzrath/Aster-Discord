@@ -544,7 +544,7 @@ function startApiServer({
           if (req.method === 'GET') return send(res, 200, { events: capabilityWorkspace.listCalendar({ from: url.searchParams.get('from'), to: url.searchParams.get('to'), guild: url.searchParams.get('guildId'), limit: Number(url.searchParams.get('limit') || 100) }, identityOwnerId) });
           if (req.method === 'POST') return send(res, 201, { event: capabilityWorkspace.createCalendarEvent(await readBody(req), identityOwnerId) });
         }
-        const calendarMatch = url.pathname.match(/^\\/api\\/v1\\/workspace\\/calendar\\/([a-f0-9-]{36})$/i);
+        const calendarMatch = url.pathname.match(/^\/api\/v1\/workspace\/calendar\/([a-f0-9-]{36})$/i);
         if (calendarMatch && req.method === 'PATCH') return send(res, 200, { event: capabilityWorkspace.updateCalendarEvent(calendarMatch[1], await readBody(req), identityOwnerId) });
         if (url.pathname === base + '/quiet-hours') {
           if (req.method === 'GET') return send(res, 200, { quietHours: capabilityWorkspace.getQuietHours(identityOwnerId) });
@@ -554,13 +554,13 @@ function startApiServer({
           if (req.method === 'GET') return send(res, 200, { rules: capabilityWorkspace.listEventRules(identityOwnerId) });
           if (req.method === 'POST') return send(res, 201, { rule: capabilityWorkspace.createEventRule(await readBody(req), identityOwnerId) });
         }
-        const ruleMatch = url.pathname.match(/^\\/api\\/v1\\/workspace\\/event-rules\\/([a-f0-9-]{36})\\/enabled$/i);
+        const ruleMatch = url.pathname.match(/^\/api\/v1\/workspace\/event-rules\/([a-f0-9-]{36})\/enabled$/i);
         if (ruleMatch && req.method === 'POST') return send(res, 200, { rule: capabilityWorkspace.setEventRuleEnabled(ruleMatch[1], (await readBody(req)).enabled, identityOwnerId) });
         if (url.pathname === base + '/scheduled-actions') {
           if (req.method === 'GET') return send(res, 200, { actions: capabilityWorkspace.listScheduledActions(identityOwnerId) });
           if (req.method === 'POST') return send(res, 201, { action: capabilityWorkspace.createScheduledAction(await readBody(req), identityOwnerId) });
         }
-        const scheduleMatch = url.pathname.match(/^\\/api\\/v1\\/workspace\\/scheduled-actions\\/([a-f0-9-]{36})\\/approve$/i);
+        const scheduleMatch = url.pathname.match(/^\/api\/v1\/workspace\/scheduled-actions\/([a-f0-9-]{36})\/approve$/i);
         if (scheduleMatch && req.method === 'POST') return send(res, 200, { action: capabilityWorkspace.approveScheduledAction(scheduleMatch[1], await readBody(req), identityOwnerId) });
         if (url.pathname === base + '/member-notes') {
           if (req.method === 'GET') return send(res, 200, { notes: capabilityWorkspace.listMemberNotes(url.searchParams.get('guildId'), url.searchParams.get('userId'), identityOwnerId) });
@@ -594,7 +594,7 @@ function startApiServer({
           if (req.method === 'GET') return send(res, 200, { collections: memoryWorkspace.listCollections({ scope: url.searchParams.get('scope') || 'misc', guildId: url.searchParams.get('guildId') || undefined }, identityOwnerId) });
           if (req.method === 'POST') return send(res, 201, { collection: memoryWorkspace.createCollection(await readBody(req), identityOwnerId) });
         }
-        const collectionMatch = url.pathname.match(/^\\/api\\/v1\\/memory\\/collections\\/([a-f0-9-]{36})\\/(add|remove)$/i);
+        const collectionMatch = url.pathname.match(/^\/api\/v1\/memory\/collections\/([a-f0-9-]{36})\/(add|remove)$/i);
         if (collectionMatch && req.method === 'POST') return send(res, 200, { collection: memoryWorkspace.updateCollection(collectionMatch[1], collectionMatch[2], String((await readBody(req)).recordId || ''), identityOwnerId) });
       }
       if (url.pathname === '/api/v1/memory/records' || url.pathname.startsWith('/api/v1/memory/records/')) {
