@@ -10,7 +10,7 @@ function collectFiles(directory) {
   if (!fs.existsSync(absolute)) return [];
   const found = [];
   for (const entry of fs.readdirSync(absolute, { withFileTypes: true })) {
-    const relative = path.posix.join(directory.replace(/\\\\/g, '/'), entry.name);
+    const relative = path.posix.join(directory, entry.name);
     if (entry.isSymbolicLink()) continue;
     if (entry.isDirectory()) found.push(...collectFiles(relative));
     else if (entry.isFile()) found.push(relative);
