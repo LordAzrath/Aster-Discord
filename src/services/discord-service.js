@@ -50,7 +50,7 @@ function createDiscordService({ client, config } = {}) {
     const id = String(guildId || ''), targetId = String(roleId || '');
     if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
     if (!config.allowedGuildIds.includes(id)) throw new Error('This server is not allowlisted.');
-    if (!/^\\d{17,20}$/.test(targetId)) throw new Error('A valid Discord role ID is required.');
+    if (!/^\d{17,20}$/.test(targetId)) throw new Error('A valid Discord role ID is required.');
     const guild = await client.guilds.fetch(id);
     const role = await guild.roles.fetch(targetId);
     if (!role) throw new Error('Role not found.');
