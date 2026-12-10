@@ -19,7 +19,7 @@ Aster is an independent Discord bot and local control centre for Android and Win
 ## Aster 1.2.9 — durable tasks and runtime thoughts
 
 - Adds a durable task journal with bounded plans, checkpoints, idempotency protection and conservative recovery after restarts.
-- Saves each runtime's explicitly recorded idle thoughts and tasked-thought summaries separately under `Memory/Core/Thoughts`; ideas worth keeping are stored separately under `Memory/Misc/Ideas`.
+- Saves each runtime's explicitly recorded idle thoughts and tasked-thought summaries separately under `Memory/Core/Thoughts`; Aster can append new runtime entries but cannot revise or delete prior thought archives.\n- Aster can create, revise, categorize and archive non-authoritative ideas under `Memory/Misc/Ideas`; archiving preserves the file.
 - Runtime thought archives checkpoint every 15 seconds and receive a final save during graceful shutdown. Interrupted task steps are never replayed automatically.
 - Core instructions remain protected. Thought archives and ideas are reference data, not instructions or permission to act; hidden model reasoning and raw conversation transcripts are not stored.
 - Idle generation remains disabled until an owner explicitly enables an approved provider. No AI provider, model calls, paid services or unsolicited Discord messages are enabled.
