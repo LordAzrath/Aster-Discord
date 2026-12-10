@@ -443,7 +443,7 @@ function startTerminalConsole() {
     output: process.stdout,
     prompt: 'Aster> ',
     completer: (line) => {
-      const commands = ['help', 'status', 'dashboard', 'memory', 'servers', 'channels', 'send', 'reply', 'quit', 'alias', 'favourite', 'favorite', 'history', 'chain', 'timestamp', 'mention', 'message-link', 'repeat', 'example', ...convenienceKit.listAliases().map(item => item.name)];
+      const commands = ['help', 'status', 'dashboard', 'memory', 'servers', 'channels', 'send', 'reply', 'quit', 'alias', 'favourite', 'favorite', 'history', 'chain', 'timestamp', 'mention', 'message-link', 'repeat', 'example', 'shortcut', ...convenienceKit.listAliases().map(item => item.name)];
       const matches = [...new Set(commands)].filter(item => item.startsWith(line.toLowerCase()));
       return [matches.length ? matches : commands, line];
     }
@@ -467,6 +467,7 @@ function startTerminalConsole() {
       '  message-link <url>           Parse a Discord message link without fetching it',
       '  repeat                       Preview the last command; never re-executes it',
       '  example <command>            Show a built-in command example',
+      '  shortcut <me|today|yesterday|here> Resolve a safe contextual shortcut',
       '  servers                      List servers Aster has joined',
       '  channels [server_id]         List channels (defaults to your only allowed server)',
       '  send <channel_id> <message>  Send a message to a server channel',
@@ -513,6 +514,9 @@ function startTerminalConsole() {
         else if (action === 'add') console.log(JSON.stringify(convenienceKit.addFavourite(args.join(' '), config.ownerUserIds[0]), null, 2));
         else if (action === 'remove') console.log(JSON.stringify(convenienceKit.removeFavourite(args.join(' '), config.ownerUserIds[0]), null, 2));
         else console.log('Usage: favourite [list|add <command>|remove <command>]');
+      } else if (command === 'shortcut') {
+        if (args.length !== 1) console.log('Usage: shortcut <me|today|yesterday|here>');
+        else console.log(convenienceKit.resolveArgumentShortcut(args[0], { userId: config.ownerUserIds[0] }) || 'No shortcut matched.');
       } else if (command === 'repeat') {
         console.log(JSON.stringify(convenienceKit.previewRepeatLastCommand(), null, 2));
       } else if (command === 'example') {
