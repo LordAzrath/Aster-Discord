@@ -178,7 +178,6 @@ class CompanionUi(
 
     fun build(): View {
         refreshThemeColors()
-        applyLauncherIcon(prefs.getString("theme_style", "Minimal") ?: "Minimal")
         densityScale = when (prefDensity()) {
             "Compact" -> 0.88f
             "Spacious" -> 1.12f
