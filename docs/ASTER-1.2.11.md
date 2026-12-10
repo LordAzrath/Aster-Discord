@@ -102,3 +102,10 @@ The original 80 are tracked in the 1.2.11 planning record from the preceding rel
 - Test owner/non-owner access, malformed IDs/URLs, malicious command strings, mention suppression, and command-chain bounds.
 - Run Android and Windows Companion workflows for the final release commit.
 - Update public help and docs only for implemented functionality.
+
+### Slice 3 — final implementation pass
+
+- Exposed the existing effective channel-permission preview through a read-only API endpoint scoped to an allowlisted guild and a channel that actually belongs to that guild. Supported previews are view, send, react, manageMessages, createThreads and manageChannels; every result is explicitly a snapshot and real writes still recheck permissions.
+- Added local terminal `permission-preview <channelId> <action>` for checking one current channel permission without changing Discord.
+- Added local terminal reaction-preset management (`reaction-preset list`, `add`, and `remove`) so saved owner-controlled presets are accessible without a Companion UI. Presets remain stored data; they do not automatically react to messages or execute reaction actions.
+- Added a regression test for guild/channel mismatch in permission previews. Tests remain intentionally unrun until the implementation phase is declared complete.
