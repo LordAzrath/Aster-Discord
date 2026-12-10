@@ -71,8 +71,8 @@ class FloatingDashboardService : Service() {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
                 cornerRadius = dp(22).toFloat()
-                setColor(0xFF071226.toInt())
-                setStroke(dp(1), 0xFF31558B.toInt())
+                setColor(0xFF111B27.toInt())
+                setStroke(dp(1), 0xFF315362.toInt())
             }
             clipToOutline = true
             elevation = dp(18).toFloat()
@@ -81,7 +81,7 @@ class FloatingDashboardService : Service() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(8), dp(8), dp(8))
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFF173B70.toInt(), 0xFF0C1B36.toInt()))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFF203746.toInt(), 0xFF111B27.toInt()))
         }
         header.addView(ImageView(this).apply {
             setImageResource(R.drawable.aster_launcher_foreground)
@@ -90,16 +90,16 @@ class FloatingDashboardService : Service() {
         }, LinearLayout.LayoutParams(dp(34), dp(34)))
         val titleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(9), 0, dp(4), 0) }
         titleBlock.addView(TextView(this).apply { text = "ASTER"; textSize = 13f; setTextColor(Color.WHITE); setTypeface(typeface, android.graphics.Typeface.BOLD) })
-        titleBlock.addView(TextView(this).apply { text = "LIVE DASHBOARD"; textSize = 9f; setTextColor(0xFF9CCBFF.toInt()) })
+        titleBlock.addView(TextView(this).apply { text = "LIVE DASHBOARD"; textSize = 9f; setTextColor(0xFF80C8D1.toInt()) })
         header.addView(titleBlock)
         header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         header.addView(TextView(this).apply {
-            text = "↗"; textSize = 21f; setTextColor(0xFFB8DCFF.toInt()); gravity = Gravity.CENTER
+            text = "↗"; textSize = 21f; setTextColor(0xFFA9BAC8.toInt()); gravity = Gravity.CENTER
             setPadding(dp(12), dp(4), dp(12), dp(4)); contentDescription = "Open full dashboard"
             setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("http://127.0.0.1:8787")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         })
         header.addView(TextView(this).apply {
-            text = "×"; textSize = 25f; setTextColor(0xFFFFC2CC.toInt()); gravity = Gravity.CENTER
+            text = "×"; textSize = 25f; setTextColor(0xFFDC7777.toInt()); gravity = Gravity.CENTER
             setPadding(dp(10), dp(2), dp(8), dp(2)); contentDescription = "Close floating dashboard"
             setOnClickListener { stopSelf() }
         })
@@ -124,7 +124,7 @@ class FloatingDashboardService : Service() {
                     return true
                 }
             }
-            setBackgroundColor(0xFF050B19.toInt())
+            setBackgroundColor(0xFF111B27.toInt())
             loadUrl("http://127.0.0.1:8787")
         }
         webView = browser

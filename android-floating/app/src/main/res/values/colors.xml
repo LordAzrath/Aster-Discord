@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="aster_icon_background">#050B19</color>
+    <color name="aster_surface">#111B27</color>
+    <color name="aster_surface_alt">#203746</color>
+    <color name="aster_accent">#80C8D1</color>
+    <color name="aster_text_primary">#EDF3F7</color>
+    <color name="aster_text_secondary">#A9BAC8</color>
 </resources>

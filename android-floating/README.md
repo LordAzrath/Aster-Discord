@@ -1,6 +1,6 @@
-# Aster Companion App 1.0.1
+# Aster Companion App 1.2.12
 
-The Android app is named **Aster Companion App**. It can start the local Discord bot in Termux and open the live dashboard as a draggable floating panel.
+The Android app is named **Aster Companion App**. Version 1.2.12 introduces a native six-tab interface: Home, Chat, Activity, Tools, Devices and Settings. Home cards and display density are configurable. The Chat page is an honest provider-not-connected shell until the planned 1.3.x AI integration. The existing local dashboard remains available from Tools.
 
 ## Requirements
 
@@ -30,7 +30,7 @@ This is a powerful Android permission: it lets this app execute commands inside 
 
 ## Use
 
-1. Open **Aster Companion App**. The embedded dashboard is now the main full-height view; tap **Show controls** to open the native control panel. Opening the app does not start or restart the bot.
+1. Open **Aster Companion App**. The native Home screen is the default opening page. Use the six-tab navigation to access Chat, Activity, Tools, Devices and Settings. Opening the app does not start or restart the bot.
 2. Tap **Start** when you want to start Aster, or **Status** to check its actual process state. The app waits for Termux's result callback and shows stdout/stderr, exit code and internal error state.
 3. Tap **Floating** only when you want the draggable overlay. Android displays an ongoing foreground-service notification/indicator while that floating panel is active. This is required by modern Android for this type of long-running overlay service; close the floating panel to remove the indicator.
 4. The dashboard connects to the local service at `http://127.0.0.1:8787`. Aster must be running for Discord data to appear.
@@ -40,9 +40,20 @@ The dashboard can show server membership, accessible channels, the latest 30 mes
 
 The app does not contain or request the Discord bot token. The token remains in Termux's local `.env` file. The app talks to Termux using its documented RUN_COMMAND interface and to Aster over localhost only.
 
+## Current notification paths (1.2.12)
+
+Aster has two distinct local notification paths:
+
+- **Connect alerts** uses the authenticated Companion polling service against the Aster dashboard API at `127.0.0.1:8787`. Test alerts are queued through `scripts/test-native-notifications.sh`. The Android token is stored with Android Keystore; the Termux-side token file is restricted to owner access.
+- **Notification inbox / listener integration** is a separate optional Android notification-listener feature and may use the legacy local bridge on `127.0.0.1:8789`. It is not required for Discord alert polling.
+
+Older 0.9.x release notes below describe the historical implementation at the time and should not be used as current setup instructions.
+
+Brand reference: [Aster Minimal Brand Guide](../docs/ASTER-BRAND-GUIDE.md).
+
 ## Termux command controls
 
-The main screen includes **Start**, **Stop**, **Restart**, **Update**, **Check**, **Setup**, **Shortcuts**, **Logs**, **Diagnose**, and **APK update** controls. Each fixed command is allowlisted in the app and sent as a separate Termux background command. The Companion displays Termux's actual result bundle, including exit code and output. The **Terminal** tool remains available for commands explicitly entered by the device owner; interactive programs such as editors still need the Termux terminal.
+The Companion organises commands under Home quick actions and Tools. The Devices tab contains Termux, notification, widget and Android integration controls. The Activity tab records Companion command outcomes locally. Each fixed command is allowlisted in the app and sent as a separate Termux background command. The Companion displays Termux's actual result bundle, including exit code and output. The **Terminal** tool remains available for commands explicitly entered by the device owner; interactive programs such as editors still need the Termux terminal.
 
 The **Diagnose** command runs `scripts/aster-doctor.sh`. It checks the Aster folder, local `.env` presence without printing secrets, Node/npm, installed dependencies, service scripts, `allow-external-apps=true`, Widget shortcuts and optional GitHub CLI authentication. In Termux itself, the equivalent commands are `Doctor`, `Diagnose`, `Aster Doctor` and `Aster Diagnose`.
 
@@ -141,3 +152,16 @@ The Companion now includes explicit, owner-initiated device utilities:
 - **Device** now reports the current network transport (Wi-Fi, mobile data, Ethernet or offline) alongside battery and permission status.
 
 These tools require user interaction. Shared text, filenames, file metadata and clipboard contents are treated as untrusted reference data. Nothing from a share or clipboard is interpreted as a shell command.
+
+
+## 1.2.12 — native Companion redesign
+
+- Replaces the dashboard-first mobile layout with six native tabs: Home, Chat, Activity, Tools, Devices and Settings.
+- Home provides independently configurable overview cards, quick actions and a persistent display-density preference. The default opening tab is configurable.
+- Chat is a dedicated chatbot-style conversation surface. It clearly reports that no AI provider is connected; it does not fabricate replies. Provider integration remains scheduled for 1.3.x.
+- Activity records bounded local outcomes from Companion-initiated Termux operations. It is separate from Aster's security audit history.
+- Tools groups command operations, approvals, terminal, files, clipboard and notification utilities with search.
+- Devices groups Android, Termux, notification, widget, shortcut and service diagnostics. Installation and permission states are not presented as proof that a service is running.
+- Settings groups appearance, Home layout, privacy, API credential actions and diagnostics.
+- The existing Discord dashboard remains accessible through Tools. Opening the Companion does not start or restart Aster.
+- Home layout, density, default tab and local Activity history are stored in Companion-private preferences. No existing bot database or credential is reset.

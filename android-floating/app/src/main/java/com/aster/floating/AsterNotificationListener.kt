@@ -108,8 +108,11 @@ class AsterNotificationListener : NotificationListenerService() {
                     if (split > 0) headers[line.substring(0, split).trim().lowercase()] = line.substring(split + 1).trim()
                 }
                 val supplied = headers["authorization"].orEmpty().removePrefix("Bearer ").toByteArray(Charsets.UTF_8)
-                val expected = getSharedPreferences("aster_notification_bridge", MODE_PRIVATE)
-                    .getString("token", "").orEmpty().toByteArray(Charsets.UTF_8)
+                val secureToken = try { AsterSecretStore.get(this, "notification_token").orEmpty() } catch (_: Exception) { "" }
+                val legacyToken = getSharedPreferences("aster_notification_bridge", MODE_PRIVATE)
+                    .getString("token", "").orEmpty()
+                val expectedToken = if (secureToken.matches(Regex("[a-f0-9]{64}"))) secureToken else legacyToken
+                val expected = expectedToken.toByteArray(Charsets.UTF_8)
                 if (expected.size != 64 || !MessageDigest.isEqual(supplied, expected)) {
                     respond(client, 401, "Unauthorized")
                     return
@@ -230,10 +233,11 @@ class AsterNotificationListener : NotificationListenerService() {
         val items = try { JSONArray(prefs.getString("items", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
         val item = JSONObject().put("package", packageName).put("title", title)
             .put("text", text).put("postedAt", postedAt)
+        val retention = prefs.getInt("retention", 100).coerceIn(25, 500)
         val next = JSONArray()
         next.put(item)
         for (i in 0 until items.length()) {
-            if (next.length() >= 100) break
+            if (next.length() >= retention) break
             val old = items.optJSONObject(i) ?: continue
             if (old.optLong("postedAt") == postedAt && old.optString("package") == packageName && old.optString("title") == title) continue
             next.put(old)

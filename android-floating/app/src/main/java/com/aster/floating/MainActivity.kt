@@ -45,11 +45,15 @@ import org.json.JSONObject
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var status: TextView
+    private lateinit var companionUi: CompanionUi
     private val handler = Handler(Looper.getMainLooper())
     private var attempts = 0
     private var dashboardRetry: Runnable? = null
     private val filePickerRequest = 4101
     private val folderPickerRequest = 4102
+    private val commandQueue = java.util.ArrayDeque<Pair<String, Boolean>>()
+    private var commandInProgress = false
+    private var activeOperation: String? = null
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
@@ -62,248 +66,50 @@ class MainActivity : Activity() {
         createNotificationChannel()
         buildInterface()
         handleIncomingShare(intent)
-        status.text = "Local dashboard · use Start when you want to run Aster. Opening Companion will not start or restart the bot."
+        status.text = "Aster process state has not been verified. Refresh status from Home."
     }
 
     private fun buildInterface() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(7, 14, 24))
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
-                val bars = insets.getInsets(
-                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-                )
-                view.setPadding(bars.left + dp(10), bars.top + dp(8), bars.right + dp(10), bars.bottom + dp(8))
-                insets
-            }
-        }
-
-        val topScroll = android.widget.ScrollView(this).apply {
-            isFillViewport = false
-            isVerticalScrollBarEnabled = false
-            clipToPadding = false
-            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-        }
-        val topContent = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, dp(2))
-        }
-        topScroll.addView(topContent, android.widget.FrameLayout.LayoutParams(-1, -2))
-
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF24445A.toInt(), 0xFF102B40.toInt(), 0xFF091725.toInt())
-            ).apply {
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), 0xFF527D8D.toInt())
-            }
-            elevation = dp(3).toFloat()
-        }
-        val mark = ImageView(this).apply {
-            setImageResource(R.drawable.aster_launcher_foreground)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0xFF0A1B29.toInt())
-                setStroke(dp(1), 0xFF8ABBC2.toInt())
-            }
-            setPadding(dp(5), dp(5), dp(5), dp(5))
-            contentDescription = "Aster star"
-        }
-        hero.addView(mark, LinearLayout.LayoutParams(dp(54), dp(54)))
-        val brandText = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(13), 0, 0, 0)
-        }
-        brandText.addView(TextView(this).apply {
-            text = "ASTER"
-            textSize = 21f
-            letterSpacing = 0.14f
-            setTextColor(Color.WHITE)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-        })
-        brandText.addView(TextView(this).apply {
-            text = "COMPANION  /  LOCAL COMMAND DECK"
-            textSize = 9f
-            letterSpacing = 0.09f
-            setTextColor(0xFFAAD8D8.toInt())
-        })
-        hero.addView(brandText, LinearLayout.LayoutParams(0, -2, 1f))
-        hero.addView(TextView(this).apply {
-            text = "LOCAL"
-            textSize = 9f
-            letterSpacing = 0.1f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(0xFFE7C994.toInt())
-            gravity = Gravity.CENTER
-            background = roundedSurface(0xFF102638.toInt(), 0xFF527D8D.toInt(), 9)
-            contentDescription = "Local device service"
-        }, LinearLayout.LayoutParams(dp(52), dp(30)))
-        topContent.addView(hero, LinearLayout.LayoutParams(-1, dp(82)).apply { bottomMargin = dp(8) })
-
-        status = TextView(this).apply {
-            text = "Connecting to Aster…"
-            textSize = 12f
-            letterSpacing = 0.01f
-            setTextColor(0xFFD2E3E8.toInt())
-            setPadding(dp(13), dp(9), dp(13), dp(9))
-            background = roundedSurface(0xFF102438.toInt(), 0xFF36576A.toInt(), 13)
-        }
-        topContent.addView(status, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-
-        topContent.addView(sectionLabel("BOT COMMANDS"), LinearLayout.LayoutParams(-1, dp(24)))
-
-        val controls = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            clipToPadding = false
-            setPadding(0, dp(1), 0, dp(4))
-        }
-        val controlRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        controlRow.addView(controlButton("Start", true) { runControl("start") })
-        controlRow.addView(controlButton("Status") { runControl("status") })
-        controlRow.addView(controlButton("Stop") { runControl("stop") })
-        controlRow.addView(controlButton("Restart") { runControl("restart") })
-        controlRow.addView(controlButton("Update") { confirmUpdate() })
-        controlRow.addView(controlButton("Check") { runControl("check") })
-        controlRow.addView(controlButton("Setup") { runControl("setup") })
-        controlRow.addView(controlButton("Shortcuts") { runControl("shortcuts") })
-        controlRow.addView(controlButton("Logs") { runControl("logs") })
-        controlRow.addView(controlButton("Health Checkup") { runControl("health") })
-        controlRow.addView(controlButton("Diagnose") { runControl("doctor") })
-        controlRow.addView(controlButton("Maintenance") { runControl("maintenance") })
-        controlRow.addView(controlButton("Update App") { confirmAppUpdate() })
-        controls.addView(controlRow)
-        topContent.addView(controls, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(3) })
-
-        topContent.addView(sectionLabel("COMPANION & DEVICE TOOLS"), LinearLayout.LayoutParams(-1, dp(24)))
-
-        val toolsScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            clipToPadding = false
-            setPadding(0, 0, 0, dp(5))
-        }
-        val tools = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        tools.addView(toolbarButton("Device") { showDeviceStatus() })
-        tools.addView(toolbarButton("Clipboard") { showClipboardTools() })
-        tools.addView(toolbarButton("Files") { openFilePicker() })
-        tools.addView(toolbarButton("Index folder") { openFolderPicker() })
-        tools.addView(toolbarButton("Termux") { showTermuxSetupHelp("Use this setup guide to reconnect the Companion to Termux.") })
-        tools.addView(toolbarButton("Terminal") { showTerminal() })
-        tools.addView(toolbarButton("Inbox") { showNotificationInbox() })
-        tools.addView(toolbarButton("Connect API") { connectApi() })
-        tools.addView(toolbarButton("Reset API") { rotateApiConnection() })
-        tools.addView(toolbarButton("Actions") { showPendingActions() })
-        tools.addView(toolbarButton("Connect alerts") { connectNativeAlerts() })
-        tools.addView(toolbarButton("Stop alerts") { stopCompanionNotificationPolling() })
-        tools.addView(toolbarButton("Test alerts") { runControl("notifications-test") })
-        tools.addView(toolbarButton("Access") { openNotificationAccess() })
-        tools.addView(toolbarButton("Send alert") { showNotificationComposer() })
-        tools.addView(toolbarButton("Browser") { openDashboardInBrowser() })
-        tools.addView(toolbarButton("Floating") { startFloatingDashboard() })
-        toolsScroll.addView(tools)
-        topContent.addView(toolsScroll, LinearLayout.LayoutParams(-1, dp(47)).apply { bottomMargin = dp(5) })
-
-        var compactControls = true
-        val dockToggle = Button(this).apply {
-            text = "⌃  COMMAND & TOOLS"
-            textSize = 11f
-            isAllCaps = false
-            setTextColor(0xFFE3EEF0.toInt())
-            backgroundTintList = null
-            background = roundedSurface(0xFF142B3D.toInt(), 0xFF426579.toInt(), 12)
-            stateListAnimator = null
-            setOnClickListener {
-                compactControls = !compactControls
-                topScroll.visibility = if (compactControls) View.GONE else View.VISIBLE
-                text = if (compactControls) "⌃  COMMAND & TOOLS" else "⌄  HIDE COMMANDS"
-                val controlsParams = topScroll.layoutParams as LinearLayout.LayoutParams
-                controlsParams.weight = 0.34f
-                topScroll.layoutParams = controlsParams
-                val dashboardParams = root.getChildAt(root.childCount - 1).layoutParams as LinearLayout.LayoutParams
-                dashboardParams.weight = if (compactControls) 1f else 0.66f
-                root.getChildAt(root.childCount - 1).layoutParams = dashboardParams
-                root.requestLayout()
-            }
-        }
-        root.addView(dockToggle, LinearLayout.LayoutParams(-1, dp(36)).apply { bottomMargin = dp(6) })
-
-        topScroll.visibility = View.GONE
-        root.addView(topScroll, LinearLayout.LayoutParams(-1, 0, 0.34f))
-        val dashboardFrame = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = roundedSurface(0xFF081725.toInt(), 0xFF36586B.toInt(), 17)
-            clipToOutline = true
-            elevation = dp(2).toFloat()
-        }
-        // Keep the WebView as the primary surface; the native controls are an optional drawer above it.
-
-        webView = WebView(this).apply {
-            setBackgroundColor(Color.rgb(7, 14, 24))
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.databaseEnabled = false
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            settings.javaScriptCanOpenWindowsAutomatically = false
-            settings.setSupportMultipleWindows(false)
-            if (Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
-            webChromeClient = WebChromeClient()
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    val uri = request.url
-                    val localDashboard = uri.scheme == "http" &&
-                        uri.userInfo == null &&
-                        (uri.host == "127.0.0.1" || uri.host == "localhost") &&
-                        uri.port == 8787
-                    if (localDashboard) return false
-                    if (uri.scheme != "https" && uri.scheme != "http") return true
-                    return try {
-                        startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        true
-                    } catch (_: Exception) { true }
-                }
-                override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                    status.text = "Opening local Aster dashboard…"
-                }
-                override fun onPageFinished(view: WebView, url: String) {
-                    if (url == "http://127.0.0.1:8787/" || url == "http://127.0.0.1:8787") {
-                        status.text = "Aster dashboard  ·  local connection"
-                        dashboardRetry?.let { handler.removeCallbacks(it) }
-                        dashboardRetry = null
-                        attempts = 0
-                    }
-                }
-                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
-                    if (request.isForMainFrame) {
-                        status.text = if (attempts >= 12) {
-                            "Dashboard unavailable. Start Aster in Termux, then tap Browser to retry."
-                        } else {
-                            "Aster is starting or unavailable. Retrying…"
-                        }
-                        scheduleDashboardRetry()
-                    }
-                }
-            }
-        }
-        dashboardFrame.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(dashboardFrame, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
-        ViewCompat.requestApplyInsets(root)
-        webView.loadUrl("http://127.0.0.1:8787")
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.rgb(17, 27, 39)
+        window.navigationBarColor = Color.rgb(17, 27, 39)
+        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        createNotificationChannel()
+        status = TextView(this)
+        val actions = mapOf<String, () -> Unit>(
+            "device" to { showDeviceStatus() },
+            "clipboard" to { showClipboardTools() },
+            "files" to { openFilePicker() },
+            "indexFolder" to { openFolderPicker() },
+            "browseIndex" to { showIndexedFolder() },
+            "cancelQueue" to { clearQueuedCommands() },
+            "termuxHelp" to { showTermuxSetupHelp("Reconnect Aster Companion to Termux using the setup guide.") },
+            "terminal" to { showTerminal() },
+            "inbox" to { showNotificationInbox() },
+            "connectApi" to { connectApi() },
+            "resetApi" to { rotateApiConnection() },
+            "pendingActions" to { showPendingActions() },
+            "connectAlerts" to { connectNativeAlerts() },
+            "stopAlerts" to { stopCompanionNotificationPolling() },
+            "testAlerts" to { runControl("notifications-test") },
+            "notificationAccess" to { openNotificationAccess() },
+            "sendAlert" to { showNotificationComposer() },
+            "browser" to { openDashboardInBrowser() },
+            "floating" to { startFloatingDashboard() },
+            "confirmUpdate" to { confirmUpdate() },
+            "confirmAppUpdate" to { confirmAppUpdate() }
+        )
+        val ui = CompanionUi(
+            activity = this,
+            statusView = status,
+            runOperation = { operation, showOutput -> runControl(operation, showOutput) },
+            actions = actions
+        )
+        companionUi = ui
+        setContentView(ui.build())
+        ViewCompat.requestApplyInsets(window.decorView)
+        status.text = "Status has not been verified yet. Refresh to check Aster."
     }
-
     private fun sectionLabel(value: String) = TextView(this).apply {
         text = value
         textSize = 9f
@@ -329,7 +135,8 @@ class MainActivity : Activity() {
         backgroundTintList = null
         background = roundedSurface(0xFF152C3D.toInt(), 0xFF426579.toInt(), 12)
         setPadding(dp(11), 0, dp(11), 0)
-        minHeight = dp(39)
+        minHeight = dp(48)
+        minimumHeight = dp(48)
         minimumHeight = dp(39)
         stateListAnimator = null
         elevation = 0f
@@ -372,13 +179,47 @@ class MainActivity : Activity() {
             showTermuxSetupHelp("Android has not granted Aster the Run commands in Termux permission.")
             return
         }
-        val requestId = TermuxBridge.run(this, operation)
-        if (requestId == null) {
-            status.text = "Termux rejected the command request."
-            showTermuxSetupHelp("Aster could not submit the command. Check Termux, its RUN_COMMAND permission and allow-external-apps setting.")
+        if (commandInProgress) {
+            if (operation == activeOperation || commandQueue.any { it.first == operation }) {
+                Toast.makeText(this, "That operation is already running or queued.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            if (commandQueue.size >= 8) {
+                Toast.makeText(this, "Aster's command queue is full. Wait for an operation to finish.", Toast.LENGTH_LONG).show()
+                return
+            }
+            commandQueue.addLast(operation to showOutput)
+            status.text = operation + " queued · " + commandQueue.size + " waiting"
+            Toast.makeText(this, operation + " added to the command queue.", Toast.LENGTH_SHORT).show()
             return
         }
-        status.text = "Sending $operation to Termux…"
+        commandInProgress = true
+        activeOperation = operation
+        dispatchControl(operation, showOutput)
+    }
+
+    private fun dispatchControl(operation: String, showOutput: Boolean, waitStartedAt: Long = System.currentTimeMillis()) {
+        val requestId = TermuxBridge.run(this, operation)
+        if (requestId == null) {
+            if (TermuxBridge.isCommandBusy(this)) {
+                if (System.currentTimeMillis() - waitStartedAt >= 600000L) {
+                    status.text = "Timed out waiting for another Termux operation."
+                    CompanionUi.recordActivity(this, operation, false, "Timed out waiting for the shared Termux command slot.")
+                    finishCurrentCommand(false)
+                    return
+                }
+                status.text = "Waiting for another Termux operation to finish…"
+                handler.postDelayed({ dispatchControl(operation, showOutput, waitStartedAt) }, 500)
+                return
+            } else {
+                status.text = "Termux rejected the command request."
+                CompanionUi.recordActivity(this, operation, false, "Termux rejected the RUN_COMMAND request.")
+                showTermuxSetupHelp("Aster could not submit the command. Check Termux, its RUN_COMMAND permission and allow-external-apps setting.")
+            }
+            finishCurrentCommand(true)
+            return
+        }
+        status.text = "Sending " + operation + " to Termux…"
         if (showOutput) {
             val output = TextView(this).apply {
                 text = "Waiting for Termux to execute the command…"
@@ -391,7 +232,7 @@ class MainActivity : Activity() {
             val scroll = android.widget.ScrollView(this).apply {
                 addView(output, android.widget.FrameLayout.LayoutParams(-1, -2))
             }
-            val dialog = AlertDialog.Builder(this).setTitle("Aster · $operation")
+            val dialog = AlertDialog.Builder(this).setTitle("Aster · " + operation)
                 .setView(scroll).setPositiveButton("Close", null).create()
             dialog.show()
             dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), dp(420))
@@ -400,6 +241,32 @@ class MainActivity : Activity() {
             watchCommandResult(requestId, operation, null, null)
         }
         Toast.makeText(this, "Sent to Termux. Waiting for its result…", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun clearQueuedCommands() {
+        val count = commandQueue.size
+        commandQueue.clear()
+        if (count == 0) {
+            Toast.makeText(this, "There are no queued commands.", Toast.LENGTH_SHORT).show()
+        } else {
+            CompanionUi.recordActivity(this, "Queued commands cleared", true, count.toString() + " queued operation(s) cancelled. The currently running command was not interrupted.")
+            Toast.makeText(this, count.toString() + " queued command(s) cancelled. The active command continues.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun finishCurrentCommand(continueQueue: Boolean) {
+        commandInProgress = false
+        activeOperation = null
+        if (!continueQueue) {
+            val discarded = commandQueue.size
+            commandQueue.clear()
+            if (discarded > 0) Toast.makeText(this, "Command queue paused after a timeout. Check Termux before retrying.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (commandQueue.isNotEmpty()) {
+            val next = commandQueue.removeFirst()
+            handler.post { runControl(next.first, next.second) }
+        }
     }
 
     private fun watchCommandResult(
@@ -413,32 +280,42 @@ class MainActivity : Activity() {
         val poll = object : Runnable {
             override fun run() {
                 val prefs = getSharedPreferences("aster_terminal", MODE_PRIVATE)
-                val result = prefs.getString("result_$requestId", null)
+                val result = prefs.getString("result_" + requestId, null)
                 if (result != null) {
-                    val exitCode = prefs.getInt("exit_$requestId", -1)
-                    val internalError = prefs.getInt("internal_error_$requestId", 0)
+                    val exitCode = prefs.getInt("exit_" + requestId, -1)
+                    val internalError = prefs.getInt("internal_error_" + requestId, 0)
                     val succeeded = exitCode == 0 && internalError == 0
-                    status.text = if (succeeded) {
-                        "Termux completed: $operation"
-                    } else {
-                        "Termux failed: $operation · exit $exitCode"
+                    if (operation in setOf("start", "stop", "restart") && commandQueue.none { it.first == "status" }) {
+                        commandQueue.addFirst("status" to false)
                     }
+                    status.text = if (succeeded) "Termux completed: " + operation else "Termux failed: " + operation + " · exit " + exitCode
+                    if (operation == "status") companionUi.refreshVisiblePage()
+                    Toast.makeText(this@MainActivity, if (succeeded) "Aster " + operation + " completed." else "Aster " + operation + " failed. See Activity for details.", Toast.LENGTH_LONG).show()
                     output?.text = result
                     prefs.edit()
-                        .remove("result_$requestId")
-                        .remove("exit_$requestId")
-                        .remove("internal_error_$requestId")
-                        .remove("result_time_$requestId")
-                        .remove("submitted_$requestId")
+                        .remove("result_" + requestId)
+                        .remove("exit_" + requestId)
+                        .remove("internal_error_" + requestId)
+                        .remove("result_time_" + requestId)
+                        .remove("submitted_" + requestId)
+                        .remove("pending_" + requestId)
                         .apply()
+                    finishCurrentCommand(true)
                     return
                 }
                 if (System.currentTimeMillis() - started >= timeoutMs) {
-                    status.text = "No result received from Termux for $operation."
-                    output?.text = "No result received within ${timeoutMs / 60000} minutes.\n\nCheck Termux notifications and run Health Checkup from the app or Termux. Confirm Termux is version 0.109 or newer."
+                    status.text = "No result received from Termux for " + operation + "."
+                    Toast.makeText(this@MainActivity, operation + " timed out. The command queue has been paused.", Toast.LENGTH_LONG).show()
+                    CompanionUi.recordActivity(this@MainActivity, operation, false, "Timed out waiting for Termux result.")
+                    output?.text = "No result received within " + (timeoutMs / 60000) + " minutes.\n\nCheck Termux notifications and run Health Checkup from the app or Termux. Confirm Termux is version 0.109 or newer."
+                    finishCurrentCommand(false)
                     return
                 }
-                if (dialog == null || dialog.isShowing) handler.postDelayed(this, 400)
+                if (output != null && (dialog == null || dialog.isShowing)) {
+                    val elapsed = ((System.currentTimeMillis() - started) / 1000L)
+                    if (elapsed > 2L) output.text = "Running " + operation + "…\nElapsed: " + elapsed + " seconds\n\nClose this window to return to Aster. The operation will continue in the background."
+                }
+                handler.postDelayed(this, 400)
             }
         }
         handler.post(poll)
@@ -544,6 +421,7 @@ class MainActivity : Activity() {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
             }
             startActivityForResult(intent, filePickerRequest)
@@ -581,63 +459,76 @@ class MainActivity : Activity() {
     }
 
     private fun saveFolderIndex(uri: Uri) {
-        val rows = JSONArray()
-        var count = 0
-        try {
-            val treeId = DocumentsContract.getTreeDocumentId(uri)
-            val children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, treeId)
-            val columns = arrayOf(
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                DocumentsContract.Document.COLUMN_MIME_TYPE,
-                DocumentsContract.Document.COLUMN_SIZE,
-                DocumentsContract.Document.COLUMN_LAST_MODIFIED
-            )
-            contentResolver.query(children, columns, null, null, null)?.use { cursor ->
-                while (cursor.moveToNext() && count < 200) {
-                    val item = JSONObject()
-                    item.put("documentId", cursor.getString(0) ?: "")
-                    item.put("name", cursor.getString(1) ?: "")
-                    item.put("mimeType", cursor.getString(2) ?: "")
-                    item.put("size", if (cursor.isNull(3)) JSONObject.NULL else cursor.getLong(3))
-                    item.put("lastModified", if (cursor.isNull(4)) JSONObject.NULL else cursor.getLong(4))
-                    rows.put(item)
-                    count++
+        Thread {
+            try {
+                val rows = JSONArray()
+                var count = 0
+                val treeId = DocumentsContract.getTreeDocumentId(uri)
+                val children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, treeId)
+                val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                contentResolver.query(children, columns, null, null, null)?.use { cursor ->
+                    while (cursor.moveToNext() && count < 200) {
+                        val item = JSONObject()
+                        item.put("documentId", cursor.getString(0) ?: "")
+                        item.put("name", cursor.getString(1) ?: "")
+                        item.put("mimeType", cursor.getString(2) ?: "")
+                        item.put("size", if (cursor.isNull(3)) JSONObject.NULL else cursor.getLong(3))
+                        item.put("lastModified", if (cursor.isNull(4)) JSONObject.NULL else cursor.getLong(4))
+                        rows.put(item)
+                        count++
+                    }
                 }
+                getSharedPreferences("aster_local_file_index", Context.MODE_PRIVATE).edit()
+                    .putString("tree_uri", uri.toString()).putString("entries", rows.toString())
+                    .putLong("indexed_at", System.currentTimeMillis()).apply()
+                runOnUiThread {
+                    AlertDialog.Builder(this).setTitle("Local folder index")
+                        .setMessage("Indexed " + count + " immediate child item(s). Only names, types, sizes and timestamps were stored. File contents were not read. The index is limited to 200 items.")
+                        .setPositiveButton("Close", null).show()
+                }
+            } catch (error: Exception) {
+                runOnUiThread { Toast.makeText(this, "Could not index this folder: " + error.javaClass.simpleName, Toast.LENGTH_LONG).show() }
             }
-            getSharedPreferences("aster_local_file_index", Context.MODE_PRIVATE).edit()
-                .putString("tree_uri", uri.toString())
-                .putString("entries", rows.toString())
-                .putLong("indexed_at", System.currentTimeMillis())
-                .apply()
-            AlertDialog.Builder(this).setTitle("Local folder index")
-                .setMessage("Indexed $count immediate child item(s). Only names, types, sizes and timestamps were stored. File contents were not read. The index is limited to 200 items.")
-                .setPositiveButton("Close", null).show()
-        } catch (error: Exception) {
-            Toast.makeText(this, "Could not index this folder: ${error.message}", Toast.LENGTH_LONG).show()
+        }.start()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun sharedUris(intent: Intent): List<Uri> {
+        if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            return if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.toList().orEmpty()
+            else intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.toList().orEmpty()
         }
+        val single = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            else intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        return listOfNotNull(single)
     }
 
     private fun handleIncomingShare(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND) return
+        if (intent == null || (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE)) return
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
-        val uri = try { intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) } catch (_: Exception) { null }
-        val details = buildString {
-            if (text.isNotBlank()) append(text.take(3000))
-            if (uri != null) {
-                if (isNotEmpty()) append("\n\n")
-                append(describeUri(uri))
+        val allUris = sharedUris(intent)
+        val uris = allUris.distinct().take(10)
+        Thread {
+            val details = buildString {
+                if (text.isNotBlank()) append(text.take(3000))
+                uris.forEachIndexed { index, uri ->
+                    if (isNotEmpty()) append("\n\n")
+                    append("Shared file ").append(index + 1).append("\n").append(describeUri(uri))
+                }
+                if (isEmpty()) append("The shared item did not contain readable text or a file reference.")
+                if (allUris.size > 10) append("\n\nOnly the first 10 shared files are shown.")
             }
-            if (isEmpty()) append("The shared item did not contain readable text or a file reference.")
-        }
-        AlertDialog.Builder(this).setTitle("Shared with Aster Companion")
-            .setMessage(details)
-            .setNeutralButton("Copy shared text") { _, _ ->
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("Shared with Aster", text))
-                Toast.makeText(this, "Shared text copied.", Toast.LENGTH_SHORT).show()
+            runOnUiThread {
+                AlertDialog.Builder(this).setTitle("Shared with Aster Companion").setMessage(details)
+                    .setNeutralButton("Copy shared text") { _, _ ->
+                        if (text.isNotBlank()) {
+                            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Shared with Aster", text))
+                            Toast.makeText(this, "Shared text copied.", Toast.LENGTH_SHORT).show()
+                        } else Toast.makeText(this, "The share did not contain text.", Toast.LENGTH_SHORT).show()
+                    }.setPositiveButton("Close", null).show()
             }
-            .setPositiveButton("Close", null).show()
+        }.start()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -649,17 +540,62 @@ class MainActivity : Activity() {
     @Deprecated("Android document picker callback")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != Activity.RESULT_OK) return
-        val uri = data?.data ?: return
-        try {
-            val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            if (flags != 0) contentResolver.takePersistableUriPermission(uri, flags)
-        } catch (_: Exception) {}
+        if (resultCode != Activity.RESULT_OK || data == null) return
         when (requestCode) {
-            filePickerRequest -> AlertDialog.Builder(this).setTitle("Selected file metadata")
-                .setMessage(describeUri(uri)).setPositiveButton("Close", null).show()
-            folderPickerRequest -> saveFolderIndex(uri)
+            filePickerRequest -> {
+                val selected = ArrayList<Uri>()
+                data.data?.let(selected::add)
+                data.clipData?.let { clip -> for (index in 0 until clip.itemCount) clip.getItemAt(index).uri?.let(selected::add) }
+                val uris = selected.distinct().take(20)
+                if (uris.isEmpty()) { Toast.makeText(this, "No file was selected.", Toast.LENGTH_SHORT).show(); return }
+                try {
+                    val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    if (flags != 0) uris.forEach { contentResolver.takePersistableUriPermission(it, flags) }
+                } catch (_: Exception) {}
+                Thread {
+                    val details = uris.mapIndexed { index, uri -> "File " + (index + 1) + "\n" + describeUri(uri) }.joinToString("\n\n")
+                    runOnUiThread {
+                        AlertDialog.Builder(this).setTitle("Selected file metadata")
+                            .setMessage(details + if (selected.size > 20) "\n\nOnly the first 20 selected files are shown." else "")
+                            .setPositiveButton("Close", null).show()
+                    }
+                }.start()
+            }
+            folderPickerRequest -> {
+                val uri = data.data ?: return
+                try {
+                    val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    if (flags != 0) contentResolver.takePersistableUriPermission(uri, flags)
+                } catch (_: Exception) {}
+                saveFolderIndex(uri)
+            }
         }
+    }
+
+    private fun showIndexedFolder() {
+        val prefs = getSharedPreferences("aster_local_file_index", MODE_PRIVATE)
+        val raw = prefs.getString("entries", "[]") ?: "[]"
+        val entries = try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+        if (entries.length() == 0) {
+            Toast.makeText(this, "No folder index is saved. Choose Index folder first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val labels = ArrayList<String>()
+        val details = ArrayList<String>()
+        for (index in 0 until entries.length()) {
+            val item = entries.optJSONObject(index) ?: continue
+            val name = item.optString("name", "Unnamed item")
+            val mime = item.optString("mimeType", "Unknown type")
+            val size = if (item.isNull("size")) "Unknown size" else item.optLong("size").toString() + " bytes"
+            val modified = if (item.isNull("lastModified")) "Unknown date" else item.optLong("lastModified").toString()
+            labels.add(name)
+            details.add("Name: " + name + "\nType: " + mime + "\nSize: " + size + "\nLast modified: " + modified)
+        }
+        AlertDialog.Builder(this).setTitle("Indexed folder · " + labels.size + " items")
+            .setItems(labels.toTypedArray()) { _, which ->
+                AlertDialog.Builder(this).setTitle(labels[which]).setMessage(details[which])
+                    .setPositiveButton("Close", null).show()
+            }.setPositiveButton("Close", null).show()
     }
 
     private fun showTerminal() {
@@ -668,7 +604,7 @@ class MainActivity : Activity() {
             return
         }
         val command = EditText(this).apply {
-            hint = "e.g. pkg update && pkg upgrade -y"
+            hint = "Choose a preset or enter an owner-approved command"
             setSingleLine(false)
             minLines = 2
             maxLines = 4
@@ -686,18 +622,28 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), 0)
             addView(TextView(this@MainActivity).apply {
-                text = "Runs in your Termux environment with your Termux permissions. Commands can install software, access files and change or delete data. Interactive terminal programs such as nano/vim and persistent sessions still require Termux itself."
+                text = "Commands run in your Termux environment with your Termux permissions. They can install software, access files and change or delete data. Every command requires a separate confirmation. Interactive terminal programs and persistent sessions still require Termux itself."
                 textSize = 11f
                 setTextColor(0xFFA6B7D3.toInt())
                 setPadding(0, 0, 0, dp(10))
             })
             val presets = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
+                addView(toolbarButton("Start") { command.setText("cd ~/Aster && bash scripts/aster-service.sh start") })
+                addView(toolbarButton("Stop") { command.setText("cd ~/Aster && bash scripts/aster-service.sh stop") })
+                addView(toolbarButton("Restart") { command.setText("cd ~/Aster && bash scripts/aster-service.sh restart") })
                 addView(toolbarButton("Status") { command.setText("cd ~/Aster && bash scripts/aster-service.sh status") })
                 addView(toolbarButton("Logs") { command.setText("cd ~/Aster && bash scripts/aster-service.sh logs") })
                 addView(toolbarButton("Doctor") { command.setText("cd ~/Aster && bash scripts/aster-doctor.sh") })
+                addView(toolbarButton("Health") { command.setText("cd ~/Aster && bash scripts/aster-health.sh") })
+                addView(toolbarButton("Update") { command.setText("cd ~/Aster && bash scripts/update-aster.sh") })
+                addView(toolbarButton("Maintenance") { command.setText("cd ~/Aster && bash scripts/aster-maintenance.sh") })
+                addView(toolbarButton("Shortcuts") { command.setText("cd ~/Aster && bash scripts/install-termux-shortcuts.sh") })
             }
-            addView(presets)
+            addView(HorizontalScrollView(this@MainActivity).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(presets)
+            })
             addView(command)
             addView(output, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(10) })
         }
@@ -706,39 +652,46 @@ class MainActivity : Activity() {
             .setPositiveButton("Run command", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val text = command.text.toString().trim()
-                if (text.isEmpty()) {
+                val entered = command.text.toString().trim()
+                if (entered.isEmpty()) {
                     output.text = "Enter a command first."
                     return@setOnClickListener
                 }
-                val requestId = TermuxBridge.runShellCommand(this, text)
-                if (requestId == null) {
-                    output.text = "Termux rejected the command. Check RUN_COMMAND permission, allow-external-apps=true and that Termux is version 0.109 or newer."
-                    return@setOnClickListener
-                }
-                output.text = "Running…"
-                var checks = 0
-                val poll = object : Runnable {
-                    override fun run() {
-                        val result = getSharedPreferences("aster_terminal", MODE_PRIVATE).getString("result_$requestId", null)
-                        if (result != null) {
-                            output.text = result
-                            getSharedPreferences("aster_terminal", MODE_PRIVATE).edit()
-                                .remove("result_$requestId")
-                                .remove("exit_$requestId")
-                                .remove("internal_error_$requestId")
-                                .remove("result_time_$requestId")
-                                .remove("submitted_$requestId")
-                                .remove("pending_$requestId")
-                                .apply()
-                        } else if (dialog.isShowing && checks++ < 360) {
-                            handler.postDelayed(this, 500)
-                        } else if (dialog.isShowing) {
-                            output.text = "Still running or no response received after 3 minutes. Check Termux notifications and run Health Checkup."
+                AlertDialog.Builder(this).setTitle("Confirm terminal command")
+                    .setMessage("This command will execute in Termux with the permissions available to Termux:\n\n" +
+                        entered.take(700) + (if (entered.length > 700) "…" else "") +
+                        "\n\nIt may modify or delete files, install software or change device data. Continue only if you trust this command.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Run in Termux") { _, _ ->
+                        val requestId = TermuxBridge.runShellCommand(this, entered)
+                        if (requestId == null) {
+                            output.text = if (TermuxBridge.isCommandBusy(this)) {
+                                "Another Termux command is currently running. Wait for it to finish, then retry."
+                            } else {
+                                "Termux rejected the command. Check RUN_COMMAND permission, allow-external-apps=true and that Termux is version 0.109 or newer."
+                            }
+                            return@setPositiveButton
                         }
-                    }
-                }
-                handler.postDelayed(poll, 500)
+                        output.text = "Running…"
+                        var checks = 0
+                        val poll = object : Runnable {
+                            override fun run() {
+                                val result = getSharedPreferences("aster_terminal", MODE_PRIVATE).getString("result_$requestId", null)
+                                if (result != null) {
+                                    output.text = result
+                                    getSharedPreferences("aster_terminal", MODE_PRIVATE).edit()
+                                        .remove("result_$requestId").remove("exit_$requestId")
+                                        .remove("internal_error_$requestId").remove("result_time_$requestId")
+                                        .remove("submitted_$requestId").remove("pending_$requestId").apply()
+                                } else if (dialog.isShowing && checks++ < 360) {
+                                    handler.postDelayed(this, 500)
+                                } else if (dialog.isShowing) {
+                                    output.text = "Still running or no response received after 3 minutes. The command may continue in Termux. Check Termux notifications and run Health Checkup."
+                                }
+                            }
+                        }
+                        handler.postDelayed(poll, 500)
+                    }.show()
             }
         }
         dialog.show()
@@ -839,12 +792,17 @@ class MainActivity : Activity() {
         val bytes = ByteArray(32)
         java.security.SecureRandom().nextBytes(bytes)
         val token = bytes.joinToString("") { "%02x".format(it) }
-        getSharedPreferences("aster_notification_bridge", MODE_PRIVATE).edit()
-            .putString("token", token)
-            .apply()
+        try {
+            AsterSecretStore.put(this, "notification_token", token)
+            getSharedPreferences("aster_notification_bridge", MODE_PRIVATE).edit().remove("token").apply()
+        } catch (_: Exception) {
+            status.text = "Could not securely store the notification credential."
+            Toast.makeText(this, "Android Keystore could not store the notification token.", Toast.LENGTH_LONG).show()
+            return
+        }
         val requestId = TermuxBridge.configureNativeAlerts(this, token)
         if (requestId == null) {
-            getSharedPreferences("aster_notification_bridge", MODE_PRIVATE).edit().remove("token").apply()
+            AsterSecretStore.remove(this, "notification_token")
             status.text = "Could not connect native notifications."
             Toast.makeText(this, "Termux rejected notification setup. Check its RUN_COMMAND permission.", Toast.LENGTH_LONG).show()
             return

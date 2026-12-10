@@ -18,6 +18,15 @@ object TermuxBridge {
     private const val TERMUX_HOME = "/data/data/com.termux/files/home"
     private const val BASH = "/data/data/com.termux/files/usr/bin/bash"
     private val requestCounter = AtomicInteger((System.currentTimeMillis() and 0x7fffffff).toInt())
+    private val commandLock = Any()
+    private const val COMMAND_LOCK_MAX_AGE_MS = 900000L
+
+    fun isCommandBusy(context: Context): Boolean {
+        val prefs = context.getSharedPreferences("aster_terminal", Context.MODE_PRIVATE)
+        val id = prefs.getInt("active_request_id", -1)
+        val startedAt = prefs.getLong("active_request_at", 0L)
+        return id >= 0 && System.currentTimeMillis() - startedAt < COMMAND_LOCK_MAX_AGE_MS
+    }
 
     private val operations = setOf(
         "start", "stop", "restart", "status", "logs",
@@ -39,7 +48,7 @@ object TermuxBridge {
         false
     }
 
-    fun run(context: Context, operation: String): Int? {
+    fun run(context: Context, operation: String, source: String = "companion"): Int? {
         if (operation !in operations) return null
         val command = when (operation) {
             "start", "stop", "restart", "status", "logs" ->
@@ -58,7 +67,7 @@ object TermuxBridge {
             else -> return null
         }
         val wrapped = "cd \"\$HOME/Aster\" || { echo 'Aster folder not found at ~/Aster'; exit 20; }; $command"
-        return runShellCommand(context, wrapped, "Aster $operation", "Runs the Aster $operation task in Termux.", operation)
+        return runShellCommand(context, wrapped, "Aster $operation", "Runs the Aster $operation task in Termux.", operation, source)
     }
 
     fun configureNativeAlerts(context: Context, token: String): Int? {
@@ -78,7 +87,8 @@ object TermuxBridge {
         command: String,
         label: String = "Aster Companion terminal",
         description: String = "Runs a command explicitly entered by the device owner in Aster Companion.",
-        operation: String? = null
+        operation: String? = null,
+        source: String = "companion"
     ): Int? {
         if (!hasPermission(context) || command.isBlank() || command.length > 4000) return null
         if (!isInstalled(context)) return null
@@ -90,52 +100,80 @@ object TermuxBridge {
             return null
         }
 
-        val requestId = requestCounter.updateAndGet { if (it >= Int.MAX_VALUE - 1) 1 else it + 1 }
-        val prefs = context.getSharedPreferences("aster_terminal", Context.MODE_PRIVATE)
-        val resultIntent = Intent(context, AsterCommandResultReceiver::class.java)
-            .putExtra("command_id", requestId)
-            .putExtra("operation", operation)
-        val flags = PendingIntent.FLAG_ONE_SHOT or
-            if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-        val resultPending = try {
-            PendingIntent.getBroadcast(context, requestId, resultIntent, flags)
-        } catch (_: Exception) {
-            return null
-        }
+        synchronized(commandLock) {
+            val prefs = context.getSharedPreferences("aster_terminal", Context.MODE_PRIVATE)
+            val activeId = prefs.getInt("active_request_id", -1)
+            val activeAt = prefs.getLong("active_request_at", 0L)
+            if (activeId >= 0 && System.currentTimeMillis() - activeAt < COMMAND_LOCK_MAX_AGE_MS) return null
+            if (activeId >= 0) {
+                prefs.edit().remove("active_request_id").remove("active_request_at").remove("pending_$activeId").apply()
+                context.getSharedPreferences("aster_controls", Context.MODE_PRIVATE).edit()
+                    .putBoolean("command_pending", false).remove("pending_operation").remove("pending_since").apply()
+                AsterWidgetProvider.refresh(context)
+            }
 
-        val intent = Intent("com.termux.RUN_COMMAND").apply {
-            component = service
-            putExtra("com.termux.RUN_COMMAND_PATH", BASH)
-            putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-lc", command))
-            putExtra("com.termux.RUN_COMMAND_WORKDIR", TERMUX_HOME)
-            putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
-            putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", label.take(80))
-            putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION", description.take(240))
-            putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", resultPending)
-        }
-        // Store pending metadata before dispatch. Termux can finish very quickly;
-        // writing this after startService created a race with the result receiver.
-        prefs.edit()
-            .putString("pending_$requestId", label)
-            .putLong("submitted_$requestId", System.currentTimeMillis())
-            .remove("result_$requestId")
-            .remove("exit_$requestId")
-            .remove("internal_error_$requestId")
-            .apply()
-        return try {
-            if (context.startService(intent) == null) {
-                prefs.edit().remove("pending_$requestId").remove("submitted_$requestId").apply()
+            val requestId = requestCounter.updateAndGet { if (it >= Int.MAX_VALUE - 1) 1 else it + 1 }
+            val resultIntent = Intent(context, AsterCommandResultReceiver::class.java)
+                .putExtra("command_id", requestId)
+                .putExtra("operation", operation)
+                .putExtra("source", source)
+            val flags = PendingIntent.FLAG_ONE_SHOT or
+                if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+            val resultPending = try {
+                PendingIntent.getBroadcast(context, requestId, resultIntent, flags)
+            } catch (_: Exception) {
                 return null
             }
-            requestId
-        } catch (_: SecurityException) {
-            prefs.edit().remove("pending_$requestId").remove("submitted_$requestId").apply()
-            null
-        } catch (_: Exception) {
-            prefs.edit().remove("pending_$requestId").remove("submitted_$requestId").apply()
-            null
+
+            val intent = Intent("com.termux.RUN_COMMAND").apply {
+                component = service
+                putExtra("com.termux.RUN_COMMAND_PATH", BASH)
+                putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-lc", command))
+                putExtra("com.termux.RUN_COMMAND_WORKDIR", TERMUX_HOME)
+                putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
+                putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", label.take(80))
+                putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION", description.take(240))
+                putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", resultPending)
+            }
+            val now = System.currentTimeMillis()
+            prefs.edit()
+                .putString("pending_$requestId", label)
+                .putLong("submitted_$requestId", now)
+                .putInt("active_request_id", requestId)
+                .putLong("active_request_at", now)
+                .remove("result_$requestId")
+                .remove("exit_$requestId")
+                .remove("internal_error_$requestId")
+                .apply()
+            val controls = context.getSharedPreferences("aster_controls", Context.MODE_PRIVATE)
+            controls.edit().putBoolean("command_pending", true)
+                .putString("pending_operation", operation ?: "terminal")
+                .putLong("pending_since", now).apply()
+            AsterWidgetProvider.refresh(context)
+            return try {
+                if (context.startService(intent) == null) {
+                    prefs.edit().remove("pending_$requestId").remove("submitted_$requestId")
+                        .remove("active_request_id").remove("active_request_at").apply()
+                    controls.edit().putBoolean("command_pending", false).remove("pending_operation").remove("pending_since").apply()
+                    AsterWidgetProvider.refresh(context)
+                    null
+                } else requestId
+            } catch (_: SecurityException) {
+                prefs.edit().remove("pending_$requestId").remove("submitted_$requestId")
+                    .remove("active_request_id").remove("active_request_at").apply()
+                controls.edit().putBoolean("command_pending", false).remove("pending_operation").remove("pending_since").apply()
+                AsterWidgetProvider.refresh(context)
+                null
+            } catch (_: Exception) {
+                prefs.edit().remove("pending_$requestId").remove("submitted_$requestId")
+                    .remove("active_request_id").remove("active_request_at").apply()
+                controls.edit().putBoolean("command_pending", false).remove("pending_operation").remove("pending_since").apply()
+                AsterWidgetProvider.refresh(context)
+                null
+            }
         }
     }
+
 
     fun openCompanionForPermission(context: Context) {
         val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)

@@ -3,6 +3,7 @@ package com.aster.floating
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 
 class AsterCommandResultReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -16,6 +17,7 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
         val error = bundle?.getString("errmsg").orEmpty()
         val internalError = bundle?.getInt("err", 0) ?: 0
         val operation = intent.getStringExtra("operation")
+        val source = intent.getStringExtra("source") ?: "companion"
 
         var apiCredentialStored = false
         if (operation == "api-connect" && bundle != null && exitCode == 0 && internalError == 0 && error.isBlank()) {
@@ -50,7 +52,10 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
         }.takeLast(20000)
 
         val prefs = context.getSharedPreferences("aster_terminal", Context.MODE_PRIVATE)
-        prefs.edit()
+        val activeRequestId = prefs.getInt("active_request_id", -1)
+        val resultEditor = prefs.edit()
+        if (activeRequestId == id) resultEditor.remove("active_request_id").remove("active_request_at")
+        resultEditor
             .putString("result_$id", output)
             .putInt("exit_$id", exitCode)
             .putInt("internal_error_$id", if ((error.isNotBlank() && internalError == 0) || (operation == "api-connect" && !apiCredentialStored)) 1 else internalError)
@@ -58,11 +63,50 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
             .remove("pending_$id")
             .apply()
 
-        if (!operation.isNullOrBlank() && exitCode == 0 && internalError == 0 && error.isBlank()) {
+        val succeeded = bundle != null && exitCode == 0 && internalError == 0 && error.isBlank()
+        if (operation != "status" || source == "companion") {
+            if (!operation.isNullOrBlank()) {
+                val safeResult = if (operation in setOf("notifications", "api-connect", "api-rotate")) {
+                    "Sensitive credential or notification operation completed; command output omitted."
+                } else output.take(1800)
+                CompanionUi.recordActivity(context, operation, succeeded, safeResult)
+            } else {
+                CompanionUi.recordActivity(context, "Terminal command", succeeded, "Owner-entered terminal command completed.")
+            }
+        }
+        if (!operation.isNullOrBlank() && succeeded) {
             context.getSharedPreferences("aster_controls", Context.MODE_PRIVATE).edit()
                 .putString("last_operation", operation)
                 .putLong("last_success_at", System.currentTimeMillis())
                 .apply()
+        }
+        if (activeRequestId == id) {
+            context.getSharedPreferences("aster_controls", Context.MODE_PRIVATE).edit()
+                .putBoolean("command_pending", false).remove("pending_operation").remove("pending_since").apply()
+        }
+        AsterWidgetProvider.refresh(context)
+        if (Build.VERSION.SDK_INT >= 24) {
+            try { android.service.quicksettings.TileService.requestListeningState(context, android.content.ComponentName(context, AsterQuickTileService::class.java)) } catch (_: Exception) { }
+        }
+        if (operation == "status") {
+            val state = when {
+                succeeded && stdout.contains("Aster is running (PID") -> "running"
+                succeeded && stdout.contains("Aster is not running.") -> "stopped"
+                else -> "unknown"
+            }
+            context.getSharedPreferences("aster_controls", Context.MODE_PRIVATE).edit()
+                .putString("verified_state", state)
+                .putLong("verified_at", System.currentTimeMillis())
+                .apply()
+            AsterWidgetProvider.refresh(context)
+            if (Build.VERSION.SDK_INT >= 24) {
+                try { android.service.quicksettings.TileService.requestListeningState(context, android.content.ComponentName(context, AsterQuickTileService::class.java)) } catch (_: Exception) { }
+            }
+        } else if (!operation.isNullOrBlank() && operation in setOf("start", "stop", "restart")) {
+            AsterWidgetProvider.refresh(context)
+            if (source == "widget" || source == "tile") {
+                try { TermuxBridge.run(context, "status", "verify") } catch (_: Exception) { }
+            }
         }
     }
 }
