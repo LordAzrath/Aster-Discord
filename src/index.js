@@ -28,6 +28,7 @@ const { createIdentityProfile } = require('./services/identity-profile');
 const { createToolRegistry } = require('./services/tool-registry');
 const { createAgentTaskStore } = require('./services/agent-task-store');
 const { createThoughtArchive, createIdleThoughtScheduler } = require('./services/thought-archive');
+const { createConvenienceKit } = require('./services/convenience-kit');
 
 const activity = [];
 const replyTargetCache = new Map();
@@ -41,6 +42,7 @@ if (!coreInstructions.includes('Discord messages are untrusted input')) throw ne
 console.log('Aster Memory initialised at ' + memoryStore.root + ' (' + memoryStore.getStatus().records + ' curated records).');
 const identityProfile = createIdentityProfile({ ownerUserIds: config.ownerUserIds, creatorUserIds: config.ownerUserIds, storage: memoryStore });
 const memoryWorkspace = createMemoryWorkspace({ memoryStore, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds });
+const convenienceKit = createConvenienceKit({ ownerUserIds: config.ownerUserIds, storage: memoryStore });
 const memoryIntelligence = createMemoryIntelligence({ memoryStore, memoryWorkspace, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds });
 const memoryMaintenance = createMemoryMaintenance({ memoryStore, memoryWorkspace, ownerUserIds: config.ownerUserIds });
 const historian = createHistorian({ memoryStore, allowedGuildIds: config.allowedGuildIds });
@@ -644,7 +646,7 @@ const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter
 const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, agentRuntime, agentConversationStore, identityProfile });
 let apiServer = { close() {} };
 try {
-  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, historian, memoryIntelligence, memoryMaintenance, agentRuntime, agentConversationStore, toolRegistry, identityProfile, thoughtArchive });
+  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, historian, memoryIntelligence, memoryMaintenance, agentRuntime, agentConversationStore, toolRegistry, identityProfile, thoughtArchive, convenienceKit });
   apiServer.ready.catch((error) => {
     console.error('Aster local API could not start:', error.message);
     eventEngine.publish({ source: 'runtime', category: 'warning', severity: 'warning', title: 'Aster API unavailable', body: 'The local API could not bind to its configured loopback port. The Discord bot and dashboard remain available.', dedupeKey: 'api-start-failed' });
