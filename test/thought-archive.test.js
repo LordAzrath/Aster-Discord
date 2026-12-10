@@ -157,6 +157,9 @@ test('ideas support development stages, priority ranking and validated relations
   assert.deepEqual(archive.listIdeas({ priority: 2 })[0].id, first.id);
   const developed = archive.updateIdea(first.id, { status: 'Developing', priority: 4 });
   assert.equal(developed.status, 'Developing');
+  assert.equal(archive.updateIdea(first.id, { status: 'Planned' }).status, 'Planned');
+  assert.equal(archive.updateIdea(first.id, { status: 'In Progress' }).status, 'In Progress');
+  assert.equal(archive.updateIdea(first.id, { status: 'Completed' }).status, 'Completed');
   assert.equal(developed.priority, 4);
   assert.deepEqual(developed.relatedIds, [second.id]);
   assert.equal(developed.content, 'A first proposal.');
