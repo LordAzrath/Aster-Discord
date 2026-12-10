@@ -160,6 +160,7 @@ const openApiDocument = {
         parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
         responses: { '200': ok('Guild roles', { type: 'object', properties: { guildId: { '$ref': '#/components/schemas/Snowflake' }, roles: { type: 'array', items: { '$ref': '#/components/schemas/RoleSummary' } } } }) } }
     },
+    '/api/v1/guilds/{guildId}/roles/{roleId}/preview': { get: { tags: ['Discord'], summary: 'Preview whether a role is below Aster in the Discord role hierarchy; read-only', 'x-required-scope': 'read', parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'roleId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }], responses: { '200': ok('Role hierarchy preview; no role is changed'), '404': ok('Guild or role unavailable', { '$ref': '#/components/schemas/Error' }) } } },
     '/api/v1/guilds/{guildId}/members/{userId}': {
       get: { tags: ['Discord'], summary: 'Look up one member by ID; bulk member listing is not enabled', 'x-required-scope': 'read',
         parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'userId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
