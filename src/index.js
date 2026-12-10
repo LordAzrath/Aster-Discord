@@ -28,7 +28,7 @@ const { createIdentityProfile } = require('./services/identity-profile');
 const { createToolRegistry } = require('./services/tool-registry');
 const { createAgentTaskStore } = require('./services/agent-task-store');
 const { createThoughtArchive, createIdleThoughtScheduler } = require('./services/thought-archive');
-const { createConvenienceKit } = require('./services/convenience-kit');
+const { createConvenienceKit, formatDiscordTimestamp, parseDiscordMessageLink, formatMention } = require('./services/convenience-kit');
 
 const activity = [];
 const replyTargetCache = new Map();
@@ -453,6 +453,13 @@ function startTerminalConsole() {
       '  dashboard                    Open the graphical dashboard in your browser',
       '  memory status                Show persistent Memory status',
       '  memory search <terms>        Search curated Memory records',
+      '  alias [list|add|remove]      Manage local command aliases (add: alias add name => command)',
+      '  favourite [list|add|remove]  Manage favourite commands',
+      '  history [limit]              Show recent terminal command history',
+      '  chain <a && b>               Parse a command chain without executing it',
+      '  timestamp <date|unix-ms>     Format a Discord timestamp',
+      '  mention <type> <id>          Format a user, role or channel mention',
+      '  message-link <url>           Parse a Discord message link without fetching it',
       '  servers                      List servers Aster has joined',
       '  channels [server_id]         List channels (defaults to your only allowed server)',
       '  send <channel_id> <message>  Send a message to a server channel',
@@ -474,9 +481,46 @@ function startTerminalConsole() {
       return;
     }
 
-    const [command, ...args] = input.split(/\s+/);
+    const alias = convenienceKit.listAliases().sort((a, b) => b.name.length - a.name.length)
+      .find(item => input === item.name || input.startsWith(item.name + ' '));
+    const expandedInput = alias ? alias.command + input.slice(alias.name.length) : input;
+    const [command, ...args] = expandedInput.split(/\s+/);
+    let historyStatus = 'accepted';
 
     try {
+      if (command === 'alias') {
+        const action = (args.shift() || 'list').toLowerCase();
+        if (action === 'list') console.log(JSON.stringify(convenienceKit.listAliases(), null, 2));
+        else if (action === 'add') {
+          const match = input.match(/^alias\s+add\s+([a-z][a-z0-9 _.-]{0,39})\s*=>\s*(.+)$/i);
+          if (!match) console.log('Usage: alias add <name> => <existing command>');
+          else console.log(JSON.stringify(convenienceKit.addAlias(match[1], match[2], config.ownerUserIds[0]), null, 2));
+        } else if (action === 'remove') {
+          const name = input.replace(/^alias\s+remove\s+/i, '').trim();
+          if (!name) console.log('Usage: alias remove <name>');
+          else console.log(JSON.stringify(convenienceKit.removeAlias(name, config.ownerUserIds[0]), null, 2));
+        } else console.log('Usage: alias [list|add <name> => <command>|remove <name>]');
+      } else if (command === 'favourite' || command === 'favorite') {
+        const action = (args.shift() || 'list').toLowerCase();
+        if (action === 'list') console.log(JSON.stringify(convenienceKit.listFavourites(), null, 2));
+        else if (action === 'add') console.log(JSON.stringify(convenienceKit.addFavourite(args.join(' '), config.ownerUserIds[0]), null, 2));
+        else if (action === 'remove') console.log(JSON.stringify(convenienceKit.removeFavourite(args.join(' '), config.ownerUserIds[0]), null, 2));
+        else console.log('Usage: favourite [list|add <command>|remove <command>]');
+      } else if (command === 'history') {
+        console.log(JSON.stringify(convenienceKit.listHistory({ limit: Number(args[0] || 20) }), null, 2));
+      } else if (command === 'chain') {
+        const parsed = convenienceKit.parseCommandChain(args.join(' '));
+        console.log(JSON.stringify({ commands: parsed, execution: 'not-executed' }, null, 2));
+      } else if (command === 'timestamp') {
+        const value = args.join(' ');
+        if (!value) console.log('Usage: timestamp <date|unix-ms>');
+        else console.log(formatDiscordTimestamp(/^-?\d{1,13}$/.test(value) ? Number(value) : value));
+      } else if (command === 'mention') {
+        if (args.length !== 2) console.log('Usage: mention <user|role|channel> <id>');
+        else console.log(formatMention(args[0], args[1]));
+      } else if (command === 'message-link') {
+        if (args.length !== 1) console.log('Usage: message-link <url>');
+        else console.log(JSON.stringify(parseDiscordMessageLink(args[0]), null, 2));
       if (command === 'help') {
         help();
       } else if (command === 'memory') {
@@ -557,9 +601,12 @@ function startTerminalConsole() {
         console.log(`Unknown command: ${command}. Type "help".`);
       }
     } catch (error) {
+      historyStatus = 'failed';
       console.error('Terminal command failed:', error.message);
     }
 
+    try { convenienceKit.recordCommand(input, { status: historyStatus, source: 'terminal' }); }
+    catch (error) { console.warn('Could not record terminal command history:', error.message); }
     terminal.prompt();
   });
 
