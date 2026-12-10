@@ -238,7 +238,7 @@ class MainActivity : Activity() {
             val panel = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(heading, LinearLayout.LayoutParams(-1, -2))
-                addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(9) })
+                addView(scroll, LinearLayout.LayoutParams(-1, dp(350)).apply { topMargin = dp(9) })
             }
             companionUi.styleCommandOutput(output, scroll, heading, panel)
             val dialog = AlertDialog.Builder(this).setTitle("Aster · " + operation)
