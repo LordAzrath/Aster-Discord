@@ -77,6 +77,7 @@ Aster uses one canonical command registry for standalone shell commands, `Aster 
 | Dashboard | `Dashboard` | `Dash`, `Web`, `controlpanel`; `Open Dashboard` / `Dashboard Open` |
 | Diagnose / health | `Diagnose`, `Health Checkup` | `Doctor`, `Diag`, `Troubleshoot`; `Health`, `System Health`, `Check Health` |
 | Check / maintenance | `Check`, `Maintenance` | `Test`, `Tests`, `Verify`, `Validate`; `Maintain`, `Reliability`, `Stability`, `Security`, `Feature Freeze` |
+| Public repository audit | `Publicity` | `Public Audit`, `Repository Audit`, `Public Readiness`, `Repo Audit` |
 | Shortcuts | `Shortcuts` | `Widgets`, `Widget`, `refreshshortcuts`, `setupwidgets` |
 | App / Companion / Boot setup | `App Setup`, `Companion Setup`, `Boot Setup` | `Setup App`, `Android Setup`; `Setup Companion`, `Termux Setup`; `Setup Boot`, `Startup Setup` |
 | Notifications | `Notifications Test`, `Notifications Setup` | `Alert Test`, `Test Alerts`; `Alert Setup`, `Connect Alerts` |
