@@ -11,7 +11,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Small Android Keystore-backed store for local Aster API credentials.
+ * Android Keystore-backed store for local Aster Companion credentials and integration secrets.
  * The bearer token is never written to ordinary SharedPreferences in plaintext.
  */
 object AsterSecretStore {

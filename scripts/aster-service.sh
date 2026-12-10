@@ -41,18 +41,30 @@ current_aster_pid() {
 
 acquire_control_lock() {
   local attempt owner
+  if [ -L "$LOCK_DIR" ]; then
+    echo "Safety stop: Aster control lock path is a symbolic link."
+    return 1
+  fi
   for attempt in $(seq 1 20); do
     if mkdir "$LOCK_DIR" 2>/dev/null; then
       printf '%s\n' "$$" > "$LOCK_DIR/pid"
-      trap 'if [ "$(cat "$LOCK_DIR/pid" 2>/dev/null || true)" = "$$" ]; then rm -rf "$LOCK_DIR"; fi' EXIT
+      trap 'if [ "$(cat "$LOCK_DIR/pid" 2>/dev/null || true)" = "$$" ]; then rm -f "$LOCK_DIR/pid"; rmdir "$LOCK_DIR" 2>/dev/null || true; fi' EXIT
       return 0
     fi
+    if [ -L "$LOCK_DIR" ]; then
+      echo "Safety stop: Aster control lock path became a symbolic link."
+      return 1
+    fi
     owner="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
-    if [[ ! "$owner" =~ ^[0-9]+$ ]] || ! kill -0 "$owner" 2>/dev/null; then
-      rm -rf "$LOCK_DIR"
+    if [[ "$owner" =~ ^[0-9]+$ ]] && kill -0 "$owner" 2>/dev/null; then
+      sleep 0.25
       continue
     fi
-    sleep 0.25
+    rm -f "$LOCK_DIR/pid"
+    if ! rmdir "$LOCK_DIR" 2>/dev/null; then
+      echo "Could not safely recover the stale Aster control lock."
+      return 1
+    fi
   done
   echo "Another Aster service operation is still running. Wait a moment and retry."
   return 1
@@ -77,7 +89,7 @@ start_aster() {
   rm -f "$PID_FILE"
   [ -f "$ROOT/.env" ] || { echo "Missing $ROOT/.env. Configure the Discord token locally first."; return 1; }
   command -v node >/dev/null 2>&1 || { echo "Node.js is not installed."; return 1; }
-  if ! node -e "const [major,minor]=process.versions.node.split('.').map(Number);process.exit(major>22||(major===22&&minor>=13)?0:1)"; then echo "Aster 1.2.5 requires Node.js 22.13 or newer for built-in SQLite."; return 1; fi
+  if ! node -e "const [major,minor]=process.versions.node.split('.').map(Number);process.exit(major>22||(major===22&&minor>=13)?0:1)"; then echo "Aster 1.2.12 requires Node.js 22.13 or newer for built-in SQLite."; return 1; fi
   [ -f "$ROOT/src/index.js" ] || { echo "Aster entry point is missing: $ROOT/src/index.js"; return 1; }
   [ -d "$ROOT/node_modules" ] || { echo "Dependencies are missing. Run Update first."; return 1; }
   if [ -f "$LOG_FILE" ]; then

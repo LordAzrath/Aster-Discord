@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.2.9: Durable tasks and runtime thoughts
+// 1.2.12: Android Companion six-tab redesign
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 42
-        versionName = "1.2.9"
+        versionCode = 43
+        versionName = "1.2.12"
     }
 
     signingConfigs {
