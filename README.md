@@ -21,6 +21,8 @@ Aster is an independent Discord bot and local control centre for Android and Win
 - Expands syntax validation to discover every JavaScript file recursively across source, dashboard, scripts and tests, reducing the risk that newly added modules escape checks.
 - Handles fatal unhandled promise rejections by performing an orderly shutdown and returning a failing process exit status rather than continuing in an unknown state.
 - Makes shutdown cleanup resilient: dashboard, local API, Discord client and SQLite Memory are each closed independently, and shutdown no longer forces an immediate process exit that can truncate logs.
+- Access-control JSON now fails closed when malformed or unreadable instead of silently falling back to environment allowlists.
+- Clearing activity resets stale event deduplication and notification rate-limit state; update regression tests also cover locally deleted tracked files.
 - Companion APK updates now inspect failed workflow job metadata and distinguish a GitHub runner-allocation failure (no runner and no steps) from an actual build-step failure. Failed builds never replace the last downloaded APK.
 - Aligns package and Android Companion release metadata at 1.2.7; Companion version code is 40.
 - No new AI provider, model calls, paid services, cloud sync, or autonomous Discord administration.
