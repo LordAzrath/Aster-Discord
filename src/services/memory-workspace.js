@@ -227,7 +227,149 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     requireOwner(actorId);
     return memoryStore.getSetting('workspace-review-queue') || [];
   }
-  return Object.freeze({ list, get, create, update, copy, compare, archive, restore, link, history, findDuplicates, merge, propose, review, getQueue });
+
+  // Owner-scoped organisation metadata lives in the existing SQLite settings
+  // table. It never changes a record's actual privacy scope or grants access.
+  const META_KEY = 'memory-workspace-metadata-v1';
+  let metadata = memoryStore.getSetting(META_KEY) || { version: 1, records: {}, collections: [] };
+  if (!metadata || metadata.version !== 1 || !metadata.records || typeof metadata.records !== 'object' || !Array.isArray(metadata.collections)) {
+    metadata = { version: 1, records: {}, collections: [] };
+  }
+  function persistMetadata(actorId) {
+    memoryStore.setSetting(META_KEY, metadata, requireOwner(actorId));
+  }
+  function recordMeta(id, actorId) {
+    const record = get(id, actorId);
+    if (!record) throw new Error('Memory record not found in your authorised scope.');
+    return metadata.records[record.id] || {};
+  }
+  function getMetadata(id, actorId) {
+    const record = get(id, actorId);
+    if (!record) return null;
+    const meta = metadata.records[record.id] || {};
+    return { recordId: record.id, bookmarked: Boolean(meta.bookmarked), pinned: Boolean(meta.pinned),
+      category: meta.category || null, aliases: [...(meta.aliases || [])],
+      annotations: [...(meta.annotations || [])], accessLabel: meta.accessLabel || 'private',
+      expiresAt: meta.expiresAt || null, reminderAt: meta.reminderAt || null,
+      sourceReferences: [...(meta.sourceReferences || [])],
+      expired: Boolean(meta.expiresAt && Date.parse(meta.expiresAt) <= Date.now()) };
+  }
+  function updateMetadata(id, patch = {}, actorId) {
+    requireOwner(actorId);
+    const record = get(id, actorId);
+    if (!record) throw new Error('Memory record not found in your authorised scope.');
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Memory metadata must be an object.');
+    const current = { ...(metadata.records[record.id] || {}) };
+    if (Object.hasOwn(patch, 'bookmarked')) {
+      if (typeof patch.bookmarked !== 'boolean') throw new Error('Bookmark state must be boolean.');
+      current.bookmarked = patch.bookmarked;
+    }
+    if (Object.hasOwn(patch, 'pinned')) {
+      if (typeof patch.pinned !== 'boolean') throw new Error('Pin state must be boolean.');
+      current.pinned = patch.pinned;
+    }
+    if (Object.hasOwn(patch, 'category')) {
+      const value = String(patch.category || '').trim().replace(/[\\u0000-\\u001f]/g, '').slice(0, 60);
+      if (value && !/^[\\p{L}\\p{N}][\\p{L}\\p{N} _.-]{0,59}$/u.test(value)) throw new Error('Memory category has an invalid format.');
+      current.category = value || null;
+    }
+    if (Object.hasOwn(patch, 'aliases')) {
+      if (!Array.isArray(patch.aliases) || patch.aliases.length > 20) throw new Error('Memory aliases must contain at most 20 names.');
+      current.aliases = [...new Set(patch.aliases.map(value => String(value || '').trim().replace(/[\\u0000-\\u001f]/g, '').slice(0, 80)).filter(Boolean))];
+    }
+    if (Object.hasOwn(patch, 'accessLabel')) {
+      if (!['private', 'personal', 'server', 'shared'].includes(patch.accessLabel)) throw new Error('Unknown Memory access label.');
+      // Labels are descriptive only. The record's existing scope remains authoritative.
+      current.accessLabel = patch.accessLabel;
+    }
+    for (const key of ['expiresAt', 'reminderAt']) if (Object.hasOwn(patch, key)) {
+      if (patch[key] == null || patch[key] === '') current[key] = null;
+      else {
+        const timestamp = Date.parse(patch[key]);
+        if (!Number.isFinite(timestamp)) throw new Error('Memory ' + key + ' must be a valid date-time.');
+        if (key === 'reminderAt' && timestamp <= Date.now()) throw new Error('Memory reminders must be scheduled in the future.');
+        current[key] = new Date(timestamp).toISOString();
+      }
+    }
+    if (Object.hasOwn(patch, 'sourceReferences')) {
+      if (!Array.isArray(patch.sourceReferences) || patch.sourceReferences.length > 20) throw new Error('Memory source references must contain at most 20 URLs.');
+      current.sourceReferences = [...new Set(patch.sourceReferences.map(value => {
+        const url = new URL(String(value));
+        if (!['http:', 'https:', 'aster:'].includes(url.protocol)) throw new Error('Memory source references accept only http(s) or aster: URLs.');
+        return url.toString().slice(0, 500);
+      }))];
+    }
+    metadata.records[record.id] = current;
+    persistMetadata(actorId);
+    return getMetadata(record.id, actorId);
+  }
+  function addAnnotation(id, note, actorId) {
+    requireOwner(actorId);
+    const record = get(id, actorId);
+    if (!record) throw new Error('Memory record not found in your authorised scope.');
+    const clean = String(note || '').replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f]/g, '').trim().slice(0, 1000);
+    if (!clean) throw new Error('An annotation cannot be empty.');
+    const current = { ...(metadata.records[record.id] || {}) };
+    current.annotations = [...(current.annotations || []), { id: randomUUID(), text: clean, createdAt: new Date().toISOString(), authorId: String(actorId) }].slice(-50);
+    metadata.records[record.id] = current;
+    persistMetadata(actorId);
+    return getMetadata(record.id, actorId);
+  }
+  function findByAlias(alias, actorId) {
+    requireOwner(actorId);
+    const query = String(alias || '').trim().toLocaleLowerCase();
+    if (!query) return [];
+    return Object.entries(metadata.records).filter(([, meta]) => (meta.aliases || []).some(value => value.toLocaleLowerCase() === query))
+      .map(([id]) => get(id, actorId)).filter(Boolean).slice(0, 50).map(record => ({ id: record.id, title: record.title, scope: record.scope }));
+  }
+  function listBookmarks({ scope = 'misc', guildId } = {}, actorId) {
+    requireOwner(actorId);
+    const filter = scopeFilter(scope, actorId, guildId);
+    return memoryStore.listRecords({ ...filter, status: 'active', limit: 500 })
+      .filter(row => metadata.records[row.id]?.bookmarked || metadata.records[row.id]?.pinned)
+      .map(row => ({ id: row.id, title: row.title, bookmarked: Boolean(metadata.records[row.id]?.bookmarked), pinned: Boolean(metadata.records[row.id]?.pinned), metadata: getMetadata(row.id, actorId) }));
+  }
+  function listCategories({ scope = 'misc', guildId } = {}, actorId) {
+    requireOwner(actorId);
+    const filter = scopeFilter(scope, actorId, guildId);
+    const ids = new Set(memoryStore.listRecords({ ...filter, status: 'active', limit: 500 }).map(row => row.id));
+    return [...new Set(Object.entries(metadata.records).filter(([id]) => ids.has(id)).map(([, meta]) => meta.category).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  }
+  function listCollections({ scope = 'misc', guildId } = {}, actorId) {
+    requireOwner(actorId);
+    const filter = scopeFilter(scope, actorId, guildId);
+    return metadata.collections.filter(item => item.scope === filter.scope && (item.scope !== 'server' || item.guildId === filter.guildId))
+      .map(item => ({ ...item, recordIds: item.recordIds.filter(id => Boolean(get(id, actorId))) }));
+  }
+  function createCollection(input = {}, actorId) {
+    requireOwner(actorId);
+    const filter = scopeFilter(String(input.scope || 'misc'), actorId, input.guildId);
+    const name = String(input.name || '').trim().replace(/[\\u0000-\\u001f]/g, '').slice(0, 80);
+    if (!name) throw new Error('A collection name is required.');
+    if (metadata.collections.length >= 100) throw new Error('The Memory collection limit has been reached.');
+    if (metadata.collections.some(item => item.scope === filter.scope && item.guildId === filter.guildId && item.name.toLowerCase() === name.toLowerCase())) throw new Error('A collection with that name already exists in this scope.');
+    const collection = { id: randomUUID(), name, description: String(input.description || '').trim().slice(0, 300), ...filter, recordIds: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+    metadata.collections.unshift(collection);
+    persistMetadata(actorId);
+    return { ...collection };
+  }
+  function updateCollection(id, action, recordId, actorId) {
+    requireOwner(actorId);
+    const collection = metadata.collections.find(item => item.id === String(id));
+    if (!collection) throw new Error('Memory collection not found.');
+    if (!['add', 'remove'].includes(action)) throw new Error('Collection action must be add or remove.');
+    const record = get(recordId, actorId);
+    if (!record || record.scope !== collection.scope || (record.scope === 'server' && record.guildId !== collection.guildId) || (record.scope === 'user' && record.userId !== collection.userId)) throw new Error('Collection records must be visible in the same privacy scope.');
+    if (action === 'add' && !collection.recordIds.includes(record.id)) {
+      if (collection.recordIds.length >= 100) throw new Error('A collection can contain at most 100 records.');
+      collection.recordIds.push(record.id);
+    }
+    if (action === 'remove') collection.recordIds = collection.recordIds.filter(value => value !== record.id);
+    collection.updatedAt = new Date().toISOString();
+    persistMetadata(actorId);
+    return { ...collection, recordIds: [...collection.recordIds] };
+  }
+  return Object.freeze({ list, get, create, update, copy, compare, archive, restore, link, history, findDuplicates, merge, propose, review, getQueue, getMetadata, updateMetadata, addAnnotation, findByAlias, listBookmarks, listCategories, listCollections, createCollection, updateCollection });
 }
 
 module.exports = { createMemoryWorkspace };
