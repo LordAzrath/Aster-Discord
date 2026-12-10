@@ -34,6 +34,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
   const staticAssets = new Map([
     ['/dashboard.css', { path: path.join(root, 'public', 'dashboard.css'), type: 'text/css; charset=utf-8' }],
     ['/dashboard.js', { path: path.join(root, 'public', 'dashboard.js'), type: 'text/javascript; charset=utf-8' }],
+    ['/memory-workspace.js', { path: path.join(root, 'public', 'memory-workspace.js'), type: 'text/javascript; charset=utf-8' }],
     ['/sw.js', { path: path.join(root, 'public', 'sw.js'), type: 'text/javascript; charset=utf-8' }],
     ['/aster-icon.svg', { path: path.join(root, 'public', 'aster-icon.svg'), type: 'image/svg+xml' }]
   ]);
@@ -232,6 +233,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
           scope: url.searchParams.get('scope') || 'misc',
           guildId: url.searchParams.get('guildId'),
           query: url.searchParams.get('q') || '',
+          status: url.searchParams.get('status') || 'active',
           type: url.searchParams.get('type') || undefined,
           limit: Number(url.searchParams.get('limit') || 50),
           offset: Number(url.searchParams.get('offset') || 0)
