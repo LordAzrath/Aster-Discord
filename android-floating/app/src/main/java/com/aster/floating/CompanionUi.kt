@@ -54,6 +54,14 @@ class CompanionUi(
     private var pendingToolSearch = ""
     private var densityScale = 1f
 
+    private fun performUiAction(click: () -> Unit) {
+        try {
+            click()
+        } catch (_: Exception) {
+            Toast.makeText(activity, "Action failed. Check Activity or Devices for details.", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun dp(value: Int): Int = (value * activity.resources.displayMetrics.density * densityScale).toInt()
     private fun prefDensity(): String = prefs.getString("density", "Comfortable") ?: "Comfortable"
 
@@ -883,7 +891,7 @@ class CompanionUi(
             minimumHeight = dp(48)
             isClickable = true
             isFocusable = true
-            setOnClickListener { click() }
+            setOnClickListener { performUiAction(click) }
         }
         val top = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
         top.addView(label(title, 13f, text, true), LinearLayout.LayoutParams(0, -2, 1f))
@@ -910,7 +918,7 @@ class CompanionUi(
                 isEnabled = false
                 alpha = 0.72f
                 try {
-                    click()
+                    performUiAction(click)
                 } finally {
                     postDelayed({
                         isEnabled = true
@@ -931,7 +939,7 @@ class CompanionUi(
             minHeight = dp(48)
             isClickable = true
             isFocusable = true
-            setOnClickListener { click() }
+            setOnClickListener { performUiAction(click) }
         }
 
     private fun label(value: String, size: Float, color: Int, bold: Boolean): TextView =
