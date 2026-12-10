@@ -72,3 +72,33 @@ test('Memory review queue rejects cross-scope proposals and unsafe targets', (t)
   assert.throws(() => workspace.propose({ action: 'create', payload: { scope: 'server', guildId: GUILD_B, title: 'No', body: 'No' } }, OWNER), /allowlisted server/);
   assert.throws(() => workspace.propose({ action: 'archive', recordId: 'unknown' }, OWNER), /authorised scope/);
 });
+
+
+test('duplicate detection flags same-title conflicts and merge requires review while preserving both records', (t) => {
+  const { workspace, store } = fixture(t);
+  const older = workspace.create({ scope: 'misc', title: 'Community rules', body: 'Original rules.', tags: ['rules'] }, OWNER);
+  const newer = workspace.create({ scope: 'misc', title: 'Community rules', body: 'Revised rules.', tags: ['updated'] }, OWNER);
+  const candidates = workspace.findDuplicates({ scope: 'misc' }, OWNER);
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].kind, 'possible-conflict');
+  const proposal = workspace.propose({
+    action: 'merge',
+    recordId: candidates[0].sourceId,
+    payload: { targetId: candidates[0].targetId }
+  }, OWNER);
+  const reviewed = workspace.review(proposal.id, 'approve', OWNER);
+  assert.equal(reviewed.proposal.status, 'approved');
+  const target = workspace.get(candidates[0].targetId, OWNER);
+  assert.match(target.body, /Revised rules\\.|Original rules\\./);
+  const archived = workspace.list({ scope: 'misc', status: 'archived' }, OWNER);
+  assert.ok(archived.records.some((record) => record.id === candidates[0].sourceId));
+  assert.ok(store.getRecordHistory(candidates[0].sourceId).length >= 1);
+  assert.equal(older.id === newer.id, false);
+});
+
+test('Memory merges cannot cross server or user privacy scopes', (t) => {
+  const { workspace } = fixture(t);
+  const server = workspace.create({ scope: 'server', guildId: GUILD_A, title: 'Server detail', body: 'Server only.' }, OWNER);
+  const general = workspace.create({ scope: 'misc', title: 'Server detail', body: 'General only.' }, OWNER);
+  assert.throws(() => workspace.merge(server.id, general.id, OWNER), /same privacy scope/);
+});
