@@ -116,6 +116,8 @@ function createEventEngine({ logger = console, now = () => Date.now(), maxEvents
     const count = events.length;
     events.length = 0;
     pendingNotifications.length = 0;
+    dedupe.clear();
+    notificationTimes.length = 0;
     return count;
   }
 
