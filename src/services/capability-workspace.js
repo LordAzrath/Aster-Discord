@@ -18,15 +18,22 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
   const owners = new Set(ownerUserIds.map(String));
   const guilds = new Set(allowedGuildIds.map(String));
   const saved = storage.getSetting('capability-workspace-v1');
-  const state = saved && saved.version === 1 ? saved : {
+  const defaults = {
     version: 1, calendar: [], eventRules: [], scheduledActions: [],
-    toolResults: [], providerProfiles: [], memberNotes: [], resources: [], rolePresets: [], welcomeProfiles: [], configSnapshots: [],
-    eventBookmarks: [], quietHours: { enabled: false, start: '22:00', end: '07:00', timezone: 'UTC' }
+    toolResults: [], providerProfiles: [], memberNotes: [], resources: [],
+    rolePresets: [], welcomeProfiles: [], configSnapshots: [], eventBookmarks: [],
+    quietHours: { enabled: false, start: '22:00', end: '07:00', timezone: 'UTC' }
   };
-  for (const key of ['calendar', 'eventRules', 'scheduledActions', 'toolResults', 'providerProfiles', 'memberNotes', 'resources', 'rolePresets', 'welcomeProfiles', 'configSnapshots', 'eventBookmarks']) {
-    if (!Array.isArray(state[key])) state[key] = [];
+  if (saved != null && (!saved || saved.version !== 1 || typeof saved !== 'object' || Array.isArray(saved))) {
+    throw new Error('Stored capability workspace has an unsupported structure; it was not overwritten.');
   }
-  if (!state.quietHours || typeof state.quietHours !== 'object') state.quietHours = { enabled: false, start: '22:00', end: '07:00', timezone: 'UTC' };
+  const state = saved == null ? defaults : { ...defaults, ...saved };
+  for (const key of ['calendar', 'eventRules', 'scheduledActions', 'toolResults', 'providerProfiles', 'memberNotes', 'resources', 'rolePresets', 'welcomeProfiles', 'configSnapshots', 'eventBookmarks']) {
+    if (!Array.isArray(state[key])) throw new Error('Stored capability workspace field ' + key + ' is malformed; it was not overwritten.');
+  }
+  if (!state.quietHours || typeof state.quietHours !== 'object' || Array.isArray(state.quietHours)) {
+    throw new Error('Stored quiet-hours preferences are malformed; they were not overwritten.');
+  }
 
   function requireOwner(actorId) {
     if (!actorId || !owners.has(String(actorId))) throw new Error('Capability workspace requires an authenticated configured owner.');
