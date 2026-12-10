@@ -49,7 +49,7 @@ const memoryMaintenance = createMemoryMaintenance({ memoryStore, memoryWorkspace
 const historian = createHistorian({ memoryStore, allowedGuildIds: config.allowedGuildIds });
 const contextAssembler = createContextAssembler({ memoryStore, identityProfile });
 const thoughtArchive = createThoughtArchive({ root: memoryStore.root, checkpointMs: 15000 });
-const agentTaskStore = createAgentTaskStore({ root: memoryStore.root });
+const agentTaskStore = createAgentTaskStore({ root: memoryStore.root, ownerUserIds: config.ownerUserIds, allowedUserIds: config.authorisedUserIds });
 const idleThoughtScheduler = createIdleThoughtScheduler({
   archive: thoughtArchive,
   enabled: false,
