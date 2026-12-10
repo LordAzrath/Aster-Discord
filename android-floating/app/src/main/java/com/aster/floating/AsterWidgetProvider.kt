@@ -29,12 +29,13 @@ class AsterWidgetProvider : AppWidgetProvider() {
         val state = controls.getString("verified_state", "unknown")
         val checkedAt = controls.getLong("verified_at", 0L)
         val fresh = checkedAt > 0L && System.currentTimeMillis() - checkedAt < 90000L
+        val checkedLabel = if (checkedAt > 0L) java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(checkedAt)) else "unknown"
         val status = when {
             !TermuxBridge.isInstalled(context) -> "Termux not detected · tap Aster"
             !TermuxBridge.hasPermission(context) -> "Setup needed · tap Aster"
             !fresh -> "Aster state unknown · open Companion"
-            state == "running" -> "Aster running · verified"
-            state == "stopped" -> "Aster stopped · verified"
+            state == "running" -> "Aster running · checked " + checkedLabel
+            state == "stopped" -> "Aster stopped · checked " + checkedLabel
             else -> "Aster state unknown · check in Companion"
         }
         views.setTextViewText(R.id.widget_status, status)
@@ -60,12 +61,13 @@ class AsterWidgetProvider : AppWidgetProvider() {
                 val state = controls.getString("verified_state", "unknown")
                 val checkedAt = controls.getLong("verified_at", 0L)
                 val fresh = checkedAt > 0L && System.currentTimeMillis() - checkedAt < 90000L
+                val checkedLabel = if (checkedAt > 0L) java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(checkedAt)) else "unknown"
                 setTextViewText(R.id.widget_status, when {
                     !TermuxBridge.isInstalled(context) -> "Termux not detected · tap Aster"
                     !TermuxBridge.hasPermission(context) -> "Setup needed · tap Aster"
                     !fresh -> "Aster state unknown · open Companion"
-                    state == "running" -> "Aster running · verified"
-                    state == "stopped" -> "Aster stopped · verified"
+                    state == "running" -> "Aster running · checked " + checkedLabel
+                    state == "stopped" -> "Aster stopped · checked " + checkedLabel
                     else -> "Aster state unknown · check in Companion"
                 })
             }) }
