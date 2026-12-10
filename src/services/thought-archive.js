@@ -256,7 +256,7 @@ function createThoughtArchive({ root, now = () => new Date(), checkpointMs = 150
 
   checkpoint('running');
   return Object.freeze({
-    recordThought, recordTaskNote, recordIdleThought, saveIdea,
+    recordThought, recordTaskNote, recordIdleThought, saveIdea, listIdeas, updateIdea, archiveIdea,
     checkpoint: () => checkpoint('running'), close, getStatus
   });
 }
