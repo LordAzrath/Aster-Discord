@@ -55,6 +55,7 @@ write_shortcut "Diagnose" Diagnose
 write_shortcut "Health Checkup" Health Checkup
 write_shortcut "Check" Check
 write_shortcut "Maintenance" Maintenance
+write_shortcut "Publicity" Publicity
 write_shortcut "Shortcuts" Shortcuts
 write_shortcut "App Setup" App Setup
 write_shortcut "Companion Setup" Companion Setup
