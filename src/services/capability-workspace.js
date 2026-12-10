@@ -21,14 +21,14 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
   const defaults = {
     version: 1, calendar: [], eventRules: [], scheduledActions: [],
     toolResults: [], providerProfiles: [], memberNotes: [], resources: [],
-    rolePresets: [], welcomeProfiles: [], configSnapshots: [], eventBookmarks: [],
+    rolePresets: [], welcomeProfiles: [], configSnapshots: [], eventBookmarks: [], messageBookmarks: [],
     quietHours: { enabled: false, start: '22:00', end: '07:00', timezone: 'UTC' }
   };
   if (saved != null && (!saved || saved.version !== 1 || typeof saved !== 'object' || Array.isArray(saved))) {
     throw new Error('Stored capability workspace has an unsupported structure; it was not overwritten.');
   }
   const state = saved == null ? defaults : { ...defaults, ...saved };
-  for (const key of ['calendar', 'eventRules', 'scheduledActions', 'toolResults', 'providerProfiles', 'memberNotes', 'resources', 'rolePresets', 'welcomeProfiles', 'configSnapshots', 'eventBookmarks']) {
+  for (const key of ['calendar', 'eventRules', 'scheduledActions', 'toolResults', 'providerProfiles', 'memberNotes', 'resources', 'rolePresets', 'welcomeProfiles', 'configSnapshots', 'eventBookmarks', 'messageBookmarks']) {
     if (!Array.isArray(state[key])) throw new Error('Stored capability workspace field ' + key + ' is malformed; it was not overwritten.');
   }
   if (!state.quietHours || typeof state.quietHours !== 'object' || Array.isArray(state.quietHours)) {
@@ -230,6 +230,33 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
   function listEventBookmarks(guild, actorId) { requireOwner(actorId); const id = guildId(guild); return state.eventBookmarks.filter(item => item.guildId === id).map(snapshot); }
 
 
+
+  function bookmarkMessage(guild, channel, message, note, actorId) {
+    requireOwner(actorId);
+    const id = guildId(guild), channelId = String(channel || ''), messageId = String(message || '');
+    if (!/^\\d{17,20}$/.test(channelId) || !/^\\d{17,20}$/.test(messageId)) throw new Error('Message bookmarks require valid channel and message IDs.');
+    const existing = state.messageBookmarks.find(item => item.guildId === id && item.messageId === messageId);
+    if (existing) return snapshot(existing);
+    const item = { id: randomUUID(), guildId: id, channelId, messageId, note: cleanText(note, 300), annotations: [], createdAt: now().toISOString() };
+    state.messageBookmarks.unshift(item); state.messageBookmarks = state.messageBookmarks.slice(0, 500); persist(actorId); return snapshot(item);
+  }
+  function listMessageBookmarks(guild, actorId) {
+    requireOwner(actorId);
+    const id = guildId(guild);
+    return state.messageBookmarks.filter(item => item.guildId === id).map(snapshot);
+  }
+  function annotateMessageBookmark(guild, message, note, actorId) {
+    requireOwner(actorId);
+    const id = guildId(guild), messageId = String(message || '');
+    if (!/^\\d{17,20}$/.test(messageId)) throw new Error('Message ID must be a valid Discord ID.');
+    const item = state.messageBookmarks.find(entry => entry.guildId === id && entry.messageId === messageId);
+    if (!item) throw new Error('Bookmark the message before annotating it.');
+    const text = cleanText(note, 1000);
+    if (!text) throw new Error('Message annotation cannot be empty.');
+    item.annotations.push({ id: randomUUID(), text, createdAt: now().toISOString(), authorId: String(actorId) });
+    item.annotations = item.annotations.slice(-50); persist(actorId); return snapshot(item);
+  }
+
   function createRolePreset(input = {}, actorId) {
     requireOwner(actorId);
     const id = guildId(input.guildId), name = cleanText(input.name, 80);
@@ -317,6 +344,7 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
   return Object.freeze({ createCalendarEvent, listCalendar, updateCalendarEvent, setQuietHours, getQuietHours, isQuietHours,
     createEventRule, listEventRules, setEventRuleEnabled, matchEvent, createScheduledAction, listScheduledActions, approveScheduledAction,
     addMemberNote, listMemberNotes, addResource, listResources, bookmarkEvent, listEventBookmarks,
+    bookmarkMessage, listMessageBookmarks, annotateMessageBookmark,
     createRolePreset, listRolePresets, setWelcomeProfile, getWelcomeProfile, saveConfigSnapshot, listConfigSnapshots, getChannelActivity, getMemberActivity,
     setProviderProfile, listProviderProfiles, saveToolResult, listToolResults });
 }
