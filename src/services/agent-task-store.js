@@ -1,0 +1,194 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const SCHEMA_VERSION = 1;
+const MAX_TASKS = 200;
+const MAX_STEPS = 25;
+const ACTIVE = new Set(['queued', 'running', 'waiting-approval', 'paused']);
+const TERMINAL = new Set(['completed', 'failed', 'cancelled']);
+
+function text(value, limit = 1000) {
+  return String(value ?? '').replace(/\u0000/g, '').trim().slice(0, limit);
+}
+
+function createAgentTaskStore({ root, now = () => new Date() } = {}) {
+  if (!root) throw new TypeError('A Memory root is required.');
+  const memoryRoot = path.resolve(root);
+  const taskDir = path.join(memoryRoot, 'Tasks');
+  try { fs.mkdirSync(taskDir, { mode: 0o700 }); }
+  catch (error) { if (error.code !== 'EEXIST') throw error; }
+  const dirStat = fs.lstatSync(taskDir);
+  if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) throw new Error('Task storage directory must be a real directory.');
+  if (process.platform !== 'win32') fs.chmodSync(taskDir, 0o700);
+  const filePath = path.join(taskDir, 'tasks.json');
+  let tasks = [];
+  let closed = false;
+
+  function persist() {
+    const temporary = filePath + '.' + crypto.randomBytes(6).toString('hex') + '.tmp';
+    if (fs.existsSync(filePath)) {
+      const stat = fs.lstatSync(filePath);
+      if (stat.isSymbolicLink() || !stat.isFile()) throw new Error('Task store cannot overwrite a symbolic link or non-file.');
+    }
+    const fd = fs.openSync(temporary, 'wx', 0o600);
+    try { fs.writeFileSync(fd, JSON.stringify({ schemaVersion: SCHEMA_VERSION, tasks }, null, 2) + '\n', 'utf8'); fs.fsyncSync(fd); }
+    finally { fs.closeSync(fd); }
+    try { fs.renameSync(temporary, filePath); if (process.platform !== 'win32') fs.chmodSync(filePath, 0o600); }
+    catch (error) { try { fs.unlinkSync(temporary); } catch {} throw error; }
+  }
+
+  function load() {
+    if (!fs.existsSync(filePath)) return;
+    const stat = fs.lstatSync(filePath);
+    if (stat.isSymbolicLink() || !stat.isFile()) throw new Error('Task store must be a regular file.');
+    let saved;
+    try { saved = JSON.parse(fs.readFileSync(filePath, 'utf8')); }
+    catch { throw new Error('Task store is invalid JSON; it was not overwritten.'); }
+    if (!saved || saved.schemaVersion !== SCHEMA_VERSION || !Array.isArray(saved.tasks)) throw new Error('Task store has an unsupported schema; it was not overwritten.');
+    tasks = saved.tasks.filter(task => task && typeof task === 'object' && typeof task.id === 'string').slice(-MAX_TASKS);
+    let changed = false;
+    for (const task of tasks) {
+      if (task.status === 'running') {
+        task.status = 'interrupted';
+        task.updatedAt = now().toISOString();
+        task.recovery = { status: 'review-required', reason: 'Aster stopped while this task was running. No step was replayed automatically.', detectedAt: task.updatedAt };
+        for (const step of task.steps || []) if (step.status === 'running') step.status = 'interrupted';
+        changed = true;
+      }
+    }
+    if (changed) persist();
+  }
+
+  function ensureOpen() { if (closed) throw new Error('Agent task store is closed.'); }
+  function find(id) { return tasks.find(task => task.id === String(id)) || null; }
+  function snapshot(task) { return task ? JSON.parse(JSON.stringify(task)) : null; }
+
+  function createTask({ id = null, title, goal = '', steps = [], idempotencyKey = null, source = 'agent' } = {}) {
+    ensureOpen();
+    const cleanTitle = text(title, 180);
+    if (!cleanTitle) throw new Error('A task title is required.');
+    if (!Array.isArray(steps) || steps.length > MAX_STEPS) throw new Error('A task may contain at most 25 steps.');
+    const cleanSteps = steps.map((step, index) => {
+      const label = text(typeof step === 'string' ? step : step?.title, 180);
+      if (!label) throw new Error('Every task step requires a title.');
+      return {
+        id: text(step?.id, 80) || 'step-' + (index + 1),
+        title: label,
+        status: 'pending',
+        replaySafe: Boolean(step && typeof step === 'object' && step.replaySafe === true),
+        idempotencyKey: text(step?.idempotencyKey, 128) || null,
+        attempts: 0,
+        checkpoint: null
+      };
+    });
+    const key = text(idempotencyKey, 128);
+    if (key) {
+      const existing = tasks.find(task => task.idempotencyKey === key);
+      if (existing) {
+        const same = existing.title === cleanTitle && existing.goal === text(goal, 4000);
+        if (!same) throw new Error('Idempotency key was already used for a different task.');
+        return snapshot(existing);
+      }
+    }
+    if (tasks.filter(task => ACTIVE.has(task.status) || task.status === 'interrupted').length >= 50) throw new Error('The active task limit has been reached.');
+    const createdAt = now().toISOString();
+    const task = {
+      id: text(id, 80) || crypto.randomUUID(),
+      title: cleanTitle,
+      goal: text(goal, 4000),
+      source: text(source, 80) || 'agent',
+      idempotencyKey: key || null,
+      status: 'queued',
+      steps: cleanSteps,
+      createdAt,
+      updatedAt: createdAt,
+      recovery: null,
+      resultSummary: null,
+      errorCode: null
+    };
+    if (find(task.id)) throw new Error('A task with that ID already exists.');
+    tasks.push(task);
+    if (tasks.length > MAX_TASKS) {
+      const removable = tasks.findIndex(item => TERMINAL.has(item.status));
+      if (removable < 0) { tasks.pop(); throw new Error('Task history is full; archive completed tasks before creating another.'); }
+      tasks.splice(removable, 1);
+    }
+    persist();
+    return snapshot(task);
+  }
+
+  function transition(id, status, { resultSummary = null, errorCode = null } = {}) {
+    ensureOpen();
+    const task = find(id);
+    if (!task) throw new Error('Task not found.');
+    const allowed = {
+      queued: ['running', 'cancelled'],
+      running: ['waiting-approval', 'paused', 'completed', 'failed', 'cancelled'],
+      'waiting-approval': ['queued', 'paused', 'cancelled'],
+      paused: ['queued', 'cancelled'],
+      interrupted: [],
+      completed: [], failed: [], cancelled: []
+    };
+    if (!allowed[task.status]?.includes(status)) throw new Error('Invalid task transition: ' + task.status + ' -> ' + status + '.');
+    task.status = status;
+    task.updatedAt = now().toISOString();
+    if (resultSummary !== null) task.resultSummary = text(resultSummary, 2000);
+    if (errorCode !== null) task.errorCode = /^[A-Z0-9_-]{2,40}$/i.test(String(errorCode)) ? String(errorCode) : 'task-failed';
+    persist();
+    return snapshot(task);
+  }
+
+  function checkpoint(id, { stepId, status = 'running', summary = null } = {}) {
+    ensureOpen();
+    const task = find(id);
+    if (!task) throw new Error('Task not found.');
+    if (!['running', 'completed', 'failed', 'interrupted', 'blocked'].includes(status)) throw new Error('Invalid task step status.');
+    const step = task.steps.find(item => item.id === String(stepId));
+    if (!step) throw new Error('Task step not found.');
+    if (TERMINAL.has(task.status) || task.status === 'interrupted') throw new Error('A terminal or interrupted task cannot be checkpointed.');
+    step.status = status;
+    if (status === 'running') step.attempts = Math.min(100, step.attempts + 1);
+    step.checkpoint = summary === null ? step.checkpoint : { summary: text(summary, 2000), at: now().toISOString() };
+    task.updatedAt = now().toISOString();
+    persist();
+    return snapshot(task);
+  }
+
+  function resume(id, { approved = false } = {}) {
+    ensureOpen();
+    const task = find(id);
+    if (!task || task.status !== 'interrupted') throw new Error('Only an interrupted task can be resumed.');
+    if (approved !== true) throw new Error('Resuming an interrupted task requires explicit owner approval.');
+    const interrupted = task.steps.filter(step => step.status === 'interrupted');
+    if (interrupted.some(step => !step.replaySafe || !step.idempotencyKey)) {
+      throw new Error('This task contains an uncertain step. Review it manually and create a new task instead of replaying it.');
+    }
+    for (const step of interrupted) step.status = 'pending';
+    task.status = 'queued';
+    task.recovery = { status: 'owner-approved-resume', approvedAt: now().toISOString() };
+    task.updatedAt = now().toISOString();
+    persist();
+    return snapshot(task);
+  }
+
+  function getTask(id) { ensureOpen(); return snapshot(find(id)); }
+  function listTasks({ status = null, limit = 50 } = {}) {
+    ensureOpen();
+    const max = Math.max(1, Math.min(MAX_TASKS, Number(limit) || 50));
+    return tasks.filter(task => !status || task.status === status)
+      .slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, max).map(snapshot);
+  }
+  function getStatus() {
+    ensureOpen();
+    return { path: filePath, total: tasks.length, active: tasks.filter(task => ACTIVE.has(task.status) || task.status === 'interrupted').length, interrupted: tasks.filter(task => task.status === 'interrupted').length, schemaVersion: SCHEMA_VERSION };
+  }
+  function close() { if (closed) return; persist(); closed = true; }
+
+  load();
+  return Object.freeze({ createTask, transition, checkpoint, resume, getTask, listTasks, getStatus, close });
+}
+
+module.exports = { createAgentTaskStore, MAX_TASKS, MAX_STEPS };
