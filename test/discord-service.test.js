@@ -126,3 +126,44 @@ test('shared Discord service creates Forum posts only in allowlisted Forum chann
   wrongType.channel.threads = f.channel.threads;
   await assert.rejects(wrongType.service.createForumPost({ channelId: wrongType.channel.id, name: 'Wrong', content: 'Body' }), /Forum channel/);
 });
+
+test('channel information is scoped and requires effective View Channel permission', async () => {
+  const f = fixture();
+  f.channel.name = 'general';
+  f.channel.topic = 'Community chat';
+  f.channel.parentId = '88888888888888888';
+  f.channel.rateLimitPerUser = 5;
+  f.channel.permissionsFor = () => ({ has: permission => permission === PermissionFlagsBits.ViewChannel });
+  const info = await f.service.getChannelInfo({ channelId: f.channel.id });
+  assert.equal(info.name, 'general');
+  assert.equal(info.topic, 'Community chat');
+  assert.equal(info.slowmodeSeconds, 5);
+  f.channel.permissionsFor = () => ({ has: () => false });
+  await assert.rejects(f.service.getChannelInfo({ channelId: f.channel.id }), /cannot view/);
+});
+
+test('permission preview is read-only and reports current effective permission', async () => {
+  const f = fixture({ canSend: false });
+  const preview = await f.service.previewChannelPermission({ channelId: f.channel.id, action: 'send' });
+  assert.equal(preview.allowed, false);
+  assert.match(preview.note, /checked again/);
+  await assert.rejects(f.service.previewChannelPermission({ channelId: f.channel.id, action: 'delete-server' }), /Unknown channel action/);
+});
+
+test('role hierarchy preview checks allowlist, Manage Roles and bot position without mutating roles', async () => {
+  const f = fixture();
+  const role = { id: '99999999999999999', name: 'Member', position: 2, managed: false };
+  const guild = {
+    id: f.channel.guildId,
+    roles: { fetch: async id => id === role.id ? role : null },
+    members: { fetch: async () => ({ permissions: { has: permission => permission === PermissionFlagsBits.ManageRoles }, roles: { highest: { name: 'Aster', position: 10 } } }) }
+  };
+  f.service = createDiscordService({
+    client: { ...f.service, user: { id: 'aster-user' }, isReady: () => true, guilds: { fetch: async () => guild } },
+    config: { allowedGuildIds: [f.channel.guildId] }
+  });
+  const result = await f.service.previewRoleHierarchy({ guildId: f.channel.guildId, roleId: role.id });
+  assert.equal(result.canManage, true);
+  assert.equal(result.roleName, 'Member');
+  await assert.rejects(f.service.previewRoleHierarchy({ guildId: '44444444444444444', roleId: role.id }), /not allowlisted/);
+});
