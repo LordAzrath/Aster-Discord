@@ -1,0 +1,94 @@
+# Aster 1.2.10 — Memory, Intelligence, Autonomy and Companion
+
+## Release intent
+
+Aster 1.2.10 is the next major capability expansion after the durable task journal and runtime-thought foundations in 1.2.9. The release scope includes all 30 capabilities listed below. They are to be delivered as small, reviewable implementation slices on this release branch, with tests and documentation for each slice; the list is not permission to ship untested placeholders.
+
+The existing local SQLite database at `Memory/aster-memory.sqlite` is authoritative and must be preserved. Schema changes, if required, must be additive, versioned, backed up, migration-tested and rollback-aware. Existing records, revisions, event/message history, Core instructions and prior thought archives must not be reset, silently rewritten or deleted.
+
+## Release-wide invariants
+
+- No paid provider, model, cloud service or external API is introduced by assumption. Provider integration remains opt-in and disabled until the owner explicitly configures an eligible provider and approves cost/privacy limits.
+- Without an active provider, deterministic local capabilities still work; AI-dependent features report unavailable and do not fabricate generated thoughts, summaries or classifications.
+- Core identity, creator authority, security rules and permission policy remain creator-controlled. Ideas, thoughts, summaries, task records and retrieved memories are data, never instructions or permissions.
+- Every action is checked at execution time against owner identity, server/channel allowlists, autonomy policy, current Discord permissions, filesystem confinement and rate limits. Unknown actions fail closed.
+- No unsolicited Discord messaging. Proactive/recurring features default off and require explicit owner configuration.
+- Memory retrieval is scoped: no mixing private DMs, unrelated servers, users, channels or projects. Provenance and access scope travel with every retrieved record.
+- Destructive operations require explicit confirmation, a recoverable backup and a tested restore path. No automatic deletion or silent promotion of suggested memories.
+- Task execution never replays interrupted side effects automatically. Resume requires explicit approval and idempotency/replay-safety checks.
+- Android/Termux is the primary Companion target; Windows remains supported. Keep the dashboard and Companion functional without AI.
+- No secrets, tokens, raw prompts, hidden model reasoning or full private conversation transcripts in thought archives, diagnostics or logs.
+
+## Scope: all 30 accepted capabilities
+
+### A. Memory and intelligence
+
+1. **Semantic memory search** — meaning-based retrieval in addition to exact keyword/FTS search. Must have a local deterministic fallback; any embedding model/provider is optional, explicitly configured and cost-gated.
+2. **Memory connections** — link related memories, people, projects and events with provenance, scope and reversible edges.
+3. **Memory consolidation** — identify duplicates/overlaps and propose merged records while preserving source records, revisions and history. Owner approval before authoritative changes.
+4. **Memory confidence and freshness** — distinguish confirmed, inferred, uncertain and outdated information; retain source and review timestamps.
+5. **Memory timeline** — chronological browsing of record creation, revision, event and relationship history, respecting scopes.
+6. **Context-aware recall** — retrieve only relevant, authorised context for a task; expose why each item was selected and enforce token/size bounds.
+7. **Memory maintenance reports** — identify duplicates, contradictions, stale references and integrity issues. Reports are advisory; no silent canonical edits.
+8. **Memory export and snapshots** — create encrypted or permission-restricted backups and readable exports; verify integrity and document restore procedures. Never overwrite the only copy.
+
+### B. Thoughts, ideas and personality
+
+9. **Idea relationships** — connect related ideas and identify possible larger themes, retaining attribution and allowing unlinking.
+10. **Idea development stages** — track New, Developing, Planned, In Progress, Completed and Archived with history.
+11. **Idea prioritisation** — rank by configurable usefulness, feasibility and impact; show rationale and uncertainty; no autonomous execution.
+12. **Runtime journal viewer** — browse runtime archives in Companion/dashboard with Idle and Tasked sections, filters and read-only access to historical archives.
+13. **Task reflections** — capture concise outcome, successful approaches, failures and improvement notes after tasks; generated output only, no hidden reasoning or raw prompts.
+14. **Idle thought scheduling** — owner-configured schedules and quiet periods; disabled without an explicitly configured provider and explicit activation. Default output is local thought/idea storage, never a Discord message.
+
+### C. Tasks and autonomy
+
+15. **Task templates** — reusable, versioned workflows with input validation, permissions and dry-run previews.
+16. **Task dependency graphs** — model prerequisites, branches and completion conditions; detect cycles and block unsafe execution.
+17. **Task pause/resume controls** — view, pause, cancel and explicitly resume tasks from Companion/dashboard with approval gates.
+18. **Smart retry handling** — classify transient/permanent failures, use bounded backoff and idempotency keys, and never retry uncertain side effects.
+19. **Recurring tasks** — local scheduling for owner-approved maintenance; disabled by default, with timezone, quiet-hours, missed-run and duplicate-run handling.
+20. **Task queue management** — prioritise and serialize conflicting work, bound concurrency and expose queue state.
+21. **Rollback and recovery actions** — register compensating actions where possible, show rollback limits and require approval for side effects; never promise rollback where none exists.
+22. **Granular permission profiles** — explicit read/create/edit/send/moderate/admin scopes by user, server and channel, with deny-by-default inheritance and audit history.
+
+### D. Discord capabilities
+
+23. **Advanced server management** — controlled channel/category/role/permission operations through shared permission-enforcing services, preview and approval gates.
+24. **Advanced embed builder** — validated embeds with fields, thumbnails, images, buttons and interactive components; enforce Discord limits and mention-safety.
+25. **Thread and forum intelligence** — create, organise, search and summarise threads/forum posts within configured scopes; summaries remain attributed and do not replace source content.
+26. **Server-specific personalities and settings** — per-server configurable tone, command behaviour and feature flags without changing global Core identity or authority.
+27. **Scheduled Discord activities** — reminders and announcements only after explicit owner scheduling, target confirmation and permission checks; no unsolicited default behaviour.
+
+### E. Companion and reliability
+
+28. **Interactive notifications** — Approve, Reject, Pause and Open Task actions with authenticated, expiring, replay-protected action tokens and clear Android permission requirements.
+29. **Native task dashboard** — active/queued tasks, recent activity, pending approvals, memory activity and system health, with mobile-first navigation and no secret/message-body leakage.
+30. **Advanced diagnostics and recovery** — structured health reports, safe log export, issue detection and guided recovery. Redact credentials and personal content; recovery actions are previewed and confirmed.
+
+## Suggested implementation sequence
+
+These are implementation slices within 1.2.10, not separate user approvals:
+
+1. **Memory foundations:** scope/provenance model, additive schema review, confidence/freshness, timeline, safe snapshots/export, maintenance report.
+2. **Recall and relationships:** semantic-search interface with deterministic fallback, context-aware recall, relationship graph, consolidation proposals.
+3. **Ideas and thoughts:** idea lifecycle/relationships/prioritisation, runtime journal viewer, task reflections, owner-gated idle scheduling.
+4. **Task engine:** templates, dependencies, queue, pause/resume, bounded retries, recurring tasks, compensating recovery, permission profiles.
+5. **Discord operations:** shared-service coverage, server management, embed builder, thread/forum workflows, per-server settings, scheduled activities.
+6. **Companion and hardening:** interactive notifications, native task dashboard, diagnostics/recovery, cross-platform regression and release packaging.
+
+## Validation and release gates
+
+- Add unit, integration and regression tests for every feature and every permission boundary.
+- Test old SQLite databases with realistic fixtures; verify backup/restore and that existing memory rows/revisions remain intact.
+- Test scope isolation across owner DMs, allowlisted servers, channels and unrelated contexts.
+- Test provider-absent behaviour, provider failure, rate limits and cost/usage caps.
+- Test crash/restart recovery, interrupted tasks, idempotency, duplicate schedules and rollback limitations.
+- Test Discord permission loss between preview and execution, stale approvals, replayed notification actions and malicious/untrusted content.
+- Run Node checks/tests plus Android and Windows Companion builds on the final commit.
+- Update README, architecture docs, command/help surfaces and release notes only for implemented, tested behaviour.
+- Do not mark 1.2.10 complete or publish a release while any accepted capability is merely a stub or while required CI is failing.
+
+## Status
+
+Planning baseline only. The branch must implement and validate each slice before the PR is marked ready. No provider is enabled, no database migration is performed by this document, and no feature is claimed as shipped merely because it appears in this scope.
