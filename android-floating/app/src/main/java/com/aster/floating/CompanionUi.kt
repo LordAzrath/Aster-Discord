@@ -789,7 +789,18 @@ class CompanionUi(
         }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         content.addView(androidTools, matchWrap())
         val widget = card(content, "Widgets and Shortcuts", "Android home-screen and Quick Settings integrations.")
-        widget.addView(label("Use the Termux:Widget shortcut installer from Tools. Android widgets and the Quick Settings tile are managed by the launcher and system UI.", 12f, muted, false))
+        val widgetInstances = try {
+            android.appwidget.AppWidgetManager.getInstance(activity)
+                .getAppWidgetIds(android.content.ComponentName(activity, AsterWidgetProvider::class.java)).size
+        } catch (_: Exception) { 0 }
+        addStatusRow(widget, "Aster home-screen widget", if (widgetInstances > 0) widgetInstances.toString() + " added" else "Not added", if (widgetInstances > 0) success else muted)
+        addStatusRow(widget, "Quick Settings tile", "Available in Android tile picker", muted)
+        val termuxWidgetInstalled = try {
+            activity.packageManager.getPackageInfo("com.termux.widget", 0)
+            true
+        } catch (_: Exception) { false }
+        addStatusRow(widget, "Termux:Widget", if (termuxWidgetInstalled) "Installed" else "Optional / not detected", if (termuxWidgetInstalled) success else muted)
+        widget.addView(label("Quick Settings tiles and Android widgets are added or removed through Android's system UI. Termux:Widget shortcuts are managed by the installer.", 12f, muted, false))
         widget.addView(actionButton("Install / refresh shortcuts", false) { runOperation("shortcuts", true) }, matchWrap(dp(48)))
         widget.addView(actionButton("Open notification inbox", false) { actions["inbox"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         content.addView(widget, matchWrap())
