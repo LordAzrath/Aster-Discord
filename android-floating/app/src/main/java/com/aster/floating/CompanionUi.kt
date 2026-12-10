@@ -108,6 +108,9 @@ class CompanionUi(
         activity.window.statusBarColor = bg
         activity.window.navigationBarColor = bg
         if (Build.VERSION.SDK_INT >= 29) activity.window.isNavigationBarContrastEnforced = false
+        activity.window.decorView.systemUiVisibility = if (light) {
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        } else 0
         if (::headerSubtitle.isInitialized) headerSubtitle.setTextColor(accentSecondary)
     }
 
