@@ -179,3 +179,15 @@ test('older idea files retain default priority and empty relationships', t => {
   assert.equal(loaded.priority, 3);
   assert.deepEqual(loaded.relatedIds, []);
 });
+
+
+test('runtime journal index lists saved archives and reader rejects traversal', t => {
+  const { archive } = fixture(t);
+  archive.recordTaskNote('A completed task output.');
+  const saved = archive.checkpoint();
+  const id = path.basename(saved.path);
+  const list = archive.listRuntimeArchives();
+  assert.ok(list.some(item => item.id === id && item.entries === 1));
+  assert.match(archive.readRuntimeArchive(id).content, /A completed task output/);
+  assert.throws(() => archive.readRuntimeArchive('../outside.md'), /Invalid runtime archive ID/);
+});
