@@ -61,6 +61,10 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
             .apply()
 
         val succeeded = bundle != null && exitCode == 0 && internalError == 0 && error.isBlank()
+        if (operation != "status" || source == "companion") {
+            if (!operation.isNullOrBlank()) CompanionUi.recordActivity(context, operation, succeeded, output.take(1800))
+            else CompanionUi.recordActivity(context, "Terminal command", succeeded, "Owner-entered terminal command completed.")
+        }
         if (!operation.isNullOrBlank() && succeeded) {
             context.getSharedPreferences("aster_controls", Context.MODE_PRIVATE).edit()
                 .putString("last_operation", operation)

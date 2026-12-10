@@ -260,7 +260,6 @@ class MainActivity : Activity() {
                     val exitCode = prefs.getInt("exit_" + requestId, -1)
                     val internalError = prefs.getInt("internal_error_" + requestId, 0)
                     val succeeded = exitCode == 0 && internalError == 0
-                    CompanionUi.recordActivity(this@MainActivity, operation, succeeded, result.take(1800))
                     if (operation in setOf("start", "stop", "restart") && commandQueue.none { it.first == "status" }) {
                         commandQueue.addFirst("status" to false)
                     }
