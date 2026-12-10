@@ -727,7 +727,7 @@ function startApiServer({
         const explorer = await guildExplorer(stickerMatch[1]);
         return explorer ? send(res, 200, { guildId: stickerMatch[1], stickers: explorer.stickers }) : send(res, 404, { error: 'Guild is not allowlisted.' });
       }
-      const permissionPreviewMatch = url.pathname.match(/^\\/api\\/v1\\/guilds\\/([0-9]{17,20})\\/channels\\/([0-9]{17,20})\\/permission-preview$/);
+      const permissionPreviewMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/channels\/([0-9]{17,20})\/permission-preview$/);
       if (req.method === 'GET' && permissionPreviewMatch) {
         const guildId = permissionPreviewMatch[1], channelId = permissionPreviewMatch[2];
         if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
