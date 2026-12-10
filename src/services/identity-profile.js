@@ -122,7 +122,11 @@ function createIdentityProfile({ ownerUserIds = [], creatorUserIds = [], serverP
   function setMode(nextMode, { actorId } = {}) {
     requireOwner(actorId);
     if (!Object.hasOwn(MODES, nextMode)) throw new Error('Unknown Aster activity mode.');
-    persist(nextMode, profiles, preferences, history, actorId);
+    if (nextMode !== mode) {
+      const nextHistory = [...history, { changedAt: new Date().toISOString(), changedKeys: ['mode'], before: { mode }, after: { mode: nextMode }, actorId: String(actorId) }].slice(-50);
+      persist(nextMode, profiles, preferences, nextHistory, actorId);
+      history = nextHistory;
+    }
     mode = nextMode;
     return getStatus();
   }
@@ -163,10 +167,12 @@ function createIdentityProfile({ ownerUserIds = [], creatorUserIds = [], serverP
     const id = String(guildId || '');
     if (!SNOWFLAKE.test(id)) throw new Error('A valid server ID is required.');
     const clean = cleanProfile(profile);
+    const previous = profiles.get(id) || null;
     const next = new Map(profiles);
     next.set(id, clean);
-    persist(mode, next, preferences, history, actorId);
-    profiles.set(id, clean);
+    const nextHistory = [...history, { changedAt: new Date().toISOString(), changedKeys: ['serverProfile:' + id], before: { profile: previous }, after: { profile: { ...clean } }, actorId: String(actorId) }].slice(-50);
+    persist(mode, next, preferences, nextHistory, actorId);
+    profiles.set(id, clean); history = nextHistory;
     return { guildId: id, updated: true, profile: { ...clean } };
   }
   function getServerProfile(guildId) {
@@ -179,10 +185,12 @@ function createIdentityProfile({ ownerUserIds = [], creatorUserIds = [], serverP
     requireCreator(actorId);
     const id = String(guildId || '');
     if (!SNOWFLAKE.test(id)) throw new Error('A valid server ID is required.');
+    const previous = profiles.get(id) || null;
     const next = new Map(profiles);
     const existed = next.delete(id);
-    persist(mode, next, preferences, history, actorId);
-    profiles.delete(id);
+    const nextHistory = existed ? [...history, { changedAt: new Date().toISOString(), changedKeys: ['serverProfile:' + id], before: { profile: previous }, after: { profile: null }, actorId: String(actorId) }].slice(-50) : history;
+    persist(mode, next, preferences, nextHistory, actorId);
+    profiles.delete(id); history = nextHistory;
     return { guildId: id, cleared: existed };
   }
   function getPreferences() { return JSON.parse(JSON.stringify(preferences)); }
