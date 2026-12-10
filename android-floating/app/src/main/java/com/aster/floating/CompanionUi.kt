@@ -1264,17 +1264,26 @@ class CompanionUi(
     }
 
     private fun settingRow(title: String, value: String, detail: String, click: () -> Unit): View {
+        // Keep the entire row tappable, but also expose a clearly visible,
+        // independently clickable control. This avoids relying on a subtle
+        // LinearLayout touch target for important settings on smaller screens.
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(10), 0, dp(10))
-            minimumHeight = dp(48)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            minimumHeight = dp(64)
+            background = rounded(surfaceAlt, outline, 12)
             isClickable = true
             isFocusable = true
+            contentDescription = title + ". " + value + ". " + detail
             setOnClickListener { performUiAction(click) }
         }
         val top = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
         top.addView(label(title, 13f, text, true), LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(label(value, 11f, accent, true))
+        top.addView(
+            actionButton("Open", false, click),
+            LinearLayout.LayoutParams(-2, dp(42)).apply { marginStart = dp(8) }
+        )
         row.addView(top)
         row.addView(label(detail, 10f, muted, false))
         return row
