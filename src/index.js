@@ -90,7 +90,7 @@ const client = new Client({
   partials: [Partials.Message, Partials.Channel, Partials.Reaction]
 });
 const discordService = createDiscordService({ client, config });
-const approvalBroker = createApprovalBroker({ discordService, storagePath: path.join(memoryStore.root, '..', 'data', 'approval-state.json') });
+const approvalBroker = createApprovalBroker({ discordService, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
 const toolRegistry = createToolRegistry({ memoryStore, historian, client, allowedGuildIds: config.allowedGuildIds });
 
 function isAuthorised(interaction) {
