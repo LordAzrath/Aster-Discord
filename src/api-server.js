@@ -530,7 +530,8 @@ function startApiServer({
         if (!ownerCompanion) return send(res, 403, { error: 'Action previews require an authenticated owner in Aster Companion.' });
         const body = await readBody(req);
         const preview = broker.preview({ type: String(body.type || ''), input: body.input });
-        return send(res, 200, preview);
+        const live = await discordService.previewAction({ type: preview.type, input: body.input });
+        return send(res, 200, { ...preview, live, canProceed: live.canProceed, proposalCreated: false, executed: false });
       }
       if (url.pathname === '/api/v1/memory/records' || url.pathname.startsWith('/api/v1/memory/records/')) {
         if (!ownerCompanion) return send(res, 403, { error: 'Memory workspace operations require an authenticated owner in Aster Companion.' });
