@@ -23,7 +23,7 @@ test('calendar records persist with validated dates, timezone and countdowns', t
   const { root, storage, workspace } = fixture(t);
   const event = workspace.createCalendarEvent({ title: 'Release review', startAt: '2027-01-01T12:00:00Z', timezone: 'Europe/London', guildId: GUILD }, OWNER);
   assert.equal(event.status, 'scheduled');
-  assert.equal(workspace.listCalendar({ guild: GUILD })[0].id, event.id);
+  assert.equal(workspace.listCalendar({ guild: GUILD }, OWNER)[0].id, event.id);
   assert.throws(() => workspace.createCalendarEvent({ title: 'Bad', startAt: 'not-a-date' }, OWNER), /valid date-time/);
   assert.throws(() => workspace.createCalendarEvent({ title: 'Bad timezone', startAt: '2027-01-01T12:00:00Z', timezone: 'Mars/Olympus' }, OWNER), /IANA timezone/);
   storage.close();
@@ -124,7 +124,7 @@ test('activity summaries report captured-history coverage and remain owner-only'
   const { workspace } = fixture(t);
   const channel = workspace.getChannelActivity(GUILD, '42345678901234567', OWNER);
   const member = workspace.getMemberActivity(GUILD, OTHER, OWNER);
-  assert.match(channel.coverage, /Captured message history only/);
+  assert.match(channel.coverage, /captured history only/);
   assert.match(member.coverage, /not a complete live member activity report/);
   assert.throws(() => workspace.getMemberActivity(GUILD, OTHER, OTHER), /authenticated configured owner/);
 });
@@ -138,5 +138,5 @@ test('Discord message bookmarks store references and private annotations without
   assert.equal(annotated.annotations.length, 1);
   assert.equal(workspace.listMessageBookmarks(GUILD, OWNER)[0].messageId, bookmark.messageId);
   assert.throws(() => workspace.bookmarkMessage('42345678901234567', '42345678901234567', '52345678901234567', '', OWNER), /allowlisted server/);
-  assert.throws(() => workspace.annotateMessageBookmark(GUILD, '62345678901234567', 'No bookmark', OWNER), /Bookmark the message first/);
+  assert.throws(() => workspace.annotateMessageBookmark(GUILD, '62345678901234567', 'No bookmark', OWNER), /Bookmark the message before annotating it/);
 });
