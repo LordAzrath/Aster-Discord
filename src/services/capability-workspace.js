@@ -272,19 +272,25 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
     requireOwner(actorId);
     const id = guildId(guild), channelId = String(channel || '');
     if (!/^\d{17,20}$/.test(channelId)) throw new Error('Channel ID must be a valid Discord ID.');
-    const messages = storage.getMessageHistory({ guildId: id, channelId, limit: Math.max(1, Math.min(500, Number(limit) || 500)) });
+    const revisions = storage.getMessageHistory({ guildId: id, channelId, limit: Math.max(1, Math.min(500, Number(limit) || 500)) });
+    const latestByMessage = new Map();
+    for (const item of revisions) if (!latestByMessage.has(item.messageId)) latestByMessage.set(item.messageId, item);
+    const messages = [...latestByMessage.values()];
     const authors = new Map();
     for (const item of messages) { const author = item.author?.id || item.author?.username || 'unknown'; authors.set(author, (authors.get(author) || 0) + 1); }
-    return { guildId: id, channelId, capturedMessages: messages.length, topAuthors: [...authors].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([author, count]) => ({ author, count })),
-      latestCapturedAt: messages[0]?.recordedAt || null, coverage: 'Captured message history only; not a complete live Discord activity count.' };
+    return { guildId: id, channelId, capturedMessages: messages.length, capturedRevisions: revisions.length, topAuthors: [...authors].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([author, count]) => ({ author, count })),
+      latestCapturedAt: revisions[0]?.recordedAt || null, coverage: 'Unique messages from captured history only; not a complete live Discord activity count.' };
   }
   function getMemberActivity(guild, userId, actorId, limit = 500) {
     requireOwner(actorId);
     const id = guildId(guild), member = String(userId || '');
     if (!/^\d{17,20}$/.test(member)) throw new Error('Member ID must be a valid Discord ID.');
-    const messages = storage.getMessageHistory({ guildId: id, limit: Math.max(1, Math.min(500, Number(limit) || 500)) }).filter(item => String(item.author?.id || '') === member);
+    const revisions = storage.getMessageHistory({ guildId: id, limit: Math.max(1, Math.min(500, Number(limit) || 500)) });
+    const latestByMessage = new Map();
+    for (const item of revisions) if (!latestByMessage.has(item.messageId)) latestByMessage.set(item.messageId, item);
+    const messages = [...latestByMessage.values()].filter(item => String(item.author?.id || '') === member);
     return { guildId: id, userId: member, capturedMessages: messages.length, channels: [...new Set(messages.map(item => item.channelId))],
-      latestCapturedAt: messages[0]?.recordedAt || null, coverage: 'Captured message history only; not a complete live member activity report.' };
+      latestCapturedAt: messages[0]?.recordedAt || null, coverage: 'Unique messages from captured history only; not a complete live member activity report.' };
   }
 
   function setProviderProfile(input = {}, actorId) {
