@@ -118,4 +118,21 @@ Remaining scope: all other accepted capabilities, integration into user-facing c
 
 ## Status
 
-The release remains in progress and the PR remains draft. The first memory-maintenance slice is committed with focused tests; it has not yet been validated by the repository's CI. No provider is enabled, no database migration is performed by this slice, and no feature is claimed as shipped merely because it appears in the scope.
+### Slice 3 — idea development and relationships
+
+- Ideas now have a 1–5 priority, preserve the existing New / Developing / Parked / Implemented / Discarded / Archived lifecycle, and sort by priority before recency.
+- Ideas can be linked in both directions. Links must resolve to existing idea files, self-links are rejected, and each idea is capped at 20 related ideas.
+- Older idea files without the new metadata remain readable with safe defaults (priority 3, no related ideas).
+- Added tests for linking, sorting, lifecycle updates, validation and legacy compatibility.
+
+### Slice 4 — reusable task templates and bounded retries
+
+- Added three reusable read-only templates: release validation, memory maintenance review and Discord server audit.
+- Template task plans include dependencies and replay-safety metadata; callers can customise title, goal and priority but cannot replace the template's steps or safety declarations.
+- Agent runtime now exposes template listing/creation and controlled retry delegation without enabling AI or making provider calls.
+- Failed steps can be retried only with explicit owner approval, a replay-safe declaration and an idempotency key. Retries are bounded (maximum five attempts); interrupted tasks still require the separate conservative recovery process and are never automatically replayed.
+- Added focused unit tests for templates, runtime exposure and retry limits.
+
+## Status
+
+The release remains in progress and the PR remains draft. Four implementation slices are now committed with focused tests, but the latest CI result still needs verification. Memory maintenance is not yet surfaced in Discord commands or the Companion dashboard, and several other accepted capabilities remain unimplemented. No provider is enabled, no paid service is introduced, and the existing SQLite memory database is not reset or destructively migrated.
