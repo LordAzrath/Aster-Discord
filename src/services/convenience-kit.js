@@ -66,7 +66,7 @@ function createConvenienceKit({ ownerUserIds = [], storage = null, now = () => n
   }
   function addAlias(name, command, actorId) {
     const actor = requireOwner(actorId), key = cleanName(name), value = cleanCommand(command);
-    const reserved = new Set(['help', 'status', 'dashboard', 'ui', 'memory', 'servers', 'channels', 'c', 'send', 'reply', 'r', 'quit', 'exit', 'alias', 'favourite', 'favorite', 'history', 'chain', 'timestamp', 'mention', 'message-link']);
+    const reserved = new Set(['help', 'status', 'dashboard', 'ui', 'memory', 'servers', 'channels', 'channel', 'member', 'c', 'send', 'reply', 'r', 'quit', 'exit', 'alias', 'favourite', 'favorite', 'history', 'chain', 'timestamp', 'mention', 'message-link']);
     if (reserved.has(key) || reserved.has(key.split(' ')[0])) throw new Error('That alias name conflicts with an existing terminal command.');
     if (Object.keys(state.aliases).length >= 100 && !Object.hasOwn(state.aliases, key)) throw new Error('The alias limit has been reached.');
     if (/^(?:aster\s+)?(?:delete|remove|reset|shell|exec|run command|stop|shutdown|quit|exit|restart)\b/i.test(value)) throw new Error('Aliases cannot target destructive or arbitrary execution commands.');
