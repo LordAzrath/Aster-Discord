@@ -270,7 +270,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     }
     if (Object.hasOwn(patch, 'category')) {
       const value = String(patch.category || '').trim().replace(/[\u0000-\u001f]/g, '').slice(0, 60);
-      if (value && !/^[\\p{L}\\p{N}][\\p{L}\\p{N} _.-]{0,59}$/u.test(value)) throw new Error('Memory category has an invalid format.');
+      if (value && !/^[\p{L}\p{N}][\p{L}\p{N} _.-]{0,59}$/u.test(value)) throw new Error('Memory category has an invalid format.');
       current.category = value || null;
     }
     if (Object.hasOwn(patch, 'aliases')) {
