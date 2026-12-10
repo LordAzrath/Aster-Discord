@@ -30,7 +30,9 @@
       <button type="button" class="btn" id="mwRefresh">Browse records</button>
       <button type="button" class="btn secondary" id="mwNew">New record</button>
       <button type="button" class="btn secondary" id="mwReviewRefresh">Review queue</button>
+      <button type="button" class="btn secondary" id="mwFindDuplicates">Find possible duplicates</button>
     </div>
+    <div id="mwDuplicates" class="activity"></div>
     <div id="mwStatus" class="muted" role="status">Choose a scope and browse.</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:12px">
       <div><h3>Records</h3><div id="mwRecords" class="activity"><div class="empty">No records loaded.</div></div></div>
@@ -126,6 +128,18 @@
       };
     } catch (error) { $('mwDetail').textContent = error.message; }
   }
+  async function findDuplicates() {
+    try {
+      const params = new URLSearchParams({ scope: $('mwScope').value });
+      if ($('mwScope').value === 'server') params.set('guildId', $('mwGuild').value.trim());
+      const result = await api('/api/memory/duplicates?' + params);
+      const items = result.candidates || [];
+      $('mwDuplicates').innerHTML = items.length ? '<h3>Possible duplicates and conflicts</h3>' + items.map((item) => `
+        <div class="item" style="margin-bottom:8px"><strong>${esc(item.title)}</strong><div class="muted">${esc(item.kind)} · ${esc(item.explanation)}</div>
+        <div class="muted">Keep: ${esc(item.targetId)} · Candidate to archive after merge: ${esc(item.sourceId)}</div>
+        <button type="button" class="btn secondary" data-mw-merge data-source="${esc(item.sourceId)}" data-target="${esc(item.targetId)}">Queue merge for review</button></div>`).join('') : '<div class="empty">No same-title duplicates found in this scope.</div>';
+    } catch (error) { $('mwDuplicates').textContent = error.message; }
+  }
   async function refreshQueue() {
     try {
       const result = await api('/api/memory/review');
@@ -165,6 +179,14 @@
   $('mwSave').addEventListener('click', () => save(false));
   $('mwQueue').addEventListener('click', () => save(true));
   $('mwReviewRefresh').addEventListener('click', refreshQueue);
+  $('mwFindDuplicates').addEventListener('click', findDuplicates);
+  $('mwDuplicates').addEventListener('click', async (event) => {
+    const target = event.target.closest('[data-mw-merge]'); if (!target) return;
+    try {
+      await api('/api/memory/proposals', { method: 'POST', body: JSON.stringify({ action: 'merge', recordId: target.dataset.source, payload: { targetId: target.dataset.target } }) });
+      target.disabled = true; target.textContent = 'Queued for review'; await refreshQueue();
+    } catch (error) { setStatus(error.message); }
+  });
   $('mwRecords').addEventListener('click', (event) => { const target = event.target.closest('[data-mw-record]'); if (target) inspect(target.dataset.mwRecord); });
   $('mwRecords').addEventListener('click', async (event) => {
     const target = event.target.closest('[data-mw-restore]'); if (!target) return;
