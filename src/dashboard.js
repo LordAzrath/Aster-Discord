@@ -241,7 +241,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
         sendJson(res, 200, result);
         return;
       }
-      const memoryRecordMatch = url.pathname.match(/^\\/api\\/memory\\/records\\/([A-Za-z0-9][A-Za-z0-9._-]{0,127})(?:\\/(history|archive|restore|links))?$/);
+      const memoryRecordMatch = url.pathname.match(/^\/api\/memory\/records\/([A-Za-z0-9][A-Za-z0-9._-]{0,127})(?:\/(history|archive|restore|links))?$/);
       if (memoryRecordMatch && req.method === 'GET' && !memoryRecordMatch[2]) {
         const record = memoryWorkspace?.get(memoryRecordMatch[1], ownerId);
         sendJson(res, record ? 200 : 404, record ? { record } : { error: 'Memory record not found.' });
@@ -290,7 +290,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
           .catch(error => sendJson(res, 400, { error: String(error?.message || 'Memory proposal failed.').slice(0, 240) }));
         return;
       }
-      const memoryReviewMatch = url.pathname.match(/^\\/api\\/memory\\/review\\/([a-f0-9-]{36})$/i);
+      const memoryReviewMatch = url.pathname.match(/^\/api\/memory\/review\/([a-f0-9-]{36})$/i);
       if (memoryReviewMatch && req.method === 'POST') {
         if (!validOrigin(req)) return sendJson(res, 403, { error: 'Cross-origin Memory writes are not allowed.' });
         if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) return sendJson(res, 415, { error: 'Memory writes must use application/json.' });
