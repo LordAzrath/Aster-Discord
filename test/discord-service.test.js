@@ -148,6 +148,7 @@ test('permission preview is read-only and reports current effective permission',
   assert.equal(preview.allowed, false);
   assert.match(preview.note, /checked again/);
   await assert.rejects(f.service.previewChannelPermission({ channelId: f.channel.id, action: 'delete-server' }), /Unknown channel action/);
+  await assert.rejects(f.service.previewChannelPermission({ guildId: '44444444444444444', channelId: f.channel.id, action: 'send' }), /requested server/);
 });
 
 test('role hierarchy preview checks allowlist, Manage Roles and bot position without mutating roles', async () => {
