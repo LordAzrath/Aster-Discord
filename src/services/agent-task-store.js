@@ -21,7 +21,9 @@ function text(value, limit = 1000) {
 
 function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [], allowedUserIds = [] } = {}) {
   if (!root) throw new TypeError('A Memory root is required.');
-  const memoryRoot = path.resolve(root);\n  const configuredOwners = new Set(ownerUserIds.map(String));\n  const allowedActors = new Set(allowedUserIds.map(String));\n  for (const id of configuredOwners) allowedActors.add(id);
+  const memoryRoot = path.resolve(root);
+  const configuredOwners = new Set(ownerUserIds.map(String));\n  const allowedActors = new Set(allowedUserIds.map(String));
+  for (const id of configuredOwners) allowedActors.add(id);
   const taskDir = path.join(memoryRoot, 'Tasks');
   try { fs.mkdirSync(taskDir, { mode: 0o700 }); }
   catch (error) { if (error.code !== 'EEXIST') throw error; }
