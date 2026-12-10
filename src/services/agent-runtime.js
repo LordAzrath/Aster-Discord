@@ -1,6 +1,6 @@
 'use strict';
 
-function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = [], maxOutputChars = 12000 } = {}) {
+function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = [], maxOutputChars = 12000, thoughtArchive = null, taskStore = null } = {}) {
   if (!contextAssembler || typeof contextAssembler.assemble !== 'function') throw new TypeError('A context assembler is required.');
   const owners = new Set(ownerUserIds.map(String));
   const outputLimit = Math.max(100, Math.min(50000, Number(maxOutputChars) || 12000));
@@ -26,6 +26,50 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
 
   function prepare(input = {}) {
     return contextAssembler.assemble({ ...input, query: input.query || input.message || '' });
+  }
+
+  function recordGeneratedTaskThought(content, input = {}, selection = {}) {
+    const thought = String(content || '').trim();
+    if (!thought || !thoughtArchive || typeof thoughtArchive.recordTaskNote !== 'function') return false;
+    try {
+      thoughtArchive.recordTaskNote(thought, {
+        source: [
+          'generated-task',
+          String(input.taskType || 'general').slice(0, 32),
+          String(selection.providerId || 'provider').slice(0, 32),
+          String(selection.modelId || 'model').slice(0, 48)
+        ].join(':')
+      });
+      return true;
+    } catch (error) {
+      process.emitWarning('Aster could not automatically archive a generated tasked thought: ' + String(error?.message || error));
+      return false;
+    }
+  }
+
+  function createTask(input) {
+    if (!taskStore) throw new Error('Durable agent task storage is unavailable.');
+    return taskStore.createTask(input);
+  }
+  function getTask(id) {
+    if (!taskStore) throw new Error('Durable agent task storage is unavailable.');
+    return taskStore.getTask(id);
+  }
+  function listTasks(options) {
+    if (!taskStore) throw new Error('Durable agent task storage is unavailable.');
+    return taskStore.listTasks(options);
+  }
+  function checkpointTask(id, checkpoint) {
+    if (!taskStore) throw new Error('Durable agent task storage is unavailable.');
+    return taskStore.checkpoint(id, checkpoint);
+  }
+  function transitionTask(id, status, options) {
+    if (!taskStore) throw new Error('Durable agent task storage is unavailable.');
+    return taskStore.transition(id, status, options);
+  }
+  function resumeTask(id, options) {
+    if (!taskStore) throw new Error('Durable agent task storage is unavailable.');
+    return taskStore.resume(id, options);
   }
 
   async function respond(input = {}) {
@@ -57,9 +101,12 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
           metadata: { taskType: input.taskType || 'general', scope: context.scope }
         });
         if (!result || typeof result.text !== 'string') throw new Error('invalid-provider-response');
+        const output = result.text.slice(0, outputLimit);
+        // Archive the generated task output automatically; the model never needs to call a save tool.
+        recordGeneratedTaskThought(output, input, selection);
         return {
           status: 'complete',
-          text: result.text.slice(0, outputLimit),
+          text: output,
           provider: selection.providerId,
           model: selection.modelId,
           usage: result.usage || null,
@@ -79,7 +126,7 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
     };
   }
 
-  return Object.freeze({ getStatus, setEnabled, prepare, respond });
+  return Object.freeze({ getStatus, setEnabled, prepare, respond, createTask, getTask, listTasks, checkpointTask, transitionTask, resumeTask });
 }
 
 module.exports = { createAgentRuntime };

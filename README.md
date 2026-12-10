@@ -13,8 +13,18 @@ Aster is an independent Discord bot and local control centre for Android and Win
 - Windows desktop **Aster.exe** Companion with service controls and authenticated proposal review; Command Prompt and PowerShell command runners
 - Provider-neutral agent runtime and Companion chat; live AI remains disabled and no paid model calls are made
 - SQLite-backed local Memory with FTS5 search (when available), record revisions, event/message history, integrity checks and owner-only maintenance
-- Current release: **Aster 1.2.8**; Android Companion **1.2.8** (version code **41**); Windows Companion **1.2.8**
+- Current release: **Aster 1.2.9**; Android Companion **1.2.9** (version code **42**); Windows Companion **1.2.9**
 - Discord token remains in a platform-local `.env`; Windows setup restricts its ACL to the current account
+
+## Aster 1.2.9 — durable tasks and runtime thoughts
+
+- Adds a durable task journal with bounded plans, checkpoints, idempotency protection and conservative recovery after restarts.
+- Automatically saves every generated idle thought and successful AI task output under separate `Memory/Core/Thoughts` sections; the AI does not need to request saving. Aster can append new runtime entries but cannot revise or delete prior thought archives.
+- Aster can create, revise, categorize and archive non-authoritative ideas under `Memory/Misc/Ideas`; archiving preserves the file.
+- Each generated thought is saved immediately; 15-second checkpoints and graceful-shutdown saves provide additional recovery protection. Interrupted task steps are never replayed automatically.
+- Core instructions remain protected. Thought archives and ideas are reference data, not instructions or permission to act; hidden model reasoning and raw conversation transcripts are not stored.
+- Idle generation remains disabled until an owner explicitly enables an approved provider. No AI provider, model calls, paid services or unsolicited Discord messages are enabled.
+- Aligns Android Companion at 1.2.9 (version code 42) and Windows Companion at 1.2.9. See [Aster 1.2.9 release notes](docs/ASTER-1.2.9.md).
 
 ## Aster 1.2.8 — Historian and Memory Intelligence
 
