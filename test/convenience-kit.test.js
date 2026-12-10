@@ -66,3 +66,26 @@ test('quick status returns compact safe aggregates', () => {
     discord: { connected: true, latencyMs: 20 }, memory: { enabled: true, records: 4 }, companion: { connected: false, pendingApprovals: null }
   });
 });
+
+test('reaction presets are owner-managed, bounded and accept Unicode or Discord custom emoji', () => {
+  let saved;
+  const storage = { getSetting: () => saved, setSetting: (_key, value) => { saved = structuredClone(value); } };
+  const kit = createConvenienceKit({ ownerUserIds: [OWNER], storage });
+  kit.addReactionPreset('approval', ['👍', '👎', '<:custom_ok:52345678901234567>'], OWNER);
+  const restored = createConvenienceKit({ ownerUserIds: [OWNER], storage });
+  assert.equal(restored.listReactionPresets()[0].emojis.length, 3);
+  assert.throws(() => restored.addReactionPreset('bad', ['@everyone'], OWNER), /Unicode emoji or valid Discord/);
+  assert.equal(restored.removeReactionPreset('approval', OWNER).removed, true);
+});
+
+test('command examples and contextual argument shortcuts are explicit and unambiguous', () => {
+  const kit = createConvenienceKit({ ownerUserIds: [OWNER], now: () => new Date('2027-01-02T12:00:00Z') });
+  assert.equal(kit.getCommandExample('memory search'), 'memory search <query>');
+  assert.equal(kit.getCommandExample('unknown command'), null);
+  assert.equal(kit.resolveArgumentShortcut('me', { userId: OWNER }), OWNER);
+  assert.equal(kit.resolveArgumentShortcut('here', { channelId: CHANNEL }), CHANNEL);
+  assert.equal(kit.resolveArgumentShortcut('today'), '2027-01-02');
+  assert.equal(kit.resolveArgumentShortcut('yesterday'), '2027-01-01');
+  assert.throws(() => kit.resolveArgumentShortcut('me'), /no valid current context/);
+  assert.equal(kit.resolveArgumentShortcut('something'), null);
+});
