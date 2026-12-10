@@ -151,8 +151,9 @@ function createThoughtArchive({ root, now = () => new Date(), checkpointMs = 150
     const getField = name => (lines.find(line => line.startsWith('- ' + name + ': ')) || '').slice(name.length + 4).trim();
     const tagsLine = getField('Tags');
     const tagsIndex = lines.findIndex(line => line.startsWith('- Tags: '));
+    const metadataEndIndex = lines.findIndex((line, index) => index > tagsIndex && line.trim() === '');
     const footerIndex = lines.findIndex((line, index) => index > tagsIndex && line.startsWith('> An idea is'));
-    const content = tagsIndex >= 0 ? lines.slice(tagsIndex + 2, footerIndex >= 0 ? footerIndex : lines.length).join('\n').trim() : '';
+    const content = tagsIndex >= 0 && metadataEndIndex >= 0 ? lines.slice(metadataEndIndex + 1, footerIndex >= 0 ? footerIndex : lines.length).join('\n').trim() : '';
     return {
       id: path.basename(file), title, createdAt: getField('Created'),
       status: getField('Status') || 'New', sourceRuntime: getField('Source runtime'),
