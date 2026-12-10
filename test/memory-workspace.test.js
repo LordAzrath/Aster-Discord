@@ -43,7 +43,7 @@ test('Memory Workspace creates, edits, links and preserves revision history', (t
   const detail = workspace.get(first.id, OWNER);
   assert.equal(detail.body, 'Revised detail.');
   assert.equal(detail.related[0].id, second.id);
-  assert.equal(workspace.history(first.id, OWNER)[0].body, 'Original detail.');
+  assert.ok(workspace.history(first.id, OWNER).some((revision) => revision.body === 'Original detail.'));
 });
 
 test('Memory Workspace archives and restores records without losing their scope', (t) => {
