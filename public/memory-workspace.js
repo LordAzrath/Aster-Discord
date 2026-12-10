@@ -24,7 +24,7 @@
       <label>Scope<select id="mwScope"><option value="misc">General knowledge</option><option value="user">Your global profile</option><option value="server">Server memory</option></select></label>
       <label>Server ID (server scope)<input id="mwGuild" inputmode="numeric" placeholder="Allowlisted Discord server ID"></label>
       <label>Search<input id="mwSearch" placeholder="Search titles, tags and content"></label>
-      <label>Records<select id="mwStatus"><option value="active">Active</option><option value="archived">Archived</option></select></label>
+      <label>Records<select id="mwRecordStatus"><option value="active">Active</option><option value="archived">Archived</option></select></label>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
       <button type="button" class="btn" id="mwRefresh">Browse records</button>
@@ -98,7 +98,7 @@
   async function browse() {
     try {
       const scope = $('mwScope').value, guildId = $('mwGuild').value.trim();
-      const params = new URLSearchParams({ scope, status: $('mwStatus').value, q: $('mwSearch').value.trim(), limit: '100' });
+      const params = new URLSearchParams({ scope, status: $('mwRecordStatus').value, q: $('mwSearch').value.trim(), limit: '100' });
       if (scope === 'server') params.set('guildId', guildId);
       const result = await api('/api/memory/records?' + params);
       records = result.records || []; renderRecords();
@@ -248,5 +248,5 @@
     $('mwScope').value = shortcut.dataset.mwScope;
     browse();
   });
-    $('mwStatus').addEventListener('change', browse);
+    $('mwRecordStatus').addEventListener('change', browse);
 })();
