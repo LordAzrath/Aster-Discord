@@ -447,7 +447,7 @@ class CompanionUi(
             "Discord and approvals" to listOf(Triple("Pending actions", "pending", "Review owner approval requests"), Triple("Local dashboard", "dashboard", "Open Discord dashboard")),
             "Memory and tasks" to listOf(Triple("Memory workspace", "memory", "Open the existing Memory workspace"), Triple("Task workspace", "tasks", "Open Aster task management")),
             "Shortcuts and setup" to listOf(Triple("Install shortcuts", "shortcuts", "Refresh Termux and widget shortcuts"), Triple("Companion setup", "setup", "Reconnect Termux integration")),
-            "Terminal and files" to listOf(Triple("Terminal", "terminal", "Run an owner-entered command"), Triple("Choose files", "files", "Inspect selected file metadata"), Triple("Index folder", "index", "Index immediate folder metadata"), Triple("Clipboard", "clipboard", "View clipboard while foregrounded")),
+            "Terminal and files" to listOf(Triple("Terminal", "terminal", "Run an owner-entered command"), Triple("Choose files", "files", "Inspect selected file metadata"), Triple("Index folder", "index", "Index immediate folder metadata"), Triple("Browse indexed folder", "browse-index", "Review saved folder metadata"), Triple("Clipboard", "clipboard", "View clipboard while foregrounded")),
             "Notifications" to listOf(Triple("Notification inbox", "inbox", "Review available notifications"), Triple("Connect alerts", "connect-alerts", "Start notification polling"), Triple("Test alerts", "test-alerts", "Test notification delivery"), Triple("Stop alerts", "stop-alerts", "Stop notification polling"))
         )
         val allTools = entries.flatMap { it.second }
@@ -513,6 +513,7 @@ class CompanionUi(
             "terminal" -> actions["terminal"]?.invoke()
             "files" -> actions["files"]?.invoke()
             "index" -> actions["indexFolder"]?.invoke()
+            "browse-index" -> actions["browseIndex"]?.invoke()
             "clipboard" -> actions["clipboard"]?.invoke()
             "inbox" -> actions["inbox"]?.invoke()
             "connect-alerts" -> actions["connectAlerts"]?.invoke()
@@ -520,6 +521,36 @@ class CompanionUi(
             "stop-alerts" -> actions["stopAlerts"]?.invoke()
             else -> runOperation(id, true)
         }
+    }
+
+    private fun shareDeviceDiagnostics() {
+        val termuxInstalled = TermuxBridge.isInstalled(activity)
+        val termuxVersion = try { activity.packageManager.getPackageInfo("com.termux", 0).versionName ?: "Unknown" } catch (_: Exception) { "Not detected" }
+        val controls = activity.getSharedPreferences("aster_controls", Context.MODE_PRIVATE)
+        val polling = activity.getSharedPreferences("aster_companion_polling", Context.MODE_PRIVATE)
+        val state = controls.getString("verified_state", "unknown")
+        val checkedAt = controls.getLong("verified_at", 0L)
+        val fresh = checkedAt > 0L && System.currentTimeMillis() - checkedAt < 90000L
+        val summary = buildString {
+            appendLine("Aster Companion diagnostic summary")
+            appendLine("Companion version: 1.2.12")
+            appendLine("Device: " + Build.MANUFACTURER + " " + Build.MODEL)
+            appendLine("Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")")
+            appendLine("Termux: " + if (termuxInstalled) termuxVersion else "Not detected")
+            appendLine("RUN_COMMAND permission: " + if (TermuxBridge.hasPermission(activity)) "Granted" else "Not granted")
+            appendLine("Aster process: " + if (fresh) state else "Unknown / stale")
+            appendLine("Notification display permission: " + notificationPermissionLabel())
+            appendLine("Notification polling service: " + if (polling.getBoolean("active", false)) "Running" else "Stopped")
+            appendLine("Last successful poll: " + polling.getLong("last_success_at", 0L))
+            appendLine("Last polling error: " + (polling.getString("last_error", null) ?: "None recorded"))
+            appendLine("No API tokens, passwords or message contents are included.")
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Aster Companion diagnostics")
+            putExtra(Intent.EXTRA_TEXT, summary)
+        }
+        activity.startActivity(Intent.createChooser(intent, "Share diagnostic summary"))
     }
 
     private fun toggleFavouriteTool(id: String) {
@@ -591,6 +622,7 @@ class CompanionUi(
         services.addView(actionButton("Check Aster process", true) { runOperation("status", false) }, matchWrap(dp(44)))
         services.addView(actionButton("Connect Companion API", false) { actions["connectApi"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
         services.addView(actionButton("Review pending approvals", false) { actions["pendingActions"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
+        services.addView(actionButton("Export diagnostic summary", false) { shareDeviceDiagnostics() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
         content.addView(services, matchWrap())
         return scroll
     }
@@ -799,6 +831,7 @@ class CompanionUi(
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(10), 0, dp(10))
+            minimumHeight = dp(48)
             isClickable = true
             isFocusable = true
             setOnClickListener { click() }
@@ -821,8 +854,8 @@ class CompanionUi(
             backgroundTintList = null
             background = rounded(if (primary) accent else surfaceAlt, if (primary) accent else Color.rgb(66, 91, 108), 12)
             stateListAnimator = null
-            minHeight = dp(46)
-            minimumHeight = dp(46)
+            minHeight = dp(48)
+            minimumHeight = dp(48)
             setPadding(dp(12), dp(4), dp(12), dp(4))
             setOnClickListener {
                 isEnabled = false
@@ -845,8 +878,8 @@ class CompanionUi(
             gravity = Gravity.CENTER
             setTextColor(muted)
             contentDescription = description
-            minWidth = dp(42)
-            minHeight = dp(44)
+            minWidth = dp(48)
+            minHeight = dp(48)
             isClickable = true
             isFocusable = true
             setOnClickListener { click() }

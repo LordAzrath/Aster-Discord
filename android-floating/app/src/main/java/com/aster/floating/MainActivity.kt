@@ -81,6 +81,7 @@ class MainActivity : Activity() {
             "clipboard" to { showClipboardTools() },
             "files" to { openFilePicker() },
             "indexFolder" to { openFolderPicker() },
+            "browseIndex" to { showIndexedFolder() },
             "termuxHelp" to { showTermuxSetupHelp("Reconnect Aster Companion to Termux using the setup guide.") },
             "terminal" to { showTerminal() },
             "inbox" to { showNotificationInbox() },
@@ -541,6 +542,32 @@ class MainActivity : Activity() {
                 saveFolderIndex(uri)
             }
         }
+    }
+
+    private fun showIndexedFolder() {
+        val prefs = getSharedPreferences("aster_local_file_index", MODE_PRIVATE)
+        val raw = prefs.getString("entries", "[]") ?: "[]"
+        val entries = try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+        if (entries.length() == 0) {
+            Toast.makeText(this, "No folder index is saved. Choose Index folder first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val labels = ArrayList<String>()
+        val details = ArrayList<String>()
+        for (index in 0 until entries.length()) {
+            val item = entries.optJSONObject(index) ?: continue
+            val name = item.optString("name", "Unnamed item")
+            val mime = item.optString("mimeType", "Unknown type")
+            val size = if (item.isNull("size")) "Unknown size" else item.optLong("size").toString() + " bytes"
+            val modified = if (item.isNull("lastModified")) "Unknown date" else item.optLong("lastModified").toString()
+            labels.add(name)
+            details.add("Name: " + name + "\nType: " + mime + "\nSize: " + size + "\nLast modified: " + modified)
+        }
+        AlertDialog.Builder(this).setTitle("Indexed folder · " + labels.size + " items")
+            .setItems(labels.toTypedArray()) { _, which ->
+                AlertDialog.Builder(this).setTitle(labels[which]).setMessage(details[which])
+                    .setPositiveButton("Close", null).show()
+            }.setPositiveButton("Close", null).show()
     }
 
     private fun showTerminal() {
