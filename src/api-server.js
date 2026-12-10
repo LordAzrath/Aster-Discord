@@ -10,7 +10,7 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, agentRuntime = null, agentConversationStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, agentRuntime = null, agentConversationStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, convenienceKit = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -525,6 +525,56 @@ function startApiServer({
       }
       const ownerCompanion = /^companion(?:Windows)?$/i.test(clientName)
         && /^\d{17,20}$/.test(identityOwnerId) && config.authorisedUserIds?.includes(identityOwnerId);
+      if (url.pathname.startsWith('/api/v1/convenience/')) {
+        if (!ownerCompanion) return send(res, 403, { error: 'Convenience settings require an authenticated owner in Aster Companion.' });
+        if (!convenienceKit) return send(res, 503, { error: 'Convenience services are unavailable.' });
+        if (req.method === 'GET' && url.pathname === '/api/v1/convenience/aliases') {
+          return send(res, 200, { aliases: convenienceKit.listAliases(), execution: 'Aliases are stored settings; command-router invocation is not yet enabled.' });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/convenience/aliases') {
+          const body = await readBody(req);
+          return send(res, 201, { alias: convenienceKit.addAlias(body.name, body.command, identityOwnerId), execution: 'stored-only' });
+        }
+        const aliasMatch = url.pathname.match(/^\/api\/v1\/convenience\/aliases\/([a-zA-Z0-9_.% -]{1,120})$/);
+        if (req.method === 'DELETE' && aliasMatch) {
+          return send(res, 200, convenienceKit.removeAlias(decodeURIComponent(aliasMatch[1]), identityOwnerId));
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v1/convenience/favourites') {
+          return send(res, 200, { favourites: convenienceKit.listFavourites() });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/convenience/favourites') {
+          const body = await readBody(req);
+          return send(res, 201, convenienceKit.addFavourite(body.command, identityOwnerId));
+        }
+        if (req.method === 'DELETE' && url.pathname === '/api/v1/convenience/favourites') {
+          const body = await readBody(req);
+          return send(res, 200, convenienceKit.removeFavourite(body.command, identityOwnerId));
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v1/convenience/reaction-presets') {
+          return send(res, 200, { presets: convenienceKit.listReactionPresets() });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/convenience/reaction-presets') {
+          const body = await readBody(req);
+          return send(res, 201, { preset: convenienceKit.addReactionPreset(body.name, body.emojis, identityOwnerId) });
+        }
+        const presetMatch = url.pathname.match(/^\/api\/v1\/convenience\/reaction-presets\/([a-zA-Z0-9_.% -]{1,120})$/);
+        if (req.method === 'DELETE' && presetMatch) {
+          return send(res, 200, convenienceKit.removeReactionPreset(decodeURIComponent(presetMatch[1]), identityOwnerId));
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v1/convenience/history') {
+          return send(res, 200, { history: convenienceKit.listHistory({ limit: Number(url.searchParams.get('limit') || 20) }) });
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v1/convenience/examples') {
+          const example = convenienceKit.getCommandExample(url.searchParams.get('name'));
+          return example ? send(res, 200, { example }) : send(res, 404, { error: 'No example is registered for that command.' });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/convenience/parse-chain') {
+          const body = await readBody(req);
+          return send(res, 200, { commands: convenienceKit.parseCommandChain(body.input), execution: 'not-executed' });
+        }
+        return send(res, 404, { error: 'Unknown convenience endpoint.' });
+      }
+
       if (url.pathname.startsWith('/api/v1/agent/thoughts')) {
         if (!ownerCompanion) return send(res, 403, { error: 'Runtime journals require an authenticated owner in Aster Companion.' });
         if (!agentRuntime) return send(res, 503, { error: 'Agent runtime is unavailable.' });
