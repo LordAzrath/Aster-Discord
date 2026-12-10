@@ -309,7 +309,11 @@ class CompanionUi(
         )
         val selected = prefs.getStringSet("quick_actions", setOf("start", "status", "update", "app-update")) ?: emptySet()
         val grid = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        actionsList.filter { selected.contains(it.second) }.chunked(2).forEach { pair ->
+        val visibleActions = actionsList.filter { selected.contains(it.second) }
+        if (visibleActions.isEmpty()) {
+            grid.addView(label("No quick actions selected. Use Personalise Home to add some.", 12f, muted, false))
+        }
+        visibleActions.chunked(2).forEach { pair ->
             val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
             pair.forEach { item ->
                 val button = actionButton(item.first, item.third) {
