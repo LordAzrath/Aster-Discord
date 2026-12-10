@@ -4,7 +4,8 @@ const SNOWFLAKE = /^\d{17,20}$/;
 const MESSAGE_URL = /^https?:\/\/(?:www\.)?discord(?:app)?\.com\/channels\/(\d{17,20})\/(\d{17,20})\/(\d{17,20})\/?(?:\?.*)?$/i;
 
 function formatDiscordTimestamp(input, style = 'f') {
-  const date = input instanceof Date ? input : new Date(input);
+  const numeric = typeof input === 'number' || (typeof input === 'string' && /^-?\\d{1,13}$/.test(input.trim()));
+  const date = input instanceof Date ? input : new Date(numeric ? Number(input) : input);
   if (!Number.isFinite(date.getTime())) throw new Error('A valid date or timestamp is required.');
   if (!/^[tTdDfFR]$/.test(style)) throw new Error('Unsupported Discord timestamp style.');
   const seconds = Math.floor(date.getTime() / 1000);
