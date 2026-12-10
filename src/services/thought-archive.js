@@ -103,6 +103,7 @@ function createThoughtArchive({ root, now = () => new Date(), checkpointMs = 150
 
   function checkpoint(status = 'running') {
     if (closed && status === 'running') return { saved: false, reason: 'closed' };
+    if (entries.length === 0) return { saved: false, reason: 'empty', path: filePath, entries: 0, lastSavedAt };
     lastSavedAt = now().toISOString();
     atomicWrite(filePath, render(status));
     return { saved: true, path: filePath, entries: entries.length, lastSavedAt };
@@ -121,6 +122,8 @@ function createThoughtArchive({ root, now = () => new Date(), checkpointMs = 150
     };
     entries.push(entry);
     if (entries.length > MAX_THOUGHTS_PER_RUNTIME) entries.splice(0, entries.length - MAX_THOUGHTS_PER_RUNTIME);
+    // Persist each generated thought immediately; periodic checkpoints remain a recovery safety net.
+    checkpoint('running');
     return { ...entry, index: entries.length - 1 };
   }
 
@@ -254,7 +257,7 @@ function createThoughtArchive({ root, now = () => new Date(), checkpointMs = 150
     checkpointTimer.unref?.();
   }
 
-  checkpoint('running');
+  // Do not create empty runtime thought files. A runtime is archived only after an actual thought is recorded.
   return Object.freeze({
     recordThought, recordTaskNote, recordIdleThought, saveIdea, listIdeas, updateIdea, archiveIdea,
     checkpoint: () => checkpoint('running'), close, getStatus
