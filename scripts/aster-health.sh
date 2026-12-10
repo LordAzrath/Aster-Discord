@@ -16,7 +16,9 @@ echo "Date: $(date '+%Y-%m-%d %H:%M:%S %Z')"
 echo
 [ -d "$ROOT" ] && ok "Project directory exists" || bad "Project directory missing"
 [ -f "$ROOT/.env" ] && ok "Local environment file exists (contents hidden)" || bad "Local .env is missing"
-command -v node >/dev/null 2>&1 && ok "Node $(node --version)" || bad "Node.js unavailable"
+if command -v node >/dev/null 2>&1; then
+  if node -e "const [major,minor]=process.versions.node.split('.').map(Number);process.exit(major>22||(major===22&&minor>=13)?0:1)"; then ok "Node $(node --version) (SQLite-compatible)"; else bad "Node 22.13+ required; found $(node --version)"; fi
+else bad "Node.js unavailable"; fi
 [ -d "$ROOT/node_modules" ] && ok "Node dependencies installed" || bad "node_modules missing; run Update"
 [ -f "$ROOT/src/index.js" ] && ok "Bot entry point exists" || bad "Bot entry point missing"
 

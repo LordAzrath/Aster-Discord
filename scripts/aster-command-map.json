@@ -573,6 +573,57 @@
         "show commands",
         "guide commands"
       ]
+    },
+    {
+      "command": "memory-verify",
+      "synonyms": [
+        "memoryintegrity",
+        "verifydatabase",
+        "checkmemorydb",
+        "integritycheck",
+        "memorycheck"
+      ],
+      "orientations": [
+        "memory verify",
+        "verify memory",
+        "memory integrity",
+        "integrity memory",
+        "verify memory database"
+      ]
+    },
+    {
+      "command": "memory-optimize",
+      "synonyms": [
+        "memoryoptimise",
+        "memoryoptimize",
+        "optimisememory",
+        "optimizememory",
+        "memorymaintenance"
+      ],
+      "orientations": [
+        "memory optimize",
+        "optimize memory",
+        "memory optimise",
+        "optimise memory",
+        "memory maintenance"
+      ]
+    },
+    {
+      "command": "memory-record-history",
+      "synonyms": [
+        "memoryrecordhistory",
+        "recordhistory",
+        "memoryrevisionhistory",
+        "revisionhistory",
+        "recordrevisions"
+      ],
+      "orientations": [
+        "record history",
+        "history record",
+        "memory record history",
+        "record revisions",
+        "revisions record"
+      ]
     }
   ]
 }

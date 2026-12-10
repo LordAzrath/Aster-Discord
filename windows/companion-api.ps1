@@ -1,6 +1,6 @@
 param(
   [Parameter(Position=0)]
-  [ValidateSet("actions","approve","reject","agent-status","agent-chat","identity-status","identity-mode","server-profile-get","server-profile","server-profile-clear")]
+  [ValidateSet("actions","approve","reject","agent-status","agent-chat","identity-status","identity-mode","server-profile-get","server-profile","server-profile-clear","memory-status","memory-verify","memory-optimize")]
   [string]$Command = "actions",
 
   [Parameter(Position=1)]
@@ -129,6 +129,21 @@ switch ($Command) {
       throw "Server profile must be a JSON object."
     }
     $result = Invoke-AsterApi "POST" "/identity/server-profile" @{ guildId = $ActionId; profile = $profile }
+    ConvertTo-Json -InputObject $result -Depth 12 -Compress
+  }
+
+  "memory-status" {
+    $result = Invoke-AsterApi "GET" "/memory/status"
+    ConvertTo-Json -InputObject $result -Depth 12 -Compress
+  }
+
+  "memory-verify" {
+    $result = Invoke-AsterApi "GET" "/memory/verify"
+    ConvertTo-Json -InputObject $result -Depth 12 -Compress
+  }
+
+  "memory-optimize" {
+    $result = Invoke-AsterApi "POST" "/memory/optimize" @{}
     ConvertTo-Json -InputObject $result -Depth 12 -Compress
   }
 

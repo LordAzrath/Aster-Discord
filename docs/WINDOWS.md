@@ -4,7 +4,7 @@ Aster 1.1.8 hardens the shared REST API and MCP transport. Aster 1.1.7 improved 
 
 ## Requirements
 
-Windows 10/11 x64. Source checkouts need Node.js 20.11+ and Git for Windows for source updates. The packaged Windows build includes a private Node runtime and production dependencies. Normal use does not require administrator rights.
+Windows 10/11 x64. Source checkouts need Node.js 22.13+ and Git for Windows for source updates. The packaged Windows build includes a private Node runtime and production dependencies. Normal use does not require administrator rights.
 
 ## Install
 
@@ -55,8 +55,13 @@ The shared MCP client enforces a local-only API origin, a 10-second request time
 
 ## Private chat and identity controls (1.2.4)
 
-The native Windows Companion now provides a private message box for the local Aster Agent runtime and a selector for the four owner-controlled activity modes (balanced, focused, creative and quiet). The selected mode is saved to Aster's local Memory identity settings and survives a restart. If no approved AI provider is active, the Companion clearly reports that the message was received but no model request was made.
+The native Windows Companion now provides a private message box for the local Aster Agent runtime and a selector for the four owner-controlled activity modes (balanced, focused, creative and quiet). The selected mode is saved in Aster's local SQLite Memory database and survives a restart. If no approved AI provider is active, the Companion clearly reports that the message was received but no model request was made.
 
 Server-specific identity profiles (purpose and communication style) can be inspected, saved and cleared in the local dashboard. They are isolated by allowlisted Discord server ID and can only be changed by the configured creator. Windows API helper commands also support the profile endpoints for future native controls.
 
 All Companion API requests remain loopback-only and use the independent Windows Companion credential protected with Windows DPAPI. No cloud service, paid model, or external network connection is added.
+
+
+## SQLite Memory controls (1.2.5)
+
+The Windows Companion includes **Memory status**, **Verify Memory** and **Optimize Memory** actions. Status and integrity checks use the authenticated local API. Optimization is accepted only from the authenticated Windows Companion credential when the configured owner is authorised. The database remains local in the private `Memory/aster-memory.sqlite` file; it is included in normal Aster backups. Source checkouts require Node.js 22.13+ for the built-in SQLite runtime; the portable package includes its own supported Node runtime.

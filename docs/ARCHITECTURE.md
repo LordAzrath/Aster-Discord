@@ -126,7 +126,7 @@ No remote API or MCP server is being added in 0.9.8. The local service layer is 
 The 1.2.0 foundation separates four responsibilities:
 
 1. **Identity and policy** — protected Core instructions, autonomy classification, creator/owner authority and trust boundaries.
-2. **Memory and context** — existing Markdown and JSONL remain authoritative; the context assembler retrieves scoped curated records, bounded active conversation and relevant archived messages with provenance.
+2. **Memory and context** — SQLite is authoritative for Core instructions, scoped curated records, record revisions, identity settings, guild snapshots, events and message revisions. The context assembler retrieves scoped records and relevant archived messages with provenance.
 3. **Intelligence** — a provider adapter contract, registry and model router separate model vendors from the agent runtime. Providers and models must both be explicitly declared free.
 4. **Execution** — Discord, local API, MCP, Companion and future tools remain behind permission-enforcing application services.
 
@@ -134,4 +134,4 @@ The agent runtime is disabled by default and is not connected to Discord message
 
 The autonomy policy classifies low-impact reversible operations, owner-approval operations, creator-only changes and unknown actions. Unknown actions fail closed. Policy decisions do not replace execution-time checks: every tool must still verify the target scope, current platform permissions and filesystem confinement immediately before acting.
 
-Memory migration is deliberately non-destructive. The existing Core, curated Markdown records, JSONL archives, snapshots, revisions and catalogue remain the source of truth. A future search index may be introduced only as a rebuildable derived artifact after lossless migration, backup/restore and Android/Windows tests pass.
+Aster 1.2.5 replaces the Markdown/JSONL runtime store with a single local SQLite database at Memory/aster-memory.sqlite. FTS5 indexes are rebuildable derived structures; if FTS5 is unavailable, the store falls back to bounded indexed SQL scans. Legacy Markdown and JSONL files are intentionally not imported and remain untouched as inactive files. SQLite uses full synchronous commits and rollback-journal mode so a normal local backup contains a single committed database file. Schema changes are versioned with PRAGMA user_version.

@@ -129,6 +129,12 @@ function main() {
     case 'notifications-setup':
       console.log('Open Aster Companion App → Connect alerts. Grant Android notification permission if prompted.');
       return 0;
+    case 'memory-verify':
+      return run('node', [path.join(ROOT, 'scripts', 'aster-memory.js'), 'verify', ...args]);
+    case 'memory-optimize':
+      return run('node', [path.join(ROOT, 'scripts', 'aster-memory.js'), 'optimize', ...args]);
+    case 'memory-record-history':
+      return run('node', [path.join(ROOT, 'scripts', 'aster-memory.js'), 'history', ...args]);
     case 'memory-status':
       return run('node', [path.join(ROOT, 'scripts', 'aster-memory.js'), 'status', ...args]);
     case 'memory-reindex':

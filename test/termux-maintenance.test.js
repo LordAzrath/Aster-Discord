@@ -54,7 +54,7 @@ test('every registered command has at least three true synonyms and unique alias
       aliases.set(key, entry.command);
     }
   }
-  assert.equal(commandMap.commands.length, 28);
+  assert.equal(commandMap.commands.length, 31);
 });
 
 test('every canonical command has a concrete dispatcher handler', () => {
@@ -101,18 +101,18 @@ test('installed shell exposes every standalone command word and dispatches stand
     assert.equal(checkFunctions.status, 0, checkFunctions.stderr || checkFunctions.stdout);
 
     const standalone = spawnSync('bash', ['--noprofile', '--norc', '-c',
-      'source "$HOME/.bashrc"; Backup; App Update; Test Notifications; Memory Search sample; Open Dashboard'
+      'source "$HOME/.bashrc"; Backup; App Update; Test Notifications; Memory Search sample; Memory Verify; Memory Optimize; Record History note-1; Open Dashboard'
     ], { encoding: 'utf8', env: { ...process.env, HOME: home, ASTER_COMMAND_RESOLVE_ONLY: '1' } });
     assert.equal(standalone.status, 0, standalone.stderr || standalone.stdout);
     const standaloneResults = standalone.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
-    assert.deepEqual(standaloneResults.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'dashboard']);
+    assert.deepEqual(standaloneResults.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'memory-verify', 'memory-optimize', 'memory-record-history', 'dashboard']);
 
     const prefixed = spawnSync('bash', ['--noprofile', '--norc', '-c',
-      'source "$HOME/.bashrc"; Aster Backup; Aster App Update; Aster Test Notifications; Aster Memory Search sample; Aster Open Dashboard'
+      'source "$HOME/.bashrc"; Aster Backup; Aster App Update; Aster Test Notifications; Aster Memory Search sample; Aster Memory Verify; Aster Memory Optimize; Aster Record History note-1; Aster Open Dashboard'
     ], { encoding: 'utf8', env: { ...process.env, HOME: home, ASTER_COMMAND_RESOLVE_ONLY: '1' } });
     assert.equal(prefixed.status, 0, prefixed.stderr || prefixed.stdout);
     const prefixedResults = prefixed.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
-    assert.deepEqual(prefixedResults.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'dashboard']);
+    assert.deepEqual(prefixedResults.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'memory-verify', 'memory-optimize', 'memory-record-history', 'dashboard']);
 
     const open = spawnSync('bash', ['--noprofile', '--norc', '-c',
       'source "$HOME/.bashrc"; cd /; Open Project; printf "%s" "$PWD"'
@@ -145,7 +145,7 @@ test('generated aliases do not shadow critical Bash builtins', { skip: process.p
 });
 
 test('Termux Widget has one prefix-free entry per action and no duplicate App Update entry', () => {
-  const labels = ['"Backup"', '"Update"', '"Update App"', '"Run"', '"Start"', '"Stop"', '"Restart"', '"Status"', '"Logs"', '"Dashboard"', '"Diagnose"', '"Health Checkup"', '"Check"', '"Maintenance"', '"Shortcuts"', '"App Setup"', '"Companion Setup"', '"Boot Setup"', '"Notifications Test"', '"Notifications Setup"', '"Memory Status"'];
+  const labels = ['"Backup"', '"Update"', '"Update App"', '"Run"', '"Start"', '"Stop"', '"Restart"', '"Status"', '"Logs"', '"Dashboard"', '"Diagnose"', '"Health Checkup"', '"Check"', '"Maintenance"', '"Shortcuts"', '"App Setup"', '"Companion Setup"', '"Boot Setup"', '"Notifications Test"', '"Notifications Setup"', '"Memory Status"', '"Memory Verify"', '"Memory Optimize"'];
   for (const label of labels) assert.ok(shortcuts.includes('write_shortcut ' + label), 'missing Widget entry: ' + label);
   assert.match(shortcuts, /write_shortcut "Update App"/);
   assert.doesNotMatch(shortcuts, /write_shortcut "App Update"/);
@@ -263,4 +263,14 @@ test('Android workflows use current Node-compatible action majors and avoid canc
   assert.match(checksWorkflow, /actions\/upload-artifact@v6/);
   assert.match(releaseWorkflow, /inputs\.request_id/);
   assert.match(releaseWorkflow, /cancel-in-progress: false/);
+});
+
+test('Termux start, update and diagnostics enforce the SQLite-compatible Node minimum', () => {
+  const update = fs.readFileSync(path.join(root, 'scripts/update-aster.sh'), 'utf8');
+  const run = fs.readFileSync(path.join(root, 'scripts/run-aster.sh'), 'utf8');
+  const service = fs.readFileSync(path.join(root, 'scripts/aster-service.sh'), 'utf8');
+  const doctor = fs.readFileSync(path.join(root, 'scripts/aster-doctor.sh'), 'utf8');
+  const windows = fs.readFileSync(path.join(root, 'windows/aster.ps1'), 'utf8');
+  for (const source of [update, run, service, doctor, windows]) assert.match(source, /22\.13/);
+  assert.match(readme, /Node\.js \*\*22\.13 or newer\*\*/);
 });

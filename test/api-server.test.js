@@ -102,7 +102,7 @@ function harness() {
     channels: { fetch: async (id) => id === CHANNEL_ID ? channel : null }
   };
   const toolRegistry = createToolRegistry({ memoryStore, client, allowedGuildIds: [GUILD_ID] });
-  const identityProfile = createIdentityProfile({ ownerUserIds: [MEMBER_ID], creatorUserIds: [MEMBER_ID] });
+  const identityProfile = createIdentityProfile({ ownerUserIds: [MEMBER_ID], creatorUserIds: [MEMBER_ID], storage: memoryStore });
   const discordService = {
     sendMessage: async (value) => { calls.push(['sendMessage', value]); return { id: 'sent-1' }; },
     createThread: async (value) => { calls.push(['createThread', value]); return { threadId: 'thread-1' }; },
@@ -130,7 +130,7 @@ async function setup(t) {
   const h = harness();
   const address = await h.api.ready;
   const base = 'http://127.0.0.1:' + address.port;
-  t.after(() => { h.api.close(); fs.rmSync(h.memoryRoot, { recursive: true, force: true }); });
+  t.after(() => { h.api.close(); h.memoryStore.close(); fs.rmSync(h.memoryRoot, { recursive: true, force: true }); });
   return { ...h, base, mcp: { Authorization: 'Bearer ' + MCP_TOKEN }, rest: { Authorization: 'Bearer ' + REST_TOKEN }, companion: { Authorization: 'Bearer ' + COMPANION_TOKEN }, windowsCompanion: { Authorization: 'Bearer ' + WINDOWS_COMPANION_TOKEN } };
 }
 
@@ -539,4 +539,26 @@ test('Companion identity controls are owner-only, persistent through the profile
     body: JSON.stringify({ guildId: GUILD_ID })
   });
   assert.equal((await clear.json()).cleared, true);
+});
+
+test('SQLite Memory integrity is readable and optimization is Companion-owner controlled', async (t) => {
+  const h = await setup(t);
+  const status = await fetch(h.base + '/api/v1/memory/status', { headers: h.companion });
+  assert.equal(status.status, 200);
+  assert.equal((await status.json()).backend, 'sqlite');
+
+  const verify = await fetch(h.base + '/api/v1/memory/verify', { headers: h.mcp });
+  assert.equal(verify.status, 200);
+  assert.equal((await verify.json()).ok, true);
+
+  const denied = await fetch(h.base + '/api/v1/memory/optimize', {
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' }, body: '{}'
+  });
+  assert.equal(denied.status, 403);
+
+  const optimized = await fetch(h.base + '/api/v1/memory/optimize', {
+    method: 'POST', headers: { ...h.windowsCompanion, 'Content-Type': 'application/json' }, body: '{}'
+  });
+  assert.equal(optimized.status, 200);
+  assert.equal((await optimized.json()).optimized, true);
 });

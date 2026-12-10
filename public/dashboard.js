@@ -30,6 +30,35 @@ async function loadNotificationSettings(){const status=$('notificationSettingsSt
 async function saveNotificationSettings(){const button=$('saveNotificationSettings'),status=$('notificationSettingsStatus');button.disabled=true;if(status)status.textContent='Saving…';try{const categories={};for(const [category,id] of Object.entries(notificationPreferenceIds))categories[category]=$(id).checked;const result=await api('/api/notification-settings',{method:'POST',body:JSON.stringify({categories})});if(!result.saved)throw new Error('The server did not confirm that preferences were saved.');const enabled=result.enabledCount??Object.values(result.categories||{}).filter(Boolean).length;const disabled=result.disabledCount??(Object.keys(categories).length-enabled);if(status)status.textContent='Saved on this device · '+enabled+' enabled · '+disabled+' disabled';notice('Notification preferences saved and applied to new events.');}catch(e){if(status)status.textContent='Save failed: '+e.message;notice(e.message);}finally{button.disabled=false;}}
 async function loadHealth(){const button=$('checkHealth');if(button)button.disabled=true;try{const h=await api('/api/health');const e=h.events||{},n=h.notifications||{};const reasons={'token-missing':'Token missing · Companion → Connect alerts','token-invalid':'Token invalid · reconnect alerts','companion-unreachable':'Companion bridge offline · open Companion and reconnect alerts','companion-rejected':'Companion rejected the bridge · check notification permissions','response-error':'Bridge response failed · reconnect alerts','not-configured':'Notification bridge not configured'};const alertStatus=n.connected?'Connected':(reasons[n.reason]||String(n.reason||'Unavailable').replace(/-/g,' '))+(n.statusCode?' · HTTP '+n.statusCode:'');const preferences=h.notificationPreferences||{};const enabled=Object.values(preferences).filter(Boolean).length;const rows=[['Discord Gateway',h.gateway?.connected?'Connected':'Disconnected',Boolean(h.gateway?.connected)],['Android alerts',alertStatus,Boolean(n.connected)],['Notification settings',enabled+'/'+Object.keys(notificationPreferenceIds).length+' categories enabled',true],['Runtime',(h.runtime?.nodeVersion||'Unknown')+' · '+formatUptime(h.runtime?.uptimeSeconds),true],['Memory',Math.round((h.runtime?.memoryBytes||0)/1048576)+' MB RSS · '+Math.round((h.runtime?.heapUsedBytes||0)/1048576)+' MB heap',true],['Events',String(e.buffered||0)+' buffered · '+String(e.unread||0)+' unread',true],['Notifications',String(e.delivered||0)+' accepted by Companion · '+String(e.failed||0)+' failed · '+String(e.rateLimited||0)+' rate-limited',(e.failed||0)===0]];$('healthDetails').innerHTML=rows.map(r=>'<div class="server"><span>'+esc(r[0])+'</span><strong class="'+(r[2]?'':'muted')+'">'+esc(r[1])+'</strong></div>').join('');}catch(e){$('healthDetails').innerHTML='<div class="empty">Health check failed: '+esc(e.message)+'</div>';}finally{if(button)button.disabled=false;}}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(pollTimer);else scheduleRefresh(250);});
+async function loadMemoryStatus(){
+  try{
+    const result=await api('/api/memory/status'),m=result.memory||{};
+    const mb=(Number(m.databaseBytes||0)/1048576).toFixed(2);
+    const rows=[
+      ['Storage engine',String(m.backend||'Unknown').toUpperCase()],
+      ['Schema version',String(m.schemaVersion??'Unknown')],
+      ['Database size',mb+' MB'],
+      ['Curated records',String(m.records??0)],
+      ['Historian events',String(m.events??0)],
+      ['Archived messages',String(m.messages??0)],
+      ['Server snapshots',String(m.snapshots??0)],
+      ['Full-text search',m.fullTextSearch?'FTS5 enabled':'Fallback search']
+    ];
+    $('memoryDetails').innerHTML=rows.map(x=>'<div class="server"><span>'+esc(x[0])+'</span><strong>'+esc(x[1])+'</strong></div>').join('');
+    $('memoryMaintenanceStatus').textContent='Database ready · private local storage · no cloud sync';
+  }catch(error){$('memoryDetails').innerHTML='<div class="empty">Memory status unavailable: '+esc(error.message)+'</div>';$('memoryMaintenanceStatus').textContent='Could not read database status.';}
+}
+async function runMemoryMaintenance(action){
+  const verify=action==='verify',button=$(verify?'verifyMemory':'optimizeMemory');
+  button.disabled=true;$('memoryMaintenanceStatus').textContent=verify?'Checking SQLite integrity…':'Optimizing SQLite indexes…';
+  try{
+    const result=await api('/api/memory/'+action,{method:'POST',body:JSON.stringify({})});
+    if(verify&&!result.ok)throw new Error('SQLite integrity check reported a problem: '+(result.checks||[]).join(', '));
+    $('memoryMaintenanceStatus').textContent=verify?'Integrity check passed · SQLite database is healthy.':'SQLite optimization completed.';
+    await loadMemoryStatus();
+  }catch(error){$('memoryMaintenanceStatus').textContent=(verify?'Verification failed: ':'Optimization failed: ')+error.message;notice(error.message);}
+  finally{button.disabled=false;}
+}
 async function loadMessages(older=false){const id=$('browseChannel').value;if(!id){notice('Choose a channel first.');return;}if(!older||messageChannel!==id){messageItems=[];messageCursor=null;messageChannel=id;older=false;}try{const params=new URLSearchParams({channelId:id,limit:'100'});if(older&&messageCursor)params.set('before',messageCursor);const result=await api('/api/messages?'+params.toString());messageItems=older?[...(result.messages||[]),...messageItems]:(result.messages||[]);messageCursor=result.nextBefore||null;$('loadOlder').disabled=!result.hasMore;const channel=state.channels.find(c=>c.id===id);renderLoadedMessages(channel?.guildId||'',id);}catch(e){notice(e.message);}}
 function renderLoadedMessages(guildId,channelId){const query=$('messageSearch').value.trim().toLowerCase(),after=$('messageAfter').value,before=$('messageBefore').value;const filtered=messageItems.filter(m=>(!query||(m.author+' '+m.content).toLowerCase().includes(query))&&(!after||String(m.createdAt||'').slice(0,10)>=after)&&(!before||String(m.createdAt||'').slice(0,10)<=before));renderMessages(filtered,guildId,channelId);}
 $('activity').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.useChannel){$('channel').value=b.dataset.useChannel;selectedReply=null;$('send').textContent='Send message';$('sendStatus').textContent='';$('message').focus();}if(b.dataset.reply){$('channel').value=b.dataset.reply;selectedReply=b.dataset.message;$('send').textContent='Reply to message';$('sendStatus').textContent='Replying to selected message';$('message').focus();}});
@@ -49,9 +78,13 @@ $('send').addEventListener('click',async()=>{const channelId=$('channel').value,
 document.querySelectorAll('[data-access]').forEach(b=>b.addEventListener('click',async()=>{const ownerId=$('ownerId').value.trim(),id=$('accessId').value.trim();if(!ownerId||!id){notice('Enter your owner Discord ID and the target Discord ID.');return;}b.disabled=true;try{await api('/api/admin/access',{method:'POST',body:JSON.stringify({ownerId,id,action:b.dataset.access})});$('accessId').value='';notice('Access settings saved.');await refresh();}catch(e){notice(e.message);}finally{b.disabled=false;}}));
 $('message').addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')$('send').click();});
 $('checkHealth').addEventListener('click',loadHealth);
+$('refreshMemory').addEventListener('click',loadMemoryStatus);
+$('verifyMemory').addEventListener('click',()=>runMemoryMaintenance('verify'));
+$('optimizeMemory').addEventListener('click',()=>runMemoryMaintenance('optimize'));
 $('saveNotificationSettings').addEventListener('click',saveNotificationSettings);
 loadNotificationSettings();
 loadHealth();
+loadMemoryStatus();
 refresh();
 
 if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{});}
@@ -186,7 +219,7 @@ if($('identityMode')){
     overview:[mainPanels[0],sidePanels[0],sidePanels[1]],
     discord:[mainPanels[1],mainPanels[2],mainPanels[3],mainPanels[4],mainPanels[5]],
     access:[mainPanels[6]],
-    system:[sidePanels[2],sidePanels[3],sidePanels[4],sidePanels[5]]
+    system:[sidePanels[2],sidePanels[3],sidePanels[4],sidePanels[5],sidePanels[6]]
   };
   const labels={
     overview:['Overview','Live activity and server status'],

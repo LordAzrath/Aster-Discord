@@ -8,9 +8,9 @@ $Node=Join-Path $Root "runtime\node.exe"
 if (Test-Path (Join-Path $Root "runtime")) { $env:PATH=(Join-Path $Root "runtime")+";"+$env:PATH }
 if (!(Test-Path $Node)) { $nodeCommand=Get-Command node -ErrorAction SilentlyContinue; if($nodeCommand){$Node=$nodeCommand.Source}else{$Node=$null} }
 function Assert-Node {
-  if (!$Node -or !(Test-Path $Node)) { throw "Node.js 20.11+ is required. Install Node.js LTS or use the packaged Windows build." }
+  if (!$Node -or !(Test-Path $Node)) { throw "Node.js 22.13+ is required. Install Node.js LTS or use the packaged Windows build." }
   $version=(& $Node --version).Trim().TrimStart("v")
-  if ([version]$version -lt [version]"20.11") { throw "Node.js 20.11+ is required; found $version." }
+  if ([version]$version -lt [version]"22.13") { throw "Node.js 22.13+ is required; found $version." }
 }
 function Get-AsterProcess {
   if (!(Test-Path $PidFile)) { return $null }

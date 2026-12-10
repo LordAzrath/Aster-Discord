@@ -88,7 +88,7 @@ function createToolRegistry({ memoryStore, client = null, allowedGuildIds = [], 
     }
     if (tool.risk === 'proposal' && context.scope !== 'propose' && context.scope !== 'owner') throw new Error('Proposal tools require proposal authority.');
     const args = validateInput(tool.schema, input);
-    if (args.guildId && guilds.size && !guilds.has(args.guildId)) throw new Error('Guild is not allowlisted.');
+    if (args.guildId && !guilds.has(args.guildId)) throw new Error('Guild is not allowlisted.');
     const result = await tool.handler(args, context);
     const entry = { tool: tool.name, client: String(context.client || 'unknown').slice(0, 60), status: 'completed', at: now().toISOString() };
     audit.push(entry);
@@ -118,6 +118,22 @@ function createToolRegistry({ memoryStore, client = null, allowedGuildIds = [], 
       description: 'Read aggregate Memory status without exposing the local filesystem path.',
       schema: { required: [], properties: {} },
       handler: () => { const { root, ...status } = memoryStore.getStatus(); return status; }
+    });
+    register({
+      name: 'memory.verify', category: 'memory', risk: 'read-only',
+      description: 'Run SQLite integrity checks and report search-index capability without exposing database paths.',
+      schema: { required: [], properties: {} },
+      handler: () => memoryStore.verifyIntegrity()
+    });
+    register({
+      name: 'memory.history', category: 'memory', risk: 'read-only',
+      description: 'Read bounded revision history for one curated record in the requested allowlisted server.',
+      schema: { required: ['guildId', 'id'], properties: { guildId: { type: 'snowflake' }, id: { type: 'string', minLength: 1, maxLength: 128, pattern: /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/ }, limit: { type: 'integer', minimum: 1, maximum: 50 } } },
+      handler: args => {
+        const record = memoryStore.getRecord(args.id, { guildId: args.guildId });
+        if (!record || record.scope !== 'server' || record.guildId !== args.guildId) throw new Error('Memory record was not found in the requested server scope.');
+        return { guildId: args.guildId, recordId: args.id, revisions: memoryStore.getRecordHistory(args.id, args.limit || 20).filter(item => item.scope === 'server' && item.guildId === args.guildId) };
+      }
     });
     register({
       name: 'memory.events', category: 'historian', risk: 'read-only',

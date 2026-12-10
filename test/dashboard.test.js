@@ -74,7 +74,7 @@ function makeHarness() {
   const memoryStore = createMemoryStore({ root: path.join(testDir, 'Memory'), ownerUserIds });
   const agentRuntime = createAgentRuntime({ contextAssembler: createContextAssembler({ memoryStore }), ownerUserIds });
   const agentConversationStore = createAgentConversationStore();
-  const identityProfile = createIdentityProfile({ ownerUserIds, creatorUserIds: ownerUserIds });
+  const identityProfile = createIdentityProfile({ ownerUserIds, creatorUserIds: ownerUserIds, storage: memoryStore });
   const eventEngine = createEventEngine();
   eventEngine.publish({ id: 'event-test-1', source: 'runtime', category: 'error', severity: 'error', title: 'Test error', body: 'A safe diagnostic event.' });
   const dashboard = startDashboard({
@@ -90,7 +90,7 @@ function makeHarness() {
     memoryStore, agentRuntime, agentConversationStore, identityProfile,
     port: 0
   });
-  return { dashboard, sent, deleted, testDir, eventEngine, agentConversationStore, identityProfile };
+  return { dashboard, sent, deleted, testDir, eventEngine, agentConversationStore, identityProfile, memoryStore };
 }
 
 async function setup(t) {
@@ -102,7 +102,7 @@ async function setup(t) {
   const html = await page.text();
   const token = html.match(/name="aster-dashboard-token" content="([^"]+)"/)?.[1];
   assert.ok(token, 'dashboard page should provide a per-run session token');
-  t.after(() => { harness.dashboard.close(); fs.rmSync(harness.testDir, { recursive: true, force: true }); });
+  t.after(() => { harness.dashboard.close(); harness.memoryStore.close(); fs.rmSync(harness.testDir, { recursive: true, force: true }); });
   return { ...harness, base, token };
 }
 
@@ -457,4 +457,26 @@ test('notification preferences reject malformed payloads instead of silently sav
     body: JSON.stringify({ categories: { unknownCategory: true } })
   });
   assert.equal(unknown.status, 400);
+});
+
+test('dashboard exposes owner-only SQLite Memory status and maintenance controls', async (t) => {
+  const h = await setup(t);
+  const auth = { Authorization: 'Bearer ' + h.token };
+  const agentStatus = await fetch(h.base + '/api/agent/status', { headers: auth });
+  assert.equal(agentStatus.status, 200);
+  const status = await fetch(h.base + '/api/memory/status', { headers: auth });
+  assert.equal(status.status, 200);
+  assert.equal((await status.json()).memory.backend, 'sqlite');
+
+  const headers = { ...auth, 'Content-Type': 'application/json', Origin: h.base };
+  const verify = await fetch(h.base + '/api/memory/verify', { method: 'POST', headers, body: '{}' });
+  assert.equal(verify.status, 200);
+  assert.equal((await verify.json()).ok, true);
+
+  const optimize = await fetch(h.base + '/api/memory/optimize', { method: 'POST', headers, body: '{}' });
+  assert.equal(optimize.status, 200);
+  assert.equal((await optimize.json()).optimized, true);
+
+  const crossOrigin = await fetch(h.base + '/api/memory/optimize', { method: 'POST', headers: { ...headers, Origin: 'https://evil.example' }, body: '{}' });
+  assert.equal(crossOrigin.status, 403);
 });
