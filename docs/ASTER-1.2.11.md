@@ -229,3 +229,27 @@ The complete original numbered list is restored here from the accepted planning 
 - Added Memory Workspace copy, revision comparison, exact-ID opening, scope shortcuts and selective export controls. Copies remain separate records in the same privacy scope and retain source provenance. Exports require 1–100 explicitly entered IDs and do not delete or move records.
 - Added tests for Memory copy/comparison, dashboard convenience controls and live Discord previews. Tests remain unrun until the implementation phase is declared complete.
 - The full original 80-item list has now been restored above and in the Notion project record. Many items remain incomplete; the reconciliation notes identify the major outstanding areas without marking similar existing foundations as complete by assumption.
+
+
+### Slice 5 — persistent Memory, identity, workflow, server intelligence and Android capabilities
+
+- Extended the existing SQLite-backed Memory Workspace with owner-scoped bookmarks, pins, custom categories, aliases, annotations, descriptive access labels, expiry/reminder timestamps, source references and named collections. Collections enforce the record's existing privacy scope; access labels never widen permissions. Expiry is a marker, not automatic deletion, and reminders are stored but not dispatched by a scheduler.
+- Added persistent identity preferences with additive migration from the previous version-2 identity settings: display name, pronunciation dictionary, preferred vocabulary, response length, language, timezone, date format and interaction preferences. Changes to global mode, server profiles and preferences are recorded in a bounded history. Per-server name/language/timezone/response-length overrides are supported.
+- Added durable task ownership and handover history. Tasks default to Aster; reassignment requires the configured owner, an explicitly confirmed change and a configured authorised target. Legacy task journals receive independent safe defaults without a schema reset.
+- Added a persistent capability workspace for calendar events/countdowns, quiet-hours schedules, custom event definitions/conditions/cooldowns/priorities, one-time scheduled-action drafts, member notes, server event bookmarks, resource indexes, role assignment templates, welcome-message drafts, configuration snapshots, activity summaries, free-provider capability metadata and tool-result references.
+- Quiet hours now suppress ordinary Aster notification delivery while critical alerts remain deliverable. Enabled custom event rules are evaluated against incoming human messages in allowlisted servers; matches create an owner-visible diagnostic event. Rule action descriptions are not executed.
+- Scheduled actions remain drafts; approval changes their state to approved-pending-integration but does not execute them. Role presets and welcome profiles are templates only. Configuration snapshots are read-only and non-restorable. Activity summaries deduplicate captured message revisions and explicitly report incomplete coverage.
+- Added owner-only APIs and OpenAPI descriptions for Memory metadata/collections, identity preferences/history, task ownership/handover, calendar, quiet hours, event rules, scheduled-action drafts, member notes/activity, resources, event/message bookmarks, quotes, role/welcome templates, configuration snapshots, provider profiles and tool-result references.
+- Added explicit opt-in saving of bounded, metadata-only tool-result references. No full tool result payload is copied into the reference store; credential-like strings are redacted.
+- Added Android Companion clipboard read/status-copy controls, Android Storage Access Framework file selection and metadata inspection, explicit one-level folder indexing capped at 200 entries, share-sheet intake for text/files, and network transport reporting alongside battery state. These operations are user-initiated; file contents are not scanned or uploaded.
+- Added regression tests for Memory metadata and collections, identity preference migration/history, task ownership/handover, quiet-hour suppression, capability workspace persistence, event rules, scheduled-action draft boundaries, server templates/snapshots and message bookmarks. Tests have been written but remain unrun until the implementation pass is declared complete.
+
+### Remaining boundaries — not silently marked complete
+
+- Message pin/unpin and forwarding are not yet wired as approved Discord action types. Message quote previews and message reference bookmarks are available.
+- Channel topic and slowmode mutations remain deferred; read-only channel information and permission previews are available.
+- Scheduled-action drafts do not have a background execution worker or automatic proposal handoff. Welcome profiles and role presets are inert templates pending a separately approved action flow.
+- Android folder indexing is one-level metadata-only, capped at 200 items. It does not recursively scan, read or upload file contents.
+- Activity summaries use only the bounded message history Aster has captured; they are not complete live server analytics.
+- Provider profiles are metadata-only and explicitly free-labelled. No AI provider is connected or called in 1.2.11.
+- The original 80-item programme is fully restored above. The 1.2.11 implementation now covers the persistent pre-AI foundations listed in the slices, while the specific write/automation boundaries above remain intentionally unimplemented rather than being represented as working features.
