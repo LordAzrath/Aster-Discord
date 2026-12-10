@@ -10,7 +10,7 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, agentRuntime = null, agentConversationStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, convenienceKit = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, agentConversationStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, convenienceKit = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -535,6 +535,54 @@ function startApiServer({
         const preview = broker.preview({ type: String(body.type || ''), input: body.input });
         const live = await discordService.previewAction({ type: preview.type, input: body.input });
         return send(res, 200, { ...preview, live, canProceed: live.canProceed, proposalCreated: false, executed: false });
+      }
+      if (url.pathname.startsWith('/api/v1/workspace/')) {
+        if (!ownerCompanion) return send(res, 403, { error: 'Capability workspace requires an authenticated owner in Aster Companion.' });
+        if (!capabilityWorkspace) return send(res, 503, { error: 'Capability workspace is unavailable.' });
+        const base = '/api/v1/workspace';
+        if (url.pathname === base + '/calendar') {
+          if (req.method === 'GET') return send(res, 200, { events: capabilityWorkspace.listCalendar({ from: url.searchParams.get('from'), to: url.searchParams.get('to'), guild: url.searchParams.get('guildId'), limit: Number(url.searchParams.get('limit') || 100) }, identityOwnerId) });
+          if (req.method === 'POST') return send(res, 201, { event: capabilityWorkspace.createCalendarEvent(await readBody(req), identityOwnerId) });
+        }
+        const calendarMatch = url.pathname.match(/^\\/api\\/v1\\/workspace\\/calendar\\/([a-f0-9-]{36})$/i);
+        if (calendarMatch && req.method === 'PATCH') return send(res, 200, { event: capabilityWorkspace.updateCalendarEvent(calendarMatch[1], await readBody(req), identityOwnerId) });
+        if (url.pathname === base + '/quiet-hours') {
+          if (req.method === 'GET') return send(res, 200, { quietHours: capabilityWorkspace.getQuietHours(identityOwnerId) });
+          if (req.method === 'POST') return send(res, 200, { quietHours: capabilityWorkspace.setQuietHours(await readBody(req), identityOwnerId) });
+        }
+        if (url.pathname === base + '/event-rules') {
+          if (req.method === 'GET') return send(res, 200, { rules: capabilityWorkspace.listEventRules(identityOwnerId) });
+          if (req.method === 'POST') return send(res, 201, { rule: capabilityWorkspace.createEventRule(await readBody(req), identityOwnerId) });
+        }
+        const ruleMatch = url.pathname.match(/^\\/api\\/v1\\/workspace\\/event-rules\\/([a-f0-9-]{36})\\/enabled$/i);
+        if (ruleMatch && req.method === 'POST') return send(res, 200, { rule: capabilityWorkspace.setEventRuleEnabled(ruleMatch[1], (await readBody(req)).enabled, identityOwnerId) });
+        if (url.pathname === base + '/scheduled-actions') {
+          if (req.method === 'GET') return send(res, 200, { actions: capabilityWorkspace.listScheduledActions(identityOwnerId) });
+          if (req.method === 'POST') return send(res, 201, { action: capabilityWorkspace.createScheduledAction(await readBody(req), identityOwnerId) });
+        }
+        const scheduleMatch = url.pathname.match(/^\\/api\\/v1\\/workspace\\/scheduled-actions\\/([a-f0-9-]{36})\\/approve$/i);
+        if (scheduleMatch && req.method === 'POST') return send(res, 200, { action: capabilityWorkspace.approveScheduledAction(scheduleMatch[1], await readBody(req), identityOwnerId) });
+        if (url.pathname === base + '/member-notes') {
+          if (req.method === 'GET') return send(res, 200, { notes: capabilityWorkspace.listMemberNotes(url.searchParams.get('guildId'), url.searchParams.get('userId'), identityOwnerId) });
+          if (req.method === 'POST') { const body = await readBody(req); return send(res, 201, { note: capabilityWorkspace.addMemberNote(body.guildId, body.userId, body.note, identityOwnerId) }); }
+        }
+        if (url.pathname === base + '/resources') {
+          if (req.method === 'GET') return send(res, 200, { resources: capabilityWorkspace.listResources(url.searchParams.get('guildId'), identityOwnerId) });
+          if (req.method === 'POST') return send(res, 201, { resource: capabilityWorkspace.addResource(await readBody(req), identityOwnerId) });
+        }
+        if (url.pathname === base + '/event-bookmarks') {
+          if (req.method === 'GET') return send(res, 200, { bookmarks: capabilityWorkspace.listEventBookmarks(url.searchParams.get('guildId'), identityOwnerId) });
+          if (req.method === 'POST') { const body = await readBody(req); return send(res, 201, { bookmark: capabilityWorkspace.bookmarkEvent(body.guildId, body.eventId, body.note, identityOwnerId) }); }
+        }
+        if (url.pathname === base + '/provider-profiles') {
+          if (req.method === 'GET') return send(res, 200, { profiles: capabilityWorkspace.listProviderProfiles(identityOwnerId), metadataOnly: true, providerCallsEnabled: false });
+          if (req.method === 'POST') return send(res, 201, { profile: capabilityWorkspace.setProviderProfile(await readBody(req), identityOwnerId), metadataOnly: true, providerCallsEnabled: false });
+        }
+        if (url.pathname === base + '/tool-results') {
+          if (req.method === 'GET') return send(res, 200, { references: capabilityWorkspace.listToolResults(identityOwnerId) });
+          if (req.method === 'POST') return send(res, 201, { reference: capabilityWorkspace.saveToolResult(await readBody(req), identityOwnerId) });
+        }
+        return send(res, 404, { error: 'Unknown capability workspace route.' });
       }
       if (url.pathname.startsWith('/api/v1/memory/')) {
         if (!ownerCompanion) return send(res, 403, { error: 'Memory workspace operations require an authenticated owner in Aster Companion.' });
