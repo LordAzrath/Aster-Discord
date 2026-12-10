@@ -111,3 +111,22 @@ test('clearing activity also resets deduplication and notification rate-limit st
   assert.equal(engine.getHealth().deduplicated, 0);
   assert.equal(engine.getHealth().rateLimited, 1);
 });
+
+
+test('quiet hours suppress ordinary notifications but preserve critical alerts', () => {
+  const engine = createEventEngine();
+  engine.setQuietHoursChecker(() => true);
+  const ordinary = engine.publish({ id: 'quiet-1', body: 'Ordinary activity.' });
+  const critical = engine.publish({ id: 'critical-1', severity: 'critical', body: 'Critical failure.' });
+  assert.equal(ordinary.status, 'recorded');
+  assert.equal(ordinary.quietHoursSuppressed, true);
+  assert.equal(critical.status, 'queued');
+  assert.equal(critical.quietHoursSuppressed, false);
+  assert.equal(engine.getPendingNotifications().length, 1);
+});
+
+test('quiet-hours checker failure does not break event publication', () => {
+  const engine = createEventEngine();
+  engine.setQuietHoursChecker(() => { throw new Error('timezone unavailable'); });
+  assert.equal(engine.publish({ id: 'fallback', body: 'Still recorded.' }).status, 'queued');
+});
