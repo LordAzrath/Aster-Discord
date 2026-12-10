@@ -82,6 +82,7 @@ class MainActivity : Activity() {
             "files" to { openFilePicker() },
             "indexFolder" to { openFolderPicker() },
             "browseIndex" to { showIndexedFolder() },
+            "cancelQueue" to { clearQueuedCommands() },
             "termuxHelp" to { showTermuxSetupHelp("Reconnect Aster Companion to Termux using the setup guide.") },
             "terminal" to { showTerminal() },
             "inbox" to { showNotificationInbox() },
@@ -240,6 +241,17 @@ class MainActivity : Activity() {
             watchCommandResult(requestId, operation, null, null)
         }
         Toast.makeText(this, "Sent to Termux. Waiting for its result…", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun clearQueuedCommands() {
+        val count = commandQueue.size
+        commandQueue.clear()
+        if (count == 0) {
+            Toast.makeText(this, "There are no queued commands.", Toast.LENGTH_SHORT).show()
+        } else {
+            CompanionUi.recordActivity(this, "Queued commands cleared", true, count.toString() + " queued operation(s) cancelled. The currently running command was not interrupted.")
+            Toast.makeText(this, count.toString() + " queued command(s) cancelled. The active command continues.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun finishCurrentCommand(continueQueue: Boolean) {

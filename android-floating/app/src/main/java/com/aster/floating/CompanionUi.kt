@@ -467,6 +467,7 @@ class CompanionUi(
         search.addTextChangedListener(SimpleTextWatcher { render(it) })
         content.addView(actionButton("Open notification inbox", false) { actions["inbox"]?.invoke() }, matchWrap(dp(48)))
         content.addView(actionButton("Open notification inbox", false) { actions["inbox"]?.invoke() }, matchWrap(dp(48)))
+        content.addView(actionButton("Clear queued commands", false) { actions["cancelQueue"]?.invoke() }, matchWrap(dp(48)))
         content.addView(actionButton("Refresh history", false) { showTab(2) }, matchWrap(dp(48)))
         return scroll
     }
