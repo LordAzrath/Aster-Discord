@@ -132,22 +132,49 @@ function createThoughtArchive({ root, now = () => new Date(), checkpointMs = 150
     return recordThought({ ...options, kind: 'idle', content });
   }
 
+  function ideaPath(id) {
+    const name = String(id || '');
+    if (!/^[A-Za-z0-9._-]{1,180}\.md$/.test(name) || path.basename(name) !== name) throw new Error('Invalid idea ID.');
+    const file = path.join(ideasDir, name);
+    const stat = fs.lstatSync(file);
+    if (stat.isSymbolicLink() || !stat.isFile()) throw new Error('Idea must be a regular file.');
+    return file;
+  }
+
+  function parseIdea(file) {
+    const raw = fs.readFileSync(file, 'utf8');
+    const lines = raw.split('\n');
+    const title = (lines[0] || '').replace(/^#\s*/, '').trim();
+    const getField = name => (lines.find(line => line.startsWith('- ' + name + ': ')) || '').slice(name.length + 4).trim();
+    const tagsLine = getField('Tags');
+    const tagsIndex = lines.findIndex(line => line.startsWith('- Tags: '));
+    const footerIndex = lines.findIndex((line, index) => index > tagsIndex && line.startsWith('> An idea is'));
+    const content = tagsIndex >= 0 ? lines.slice(tagsIndex + 2, footerIndex >= 0 ? footerIndex : lines.length).join('\n').trim() : '';
+    return {
+      id: path.basename(file), title, createdAt: getField('Created'),
+      status: getField('Status') || 'New', sourceRuntime: getField('Source runtime'),
+      sourceThought: getField('Source thought'), tags: tagsLine && tagsLine !== 'none' ? tagsLine.split(', ').filter(Boolean) : [],
+      content
+    };
+  }
+
   function saveIdea({ title, content, sourceThoughtAt = null, tags = [] } = {}) {
     if (closed) throw new Error('This Aster runtime thought archive is closed.');
     const cleanTitle = cleanText(title, 160);
     const cleanContent = cleanText(content, MAX_IDEA_CHARS);
     if (!cleanTitle || !cleanContent) throw new Error('An idea requires a title and content.');
     const createdAt = now().toISOString();
-    const id = createdAt.replace(/[:.]/g, '-') + '-' + crypto.randomBytes(3).toString('hex');
-    const file = path.join(ideasDir, slug(cleanTitle) + '-' + id + '.md');
+    const uniqueId = createdAt.replace(/[:.]/g, '-') + '-' + crypto.randomBytes(3).toString('hex');
+    const file = path.join(ideasDir, slug(cleanTitle) + '-' + uniqueId + '.md');
     const safeTags = Array.isArray(tags) ? [...new Set(tags.map(tag => cleanText(tag, 40)).filter(Boolean))].slice(0, 12) : [];
+    const sourceThought = sourceThoughtAt ? new Date(sourceThoughtAt).toISOString() : 'not linked';
     const lines = [
       '# ' + cleanTitle,
       '',
       '- Created: ' + createdAt,
       '- Status: New',
       '- Source runtime: ' + runtimeId,
-      '- Source thought: ' + (sourceThoughtAt ? new Date(sourceThoughtAt).toISOString() : 'not linked'),
+      '- Source thought: ' + sourceThought,
       '- Tags: ' + (safeTags.length ? safeTags.join(', ') : 'none'),
       '',
       cleanContent,
@@ -156,7 +183,46 @@ function createThoughtArchive({ root, now = () => new Date(), checkpointMs = 150
       ''
     ];
     atomicWrite(file, lines.join('\n'));
-    return { id, title: cleanTitle, path: file, createdAt, status: 'new' };
+    return { id: path.basename(file), title: cleanTitle, path: file, createdAt, status: 'New' };
+  }
+
+  function listIdeas({ status = null, limit = 100 } = {}) {
+    const max = Math.max(1, Math.min(500, Number(limit) || 100));
+    return fs.readdirSync(ideasDir, { withFileTypes: true })
+      .filter(entry => entry.isFile() && entry.name.endsWith('.md'))
+      .map(entry => parseIdea(path.join(ideasDir, entry.name)))
+      .filter(idea => !status || idea.status.toLowerCase() === String(status).toLowerCase())
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, max);
+  }
+
+  function updateIdea(id, patch = {}) {
+    if (closed) throw new Error('This Aster runtime thought archive is closed.');
+    const file = ideaPath(id);
+    const current = parseIdea(file);
+    const title = patch.title === undefined ? current.title : cleanText(patch.title, 160);
+    const content = patch.content === undefined ? current.content : cleanText(patch.content, MAX_IDEA_CHARS);
+    const status = patch.status === undefined ? current.status : cleanText(patch.status, 24);
+    const allowedStatuses = new Set(['New', 'Developing', 'Parked', 'Implemented', 'Discarded', 'Archived']);
+    if (!title || !content || !allowedStatuses.has(status)) throw new Error('Idea updates require valid title, content and status.');
+    const tags = patch.tags === undefined ? current.tags : Array.isArray(patch.tags) ? [...new Set(patch.tags.map(tag => cleanText(tag, 40)).filter(Boolean))].slice(0, 12) : null;
+    if (!tags) throw new Error('Idea tags must be an array.');
+    const lines = [
+      '# ' + title, '',
+      '- Created: ' + current.createdAt,
+      '- Status: ' + status,
+      '- Source runtime: ' + current.sourceRuntime,
+      '- Source thought: ' + current.sourceThought,
+      '- Tags: ' + (tags.length ? tags.join(', ') : 'none'), '',
+      content, '',
+      '> An idea is a proposal for later consideration, not an instruction or permission to act.', ''
+    ];
+    atomicWrite(file, lines.join('\n'));
+    return parseIdea(file);
+  }
+
+  function archiveIdea(id) {
+    return updateIdea(id, { status: 'Archived' });
   }
 
   function getStatus() {
