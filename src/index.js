@@ -25,6 +25,8 @@ const { createAgentRuntime } = require('./services/agent-runtime');
 const { createAgentConversationStore } = require('./services/agent-conversation-store');
 const { createIdentityProfile } = require('./services/identity-profile');
 const { createToolRegistry } = require('./services/tool-registry');
+const { createAgentTaskStore } = require('./services/agent-task-store');
+const { createThoughtArchive, createIdleThoughtScheduler } = require('./services/thought-archive');
 
 const activity = [];
 const replyTargetCache = new Map();
@@ -41,9 +43,21 @@ const memoryWorkspace = createMemoryWorkspace({ memoryStore, ownerUserIds: confi
 const memoryIntelligence = createMemoryIntelligence({ memoryStore, memoryWorkspace, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds });
 const historian = createHistorian({ memoryStore, allowedGuildIds: config.allowedGuildIds });
 const contextAssembler = createContextAssembler({ memoryStore, identityProfile });
-const agentRuntime = createAgentRuntime({ contextAssembler, ownerUserIds: config.ownerUserIds });
+const thoughtArchive = createThoughtArchive({ root: memoryStore.root, checkpointMs: 15000 });
+const agentTaskStore = createAgentTaskStore({ root: memoryStore.root });
+const idleThoughtScheduler = createIdleThoughtScheduler({
+  archive: thoughtArchive,
+  enabled: false,
+  generator: null,
+  ownerUserIds: config.ownerUserIds,
+  isBusy: () => agentTaskStore.getStatus().active > 0
+});
+idleThoughtScheduler.start();
+const agentRuntime = createAgentRuntime({ contextAssembler, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore });
 const agentConversationStore = createAgentConversationStore();
 console.log('Aster Agent runtime initialised: provider-neutral, model calls disabled.');
+console.log('Thought archive active with periodic checkpoints; idle generation disabled until an owner enables an approved provider.');
+console.log('Durable task journal initialised (' + agentTaskStore.getStatus().total + ' retained tasks; ' + agentTaskStore.getStatus().interrupted + ' require review).');
 
 if (!config.token) {
   throw new Error('DISCORD_TOKEN is missing. Set it as an environment secret; never commit it.');
@@ -313,6 +327,7 @@ client.on(Events.InviteDelete, invite => archiveGuildEvent('invite.deleted', inv
 
 // Keep a short local activity feed and alert the operator when Aster is addressed.
 client.on(Events.MessageCreate, async (message) => {
+  idleThoughtScheduler.notifyActivity();
   try {
     const candidate = memoryIntelligence.observeMessage(message);
     if (candidate.status === 'queued') {
@@ -613,6 +628,9 @@ async function shutdownAster(signal, exitCode = 0) {
   try { dashboard.close(); } catch (error) { console.error('Dashboard shutdown failed:', error.message); process.exitCode = 1; }
   try { apiServer.close(); } catch (error) { console.error('API shutdown failed:', error.message); process.exitCode = 1; }
   try { client.destroy(); } catch (error) { console.error('Discord client shutdown failed:', error.message); process.exitCode = 1; }
+  try { idleThoughtScheduler.stop(); } catch (error) { console.error('Idle thought scheduler shutdown failed:', error.message); process.exitCode = 1; }
+  try { thoughtArchive.close(); } catch (error) { console.error('Thought archive shutdown failed:', error.message); process.exitCode = 1; }
+  try { agentTaskStore.close(); } catch (error) { console.error('Task journal shutdown failed:', error.message); process.exitCode = 1; }
   try { memoryStore.close(); } catch (error) { console.error('Memory shutdown failed:', error.message); process.exitCode = 1; }
   console.log('Aster shutdown sequence completed.');
 }
