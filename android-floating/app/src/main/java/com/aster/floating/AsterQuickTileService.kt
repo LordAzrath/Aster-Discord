@@ -40,13 +40,13 @@ class AsterQuickTileService : TileService() {
         val fresh = checkedAt > 0L && System.currentTimeMillis() - checkedAt < 90000L
         if (!fresh || verified == "unknown") {
             val check = TermuxBridge.run(this, "status", "tile")
-            Toast.makeText(this, if (check != null) "Checking Aster status. Try the tile again shortly." else "Could not check Aster status. Open Companion.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, when { check != null -> "Checking Aster status. Try the tile again shortly."; TermuxBridge.isCommandBusy(this) -> "Another Termux operation is still running."; else -> "Could not check Aster status. Open Companion." }, Toast.LENGTH_LONG).show()
             qsTile?.apply { subtitle = "Checking status"; state = Tile.STATE_INACTIVE; updateTile() }
             return
         }
         val operation = if (verified == "running") "stop" else "start"
         val requestId = TermuxBridge.run(this, operation, "tile")
-        Toast.makeText(this, if (requestId != null) "Aster $operation sent. Status will be verified after completion." else "Could not contact Termux. Check its setup.", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, when { requestId != null -> "Aster $operation sent. Status will be verified after completion."; TermuxBridge.isCommandBusy(this) -> "Another Termux operation is still running."; else -> "Could not contact Termux. Check its setup." }, Toast.LENGTH_LONG).show()
         qsTile?.apply {
             label = "Aster"
             subtitle = if (requestId != null) "Command sent · verifying" else "Check setup"

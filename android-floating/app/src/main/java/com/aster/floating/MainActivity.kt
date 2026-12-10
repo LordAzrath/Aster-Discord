@@ -199,9 +199,14 @@ class MainActivity : Activity() {
     private fun dispatchControl(operation: String, showOutput: Boolean) {
         val requestId = TermuxBridge.run(this, operation)
         if (requestId == null) {
-            status.text = "Termux rejected the command request."
-            CompanionUi.recordActivity(this, operation, false, "Termux rejected the RUN_COMMAND request.")
-            showTermuxSetupHelp("Aster could not submit the command. Check Termux, its RUN_COMMAND permission and allow-external-apps setting.")
+            if (TermuxBridge.isCommandBusy(this)) {
+                status.text = "Another Termux command is still running."
+                Toast.makeText(this, "Another Termux operation is still running. Try again shortly.", Toast.LENGTH_LONG).show()
+            } else {
+                status.text = "Termux rejected the command request."
+                CompanionUi.recordActivity(this, operation, false, "Termux rejected the RUN_COMMAND request.")
+                showTermuxSetupHelp("Aster could not submit the command. Check Termux, its RUN_COMMAND permission and allow-external-apps setting.")
+            }
             finishCurrentCommand(true)
             return
         }

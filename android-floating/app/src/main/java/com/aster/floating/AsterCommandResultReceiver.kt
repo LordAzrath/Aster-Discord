@@ -52,7 +52,10 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
         }.takeLast(20000)
 
         val prefs = context.getSharedPreferences("aster_terminal", Context.MODE_PRIVATE)
-        prefs.edit()
+        val activeRequestId = prefs.getInt("active_request_id", -1)
+        val resultEditor = prefs.edit()
+        if (activeRequestId == id) resultEditor.remove("active_request_id").remove("active_request_at")
+        resultEditor
             .putString("result_$id", output)
             .putInt("exit_$id", exitCode)
             .putInt("internal_error_$id", if ((error.isNotBlank() && internalError == 0) || (operation == "api-connect" && !apiCredentialStored)) 1 else internalError)
