@@ -102,6 +102,7 @@ test('agent runtime exposes task templates and owner-approved retry delegation w
 test('task reflections require owner authority and terminal task status', () => {
   const notes = [];
   const taskStore = {
+    createTask(input) { return input; },
     getTask() { return { id: 'task-1', title: 'Audit', status: 'completed' }; }
   };
   const thoughtArchive = { recordTaskNote(content, options) { notes.push({ content, options }); } };
