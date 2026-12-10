@@ -55,6 +55,7 @@ test('custom event rules are owner-defined, cooldown-limited and never execute a
   assert.equal(matches[0].ruleId, rule.id);
   assert.match(matches[0].note, /not executed/);
   assert.equal(workspace.matchEvent(input).length, 0);
+  assert.equal(workspace.listEventRuleHistory(OWNER)[0].ruleId, rule.id);
   assert.throws(() => workspace.createEventRule({ name: 'Unsafe', conditions: { arbitraryCode: 'run' } }, OWNER), /unsupported fields/);
   assert.throws(() => workspace.createEventRule({ name: 'Other guild', conditions: { guildId: '42345678901234567' } }, OWNER), /allowlisted server/);
 });
