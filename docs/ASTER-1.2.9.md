@@ -41,7 +41,7 @@ Memory/
 - A force-stop may lose only the interval since the last successful checkpoint.
 - Explicit task summaries can be recorded through the agent runtime. Raw prompts and full conversation transcripts are not automatically copied into thought files.
 - Ideas saved for later consideration are separate Markdown files in `Memory/Misc/Ideas`.
-- Runtime thoughts and ideas are reference data only. They cannot alter Core identity, authority, security or memory policy, and they never grant permission to act.
+- Aster may append entries to its own current runtime archive, but it has no archive edit/delete operations and cannot rewrite or remove previous Core thought files. Core identity, authority, security and memory policy remain creator-controlled.\n- Aster can manage the non-authoritative Ideas collection: create, revise, categorize and archive ideas. Archiving is non-destructive; idea files are retained. Ideas never grant permission to act.
 - Files are created with restrictive permissions; symlink and non-regular-file targets are rejected.
 
 ## Idle generation and proactive communication
