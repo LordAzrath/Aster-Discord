@@ -47,7 +47,8 @@ function createEventEngine({ logger = console, now = () => Date.now(), maxEvents
     }
     if (dedupeKey) dedupe.set(dedupeKey, now());
 
-    const quietHoursSuppressed = severity !== 'critical' && Boolean(quietHoursChecker());
+    let quietHoursSuppressed = false;
+    if (severity !== 'critical') { try { quietHoursSuppressed = Boolean(quietHoursChecker()); } catch { quietHoursSuppressed = false; } }
     const alert = input.notify !== false && preferences[category] !== false && !quietHoursSuppressed;
     const event = {
       id: clean(input.id || (source + ':' + now() + ':' + Math.random().toString(36).slice(2, 8)), 128),
