@@ -587,7 +587,7 @@ class MainActivity : Activity() {
             return
         }
         val command = EditText(this).apply {
-            hint = "e.g. pkg update && pkg upgrade -y"
+            hint = "Choose a preset or enter an owner-approved command"
             setSingleLine(false)
             minLines = 2
             maxLines = 4
@@ -605,18 +605,28 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), 0)
             addView(TextView(this@MainActivity).apply {
-                text = "Runs in your Termux environment with your Termux permissions. Commands can install software, access files and change or delete data. Interactive terminal programs such as nano/vim and persistent sessions still require Termux itself."
+                text = "Commands run in your Termux environment with your Termux permissions. They can install software, access files and change or delete data. Every command requires a separate confirmation. Interactive terminal programs and persistent sessions still require Termux itself."
                 textSize = 11f
                 setTextColor(0xFFA6B7D3.toInt())
                 setPadding(0, 0, 0, dp(10))
             })
             val presets = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
+                addView(toolbarButton("Start") { command.setText("cd ~/Aster && bash scripts/aster-service.sh start") })
+                addView(toolbarButton("Stop") { command.setText("cd ~/Aster && bash scripts/aster-service.sh stop") })
+                addView(toolbarButton("Restart") { command.setText("cd ~/Aster && bash scripts/aster-service.sh restart") })
                 addView(toolbarButton("Status") { command.setText("cd ~/Aster && bash scripts/aster-service.sh status") })
                 addView(toolbarButton("Logs") { command.setText("cd ~/Aster && bash scripts/aster-service.sh logs") })
                 addView(toolbarButton("Doctor") { command.setText("cd ~/Aster && bash scripts/aster-doctor.sh") })
+                addView(toolbarButton("Health") { command.setText("cd ~/Aster && bash scripts/aster-health.sh") })
+                addView(toolbarButton("Update") { command.setText("cd ~/Aster && bash scripts/update-aster.sh") })
+                addView(toolbarButton("Maintenance") { command.setText("cd ~/Aster && bash scripts/aster-maintenance.sh") })
+                addView(toolbarButton("Shortcuts") { command.setText("cd ~/Aster && bash scripts/install-termux-shortcuts.sh") })
             }
-            addView(presets)
+            addView(HorizontalScrollView(this@MainActivity).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(presets)
+            })
             addView(command)
             addView(output, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(10) })
         }
@@ -625,43 +635,46 @@ class MainActivity : Activity() {
             .setPositiveButton("Run command", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val text = command.text.toString().trim()
-                if (text.isEmpty()) {
+                val entered = command.text.toString().trim()
+                if (entered.isEmpty()) {
                     output.text = "Enter a command first."
                     return@setOnClickListener
                 }
-                val requestId = TermuxBridge.runShellCommand(this, text)
-                if (requestId == null) {
-                    output.text = if (TermuxBridge.isCommandBusy(this@MainActivity)) {
-                        "Another Termux command is currently running. Wait for it to finish, then retry."
-                    } else {
-                        "Termux rejected the command. Check RUN_COMMAND permission, allow-external-apps=true and that Termux is version 0.109 or newer."
-                    }
-                    return@setOnClickListener
-                }
-                output.text = "Running…"
-                var checks = 0
-                val poll = object : Runnable {
-                    override fun run() {
-                        val result = getSharedPreferences("aster_terminal", MODE_PRIVATE).getString("result_$requestId", null)
-                        if (result != null) {
-                            output.text = result
-                            getSharedPreferences("aster_terminal", MODE_PRIVATE).edit()
-                                .remove("result_$requestId")
-                                .remove("exit_$requestId")
-                                .remove("internal_error_$requestId")
-                                .remove("result_time_$requestId")
-                                .remove("submitted_$requestId")
-                                .remove("pending_$requestId")
-                                .apply()
-                        } else if (dialog.isShowing && checks++ < 360) {
-                            handler.postDelayed(this, 500)
-                        } else if (dialog.isShowing) {
-                            output.text = "Still running or no response received after 3 minutes. Check Termux notifications and run Health Checkup."
+                AlertDialog.Builder(this).setTitle("Confirm terminal command")
+                    .setMessage("This command will execute in Termux with the permissions available to Termux:\n\n" +
+                        entered.take(700) + if (entered.length > 700) "…" else "" +
+                        "\n\nIt may modify or delete files, install software or change device data. Continue only if you trust this command.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Run in Termux") { _, _ ->
+                        val requestId = TermuxBridge.runShellCommand(this, entered)
+                        if (requestId == null) {
+                            output.text = if (TermuxBridge.isCommandBusy(this)) {
+                                "Another Termux command is currently running. Wait for it to finish, then retry."
+                            } else {
+                                "Termux rejected the command. Check RUN_COMMAND permission, allow-external-apps=true and that Termux is version 0.109 or newer."
+                            }
+                            return@setPositiveButton
                         }
-                    }
-                }
-                handler.postDelayed(poll, 500)
+                        output.text = "Running…"
+                        var checks = 0
+                        val poll = object : Runnable {
+                            override fun run() {
+                                val result = getSharedPreferences("aster_terminal", MODE_PRIVATE).getString("result_$requestId", null)
+                                if (result != null) {
+                                    output.text = result
+                                    getSharedPreferences("aster_terminal", MODE_PRIVATE).edit()
+                                        .remove("result_$requestId").remove("exit_$requestId")
+                                        .remove("internal_error_$requestId").remove("result_time_$requestId")
+                                        .remove("submitted_$requestId").remove("pending_$requestId").apply()
+                                } else if (dialog.isShowing && checks++ < 360) {
+                                    handler.postDelayed(this, 500)
+                                } else if (dialog.isShowing) {
+                                    output.text = "Still running or no response received after 3 minutes. The command may continue in Termux. Check Termux notifications and run Health Checkup."
+                                }
+                            }
+                        }
+                        handler.postDelayed(poll, 500)
+                    }.show()
             }
         }
         dialog.show()
