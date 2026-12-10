@@ -81,7 +81,7 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
             if (Build.VERSION.SDK_INT >= 24) {
                 try { android.service.quicksettings.TileService.requestListeningState(context, android.content.ComponentName(context, AsterQuickTileService::class.java)) } catch (_: Exception) { }
             }
-        } else if (succeeded && operation in setOf("start", "stop", "restart")) {
+        } else if (operation in setOf("start", "stop", "restart")) {
             AsterWidgetProvider.refresh(context)
             if (source == "widget" || source == "tile") {
                 try { TermuxBridge.run(context, "status", "verify") } catch (_: Exception) { }
