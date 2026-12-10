@@ -66,7 +66,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
       id: input.id, title: input.title, type: input.type, scope: filter.scope,
       guildId: filter.guildId, userId: filter.userId, parentId: input.parentId,
       tags: input.tags, source: 'owner-workspace', confidence: input.confidence,
-      body: input.body
+      body: redactMessageContent(String(input.body || ''))
     }, actorId);
   }
   function update(id, patch, actorId) {
