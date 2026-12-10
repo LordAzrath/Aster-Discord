@@ -214,6 +214,25 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
     return snapshot(task);
   }
 
+  function retryStep(id, stepId, { approved = false, maxAttempts = 3 } = {}) {
+    ensureOpen();
+    const task = find(id);
+    if (!task || task.status !== 'failed') throw new Error('Only a failed task can enter the controlled retry path.');
+    if (approved !== true) throw new Error('Retrying a failed task requires explicit owner approval.');
+    const limit = Math.max(1, Math.min(5, Number(maxAttempts) || 3));
+    const step = task.steps.find(item => item.id === String(stepId));
+    if (!step || step.status !== 'failed') throw new Error('The requested task step is not in a failed state.');
+    if (!step.replaySafe || !step.idempotencyKey) throw new Error('This step is not marked replay-safe with an idempotency key; create a fresh task after manual review.');
+    if (step.attempts >= limit) throw new Error('The bounded retry limit has been reached for this step.');
+    step.status = 'pending';
+    task.status = 'queued';
+    task.errorCode = null;
+    task.recovery = { status: 'owner-approved-retry', stepId: step.id, approvedAt: now().toISOString(), attempt: step.attempts + 1, maxAttempts: limit };
+    task.updatedAt = now().toISOString();
+    persist();
+    return snapshot(task);
+  }
+
   function getTask(id) { ensureOpen(); return snapshot(find(id)); }
   function listTasks({ status = null, limit = 50 } = {}) {
     ensureOpen();
@@ -228,7 +247,7 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
   function close() { if (closed) return; persist(); closed = true; }
 
   load();
-  return Object.freeze({ createTask, transition, checkpoint, resume, getTask, listTasks, getStatus, close });
+  return Object.freeze({ createTask, transition, checkpoint, resume, retryStep, getTask, listTasks, getStatus, close });
 }
 
 module.exports = { createAgentTaskStore, MAX_TASKS, MAX_STEPS };
