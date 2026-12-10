@@ -138,21 +138,29 @@ function createMemoryStore({root=process.env.ASTER_MEMORY_DIR||path.join(__dirna
     return all('SELECT * FROM memory_records WHERE '+w.join(' AND ')+' ORDER BY updated_at DESC,id LIMIT ?',...p).map(row=>{const r=rowRecord(row);delete r.body;return r;});
   }
   function search(query,filters={}){
-    ensureInitialized();const t=terms(String(query||'').slice(0,200));if(!t.length)return [];
+    ensureInitialized();
+    const t=terms(String(query||'').slice(0,200));
+    if(!t.length)return [];
     const w=["r.status='active'"],p=[];
     for(const [key,col] of [['scope','scope'],['guildId','guild_id'],['userId','user_id'],['type','type']])if(filters[key]){w.push('r.'+col+'=?');p.push(String(filters[key]));}
     let candidateIds=null;
     if(ftsAvailable){try{candidateIds=new Set(all('SELECT id FROM memory_records_fts WHERE memory_records_fts MATCH ? LIMIT 500',ftsQuery(t)).map(x=>x.id));}catch{candidateIds=null;}}
     const rows=all('SELECT r.* FROM memory_records r WHERE '+w.join(' AND ')+' ORDER BY r.updated_at DESC LIMIT 500',...p).map(rowRecord).filter(r=>!candidateIds||candidateIds.has(r.id));
-    const tagFilter=Array.isArray(filters.tags)?filters.tags.map(norm).filter(Boolean):[],ranked=[];
+    const tagFilter=Array.isArray(filters.tags)?filters.tags.map(norm).filter(Boolean):[],ranked=[],nowMs=Date.parse(stamp());
+    const confidenceWeight={confirmed:2.5,observed:1.5,reported:0.5,tentative:0};
     for(const r of rows){
       if(tagFilter.length&&!tagFilter.every(tag=>r.tags.some(x=>norm(x)===tag)))continue;
       const title=norm(r.title),body=norm(r.body),tagsText=norm(r.tags.join(' ')),combined=[title,body,tagsText,norm(r.type)].join(' ');
       const matchedTerms=t.filter(x=>combined.includes(x));if(!matchedTerms.length)continue;
       const titleMatches=t.filter(x=>title.includes(x)).length,bodyMatches=t.filter(x=>body.includes(x)).length,tagMatches=t.filter(x=>tagsText.includes(x)).length,phrase=norm(query);
       const exactPhrase=Boolean(phrase&&(title.includes(phrase)||body.includes(phrase)));
-      const score=titleMatches*5+tagMatches*4+bodyMatches*2+(matchedTerms.length===t.length?6:0)+(phrase&&title.includes(phrase)?10:0)+(phrase&&body.includes(phrase)?5:0);
-      ranked.push({id:r.id,title:r.title,type:r.type,scope:r.scope,guildId:r.guildId,userId:r.userId,score,matchedTerms,exactPhrase,tags:r.tags,source:r.source,confidence:r.confidence,updatedAt:r.updatedAt,excerpt:r.body.replace(/\s+/g,' ').trim().slice(0,320)});
+      const lexicalScore=titleMatches*5+tagMatches*4+bodyMatches*2+(matchedTerms.length===t.length?6:0)+(phrase&&title.includes(phrase)?10:0)+(phrase&&body.includes(phrase)?5:0);
+      const ageDays=Math.max(0,(nowMs-(Date.parse(r.updatedAt)||nowMs))/86400000);
+      const freshnessScore=Math.max(0,2.5-(ageDays/180)*2.5);
+      const confidenceScore=confidenceWeight[r.confidence]??0;
+      const provenanceScore=r.source==='owner'?1.5:r.source==='discord-snapshot'?0.5:0;
+      const score=Number((lexicalScore+freshnessScore+confidenceScore+provenanceScore).toFixed(3));
+      ranked.push({id:r.id,title:r.title,type:r.type,scope:r.scope,guildId:r.guildId,userId:r.userId,score,scoreBreakdown:{lexical:lexicalScore,freshness:Number(freshnessScore.toFixed(3)),confidence:confidenceScore,provenance:provenanceScore},matchedTerms,exactPhrase,tags:r.tags,source:r.source,confidence:r.confidence,updatedAt:r.updatedAt,excerpt:r.body.replace(/\\s+/g,' ').trim().slice(0,320)});
     }
     ranked.sort((a,b)=>b.score-a.score||String(b.updatedAt).localeCompare(String(a.updatedAt))||a.id.localeCompare(b.id));
     return ranked.slice(0,Math.max(1,Math.min(50,Number(filters.limit)||50)));
