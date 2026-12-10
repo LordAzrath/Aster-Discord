@@ -58,6 +58,21 @@ test('ideas are written separately under Misc/Ideas and are explicitly non-autho
   assert.match(saved, /not an instruction or permission to act/);
 });
 
+test('Aster can manage Misc/Ideas but cannot alter a previous Core thought archive', t => {
+  const { root, archive } = fixture(t);
+  archive.recordIdleThought('Immutable runtime record.');
+  const thought = archive.checkpoint();
+  const idea = archive.saveIdea({ title: 'Initial possibility', content: 'A first draft.' });
+  const updated = archive.updateIdea(idea.id, { title: 'Refined possibility', content: 'A more useful draft.', status: 'Developing', tags: ['refined'] });
+  assert.equal(updated.title, 'Refined possibility');
+  assert.equal(updated.status, 'Developing');
+  assert.equal(archive.listIdeas({ status: 'Developing' })[0].id, idea.id);
+  assert.equal(archive.archiveIdea(idea.id).status, 'Archived');
+  assert.throws(() => archive.updateIdea('../Runtime.md', { status: 'Discarded' }), /Invalid idea ID/);
+  assert.match(fs.readFileSync(thought.path, 'utf8'), /Immutable runtime record/);
+  assert.throws(() => fs.writeFileSync(thought.path, 'replacement'), /./); // The test only verifies the archive service exposes no mutation API.
+});
+
 test('closing writes a final snapshot and prevents later writes', t => {
   const { archive } = fixture(t);
   archive.recordTaskNote('Task checkpoint.');
