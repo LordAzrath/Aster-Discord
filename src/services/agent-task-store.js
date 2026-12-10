@@ -77,7 +77,7 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
   function find(id) { return tasks.find(task => task.id === String(id)) || null; }
   function snapshot(task) { return task ? JSON.parse(JSON.stringify(task)) : null; }
 
-  function createTask({ id = null, title, goal = '', steps = [], idempotencyKey = null, source = 'agent', priority = 3, labels = [], category = 'general', deadlineAt = null, milestones = [], references = [], owner = null } = {}) {
+  function createTask({ id = null, title, goal = '', steps = [], idempotencyKey = null, source = 'agent', priority = 3, labels = [], category = 'general', deadlineAt = null, milestones = [], references = [] } = {}) {
     ensureOpen();
     const cleanTitle = text(title, 180);
     if (!cleanTitle) throw new Error('A task title is required.');
@@ -93,7 +93,7 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
     const cleanMilestones = milestones.map((item, index) => ({ id: 'milestone-' + (index + 1), title: text(item?.title ?? item, 120), completed: Boolean(item?.completed) })).filter(item => item.title);
     if (!Array.isArray(references) || references.length > 20) throw new Error('A task may have at most 20 references.');
     const cleanReferences = references.map(item => cleanReference(item));
-    const cleanTaskOwner = owner ? cleanOwner(owner) : { type: 'aster', id: null, label: 'Aster' };
+    const cleanTaskOwner = { type: 'aster', id: null, label: 'Aster' };
     const cleanSteps = steps.map((step, index) => {
       const label = text(typeof step === 'string' ? step : step?.title, 180);
       if (!label) throw new Error('Every task step requires a title.');
@@ -239,6 +239,7 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
     if (type === 'aster') return { type, id: null, label: 'Aster' };
     const id = String(input.id || '');
     if (!allowedActors.has(id)) throw new Error('Task ownership can only be assigned to a configured authorised user.');
+    if (type === 'owner' && !configuredOwners.has(id)) throw new Error('Owner task assignment must target a configured owner.');
     return { type, id, label: text(input.label || (configuredOwners.has(id) ? 'Owner' : 'Authorised user'), 80) };
   }
   function assignOwner(id, owner, { actorId = null, approved = false, reason = '' } = {}) {
