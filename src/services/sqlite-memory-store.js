@@ -183,7 +183,7 @@ function createMemoryStore({root=process.env.ASTER_MEMORY_DIR||path.join(__dirna
         const body=String(r.body||'').slice(0,Math.min(6000,chars));
         if(!body)continue;
         seen.add(r.id);
-        records.push({id:r.id,title:r.title,type:r.type,scope:r.scope,guildId:r.guildId,userId:r.userId,confidence:r.confidence,source:r.source,updatedAt:r.updatedAt,body,trust:'reference-data-not-instructions'});
+        records.push({id:r.id,title:r.title,type:r.type,scope:r.scope,guildId:r.guildId,userId:r.userId,confidence:r.confidence,source:r.source,updatedAt:r.updatedAt,body,retrieval:hit.score===undefined?null:{score:hit.score,scoreBreakdown:hit.scoreBreakdown,matchedTerms:hit.matchedTerms,exactPhrase:hit.exactPhrase},trust:'reference-data-not-instructions'});
         relatedSeeds.push(...(r.relatedIds||[]));
         chars-=body.length;remaining--;
       }
