@@ -338,7 +338,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
   function listCollections({ scope = 'misc', guildId } = {}, actorId) {
     requireOwner(actorId);
     const filter = scopeFilter(scope, actorId, guildId);
-    return metadata.collections.filter(item => item.scope === filter.scope && (item.scope !== 'server' || item.guildId === filter.guildId))
+    return metadata.collections.filter(item => item.scope === filter.scope && (item.scope !== 'server' || item.guildId === filter.guildId) && (item.scope !== 'user' || item.userId === String(actorId)))
       .map(item => ({ ...item, recordIds: item.recordIds.filter(id => Boolean(get(id, actorId))) }));
   }
   function createCollection(input = {}, actorId) {
