@@ -9,12 +9,22 @@ Aster is an independent Discord bot and local control centre for Android and Win
 - Browse the latest 30 messages from readable channels in allowlisted servers
 - Send messages and reply to selected Discord messages
 - Manage authorised Discord user IDs and allowed servers from the local dashboard
-- Android app named **Aster Companion App**, with a dashboard-first main screen, collapsible native controls, and optional draggable dashboard overlay
+- Android app named **Aster Companion App**, with six native tabs (Home, Chat, Activity, Tools, Devices and Settings), configurable Home cards and an optional dashboard/overlay
 - Windows desktop **Aster.exe** Companion with service controls and authenticated proposal review; Command Prompt and PowerShell command runners
 - Provider-neutral agent runtime and Companion chat; live AI remains disabled and no paid model calls are made
 - SQLite-backed local Memory with FTS5 search (when available), record revisions, event/message history, integrity checks and owner-only maintenance
-- Current release: **Aster 1.2.9**; Android Companion **1.2.9** (version code **42**); Windows Companion **1.2.9**
+- Current release: **Aster 1.2.12**; Android Companion **1.2.12** (version code **43**); Windows Companion remains **1.2.9** pending its 1.2.13 catch-up
 - Discord token remains in a platform-local `.env`; Windows setup restricts its ACL to the current account
+
+## Aster 1.2.12 — Android Companion redesign
+
+- Replaces the dashboard-first Android app with six persistent native tabs: Home, Chat, Activity, Tools, Devices and Settings. Windows Companion is unchanged in this release and is scheduled to catch up in 1.2.13.
+- Home is a configurable control centre with persistent card visibility, ordering, per-card sizing, quick-action selection, display density and a configurable opening tab. Aster Status remains visible and distinguishes fresh process state from unknown/stale information.
+- Chat has its own chatbot-style screen and explicitly reports that no AI provider is connected. It does not fabricate responses; AI provider integration remains in 1.3.x.
+- Activity provides bounded local operation history, search, outcome/type filters and source metadata. It remains separate from security audit records.
+- Tools organises commands, favourites, shortcuts, approvals, file/clipboard tools, notifications and existing dashboard utilities.
+- Devices groups Termux, Android permissions, notification polling, widgets, Quick Settings, Shizuku and optional Termux:GUI. Settings exposes layout, density, credentials, notification channels and diagnostics.
+- Termux command execution remains owner-initiated, allowlisted and result-aware. Existing bot databases, credentials and user configuration are preserved.
 
 ## Aster 1.2.9 — durable tasks and runtime thoughts
 
@@ -149,9 +159,9 @@ Logs are stored at `~/Aster/logs/aster.log`. The process manager uses a Termux w
 
 ## Android app
 
-The Android Companion app is version 1.2.7 (version code 40). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
+The Android Companion app is version 1.2.12 (version code 43). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
 
-The Android companion is named **Aster Companion App**. Opening the app no longer starts or restarts Aster automatically; use **Start** when you want to run the bot. The main app gives the embedded dashboard the full available space by default; open **Command & Tools** to access the grouped native control panel. The dashboard is organised into Overview, Discord, Access and System workspaces, with a refreshed responsive visual system. The browser and floating dashboard remain optional.
+The Android companion is named **Aster Companion App**. Opening the app no longer starts or restarts Aster automatically; use **Run** when you want to start the bot. The app opens to its native six-tab interface: Home, Chat, Activity, Tools, Devices and Settings. Home is configurable, Chat is a dedicated provider-not-connected interface until the 1.3.x AI integration, and the existing Discord dashboard remains available from Tools. Browser and Floating are optional.
 
 One-time setup is required because Termux blocks external app command execution by default:
 
@@ -185,9 +195,9 @@ The Companion's Start/Stop/Restart, Status, Logs, Update, Check, Diagnose, Setup
 - Member lookup by Discord ID: username, display name, nickname, avatar/banner, dates, roles, and effective permissions where Discord exposes them
 - Add/remove authorised user IDs and allow/block joined servers; changes are stored locally in `data/access-control.json`
 - Export a privacy-safe diagnostics JSON report without message bodies, Discord IDs, or credentials
-- Normal Android Companion app opens the dashboard as its primary full-height surface; native controls are collapsible. Browser and Floating are optional
+- Normal Android Companion app opens the six-tab native Companion interface. The existing Discord dashboard remains available from Tools; Browser and Floating are optional
 - Mobile page-level scrolling avoids nested message/log scroll panes
-- Native **Test alerts** checks the authenticated Companion notification bridge end-to-end
+- Native **Test alerts** checks the authenticated Companion polling path through the local dashboard API
 
 All reads and writes remain constrained by the server allowlist and the bot's current Discord permissions. Aster cannot inspect hidden channels or press another bot's interactive buttons/select menus.
 
