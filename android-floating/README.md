@@ -40,6 +40,17 @@ The dashboard can show server membership, accessible channels, the latest 30 mes
 
 The app does not contain or request the Discord bot token. The token remains in Termux's local `.env` file. The app talks to Termux using its documented RUN_COMMAND interface and to Aster over localhost only.
 
+## Current notification paths (1.2.12)
+
+Aster has two distinct local notification paths:
+
+- **Connect alerts** uses the authenticated Companion polling service against the Aster dashboard API at `127.0.0.1:8787`. Test alerts are queued through `scripts/test-native-notifications.sh`. The Android token is stored with Android Keystore; the Termux-side token file is restricted to owner access.
+- **Notification inbox / listener integration** is a separate optional Android notification-listener feature and may use the legacy local bridge on `127.0.0.1:8789`. It is not required for Discord alert polling.
+
+Older 0.9.x release notes below describe the historical implementation at the time and should not be used as current setup instructions.
+
+Brand reference: [Aster Minimal Brand Guide](../docs/ASTER-BRAND-GUIDE.md).
+
 ## Termux command controls
 
 The Companion organises commands under Home quick actions and Tools. The Devices tab contains Termux, notification, widget and Android integration controls. The Activity tab records Companion command outcomes locally. Each fixed command is allowlisted in the app and sent as a separate Termux background command. The Companion displays Termux's actual result bundle, including exit code and output. The **Terminal** tool remains available for commands explicitly entered by the device owner; interactive programs such as editors still need the Termux terminal.

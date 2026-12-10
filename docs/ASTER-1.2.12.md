@@ -30,7 +30,7 @@ The native app has six persistent tabs: Home, Chat, Activity, Tools, Devices and
 - Notification credentials are stored through Android Keystore. Existing legacy notification tokens are migrated when possible.
 - Widget and Quick Settings state use recently verified process status, not the last requested operation.
 - Multiple file selection and ACTION_SEND_MULTIPLE sharing are supported for metadata-only inspection.
-- Folder indexing runs off the main thread and remains bounded to 200 immediate children.
+- Folder indexing runs off the main thread and remains bounded to 200 immediate children; a local index browser and shareable diagnostic summary are available.
 
 ## Reliability and safety
 - Termux commands use a bounded in-app queue with duplicate suppression and explicit progress/result feedback.
