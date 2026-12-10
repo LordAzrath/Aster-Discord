@@ -116,7 +116,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     const sourceBody = String(source.body || '').trim();
     const targetBody = String(target.body || '').trim();
     const marker = '[Merged from ' + source.id + ']';
-    const body = targetBody.includes(marker) ? targetBody : [targetBody, marker, sourceBody].filter(Boolean).join('\\n\\n');
+    const body = targetBody.includes(marker) ? targetBody : [targetBody, marker, sourceBody].filter(Boolean).join('\n\n');
     const tags = [...new Set([...(target.tags || []), ...(source.tags || [])])].slice(0, 30);
     // Preserve both records and every revision. The source is archived last,
     // so a failed intermediate step never destroys the original content.
@@ -132,7 +132,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     for (const row of rows) {
       const full = memoryStore.getRecord(row.id, filter);
       if (!full || !canSee(full, actorId)) continue;
-      const key = String(full.title || '').toLowerCase().normalize('NFKC').replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim();
+      const key = String(full.title || '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
       if (!key) continue;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(full);
@@ -143,7 +143,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
       group.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
       const target = group[0];
       for (const source of group.slice(1)) {
-        const sameContent = String(target.body || '').replace(/\\s+/g, ' ').trim() === String(source.body || '').replace(/\\s+/g, ' ').trim();
+        const sameContent = String(target.body || '').replace(/\s+/g, ' ').trim() === String(source.body || '').replace(/\\s+/g, ' ').trim();
         candidates.push({
           title: target.title, targetId: target.id, sourceId: source.id,
           targetUpdatedAt: target.updatedAt, sourceUpdatedAt: source.updatedAt,
