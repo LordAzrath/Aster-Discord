@@ -69,9 +69,9 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
                 val safeResult = if (operation in setOf("notifications", "api-connect", "api-rotate")) {
                     "Sensitive credential or notification operation completed; command output omitted."
                 } else output.take(1800)
-                CompanionUi.recordActivity(context, operation, succeeded, safeResult)
+                CompanionUi.recordActivity(context, operation, succeeded, safeResult, source)
             } else {
-                CompanionUi.recordActivity(context, "Terminal command", succeeded, "Owner-entered terminal command completed.")
+                CompanionUi.recordActivity(context, "Terminal command", succeeded, "Owner-entered terminal command completed.", source)
             }
         }
         if (!operation.isNullOrBlank() && succeeded) {
