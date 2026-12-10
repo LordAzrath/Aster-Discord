@@ -66,244 +66,43 @@ class MainActivity : Activity() {
     }
 
     private fun buildInterface() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(7, 14, 24))
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
-                val bars = insets.getInsets(
-                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-                )
-                view.setPadding(bars.left + dp(10), bars.top + dp(8), bars.right + dp(10), bars.bottom + dp(8))
-                insets
-            }
-        }
-
-        val topScroll = android.widget.ScrollView(this).apply {
-            isFillViewport = false
-            isVerticalScrollBarEnabled = false
-            clipToPadding = false
-            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-        }
-        val topContent = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, dp(2))
-        }
-        topScroll.addView(topContent, android.widget.FrameLayout.LayoutParams(-1, -2))
-
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF24445A.toInt(), 0xFF102B40.toInt(), 0xFF091725.toInt())
-            ).apply {
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), 0xFF527D8D.toInt())
-            }
-            elevation = dp(3).toFloat()
-        }
-        val mark = ImageView(this).apply {
-            setImageResource(R.drawable.aster_launcher_foreground)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0xFF0A1B29.toInt())
-                setStroke(dp(1), 0xFF8ABBC2.toInt())
-            }
-            setPadding(dp(5), dp(5), dp(5), dp(5))
-            contentDescription = "Aster star"
-        }
-        hero.addView(mark, LinearLayout.LayoutParams(dp(54), dp(54)))
-        val brandText = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(13), 0, 0, 0)
-        }
-        brandText.addView(TextView(this).apply {
-            text = "ASTER"
-            textSize = 21f
-            letterSpacing = 0.14f
-            setTextColor(Color.WHITE)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-        })
-        brandText.addView(TextView(this).apply {
-            text = "COMPANION  /  LOCAL COMMAND DECK"
-            textSize = 9f
-            letterSpacing = 0.09f
-            setTextColor(0xFFAAD8D8.toInt())
-        })
-        hero.addView(brandText, LinearLayout.LayoutParams(0, -2, 1f))
-        hero.addView(TextView(this).apply {
-            text = "LOCAL"
-            textSize = 9f
-            letterSpacing = 0.1f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(0xFFE7C994.toInt())
-            gravity = Gravity.CENTER
-            background = roundedSurface(0xFF102638.toInt(), 0xFF527D8D.toInt(), 9)
-            contentDescription = "Local device service"
-        }, LinearLayout.LayoutParams(dp(52), dp(30)))
-        topContent.addView(hero, LinearLayout.LayoutParams(-1, dp(82)).apply { bottomMargin = dp(8) })
-
-        status = TextView(this).apply {
-            text = "Connecting to Aster…"
-            textSize = 12f
-            letterSpacing = 0.01f
-            setTextColor(0xFFD2E3E8.toInt())
-            setPadding(dp(13), dp(9), dp(13), dp(9))
-            background = roundedSurface(0xFF102438.toInt(), 0xFF36576A.toInt(), 13)
-        }
-        topContent.addView(status, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-
-        topContent.addView(sectionLabel("BOT COMMANDS"), LinearLayout.LayoutParams(-1, dp(24)))
-
-        val controls = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            clipToPadding = false
-            setPadding(0, dp(1), 0, dp(4))
-        }
-        val controlRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        controlRow.addView(controlButton("Start", true) { runControl("start") })
-        controlRow.addView(controlButton("Status") { runControl("status") })
-        controlRow.addView(controlButton("Stop") { runControl("stop") })
-        controlRow.addView(controlButton("Restart") { runControl("restart") })
-        controlRow.addView(controlButton("Update") { confirmUpdate() })
-        controlRow.addView(controlButton("Check") { runControl("check") })
-        controlRow.addView(controlButton("Setup") { runControl("setup") })
-        controlRow.addView(controlButton("Shortcuts") { runControl("shortcuts") })
-        controlRow.addView(controlButton("Logs") { runControl("logs") })
-        controlRow.addView(controlButton("Health Checkup") { runControl("health") })
-        controlRow.addView(controlButton("Diagnose") { runControl("doctor") })
-        controlRow.addView(controlButton("Maintenance") { runControl("maintenance") })
-        controlRow.addView(controlButton("Update App") { confirmAppUpdate() })
-        controls.addView(controlRow)
-        topContent.addView(controls, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(3) })
-
-        topContent.addView(sectionLabel("COMPANION & DEVICE TOOLS"), LinearLayout.LayoutParams(-1, dp(24)))
-
-        val toolsScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            clipToPadding = false
-            setPadding(0, 0, 0, dp(5))
-        }
-        val tools = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        tools.addView(toolbarButton("Device") { showDeviceStatus() })
-        tools.addView(toolbarButton("Clipboard") { showClipboardTools() })
-        tools.addView(toolbarButton("Files") { openFilePicker() })
-        tools.addView(toolbarButton("Index folder") { openFolderPicker() })
-        tools.addView(toolbarButton("Termux") { showTermuxSetupHelp("Use this setup guide to reconnect the Companion to Termux.") })
-        tools.addView(toolbarButton("Terminal") { showTerminal() })
-        tools.addView(toolbarButton("Inbox") { showNotificationInbox() })
-        tools.addView(toolbarButton("Connect API") { connectApi() })
-        tools.addView(toolbarButton("Reset API") { rotateApiConnection() })
-        tools.addView(toolbarButton("Actions") { showPendingActions() })
-        tools.addView(toolbarButton("Connect alerts") { connectNativeAlerts() })
-        tools.addView(toolbarButton("Stop alerts") { stopCompanionNotificationPolling() })
-        tools.addView(toolbarButton("Test alerts") { runControl("notifications-test") })
-        tools.addView(toolbarButton("Access") { openNotificationAccess() })
-        tools.addView(toolbarButton("Send alert") { showNotificationComposer() })
-        tools.addView(toolbarButton("Browser") { openDashboardInBrowser() })
-        tools.addView(toolbarButton("Floating") { startFloatingDashboard() })
-        toolsScroll.addView(tools)
-        topContent.addView(toolsScroll, LinearLayout.LayoutParams(-1, dp(47)).apply { bottomMargin = dp(5) })
-
-        var compactControls = true
-        val dockToggle = Button(this).apply {
-            text = "⌃  COMMAND & TOOLS"
-            textSize = 11f
-            isAllCaps = false
-            setTextColor(0xFFE3EEF0.toInt())
-            backgroundTintList = null
-            background = roundedSurface(0xFF142B3D.toInt(), 0xFF426579.toInt(), 12)
-            stateListAnimator = null
-            setOnClickListener {
-                compactControls = !compactControls
-                topScroll.visibility = if (compactControls) View.GONE else View.VISIBLE
-                text = if (compactControls) "⌃  COMMAND & TOOLS" else "⌄  HIDE COMMANDS"
-                val controlsParams = topScroll.layoutParams as LinearLayout.LayoutParams
-                controlsParams.weight = 0.34f
-                topScroll.layoutParams = controlsParams
-                val dashboardParams = root.getChildAt(root.childCount - 1).layoutParams as LinearLayout.LayoutParams
-                dashboardParams.weight = if (compactControls) 1f else 0.66f
-                root.getChildAt(root.childCount - 1).layoutParams = dashboardParams
-                root.requestLayout()
-            }
-        }
-        root.addView(dockToggle, LinearLayout.LayoutParams(-1, dp(36)).apply { bottomMargin = dp(6) })
-
-        topScroll.visibility = View.GONE
-        root.addView(topScroll, LinearLayout.LayoutParams(-1, 0, 0.34f))
-        val dashboardFrame = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = roundedSurface(0xFF081725.toInt(), 0xFF36586B.toInt(), 17)
-            clipToOutline = true
-            elevation = dp(2).toFloat()
-        }
-        // Keep the WebView as the primary surface; the native controls are an optional drawer above it.
-
-        webView = WebView(this).apply {
-            setBackgroundColor(Color.rgb(7, 14, 24))
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.databaseEnabled = false
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            settings.javaScriptCanOpenWindowsAutomatically = false
-            settings.setSupportMultipleWindows(false)
-            if (Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
-            webChromeClient = WebChromeClient()
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    val uri = request.url
-                    val localDashboard = uri.scheme == "http" &&
-                        uri.userInfo == null &&
-                        (uri.host == "127.0.0.1" || uri.host == "localhost") &&
-                        uri.port == 8787
-                    if (localDashboard) return false
-                    if (uri.scheme != "https" && uri.scheme != "http") return true
-                    return try {
-                        startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        true
-                    } catch (_: Exception) { true }
-                }
-                override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                    status.text = "Opening local Aster dashboard…"
-                }
-                override fun onPageFinished(view: WebView, url: String) {
-                    if (url == "http://127.0.0.1:8787/" || url == "http://127.0.0.1:8787") {
-                        status.text = "Aster dashboard  ·  local connection"
-                        dashboardRetry?.let { handler.removeCallbacks(it) }
-                        dashboardRetry = null
-                        attempts = 0
-                    }
-                }
-                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
-                    if (request.isForMainFrame) {
-                        status.text = if (attempts >= 12) {
-                            "Dashboard unavailable. Start Aster in Termux, then tap Browser to retry."
-                        } else {
-                            "Aster is starting or unavailable. Retrying…"
-                        }
-                        scheduleDashboardRetry()
-                    }
-                }
-            }
-        }
-        dashboardFrame.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(dashboardFrame, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
-        ViewCompat.requestApplyInsets(root)
-        webView.loadUrl("http://127.0.0.1:8787")
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.rgb(17, 27, 39)
+        window.navigationBarColor = Color.rgb(17, 27, 39)
+        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        createNotificationChannel()
+        status = TextView(this)
+        val actions = mapOf<String, () -> Unit>(
+            "device" to { showDeviceStatus() },
+            "clipboard" to { showClipboardTools() },
+            "files" to { openFilePicker() },
+            "indexFolder" to { openFolderPicker() },
+            "termuxHelp" to { showTermuxSetupHelp("Reconnect Aster Companion to Termux using the setup guide.") },
+            "terminal" to { showTerminal() },
+            "inbox" to { showNotificationInbox() },
+            "connectApi" to { connectApi() },
+            "resetApi" to { rotateApiConnection() },
+            "pendingActions" to { showPendingActions() },
+            "connectAlerts" to { connectNativeAlerts() },
+            "stopAlerts" to { stopCompanionNotificationPolling() },
+            "testAlerts" to { runControl("notifications-test") },
+            "notificationAccess" to { openNotificationAccess() },
+            "sendAlert" to { showNotificationComposer() },
+            "browser" to { openDashboardInBrowser() },
+            "floating" to { startFloatingDashboard() },
+            "confirmUpdate" to { confirmUpdate() },
+            "confirmAppUpdate" to { confirmAppUpdate() }
+        )
+        val ui = CompanionUi(
+            activity = this,
+            statusView = status,
+            runOperation = { operation, showOutput -> runControl(operation, showOutput) },
+            actions = actions
+        )
+        setContentView(ui.build())
+        ViewCompat.requestApplyInsets(window.decorView)
+        status.text = "Status has not been verified yet. Refresh to check Aster."
     }
-
     private fun sectionLabel(value: String) = TextView(this).apply {
         text = value
         textSize = 9f
@@ -418,6 +217,7 @@ class MainActivity : Activity() {
                     val exitCode = prefs.getInt("exit_$requestId", -1)
                     val internalError = prefs.getInt("internal_error_$requestId", 0)
                     val succeeded = exitCode == 0 && internalError == 0
+                    CompanionUi.recordActivity(this@MainActivity, operation, succeeded, result.take(1800))
                     status.text = if (succeeded) {
                         "Termux completed: $operation"
                     } else {
@@ -435,6 +235,7 @@ class MainActivity : Activity() {
                 }
                 if (System.currentTimeMillis() - started >= timeoutMs) {
                     status.text = "No result received from Termux for $operation."
+                    CompanionUi.recordActivity(this@MainActivity, operation, false, "Timed out waiting for Termux result.")
                     output?.text = "No result received within ${timeoutMs / 60000} minutes.\n\nCheck Termux notifications and run Health Checkup from the app or Termux. Confirm Termux is version 0.109 or newer."
                     return
                 }

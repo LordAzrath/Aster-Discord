@@ -1,0 +1,831 @@
+package com.aster.floating
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+
+class CompanionUi(
+    private val activity: Activity,
+    private val statusView: TextView,
+    private val runOperation: (String, Boolean) -> Unit,
+    private val actions: Map<String, () -> Unit>
+) {
+    private val prefs = activity.getSharedPreferences("aster_companion_ui", Context.MODE_PRIVATE)
+    private val bg = Color.rgb(17, 27, 39)
+    private val surface = Color.rgb(27, 42, 56)
+    private val surfaceAlt = Color.rgb(32, 55, 70)
+    private val accent = Color.rgb(128, 200, 209)
+    private val text = Color.rgb(237, 243, 247)
+    private val muted = Color.rgb(169, 186, 200)
+    private val success = Color.rgb(112, 201, 154)
+    private val warning = Color.rgb(232, 173, 115)
+    private val error = Color.rgb(220, 119, 119)
+    private lateinit var root: LinearLayout
+    private lateinit var headerTitle: TextView
+    private lateinit var headerSubtitle: TextView
+    private lateinit var pageHost: FrameLayout
+    private val tabNames = listOf("Home", "Chat", "Activity", "Tools", "Devices", "Settings")
+    private val tabMarks = listOf("⌂", "✦", "◷", "⌘", "▣", "⚙")
+    private var selectedTab = 0
+    private var densityScale = 1f
+
+    private fun dp(value: Int): Int = (value * activity.resources.displayMetrics.density * densityScale).toInt()
+    private fun prefDensity(): String = prefs.getString("density", "Comfortable") ?: "Comfortable"
+
+    fun build(): View {
+        densityScale = when (prefDensity()) {
+            "Compact" -> 0.88f
+            "Spacious" -> 1.12f
+            else -> 1f
+        }
+        root = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+            fitsSystemWindows = false
+        }
+        val header = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(10), dp(16), dp(10))
+        }
+        val brand = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        headerTitle = label("ASTER", 18f, text, true).apply { letterSpacing = 0.12f }
+        headerSubtitle = label("COMPANION", 10f, muted, false).apply { letterSpacing = 0.12f }
+        brand.addView(headerTitle)
+        brand.addView(headerSubtitle)
+        header.addView(brand)
+        header.addView(smallAction("⌕", "Search") { openGlobalSearch() })
+        header.addView(smallAction("⋯", "More") { showAppMenu() })
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(58)))
+        pageHost = FrameLayout(activity)
+        root.addView(pageHost, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(buildNavigation(), LinearLayout.LayoutParams(-1, dp(68)))
+        val savedTab = prefs.getInt("default_tab", 0).coerceIn(0, 5)
+        showTab(savedTab)
+        return root
+    }
+
+    private fun buildNavigation(): View {
+        val bar = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(3), dp(5), dp(3), dp(7))
+            background = rounded(Color.rgb(20, 32, 45), Color.rgb(42, 61, 77), 16)
+        }
+        tabNames.forEachIndexed { index, name ->
+            val item = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setPadding(0, dp(5), 0, dp(3))
+                contentDescription = name
+                setOnClickListener { showTab(index) }
+            }
+            val mark = label(tabMarks[index], 19f, muted, false).apply { gravity = Gravity.CENTER }
+            val caption = label(name, 9f, muted, false).apply { gravity = Gravity.CENTER }
+            item.addView(mark)
+            item.addView(caption)
+            item.layoutParams = LinearLayout.LayoutParams(0, -1, 1f)
+            item.tag = "nav_" + index
+            bar.addView(item)
+        }
+        return bar
+    }
+
+    private fun refreshNavigation() {
+        val bar = root.getChildAt(root.childCount - 1) as? LinearLayout ?: return
+        for (i in 0 until bar.childCount) {
+            val item = bar.getChildAt(i) as LinearLayout
+            val active = i == selectedTab
+            val mark = item.getChildAt(0) as TextView
+            val caption = item.getChildAt(1) as TextView
+            mark.setTextColor(if (active) accent else muted)
+            caption.setTextColor(if (active) accent else muted)
+            item.background = if (active) rounded(surfaceAlt, Color.TRANSPARENT, 12) else null
+        }
+    }
+
+    private fun showTab(index: Int) {
+        selectedTab = index.coerceIn(0, 5)
+        headerTitle.text = tabNames[selectedTab].uppercase()
+        headerSubtitle.text = when (selectedTab) {
+            0 -> "YOUR ASTER CONTROL CENTRE"
+            1 -> "CONVERSATIONS"
+            2 -> "OPERATIONS AND HISTORY"
+            3 -> "COMMANDS AND UTILITIES"
+            4 -> "ANDROID AND TERMUX"
+            else -> "COMPANION PREFERENCES"
+        }
+        pageHost.removeAllViews()
+        val page = when (selectedTab) {
+            0 -> homePage()
+            1 -> chatPage()
+            2 -> activityPage()
+            3 -> toolsPage()
+            4 -> devicesPage()
+            else -> settingsPage()
+        }
+        pageHost.addView(page, FrameLayout.LayoutParams(-1, -1))
+        refreshNavigation()
+        prefs.edit().putInt("last_tab", selectedTab).apply()
+    }
+
+    private fun scrollPage(): Pair<ScrollView, LinearLayout> {
+        val content = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(22))
+        }
+        val scroll = ScrollView(activity).apply {
+            isFillViewport = false
+            clipToPadding = false
+            setPadding(0, 0, 0, 0)
+            addView(content, ScrollView.LayoutParams(-1, -2))
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
+        return scroll to content
+    }
+
+    private fun homePage(): View {
+        val (scroll, content) = scrollPage()
+        val cards = homeCards()
+        if (cards.contains("status")) addStatusCard(content)
+        if (cards.contains("quick")) addQuickActions(content)
+        if (cards.contains("activity")) addRecentActivityCard(content)
+        if (cards.contains("notifications")) addNotificationsCard(content)
+        if (cards.contains("termux")) addTermuxCard(content)
+        if (cards.contains("tasks")) addTasksCard(content)
+        if (cards.contains("updates")) addUpdateCard(content)
+        val edit = actionButton("Customise Home", false) { showHomeCustomiser() }
+        content.addView(edit, matchWrap(dp(48)).apply { topMargin = dp(8) })
+        return scroll
+    }
+
+    private fun addStatusCard(parent: LinearLayout) {
+        val card = card(parent, "Aster Status", "Live state is verified only when a check completes.")
+        val termuxInstalled = activity.packageManager.getLaunchIntentForPackage("com.termux") != null
+        val termuxPermission = TermuxBridge.hasPermission(activity)
+        addStatusRow(card, "Discord bot", "Not verified", muted)
+        addStatusRow(card, "Companion API", "Not verified", muted)
+        addStatusRow(card, "Termux", if (termuxInstalled) "Installed" else "Not detected", if (termuxInstalled) success else warning)
+        addStatusRow(card, "Termux command permission", if (termuxPermission) "Granted" else "Not granted", if (termuxPermission) success else warning)
+        addStatusRow(card, "Notifications", notificationPermissionLabel(), if (notificationPermissionGranted()) success else warning)
+        statusView.text = "Aster status has not been verified. Use Refresh status to query Termux."
+        card.addView(actionButton("Refresh status", true) { runOperation("status", false) }, matchWrap(dp(46)).apply { topMargin = dp(10) })
+        parent.addView(card, matchWrap())
+    }
+
+    private fun notificationPermissionGranted(): Boolean =
+        Build.VERSION.SDK_INT < 33 || activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun notificationPermissionLabel(): String =
+        if (notificationPermissionGranted()) "Display permission granted" else "Display permission needed"
+
+    private fun addStatusRow(parent: LinearLayout, name: String, value: String, color: Int) {
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, dp(6))
+        }
+        row.addView(label(name, 12f, muted, false), LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(label(value, 12f, color, true))
+        parent.addView(row)
+    }
+
+    private fun addQuickActions(parent: LinearLayout) {
+        val card = card(parent, "Quick Actions", "Choose frequently used operations.")
+        val actionsList = listOf(
+            Triple("Run", "start", true),
+            Triple("Stop", "stop", false),
+            Triple("Restart", "restart", false),
+            Triple("Status", "status", false),
+            Triple("Update", "update", false),
+            Triple("Update App", "app-update", false)
+        )
+        val selected = prefs.getStringSet("quick_actions", setOf("start", "status", "update", "app-update")) ?: emptySet()
+        val grid = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        actionsList.filter { selected.contains(it.second) }.chunked(2).forEach { pair ->
+            val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+            pair.forEach { item ->
+                val button = actionButton(item.first, item.third) {
+                    when (item.second) {
+                        "update" -> actions["confirmUpdate"]?.invoke()
+                        "app-update" -> actions["confirmAppUpdate"]?.invoke()
+                        else -> runOperation(item.second, true)
+                    }
+                }
+                row.addView(button, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(7); bottomMargin = dp(7) })
+            }
+            grid.addView(row)
+        }
+        card.addView(grid)
+        parent.addView(card, matchWrap())
+    }
+
+    private fun addRecentActivityCard(parent: LinearLayout) {
+        val card = card(parent, "Recent Activity", "Latest Companion operations.")
+        val entries = readActivity().take(3)
+        if (entries.isEmpty()) {
+            card.addView(label("No recorded operations yet.", 12f, muted, false))
+        } else {
+            entries.forEach { item ->
+                addStatusRow(card, item.optString("title", "Operation"), item.optString("result", "Unknown"), if (item.optBoolean("success")) success else error)
+            }
+        }
+        card.addView(actionButton("View activity", false) { showTab(2) }, matchWrap(dp(42)).apply { topMargin = dp(6) })
+        parent.addView(card, matchWrap())
+    }
+
+    private fun addNotificationsCard(parent: LinearLayout) {
+        val card = card(parent, "Notifications", "Permission and delivery are separate checks.")
+        addStatusRow(card, "Android display permission", notificationPermissionLabel(), if (notificationPermissionGranted()) success else warning)
+        addStatusRow(card, "Notification listener", if (notificationListenerEnabled()) "Enabled" else "Optional · disabled", if (notificationListenerEnabled()) success else muted)
+        card.addView(actionButton("Notification settings", false) { actions["notificationAccess"]?.invoke() }, matchWrap(dp(44)))
+        parent.addView(card, matchWrap())
+    }
+
+    private fun notificationListenerEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(activity.contentResolver, "enabled_notification_listeners").orEmpty()
+        return enabled.contains(activity.packageName)
+    }
+
+    private fun addTermuxCard(parent: LinearLayout) {
+        val card = card(parent, "Termux", "Installation does not prove the Aster service is running.")
+        val installed = activity.packageManager.getLaunchIntentForPackage("com.termux") != null
+        addStatusRow(card, "Termux package", if (installed) "Installed" else "Not detected", if (installed) success else warning)
+        addStatusRow(card, "Run commands permission", if (TermuxBridge.hasPermission(activity)) "Granted" else "Required", if (TermuxBridge.hasPermission(activity)) success else warning)
+        card.addView(actionButton("Termux setup", false) { actions["termuxHelp"]?.invoke() }, matchWrap(dp(44)))
+        parent.addView(card, matchWrap())
+    }
+
+    private fun addTasksCard(parent: LinearLayout) {
+        val card = card(parent, "Tasks", "Task information is managed by Aster's task workspace.")
+        card.addView(label("Open the Aster dashboard to view and manage existing tasks.", 12f, muted, false))
+        card.addView(actionButton("Open dashboard", false) { actions["browser"]?.invoke() }, matchWrap(dp(44)))
+        parent.addView(card, matchWrap())
+    }
+
+    private fun addUpdateCard(parent: LinearLayout) {
+        val card = card(parent, "Updates", "Check the project and Companion separately.")
+        card.addView(actionButton("Update Aster project", false) { actions["confirmUpdate"]?.invoke() }, matchWrap(dp(44)))
+        card.addView(actionButton("Update Companion app", false) { actions["confirmAppUpdate"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
+        parent.addView(card, matchWrap())
+    }
+
+    private fun chatPage(): View {
+        val (scroll, content) = scrollPage()
+        val intro = card(content, "Aster Chat", "A dedicated conversation interface.")
+        val emblem = label("✦", 36f, accent, true).apply { gravity = Gravity.CENTER }
+        intro.addView(emblem, matchWrap(dp(48)))
+        intro.addView(label("Your conversations will live here.", 16f, text, true).apply { gravity = Gravity.CENTER })
+        intro.addView(label("The chat interface is ready for the planned AI connection. No provider is currently configured, so Aster will not invent or simulate responses.", 12f, muted, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+        })
+        addStatusRow(intro, "AI provider", "Not connected", warning)
+        addStatusRow(intro, "Conversation storage", "Not enabled in this release", muted)
+        content.addView(intro, matchWrap())
+        val history = card(content, "Conversation History", "Saved conversations will appear here when chat storage is introduced.")
+        history.addView(label("No conversations yet.", 12f, muted, false))
+        content.addView(history, matchWrap())
+        val composer = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(surface, Color.rgb(55, 77, 92), 18)
+        }
+        val input = EditText(activity).apply {
+            hint = "Chat will be available after AI setup"
+            setHintTextColor(muted)
+            setTextColor(text)
+            textSize = 14f
+            isEnabled = false
+            isFocusable = false
+            background = null
+            minLines = 2
+            maxLines = 4
+        }
+        composer.addView(input, matchWrap())
+        val composerRow = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
+        composerRow.addView(label("Provider connection required", 10f, muted, false), LinearLayout.LayoutParams(0, -2, 1f))
+        composerRow.addView(actionButton("AI setup", false) {
+            AlertDialog.Builder(activity).setTitle("AI provider not configured")
+                .setMessage("AI provider selection and connection are scheduled for Aster 1.3.0. The chat page is intentionally unavailable until then.")
+                .setPositiveButton("Understood", null).show()
+        })
+        composer.addView(composerRow)
+        content.addView(composer, matchWrap().apply { topMargin = dp(12) })
+        return scroll
+    }
+
+    private fun activityPage(): View {
+        val (scroll, content) = scrollPage()
+        val summary = card(content, "Activity Overview", "Local record of Companion-initiated operations.")
+        val entries = readActivity()
+        val completed = entries.count { it.optBoolean("success") }
+        val failed = entries.size - completed
+        addStatusRow(summary, "Recorded operations", entries.size.toString(), text)
+        addStatusRow(summary, "Successful", completed.toString(), success)
+        addStatusRow(summary, "Failed or timed out", failed.toString(), if (failed > 0) error else muted)
+        content.addView(summary, matchWrap())
+        val search = EditText(activity).apply {
+            hint = "Search activity"
+            setHintTextColor(muted)
+            setTextColor(text)
+            textSize = 14f
+            singleLine = true
+            background = rounded(surface, Color.rgb(55, 77, 92), 12)
+            setPadding(dp(13), dp(11), dp(13), dp(11))
+        }
+        content.addView(search, matchWrap(dp(48)).apply { bottomMargin = dp(10) })
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val listCard = card(content, "Operation History", "Newest entries first.")
+        listCard.addView(list)
+        content.addView(listCard, matchWrap())
+        fun render(filter: String) {
+            list.removeAllViews()
+            val filtered = entries.filter {
+                (it.optString("title") + " " + it.optString("details")).contains(filter, true)
+            }
+            if (filtered.isEmpty()) list.addView(label("No matching activity.", 12f, muted, false))
+            filtered.forEach { item ->
+                val row = LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(0, dp(9), 0, dp(9))
+                }
+                val top = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
+                top.addView(label(item.optString("title", "Operation"), 13f, text, true), LinearLayout.LayoutParams(0, -2, 1f))
+                top.addView(label(if (item.optBoolean("success")) "Succeeded" else "Failed", 11f, if (item.optBoolean("success")) success else error, true))
+                row.addView(top)
+                row.addView(label(item.optString("time"), 10f, muted, false))
+                row.setOnClickListener {
+                    AlertDialog.Builder(activity).setTitle(item.optString("title", "Operation"))
+                        .setMessage(item.optString("details", "No output was captured."))
+                        .setPositiveButton("Close", null)
+                        .setNeutralButton("Copy") { _, _ -> copyText(item.optString("details")) }.show()
+                }
+                list.addView(row)
+                list.addView(divider())
+            }
+        }
+        render("")
+        search.addTextChangedListener(SimpleTextWatcher { render(it) })
+        content.addView(actionButton("Refresh history", false) { showTab(2) }, matchWrap(dp(44)))
+        return scroll
+    }
+
+    private fun toolsPage(): View {
+        val (scroll, content) = scrollPage()
+        val search = EditText(activity).apply {
+            hint = "Find a command or tool"
+            setHintTextColor(muted)
+            setTextColor(text)
+            textSize = 14f
+            singleLine = true
+            background = rounded(surface, Color.rgb(55, 77, 92), 12)
+            setPadding(dp(13), dp(11), dp(13), dp(11))
+        }
+        content.addView(search, matchWrap(dp(48)).apply { bottomMargin = dp(12) })
+        val tools = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(tools, matchWrap())
+        val entries = listOf(
+            "Commands" to listOf(Triple("Run Aster", "start", "Start the bot service"), Triple("Stop Aster", "stop", "Stop the bot service"), Triple("Restart Aster", "restart", "Restart the bot service"), Triple("Status", "status", "Check actual service state"), Triple("Update project", "update", "Pull updates and install dependencies"), Triple("Update Companion", "app-update", "Build and install the Android app"), Triple("Health check", "health", "Run health diagnostics"), Triple("Diagnose", "doctor", "Inspect common setup issues"), Triple("Logs", "logs", "View recent service logs"), Triple("Maintenance", "maintenance", "Run safe maintenance")),
+            "Discord and approvals" to listOf(Triple("Pending actions", "pending", "Review owner approval requests"), Triple("Local dashboard", "dashboard", "Open Discord dashboard")),
+            "Terminal and files" to listOf(Triple("Terminal", "terminal", "Run an owner-entered command"), Triple("Choose file", "files", "Inspect selected file metadata"), Triple("Index folder", "index", "Index immediate folder metadata"), Triple("Clipboard", "clipboard", "View clipboard while foregrounded")),
+            "Notifications" to listOf(Triple("Notification inbox", "inbox", "Review available notifications"), Triple("Connect alerts", "connect-alerts", "Start notification polling"), Triple("Test alerts", "test-alerts", "Test notification delivery"), Triple("Stop alerts", "stop-alerts", "Stop notification polling"))
+        )
+        fun render(query: String) {
+            tools.removeAllViews()
+            entries.forEach { group ->
+                val matching = group.second.filter { (it.first + " " + it.third).contains(query, true) }
+                if (matching.isNotEmpty()) {
+                    tools.addView(section(group.first))
+                    matching.forEach { item ->
+                        val row = LinearLayout(activity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(13), dp(11), dp(13), dp(11))
+                            background = rounded(surface, Color.rgb(47, 68, 83), 13)
+                            isClickable = true
+                            isFocusable = true
+                            setOnClickListener { runTool(item.second) }
+                        }
+                        row.addView(label(item.first, 13f, text, true))
+                        row.addView(label(item.third, 11f, muted, false))
+                        tools.addView(row, matchWrap().apply { bottomMargin = dp(7) })
+                    }
+                }
+            }
+            if (tools.childCount == 0) tools.addView(label("No matching tools.", 12f, muted, false))
+        }
+        render("")
+        search.addTextChangedListener(SimpleTextWatcher { render(it) })
+        val dashboard = card(content, "Dashboard", "The existing full Discord dashboard remains available.")
+        dashboard.addView(actionButton("Open dashboard in browser", false) { actions["browser"]?.invoke() }, matchWrap(dp(46)))
+        dashboard.addView(actionButton("Open floating dashboard", false) { actions["floating"]?.invoke() }, matchWrap(dp(46)).apply { topMargin = dp(7) })
+        content.addView(dashboard, matchWrap().apply { topMargin = dp(12) })
+        return scroll
+    }
+
+    private fun runTool(id: String) {
+        when (id) {
+            "update" -> actions["confirmUpdate"]?.invoke()
+            "app-update" -> actions["confirmAppUpdate"]?.invoke()
+            "pending" -> actions["pendingActions"]?.invoke()
+            "dashboard" -> actions["browser"]?.invoke()
+            "terminal" -> actions["terminal"]?.invoke()
+            "files" -> actions["files"]?.invoke()
+            "index" -> actions["indexFolder"]?.invoke()
+            "clipboard" -> actions["clipboard"]?.invoke()
+            "inbox" -> actions["inbox"]?.invoke()
+            "connect-alerts" -> actions["connectAlerts"]?.invoke()
+            "test-alerts" -> actions["testAlerts"]?.invoke()
+            "stop-alerts" -> actions["stopAlerts"]?.invoke()
+            else -> runOperation(id, true)
+        }
+    }
+
+    private fun devicesPage(): View {
+        val (scroll, content) = scrollPage()
+        val device = card(content, "Android Device", Build.MANUFACTURER + " " + Build.MODEL)
+        addStatusRow(device, "Android", Build.VERSION.RELEASE + " · API " + Build.VERSION.SDK_INT, text)
+        val connectivity = activity.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = connectivity.activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
+        val networkName = when {
+            network == null -> "Offline / unavailable"
+            network.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+            network.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile data"
+            network.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+            else -> "Connected"
+        }
+        addStatusRow(device, "Network", networkName, muted)
+        val battery = activity.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+        addStatusRow(device, "Battery", if (level >= 0 && scale > 0) (level * 100 / scale).toString() + "%" else "Unavailable", muted)
+        content.addView(device, matchWrap())
+        val termux = card(content, "Termux Integration", "The package and command permission are checked independently.")
+        val installed = activity.packageManager.getLaunchIntentForPackage("com.termux") != null
+        addStatusRow(termux, "Termux", if (installed) "Installed" else "Not detected", if (installed) success else warning)
+        addStatusRow(termux, "RUN_COMMAND", if (TermuxBridge.hasPermission(activity)) "Granted" else "Not granted", if (TermuxBridge.hasPermission(activity)) success else warning)
+        addStatusRow(termux, "Termux:API", if (activity.packageManager.getLaunchIntentForPackage("com.termux.api") != null) "Installed" else "Optional / not detected", muted)
+        addStatusRow(termux, "Termux:Boot", if (activity.packageManager.getLaunchIntentForPackage("com.termux.boot") != null) "Installed" else "Optional / not detected", muted)
+        termux.addView(actionButton("Termux setup guide", false) { actions["termuxHelp"]?.invoke() }, matchWrap(dp(44)))
+        termux.addView(actionButton("Open terminal", false) { actions["terminal"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
+        content.addView(termux, matchWrap())
+        val notifications = card(content, "Notifications", "Permission, listener access and active delivery are distinct.")
+        addStatusRow(notifications, "Post notifications", if (notificationPermissionGranted()) "Granted" else "Required", if (notificationPermissionGranted()) success else warning)
+        addStatusRow(notifications, "Notification listener", if (notificationListenerEnabled()) "Enabled" else "Optional / disabled", muted)
+        notifications.addView(actionButton("Connect alerts", true) { actions["connectAlerts"]?.invoke() }, matchWrap(dp(44)))
+        notifications.addView(actionButton("Test delivery", false) { actions["testAlerts"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
+        notifications.addView(actionButton("Stop alerts", false) { actions["stopAlerts"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
+        notifications.addView(actionButton("Notification access settings", false) { actions["notificationAccess"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
+        content.addView(notifications, matchWrap())
+        val androidTools = card(content, "Android Integrations", "Optional capabilities are never treated as mandatory.")
+        addStatusRow(androidTools, "Shizuku", if (activity.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api") != null) "Installed" else "Not detected", muted)
+        addStatusRow(androidTools, "Overlay permission", if (Settings.canDrawOverlays(activity)) "Granted" else "Not granted", if (Settings.canDrawOverlays(activity)) success else warning)
+        androidTools.addView(actionButton("Device and permission details", false) { actions["device"]?.invoke() }, matchWrap(dp(44)))
+        androidTools.addView(actionButton("Open overlay settings", false) {
+            activity.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + activity.packageName)))
+        }, matchWrap(dp(44)).apply { topMargin = dp(7) })
+        content.addView(androidTools, matchWrap())
+        val widget = card(content, "Widgets and Shortcuts", "Android home-screen and Quick Settings integrations.")
+        widget.addView(label("Use the Termux:Widget shortcut installer from Tools. Android widgets and the Quick Settings tile are managed by the launcher and system UI.", 12f, muted, false))
+        widget.addView(actionButton("Install / refresh shortcuts", false) { runOperation("shortcuts", true) }, matchWrap(dp(44)))
+        widget.addView(actionButton("Open notification inbox", false) { actions["inbox"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
+        content.addView(widget, matchWrap())
+        val services = card(content, "Services and Connections", "Unknown means no authoritative live check has completed.")
+        addStatusRow(services, "Aster bot", "Use Status to verify", muted)
+        addStatusRow(services, "Local dashboard", "127.0.0.1:8787 · not verified", muted)
+        addStatusRow(services, "Companion API", "127.0.0.1:8788 · credential required", muted)
+        services.addView(actionButton("Check Aster process", true) { runOperation("status", false) }, matchWrap(dp(44)))
+        services.addView(actionButton("Connect Companion API", false) { actions["connectApi"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
+        services.addView(actionButton("Review pending approvals", false) { actions["pendingActions"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
+        content.addView(services, matchWrap())
+        return scroll
+    }
+
+    private fun settingsPage(): View {
+        val (scroll, content) = scrollPage()
+        val appearance = card(content, "Appearance", "Keep Aster's existing minimal visual identity.")
+        appearance.addView(settingRow("Display density", prefDensity(), "Compact, comfortable or spacious") { chooseDensity() })
+        appearance.addView(divider())
+        appearance.addView(settingRow("Home screen", "Custom cards", "Choose which overview cards appear") { showHomeCustomiser() })
+        appearance.addView(divider())
+        appearance.addView(settingRow("Default opening tab", tabNames[prefs.getInt("default_tab", 0).coerceIn(0, 5)], "Choose where Aster opens") { chooseDefaultTab() })
+        content.addView(appearance, matchWrap())
+        val notifications = card(content, "Notifications", "Notification delivery preferences.")
+        notifications.addView(settingRow("Notification access", if (notificationListenerEnabled()) "Enabled" else "Optional", "Open Android notification-listener settings") { actions["notificationAccess"]?.invoke() })
+        notifications.addView(divider())
+        notifications.addView(settingRow("Send test alert", "Manual", "Create a local notification") { actions["sendAlert"]?.invoke() })
+        content.addView(notifications, matchWrap())
+        val privacy = card(content, "Privacy and Security", "Credentials remain in app-private storage.")
+        privacy.addView(settingRow("Companion API credential", "Stored securely", "Credential value is never displayed") { actions["connectApi"]?.invoke() })
+        privacy.addView(divider())
+        privacy.addView(settingRow("Rotate API credential", "Owner action", "Replaces the Companion-only credential") { actions["resetApi"]?.invoke() })
+        privacy.addView(divider())
+        privacy.addView(settingRow("Clipboard", "Foreground only", "Read clipboard only when explicitly opened") { actions["clipboard"]?.invoke() })
+        content.addView(privacy, matchWrap())
+        val app = card(content, "Application", "Aster Companion Android release.")
+        addStatusRow(app, "Companion version", "1.2.12", text)
+        addStatusRow(app, "Android API", Build.VERSION.SDK_INT.toString(), muted)
+        app.addView(actionButton("Check for Companion update", false) { actions["confirmAppUpdate"]?.invoke() }, matchWrap(dp(44)))
+        app.addView(actionButton("Open project dashboard", false) { actions["browser"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
+        content.addView(app, matchWrap())
+        val advanced = card(content, "Advanced", "Diagnostics and recovery.")
+        advanced.addView(settingRow("Run diagnostics", "Owner initiated", "Inspect Termux and Companion setup") { runOperation("doctor", true) })
+        advanced.addView(divider())
+        advanced.addView(settingRow("Restore default Home layout", "Reset layout only", "Does not delete Aster data or credentials") { confirmResetLayout() })
+        advanced.addView(divider())
+        advanced.addView(settingRow("Clear local activity history", "Local history only", "Does not erase security audit records") { confirmClearActivity() })
+        content.addView(advanced, matchWrap())
+        return scroll
+    }
+
+    private fun chooseDensity() {
+        val values = arrayOf("Compact", "Comfortable", "Spacious")
+        val current = values.indexOf(prefDensity()).coerceAtLeast(0)
+        AlertDialog.Builder(activity).setTitle("Display density")
+            .setSingleChoiceItems(values, current) { dialog, which ->
+                prefs.edit().putString("density", values[which]).apply()
+                dialog.dismiss()
+                densityScale = when (values[which]) { "Compact" -> 0.88f; "Spacious" -> 1.12f; else -> 1f }
+                showTab(5)
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun chooseDefaultTab() {
+        val values = tabNames.toTypedArray()
+        AlertDialog.Builder(activity).setTitle("Default opening tab")
+            .setSingleChoiceItems(values, prefs.getInt("default_tab", 0).coerceIn(0, 5)) { dialog, which ->
+                prefs.edit().putInt("default_tab", which).apply()
+                dialog.dismiss()
+                Toast.makeText(activity, "Default opening tab saved.", Toast.LENGTH_SHORT).show()
+                showTab(5)
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun showHomeCustomiser() {
+        val names = linkedMapOf(
+            "status" to "Aster Status (always visible)",
+            "quick" to "Quick Actions",
+            "activity" to "Recent Activity",
+            "notifications" to "Notifications",
+            "termux" to "Termux Status",
+            "tasks" to "Tasks",
+            "updates" to "Update Actions"
+        )
+        val selected = homeCards().toMutableSet()
+        val checks = names.map { (key, title) ->
+            CheckBox(activity).apply {
+                text = title
+                setTextColor(text)
+                textSize = 14f
+                isChecked = selected.contains(key) || key == "status"
+                isEnabled = key != "status"
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+            }
+        }
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            checks.forEach { addView(it) }
+        }
+        AlertDialog.Builder(activity).setTitle("Customise Home")
+            .setMessage("Choose the cards shown on your Home screen. Aster Status remains available.")
+            .setView(box)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Restore defaults") { _, _ ->
+                prefs.edit().putStringSet("home_cards", setOf("status", "quick", "activity", "notifications", "termux")).apply()
+                showTab(0)
+            }
+            .setPositiveButton("Save") { _, _ ->
+                val enabled = names.keys.filterIndexed { index, key -> checks[index].isChecked || key == "status" }.toSet()
+                prefs.edit().putStringSet("home_cards", enabled).apply()
+                showTab(0)
+                Toast.makeText(activity, "Home layout saved.", Toast.LENGTH_SHORT).show()
+            }.show()
+    }
+
+    private fun homeCards(): Set<String> =
+        prefs.getStringSet("home_cards", setOf("status", "quick", "activity", "notifications", "termux"))?.toSet()
+            ?: setOf("status", "quick", "activity", "notifications", "termux")
+
+    private fun confirmResetLayout() {
+        AlertDialog.Builder(activity).setTitle("Restore default layout?")
+            .setMessage("This resets Home cards, quick actions, display density and the default opening tab. It does not delete Aster data, credentials or history.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Restore") { _, _ ->
+                prefs.edit().remove("home_cards").remove("quick_actions").remove("density").putInt("default_tab", 0).apply()
+                showTab(5)
+                Toast.makeText(activity, "Default layout restored.", Toast.LENGTH_SHORT).show()
+            }.show()
+    }
+
+    private fun confirmClearActivity() {
+        AlertDialog.Builder(activity).setTitle("Clear local activity?")
+            .setMessage("This clears only the Companion's local operation history. It does not delete Aster logs, tasks, Memory or security audit records.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Clear history") { _, _ ->
+                prefs.edit().remove("activity").apply()
+                showTab(2)
+                Toast.makeText(activity, "Local activity history cleared.", Toast.LENGTH_SHORT).show()
+            }.show()
+    }
+
+    private fun openGlobalSearch() {
+        val input = EditText(activity).apply {
+            hint = "Search commands and activity"
+            setHintTextColor(muted)
+            setTextColor(text)
+        }
+        AlertDialog.Builder(activity).setTitle("Search Aster")
+            .setView(input)
+            .setNegativeButton("Close", null)
+            .setPositiveButton("Search") { _, _ ->
+                val query = input.text.toString().trim()
+                if (query.isNotEmpty()) {
+                    showTab(3)
+                    Toast.makeText(activity, "Search for: " + query, Toast.LENGTH_SHORT).show()
+                }
+            }.show()
+    }
+
+    private fun showAppMenu() {
+        val options = arrayOf("Refresh current page", "Customise Home", "Open dashboard", "Device details")
+        AlertDialog.Builder(activity).setItems(options) { _, which ->
+            when (which) {
+                0 -> showTab(selectedTab)
+                1 -> showHomeCustomiser()
+                2 -> actions["browser"]?.invoke()
+                3 -> actions["device"]?.invoke()
+            }
+        }.show()
+    }
+
+    private fun runToolWithFeedback(operation: String) {
+        statusView.text = "Submitting " + operation + " to Termux…"
+        runOperation(operation, true)
+    }
+
+    private fun section(title: String): View = label(title.uppercase(), 10f, accent, true).apply {
+        letterSpacing = 0.1f
+        setPadding(dp(3), dp(12), dp(3), dp(8))
+    }
+
+    private fun card(parent: LinearLayout, title: String, subtitle: String? = null): LinearLayout {
+        val panel = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = rounded(surface, Color.rgb(48, 69, 84), 17)
+        }
+        panel.addView(label(title, 15f, text, true))
+        if (!subtitle.isNullOrBlank()) {
+            panel.addView(label(subtitle, 10f, muted, false).apply { setPadding(0, dp(3), 0, dp(7)) })
+        }
+        return panel
+    }
+
+    private fun settingRow(title: String, value: String, detail: String, click: () -> Unit): View {
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(10), 0, dp(10))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { click() }
+        }
+        val top = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
+        top.addView(label(title, 13f, text, true), LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(label(value, 11f, accent, true))
+        row.addView(top)
+        row.addView(label(detail, 10f, muted, false))
+        return row
+    }
+
+    private fun actionButton(title: String, primary: Boolean = false, click: () -> Unit): Button =
+        Button(activity).apply {
+            text = title
+            textSize = 12f
+            isAllCaps = false
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(if (primary) Color.rgb(12, 30, 39) else text)
+            backgroundTintList = null
+            background = rounded(if (primary) accent else surfaceAlt, if (primary) accent else Color.rgb(66, 91, 108), 12)
+            stateListAnimator = null
+            minHeight = dp(46)
+            minimumHeight = dp(46)
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+            setOnClickListener {
+                isEnabled = false
+                alpha = 0.72f
+                try {
+                    click()
+                } finally {
+                    postDelayed({
+                        isEnabled = true
+                        alpha = 1f
+                    }, 500)
+                }
+            }
+        }
+
+    private fun smallAction(mark: String, description: String, click: () -> Unit): View =
+        TextView(activity).apply {
+            text = mark
+            textSize = 23f
+            gravity = Gravity.CENTER
+            setTextColor(muted)
+            contentDescription = description
+            minWidth = dp(42)
+            minHeight = dp(44)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { click() }
+        }
+
+    private fun label(value: String, size: Float, color: Int, bold: Boolean): TextView =
+        TextView(activity).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, dp(2), 0, dp(2))
+        }
+
+    private fun rounded(fill: Int, stroke: Int, radius: Int): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = dp(radius).toFloat()
+            if (stroke != Color.TRANSPARENT) setStroke(dp(1), stroke)
+        }
+
+    private fun divider(): View = View(activity).apply {
+        setBackgroundColor(Color.rgb(52, 70, 86))
+        layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply {
+            topMargin = dp(4)
+            bottomMargin = dp(4)
+        }
+    }
+
+    private fun matchWrap(height: Int = -2): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(-1, height).apply { bottomMargin = dp(10) }
+
+    private fun copyText(value: String) {
+        val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Aster activity", value))
+        Toast.makeText(activity, "Copied to clipboard.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun readActivity(): List<JSONObject> {
+        val raw = prefs.getString("activity", "[]") ?: "[]"
+        return try {
+            val array = JSONArray(raw)
+            (0 until array.length()).map { array.getJSONObject(it) }.reversed()
+        } catch (_: Exception) { emptyList() }
+    }
+
+    companion object {
+        fun recordActivity(context: Context, operation: String, succeeded: Boolean, details: String) {
+            val prefs = context.getSharedPreferences("aster_companion_ui", Context.MODE_PRIVATE)
+            val array = try { JSONArray(prefs.getString("activity", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+            val entry = JSONObject()
+                .put("title", operation.replaceFirstChar { it.uppercase() })
+                .put("success", succeeded)
+                .put("result", if (succeeded) "Succeeded" else "Failed")
+                .put("details", details.take(1800))
+                .put("time", java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date()))
+            val next = JSONArray()
+            next.put(entry)
+            for (i in 0 until minOf(array.length(), 99)) next.put(array.getJSONObject(i))
+            prefs.edit().putString("activity", next.toString()).apply()
+        }
+    }
+}
+
+private class SimpleTextWatcher(private val changed: (String) -> Unit) : android.text.TextWatcher {
+    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { changed(s?.toString().orEmpty()) }
+    override fun afterTextChanged(s: android.text.Editable?) {}
+}
