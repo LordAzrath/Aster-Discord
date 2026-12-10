@@ -105,8 +105,6 @@ Implemented on the release branch:
 
 Existing foundations confirmed during inspection (not counted as new implementation in this slice): SQLite FTS keyword retrieval with deterministic ranking, confidence/provenance fields, revision history, relationship links, context assembly with scope boundaries, owner-reviewed duplicate/merge proposals, durable task checkpoints and explicit resume safeguards. These foundations will be extended where needed rather than duplicated.
 
-Remaining scope: all other accepted capabilities, integration into user-facing command/API/Companion surfaces, broader integration tests and Android/Windows validation. The maintenance service is implemented but is not yet wired into the dashboard or commands.
-
 ### Slice 2 — task dependencies and priority queue
 
 - Task steps can declare prerequisite step IDs; unknown, self-referential and cyclic dependencies are rejected.
@@ -116,18 +114,16 @@ Remaining scope: all other accepted capabilities, integration into user-facing c
 - Added tests for dependency-cycle rejection, execution gating, unblocking, priority ordering and bounds.
 - This slice changes the existing task journal format additively; no schema version bump or external dependency is required.
 
-## Status
-
 ### Slice 3 — idea development and relationships
 
-- Ideas now have a 1–5 priority, preserve the existing New / Developing / Parked / Implemented / Discarded / Archived lifecycle, and sort by priority before recency.
+- Ideas now have a 1–5 priority, support New / Developing / Planned / In Progress / Completed / Archived stages, retain legacy Parked / Implemented / Discarded values for compatibility, and sort by priority before recency.
 - Ideas can be linked in both directions. Links must resolve to existing idea files, self-links are rejected, and each idea is capped at 20 related ideas.
 - Older idea files without the new metadata remain readable with safe defaults (priority 3, no related ideas).
 - Added tests for linking, sorting, lifecycle updates, validation and legacy compatibility.
 
 ### Slice 4 — reusable task templates and bounded retries
 
-- Added three reusable read-only templates: release validation, memory maintenance review and Discord server audit.
+- Added three reusable read-only, versioned templates: release validation, memory maintenance review and Discord server audit.
 - Template task plans include dependencies and replay-safety metadata; callers can customise title, goal and priority but cannot replace the template's steps or safety declarations.
 - Agent runtime now exposes template listing/creation and controlled retry delegation without enabling AI or making provider calls.
 - Failed steps can be retried only with explicit owner approval, a replay-safe declaration and an idempotency key. Retries are bounded (maximum five attempts); interrupted tasks still require the separate conservative recovery process and are never automatically replayed.
