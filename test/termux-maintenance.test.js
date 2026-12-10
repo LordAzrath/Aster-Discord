@@ -54,7 +54,7 @@ test('every registered command has at least three true synonyms and unique alias
       aliases.set(key, entry.command);
     }
   }
-  assert.equal(commandMap.commands.length, 31);
+  assert.equal(commandMap.commands.length, 32);
 });
 
 test('every canonical command has a concrete dispatcher handler', () => {
@@ -67,7 +67,7 @@ test('every canonical command has a concrete dispatcher handler', () => {
     'aster-service.sh', 'aster-doctor.sh', 'aster-health.sh', 'aster-maintenance.sh',
     'install-termux-shortcuts.sh', 'setup-android-signing.sh',
     'configure-termux-companion.sh', 'setup-termux-boot.sh',
-    'test-native-notifications.sh', 'aster-memory.js'
+    'test-native-notifications.sh', 'aster-memory.js', 'aster-publicity.sh'
   ]) {
     assert.ok(fs.existsSync(path.join(root, 'scripts', script)), 'missing command target: ' + script);
   }
@@ -393,4 +393,17 @@ test('Aster 1.2.7 release metadata stays aligned across Node and Android', () =>
   assert.equal(packageInfo.version, '1.2.7');
   assert.match(gradle, /versionCode = 40/);
   assert.match(gradle, /versionName = "1.2.7"/);
+});
+
+
+test('Publicity is a read-only repository exposure audit with secret-safe reporting', () => {
+  const audit = fs.readFileSync(path.join(root, 'scripts/aster-publicity.sh'), 'utf8');
+  assert.match(audit, /read-only/i);
+  assert.match(audit, /gitleaks git/);
+  assert.match(audit, /--redact/);
+  assert.match(audit, /gh secret list/);
+  assert.match(audit, /actions\/artifacts/);
+  assert.match(audit, /No credentials are printed/);
+  assert.match(audit, /Do NOT change repository visibility/);
+  assert.match(fs.readFileSync(path.join(root, 'scripts/aster-command.js'), 'utf8'), /case 'publicity':[\s\S]*?aster-publicity\.sh/);
 });
