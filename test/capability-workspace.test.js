@@ -91,3 +91,39 @@ test('free provider capability profiles are metadata-only and tool results are r
   assert.equal(workspace.listToolResults(OWNER)[0].id, reference.id);
   assert.throws(() => workspace.listToolResults(OTHER), /authenticated configured owner/);
 });
+
+
+test('server role presets and welcome profiles remain inert configuration templates', t => {
+  const { workspace } = fixture(t);
+  const role = workspace.createRolePreset({ guildId: GUILD, name: 'New member baseline', roleIds: ['42345678901234567'], note: 'Review hierarchy before applying.' }, OWNER);
+  assert.equal(role.mode, 'proposal-template-only');
+  assert.match(role.warning, /does not assign roles/);
+  const welcome = workspace.setWelcomeProfile({ guildId: GUILD, channelId: '52345678901234567', message: 'Welcome to the server.' }, OWNER);
+  assert.equal(welcome.active, false);
+  assert.equal(welcome.status, 'draft');
+  assert.match(welcome.note, /No automatic welcome message/);
+  assert.throws(() => workspace.setWelcomeProfile({ guildId: GUILD, channelId: 'bad', message: 'Hello' }, OWNER), /valid channel ID/);
+});
+
+test('server configuration snapshots are bounded and explicitly non-restorable', t => {
+  const { workspace } = fixture(t);
+  const saved = workspace.saveConfigSnapshot(GUILD, {
+    reason: 'before-layout-change',
+    guild: { id: GUILD, name: 'Test server' },
+    counts: { channels: 2, roles: 3 },
+    channels: [{ id: '42345678901234567', name: 'general' }],
+    roles: [{ id: '52345678901234567', name: 'Member' }]
+  }, OWNER);
+  assert.equal(saved.restorable, false);
+  assert.equal(workspace.listConfigSnapshots(GUILD, OWNER)[0].id, saved.id);
+  assert.throws(() => workspace.saveConfigSnapshot(GUILD, { channels: ['x'.repeat(61000)] }, OWNER), /60 KB/);
+});
+
+test('activity summaries report captured-history coverage and remain owner-only', t => {
+  const { workspace } = fixture(t);
+  const channel = workspace.getChannelActivity(GUILD, '42345678901234567', OWNER);
+  const member = workspace.getMemberActivity(GUILD, OTHER, OWNER);
+  assert.match(channel.coverage, /Captured message history only/);
+  assert.match(member.coverage, /not a complete live member activity report/);
+  assert.throws(() => workspace.getMemberActivity(GUILD, OTHER, OTHER), /authenticated configured owner/);
+});
