@@ -100,7 +100,6 @@ function createConvenienceKit({ ownerUserIds = [], storage = null, now = () => n
     const value = cleanCommand(command);
     const entry = { command: value, status: String(status).slice(0, 30), source: String(source).slice(0, 30), at: now().toISOString() };
     state = { ...state, history: [...state.history, entry].slice(-limit) };
-    if (storage) storage.setSetting('convenience-kit', state, 'system');
     return { ...entry };
   }
   function listHistory({ limit: requested = 20 } = {}) {
