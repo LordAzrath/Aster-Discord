@@ -188,6 +188,9 @@ const openApiDocument = {
         parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
         responses: { '200': ok('Guild stickers') } }
     },
+    '/api/v1/guilds/{guildId}/channels/{channelId}/permission-preview': {
+      get: { tags: ['Discord'], summary: 'Preview whether Aster currently has one supported channel permission', description: 'Read-only snapshot only. The permission is rechecked immediately before any write action.', 'x-required-scope': 'read', parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'channelId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'action', in: 'query', required: true, schema: { type: 'string', enum: ['view','send','react','manageMessages','createThreads','manageChannels'] } }], responses: { '200': ok('Current effective permission preview'), '404': ok('Guild or channel is not allowlisted', { '$ref': '#/components/schemas/Error' }) } }
+    },
     '/api/v1/guilds/{guildId}/channels/{channelId}': {
       get: { tags: ['Discord'], summary: 'Get visible channel details and effective bot permissions', 'x-required-scope': 'read',
         parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'channelId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
