@@ -26,8 +26,8 @@ function loadAccessFile(filePath = path.join(__dirname, '..', 'data', 'access-co
     throw new Error('Aster access-control settings must be a JSON object. Environment access lists were not used.');
   }
   return {
-    authorisedUserIds: Array.isArray(value.authorisedUserIds) ? value.authorisedUserIds.filter((id) => /^\\d{17,20}$/.test(String(id))) : null,
-    allowedGuildIds: Array.isArray(value.allowedGuildIds) ? value.allowedGuildIds.filter((id) => /^\\d{17,20}$/.test(String(id))) : null
+    authorisedUserIds: Array.isArray(value.authorisedUserIds) ? value.authorisedUserIds.filter((id) => /^\d{17,20}$/.test(String(id))) : null,
+    allowedGuildIds: Array.isArray(value.allowedGuildIds) ? value.allowedGuildIds.filter((id) => /^\d{17,20}$/.test(String(id))) : null
   };
 }
 
