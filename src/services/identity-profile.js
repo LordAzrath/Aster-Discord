@@ -16,7 +16,7 @@ const SNOWFLAKE = /^\d{17,20}$/;
 function cleanProfile(profile) {
   if (!profile || typeof profile !== 'object' || Array.isArray(profile)) throw new Error('A server profile object is required.');
   const clean = {};
-  for (const key of ['style', 'purpose']) {
+  for (const key of ['style', 'purpose', 'displayName', 'language', 'timezone', 'responseLength']) {
     if (profile[key] !== undefined) {
       if (typeof profile[key] !== 'string') throw new Error('Server profile fields must be text.');
       clean[key] = profile[key].trim().replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, 500);
@@ -30,22 +30,84 @@ function createIdentityProfile({ ownerUserIds = [], creatorUserIds = [], serverP
   const creators = new Set((creatorUserIds.length ? creatorUserIds : ownerUserIds).map(String));
   const profiles = new Map(Object.entries(serverProfiles).filter(([id, value]) => SNOWFLAKE.test(id) && value && typeof value === 'object').map(([id, value]) => [id, cleanProfile(value)]));
   let mode = 'balanced';
+  let preferences = { displayName: 'Aster', pronunciations: {}, vocabulary: [], responseLength: 'normal', language: 'en', timezone: 'UTC', dateFormat: 'ISO', interaction: { replies: true, reactions: true, notifications: true, mentions: true } };
+  let history = [];
 
   if (storage) {
     if (typeof storage.getSetting !== 'function' || typeof storage.setSetting !== 'function') throw new TypeError('Identity storage must provide getSetting() and setSetting().');
     const saved = storage.getSetting('identity-profile');
     if (saved != null) {
-      if (!saved || saved.version !== 2 || !Object.hasOwn(MODES, saved.mode) || !saved.serverProfiles || typeof saved.serverProfiles !== 'object' || Array.isArray(saved.serverProfiles)) {
+      if (!saved || ![2, 3].includes(saved.version) || !Object.hasOwn(MODES, saved.mode) || !saved.serverProfiles || typeof saved.serverProfiles !== 'object' || Array.isArray(saved.serverProfiles)) {
         throw new Error('Stored identity settings have an unsupported structure.');
       }
       mode = saved.mode;
       for (const [id, profile] of Object.entries(saved.serverProfiles)) if (SNOWFLAKE.test(id)) profiles.set(id, cleanProfile(profile));
+      if (saved.version === 3) {
+        preferences = cleanPreferences(saved.preferences || preferences);
+        history = Array.isArray(saved.history) ? saved.history.slice(-50) : [];
+      }
     }
   }
 
-  function persist(nextMode, nextProfiles, actorId) {
+  function cleanPreferences(input = {}) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Identity preferences must be an object.');
+    const result = { ...preferences };
+    if (Object.hasOwn(input, 'displayName')) {
+      const value = String(input.displayName || '').trim().replace(/[\\u0000-\\u001f]/g, '').slice(0, 40);
+      if (!value) throw new Error('Aster display name cannot be empty.');
+      result.displayName = value;
+    }
+    if (Object.hasOwn(input, 'responseLength')) {
+      if (!['short', 'normal', 'detailed'].includes(input.responseLength)) throw new Error('Response length must be short, normal or detailed.');
+      result.responseLength = input.responseLength;
+    }
+    if (Object.hasOwn(input, 'language')) {
+      const value = String(input.language || '').trim();
+      try { if (!/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(value)) throw new Error(); new Intl.Locale(value); }
+      catch { throw new Error('Language must be a valid BCP-47 language tag.'); }
+      result.language = value;
+    }
+    if (Object.hasOwn(input, 'timezone')) {
+      const value = String(input.timezone || '').trim();
+      try { new Intl.DateTimeFormat('en', { timeZone: value }); }
+      catch { throw new Error('Timezone must be a recognised IANA timezone.'); }
+      result.timezone = value;
+    }
+    if (Object.hasOwn(input, 'dateFormat')) {
+      if (!['ISO', 'DMY', 'MDY', 'locale'].includes(input.dateFormat)) throw new Error('Date format must be ISO, DMY, MDY or locale.');
+      result.dateFormat = input.dateFormat;
+    }
+    if (Object.hasOwn(input, 'pronunciations')) {
+      if (!input.pronunciations || typeof input.pronunciations !== 'object' || Array.isArray(input.pronunciations) || Object.keys(input.pronunciations).length > 100) throw new Error('Pronunciation dictionary must contain at most 100 entries.');
+      result.pronunciations = Object.fromEntries(Object.entries(input.pronunciations).map(([word, pronunciation]) => {
+        const key = String(word).trim().replace(/[\\u0000-\\u001f]/g, '').slice(0, 80);
+        const value = String(pronunciation || '').trim().replace(/[\\u0000-\\u001f]/g, '').slice(0, 120);
+        if (!key || !value) throw new Error('Pronunciation entries require a word and pronunciation.');
+        return [key, value];
+      }));
+    }
+    if (Object.hasOwn(input, 'vocabulary')) {
+      if (!Array.isArray(input.vocabulary) || input.vocabulary.length > 100) throw new Error('Vocabulary preferences must contain at most 100 entries.');
+      result.vocabulary = input.vocabulary.map(item => {
+        const from = String(item?.from || '').trim().slice(0, 80), to = String(item?.to || '').trim().slice(0, 80);
+        if (!from || !to) throw new Error('Vocabulary entries require both from and to values.');
+        return { from, to };
+      });
+    }
+    if (Object.hasOwn(input, 'interaction')) {
+      if (!input.interaction || typeof input.interaction !== 'object' || Array.isArray(input.interaction)) throw new Error('Interaction preferences must be an object.');
+      result.interaction = { ...result.interaction };
+      for (const key of ['replies', 'reactions', 'notifications', 'mentions']) if (Object.hasOwn(input.interaction, key)) {
+        if (typeof input.interaction[key] !== 'boolean') throw new Error('Interaction preference values must be boolean.');
+        result.interaction[key] = input.interaction[key];
+      }
+    }
+    return result;
+  }
+
+  function persist(nextMode, nextProfiles, nextPreferences, nextHistory, actorId) {
     if (!storage) return;
-    storage.setSetting('identity-profile', { version: 2, mode: nextMode, serverProfiles: Object.fromEntries(nextProfiles) }, actorId);
+    storage.setSetting('identity-profile', { version: 3, mode: nextMode, serverProfiles: Object.fromEntries(nextProfiles), preferences: nextPreferences, history: nextHistory.slice(-50) }, actorId);
   }
   function requireOwner(actorId) {
     if (!actorId || !owners.has(String(actorId))) throw new Error('Changing Aster activity mode requires an authenticated owner.');
@@ -56,7 +118,7 @@ function createIdentityProfile({ ownerUserIds = [], creatorUserIds = [], serverP
   function setMode(nextMode, { actorId } = {}) {
     requireOwner(actorId);
     if (!Object.hasOwn(MODES, nextMode)) throw new Error('Unknown Aster activity mode.');
-    persist(nextMode, profiles, actorId);
+    persist(nextMode, profiles, preferences, history, actorId);
     mode = nextMode;
     return getStatus();
   }
@@ -87,7 +149,7 @@ function createIdentityProfile({ ownerUserIds = [], creatorUserIds = [], serverP
     const clean = cleanProfile(profile);
     const next = new Map(profiles);
     next.set(id, clean);
-    persist(mode, next, actorId);
+    persist(mode, next, preferences, history, actorId);
     profiles.set(id, clean);
     return { guildId: id, updated: true, profile: { ...clean } };
   }
@@ -103,11 +165,27 @@ function createIdentityProfile({ ownerUserIds = [], creatorUserIds = [], serverP
     if (!SNOWFLAKE.test(id)) throw new Error('A valid server ID is required.');
     const next = new Map(profiles);
     const existed = next.delete(id);
-    persist(mode, next, actorId);
+    persist(mode, next, preferences, history, actorId);
     profiles.delete(id);
     return { guildId: id, cleared: existed };
   }
-  return Object.freeze({ buildInstructions, setMode, getStatus, setServerProfile, getServerProfile, clearServerProfile });
+  function getPreferences() { return JSON.parse(JSON.stringify(preferences)); }
+  function setPreferences(patch, { actorId } = {}) {
+    requireOwner(actorId);
+    const next = cleanPreferences({ ...preferences, ...patch, interaction: { ...preferences.interaction, ...(patch.interaction || {}) } });
+    const changedAt = new Date().toISOString();
+    const changedKeys = Object.keys(patch || {}).filter(key => JSON.stringify(preferences[key]) !== JSON.stringify(next[key]));
+    if (!changedKeys.length) return { updated: false, preferences: getPreferences() };
+    const nextHistory = [...history, { changedAt, changedKeys, before: Object.fromEntries(changedKeys.map(key => [key, preferences[key]])), after: Object.fromEntries(changedKeys.map(key => [key, next[key]])), actorId: String(actorId) }].slice(-50);
+    persist(mode, profiles, next, nextHistory, actorId);
+    preferences = next; history = nextHistory;
+    return { updated: true, preferences: getPreferences() };
+  }
+  function getHistory(limit = 20, { actorId } = {}) {
+    requireOwner(actorId);
+    return history.slice(-Math.max(1, Math.min(50, Number(limit) || 20))).reverse().map(item => ({ ...item }));
+  }
+  return Object.freeze({ buildInstructions, setMode, getStatus, getPreferences, setPreferences, getHistory, setServerProfile, getServerProfile, clearServerProfile });
 }
 
 module.exports = { createIdentityProfile, MODES, TASK_GUIDANCE };
