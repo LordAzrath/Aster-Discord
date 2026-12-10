@@ -52,6 +52,9 @@ class CompanionUi(
     private val tabMarks = listOf("⌂", "✦", "◷", "⌘", "▣", "⚙")
     private var selectedTab = 0
     private var pendingToolSearch = ""
+    private var activitySearchQuery = ""
+    private var activityOutcomeFilter = "all"
+    private var activityCategoryFilter = "all"
     private var densityScale = 1f
     private val scrollPositions = mutableMapOf<Int, Int>()
     private var activeScrollView: ScrollView? = null
@@ -486,9 +489,6 @@ class CompanionUi(
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val listCard = card(content, "Operation History", "Newest entries first.")
         listCard.addView(list)
-        var outcomeFilter = "all"
-        var categoryFilter = "all"
-
         fun categoryOf(item: JSONObject): String {
             val stored = item.optString("category")
             if (stored.isNotBlank()) return stored
@@ -507,13 +507,13 @@ class CompanionUi(
             val query = filter.trim()
             val filtered = entries.filter { item ->
                 val succeeded = item.optBoolean("success")
-                val outcomeMatches = when (outcomeFilter) {
+                val outcomeMatches = when (activityOutcomeFilter) {
                     "success" -> succeeded
                     "failed" -> !succeeded
                     else -> true
                 }
                 val category = categoryOf(item)
-                val categoryMatches = categoryFilter == "all" || category.equals(categoryFilter, true)
+                val categoryMatches = activityCategoryFilter == "all" || category.equals(activityCategoryFilter, true)
                 val searchable = listOf(
                     item.optString("title"),
                     item.optString("details"),
@@ -559,12 +559,12 @@ class CompanionUi(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val outcomeButton = actionButton("Outcome: All", false) {
+        val outcomeButton = actionButton(when (activityOutcomeFilter) { "success" -> "Outcome: Succeeded"; "failed" -> "Outcome: Failed"; else -> "Outcome: All" }, false) {
             val labels = arrayOf("All outcomes", "Succeeded", "Failed")
             AlertDialog.Builder(activity).setTitle("Filter by outcome")
                 .setItems(labels) { _, which ->
-                    outcomeFilter = when (which) { 1 -> "success"; 2 -> "failed"; else -> "all" }
-                    (filterRow.getChildAt(0) as? Button)?.text = when (outcomeFilter) {
+                    activityOutcomeFilter = when (which) { 1 -> "success"; 2 -> "failed"; else -> "all" }
+                    (filterRow.getChildAt(0) as? Button)?.text = when (activityOutcomeFilter) {
                         "success" -> "Outcome: Succeeded"
                         "failed" -> "Outcome: Failed"
                         else -> "Outcome: All"
@@ -573,20 +573,24 @@ class CompanionUi(
                 }.show()
         }
         filterRow.addView(outcomeButton, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(5) })
-        val categoryButton = actionButton("Type: All", false) {
+        val categoryButton = actionButton(if (activityCategoryFilter == "all") "Type: All" else "Type: " + activityCategoryFilter, false) {
             val labels = arrayOf("All types", "Commands", "Services", "Updates", "Notifications", "Connections")
             AlertDialog.Builder(activity).setTitle("Filter by type")
                 .setItems(labels) { _, which ->
-                    categoryFilter = if (which == 0) "all" else labels[which]
-                    (filterRow.getChildAt(1) as? Button)?.text = if (categoryFilter == "all") "Type: All" else "Type: " + categoryFilter
+                    activityCategoryFilter = if (which == 0) "all" else labels[which]
+                    (filterRow.getChildAt(1) as? Button)?.text = if (activityCategoryFilter == "all") "Type: All" else "Type: " + activityCategoryFilter
                     render(search.text.toString())
                 }.show()
         }
         filterRow.addView(categoryButton, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(5) })
         content.addView(filterRow, matchWrap(dp(46)).apply { bottomMargin = dp(8) })
         content.addView(listCard, matchWrap())
-        render("")
-        search.addTextChangedListener(SimpleTextWatcher { render(it) })
+        search.setText(activitySearchQuery)
+        render(activitySearchQuery)
+        search.addTextChangedListener(SimpleTextWatcher {
+            activitySearchQuery = it
+            render(it)
+        })
         content.addView(actionButton("Open notification inbox", false) { actions["inbox"]?.invoke() }, matchWrap(dp(48)))
         content.addView(actionButton("Clear queued commands", false) { actions["cancelQueue"]?.invoke() }, matchWrap(dp(48)))
         content.addView(actionButton("Refresh history", false) { showTab(2) }, matchWrap(dp(48)))
@@ -662,7 +666,10 @@ class CompanionUi(
         pendingToolSearch = ""
         if (initialQuery.isNotBlank()) search.setText(initialQuery)
         render(initialQuery)
-        search.addTextChangedListener(SimpleTextWatcher { render(it) })
+        search.addTextChangedListener(SimpleTextWatcher {
+            pendingToolSearch = it
+            render(it)
+        })
         val dashboard = card(content, "Dashboard", "The existing full Discord dashboard remains available.")
         dashboard.addView(actionButton("Open dashboard in browser", false) { actions["browser"]?.invoke() }, matchWrap(dp(48)))
         dashboard.addView(actionButton("Open floating dashboard", false) { actions["floating"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
