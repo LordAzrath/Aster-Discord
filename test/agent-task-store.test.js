@@ -29,8 +29,8 @@ test('task journal persists task lifecycle, bounded steps and checkpoints', t =>
   assert.equal(store.getStatus().active, 1);
   store.close();
   const reopened = createAgentTaskStore({ root });
-  t.after(() => reopened.close());
   assert.equal(reopened.getTask(task.id).steps[0].checkpoint.summary, 'Repository inspection completed.');
+  reopened.close();
   assert.equal(fs.statSync(path.join(root, 'Tasks', 'tasks.json')).isFile(), true);
   assert.equal(fs.statSync(path.join(root, 'Tasks')).isDirectory(), true);
 });
@@ -49,6 +49,7 @@ test('running tasks are marked interrupted on restart and never replay automatic
   assert.equal(recovered.recovery.status, 'review-required');
   assert.throws(() => reopened.resume(task.id), /explicit owner approval/);
   assert.throws(() => reopened.resume(task.id, { approved: true }), /uncertain step/);
+  reopened.close();
 });
 
 test('explicitly approved recovery only requeues replay-safe idempotent steps', t => {
@@ -60,6 +61,7 @@ test('explicitly approved recovery only requeues replay-safe idempotent steps', 
   const reopened = createAgentTaskStore({ root });
   t.after(() => reopened.close());
   assert.equal(reopened.resume(task.id, { approved: true }).status, 'queued');
+  reopened.close();
 });
 
 test('idempotency keys prevent duplicate task creation and reject conflicting reuse', t => {
