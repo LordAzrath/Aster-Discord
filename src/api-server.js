@@ -583,11 +583,11 @@ function startApiServer({
         if (!ownerCompanion) return send(res, 403, { error: 'Convenience settings require an authenticated owner in Aster Companion.' });
         if (!convenienceKit) return send(res, 503, { error: 'Convenience services are unavailable.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/convenience/aliases') {
-          return send(res, 200, { aliases: convenienceKit.listAliases(), execution: 'Aliases are stored settings; command-router invocation is not yet enabled.' });
+          return send(res, 200, { aliases: convenienceKit.listAliases(), execution: 'Aliases can be invoked in the local terminal through the ordinary command dispatcher; Companion UI controls are not yet connected.' });
         }
         if (req.method === 'POST' && url.pathname === '/api/v1/convenience/aliases') {
           const body = await readBody(req);
-          return send(res, 201, { alias: convenienceKit.addAlias(body.name, body.command, identityOwnerId), execution: 'stored-only' });
+          return send(res, 201, { alias: convenienceKit.addAlias(body.name, body.command, identityOwnerId), execution: 'stored-and-available-in-local-terminal' });
         }
         const aliasMatch = url.pathname.match(/^\/api\/v1\/convenience\/aliases\/([a-zA-Z0-9_.% -]{1,120})$/);
         if (req.method === 'DELETE' && aliasMatch) {
