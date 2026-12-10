@@ -196,12 +196,19 @@ class MainActivity : Activity() {
         dispatchControl(operation, showOutput)
     }
 
-    private fun dispatchControl(operation: String, showOutput: Boolean) {
+    private fun dispatchControl(operation: String, showOutput: Boolean, waitStartedAt: Long = System.currentTimeMillis()) {
         val requestId = TermuxBridge.run(this, operation)
         if (requestId == null) {
             if (TermuxBridge.isCommandBusy(this)) {
-                status.text = "Another Termux command is still running."
-                Toast.makeText(this, "Another Termux operation is still running. Try again shortly.", Toast.LENGTH_LONG).show()
+                if (System.currentTimeMillis() - waitStartedAt >= 600000L) {
+                    status.text = "Timed out waiting for another Termux operation."
+                    CompanionUi.recordActivity(this, operation, false, "Timed out waiting for the shared Termux command slot.")
+                    finishCurrentCommand(false)
+                    return
+                }
+                status.text = "Waiting for another Termux operation to finish…"
+                handler.postDelayed({ dispatchControl(operation, showOutput, waitStartedAt) }, 500)
+                return
             } else {
                 status.text = "Termux rejected the command request."
                 CompanionUi.recordActivity(this, operation, false, "Termux rejected the RUN_COMMAND request.")
@@ -625,7 +632,11 @@ class MainActivity : Activity() {
                 }
                 val requestId = TermuxBridge.runShellCommand(this, text)
                 if (requestId == null) {
-                    output.text = "Termux rejected the command. Check RUN_COMMAND permission, allow-external-apps=true and that Termux is version 0.109 or newer."
+                    output.text = if (TermuxBridge.isCommandBusy(this@MainActivity)) {
+                        "Another Termux command is currently running. Wait for it to finish, then retry."
+                    } else {
+                        "Termux rejected the command. Check RUN_COMMAND permission, allow-external-apps=true and that Termux is version 0.109 or newer."
+                    }
                     return@setOnClickListener
                 }
                 output.text = "Running…"
