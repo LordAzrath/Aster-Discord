@@ -787,7 +787,7 @@ class CompanionUi(
 
     private fun showHomeCustomiser() {
         val names = linkedMapOf(
-            "status" to "Aster Status (always visible)",
+            "status" to "Aster Status",
             "quick" to "Quick Actions",
             "activity" to "Recent Activity",
             "notifications" to "Notifications",
@@ -795,40 +795,135 @@ class CompanionUi(
             "tasks" to "Tasks",
             "updates" to "Update Actions"
         )
+        val defaults = listOf("status", "quick", "activity", "notifications", "termux", "tasks", "updates")
         val selected = homeCards().toMutableSet()
-        val checks = names.map { (key, title) ->
-            CheckBox(activity).apply {
-                text = title
-                setTextColor(this@CompanionUi.text)
-                textSize = 14f
-                isChecked = selected.contains(key) || key == "status"
-                isEnabled = key != "status"
-                setPadding(dp(8), dp(8), dp(8), dp(8))
+        val ordered = homeCardOrder().toMutableList()
+        val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        fun renderOrder() {
+            box.removeAllViews()
+            ordered.forEachIndexed { index, key ->
+                val row = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                val check = CheckBox(activity).apply {
+                    text = names[key] ?: key
+                    setTextColor(this@CompanionUi.text)
+                    textSize = 13f
+                    isChecked = selected.contains(key) || key == "status"
+                    isEnabled = key != "status"
+                    setPadding(dp(4), dp(5), dp(4), dp(5))
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) selected.add(key) else selected.remove(key)
+                    }
+                }
+                row.addView(check, LinearLayout.LayoutParams(0, dp(48), 1f))
+                row.addView(smallAction("↑", "Move card up") {
+                    if (index > 0) {
+                        val moved = ordered.removeAt(index)
+                        ordered.add(index - 1, moved)
+                        renderOrder()
+                    }
+                })
+                row.addView(smallAction("↓", "Move card down") {
+                    if (index < ordered.lastIndex) {
+                        val moved = ordered.removeAt(index)
+                        ordered.add(index + 1, moved)
+                        renderOrder()
+                    }
+                })
+                box.addView(row)
+                box.addView(divider())
             }
         }
-        val box = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            checks.forEach { addView(it) }
-        }
+        renderOrder()
         AlertDialog.Builder(activity).setTitle("Customise Home")
-            .setMessage("Choose the cards shown on your Home screen. Aster Status remains available.")
+            .setMessage("Choose visible cards and use the arrows to change their order. Aster Status remains visible.")
             .setView(box)
             .setNegativeButton("Cancel", null)
             .setNeutralButton("Restore defaults") { _, _ ->
-                prefs.edit().putStringSet("home_cards", setOf("status", "quick", "activity", "notifications", "termux")).apply()
+                prefs.edit()
+                    .putStringSet("home_cards", setOf("status", "quick", "activity", "notifications", "termux"))
+                    .putString("home_card_order", JSONArray(defaults).toString())
+                    .apply()
                 showTab(0)
+                Toast.makeText(activity, "Default Home layout restored.", Toast.LENGTH_SHORT).show()
             }
             .setPositiveButton("Save") { _, _ ->
-                val enabled = names.keys.filterIndexed { index, key -> checks[index].isChecked || key == "status" }.toSet()
-                prefs.edit().putStringSet("home_cards", enabled).apply()
+                val enabled = selected.filter { names.containsKey(it) }.toMutableSet().apply { add("status") }
+                prefs.edit()
+                    .putStringSet("home_cards", enabled)
+                    .putString("home_card_order", JSONArray(ordered).toString())
+                    .apply()
                 showTab(0)
-                Toast.makeText(activity, "Home layout saved.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, "Home cards and order saved.", Toast.LENGTH_SHORT).show()
             }.show()
+    }
+
+    private fun homeCardOrder(): List<String> {
+        val defaults = listOf("status", "quick", "activity", "notifications", "termux", "tasks", "updates")
+        val saved = try {
+            val array = JSONArray(prefs.getString("home_card_order", "[]") ?: "[]")
+            (0 until array.length()).map { array.optString(it) }.filter { it in defaults }
+        } catch (_: Exception) { emptyList() }
+        return (saved + defaults.filterNot { saved.contains(it) }).distinct()
     }
 
     private fun homeCards(): Set<String> =
         prefs.getStringSet("home_cards", setOf("status", "quick", "activity", "notifications", "termux"))?.toSet()
             ?: setOf("status", "quick", "activity", "notifications", "termux")
+
+    private fun showQuickActionCustomiser() {
+        val options = linkedMapOf(
+            "start" to "Run Aster",
+            "stop" to "Stop Aster",
+            "restart" to "Restart Aster",
+            "status" to "Status",
+            "update" to "Update project",
+            "app-update" to "Update Companion",
+            "terminal" to "Terminal",
+            "dashboard" to "Dashboard",
+            "health" to "Health check",
+            "logs" to "Logs",
+            "doctor" to "Diagnose",
+            "shortcuts" to "Install shortcuts"
+        )
+        val defaults = setOf("start", "status", "update", "app-update")
+        val selected = (prefs.getStringSet("quick_actions", defaults) ?: defaults).toMutableSet()
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val checks = options.map { (id, title) ->
+            CheckBox(activity).apply {
+                text = title
+                textSize = 14f
+                setTextColor(this@CompanionUi.text)
+                isChecked = selected.contains(id)
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) selected.add(id) else selected.remove(id)
+                }
+            }
+        }
+        checks.forEach { list.addView(it) }
+        val scroll = ScrollView(activity).apply { addView(list, ScrollView.LayoutParams(-1, -2)) }
+        AlertDialog.Builder(activity).setTitle("Quick Actions")
+            .setMessage("Choose up to eight actions for Home.")
+            .setView(scroll)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Restore defaults") { _, _ ->
+                prefs.edit().putStringSet("quick_actions", defaults).apply()
+                showTab(0)
+                Toast.makeText(activity, "Default quick actions restored.", Toast.LENGTH_SHORT).show()
+            }
+            .setPositiveButton("Save") { _, _ ->
+                if (selected.size > 8) {
+                    Toast.makeText(activity, "Choose no more than eight quick actions.", Toast.LENGTH_LONG).show()
+                } else {
+                    prefs.edit().putStringSet("quick_actions", selected).apply()
+                    showTab(0)
+                    Toast.makeText(activity, "Quick actions saved.", Toast.LENGTH_SHORT).show()
+                }
+            }.show()
+    }
 
     private fun showCardSizeEditor() {
         val cards = arrayOf("Aster Status", "Quick Actions", "Recent Activity", "Notifications", "Termux", "Tasks", "Updates")
@@ -852,7 +947,9 @@ class CompanionUi(
             .setMessage("This resets Home cards, quick actions, display density and the default opening tab. It does not delete Aster data, credentials or history.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Restore") { _, _ ->
-                prefs.edit().remove("home_cards").remove("quick_actions").remove("density").putInt("default_tab", 0).apply()
+                val editor = prefs.edit().remove("home_cards").remove("home_card_order").remove("quick_actions").remove("density").putInt("default_tab", 0)
+                prefs.all.keys.filter { it.startsWith("home_card_size_") }.forEach { editor.remove(it) }
+                editor.apply()
                 showTab(5)
                 Toast.makeText(activity, "Default layout restored.", Toast.LENGTH_SHORT).show()
             }.show()
