@@ -134,7 +134,8 @@ class MainActivity : Activity() {
         backgroundTintList = null
         background = roundedSurface(0xFF152C3D.toInt(), 0xFF426579.toInt(), 12)
         setPadding(dp(11), 0, dp(11), 0)
-        minHeight = dp(39)
+        minHeight = dp(48)
+        minimumHeight = dp(48)
         minimumHeight = dp(39)
         stateListAnimator = null
         elevation = 0f
@@ -642,7 +643,7 @@ class MainActivity : Activity() {
                 }
                 AlertDialog.Builder(this).setTitle("Confirm terminal command")
                     .setMessage("This command will execute in Termux with the permissions available to Termux:\n\n" +
-                        entered.take(700) + if (entered.length > 700) "…" else "" +
+                        entered.take(700) + (if (entered.length > 700) "…" else "") +
                         "\n\nIt may modify or delete files, install software or change device data. Continue only if you trust this command.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Run in Termux") { _, _ ->
