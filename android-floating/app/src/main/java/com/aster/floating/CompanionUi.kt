@@ -1011,8 +1011,8 @@ class CompanionUi(
     }
 
     private fun homeCards(): Set<String> =
-        prefs.getStringSet("home_cards", setOf("status", "quick", "activity", "notifications", "termux"))?.toSet()
-            ?: setOf("status", "quick", "activity", "notifications", "termux")
+        (prefs.getStringSet("home_cards", setOf("status", "quick", "activity", "notifications", "termux"))?.toSet()
+            ?: setOf("status", "quick", "activity", "notifications", "termux")) + "status"
 
     private fun showQuickActionCustomiser() {
         val options = linkedMapOf(
