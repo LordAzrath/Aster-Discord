@@ -17,7 +17,7 @@
   view.style.cssText = 'margin:18px auto;max-width:1180px;padding:20px;border:1px solid var(--line,#334155);border-radius:16px;background:var(--panel,#101827);color:var(--text,#e5e7eb)';
   view.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-      <div><h2 style="margin:0">Memory Workspace</h2><p class="muted">Browse and curate Aster's local SQLite knowledge. All changes are owner-only and stay on this device.</p></div>
+      <div><h2 style="margin:0">Memory Workspace</h2><p class="muted">Browse and curate Aster's local SQLite knowledge. Explicit owner memory cues appear here as review proposals; nothing is promoted automatically. All changes are owner-only and stay on this device.</p></div>
       <button type="button" class="btn secondary" id="mwBack">Back to dashboard</button>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:16px 0">
@@ -145,7 +145,7 @@
       const result = await api('/api/memory/review');
       const pending = (result.proposals || []).filter((p) => p.status === 'pending');
       $('mwQueueList').innerHTML = pending.length ? pending.map((p) => `
-        <div class="item" style="margin-bottom:8px"><strong>${esc(p.action)}</strong> · ${esc(p.recordId || 'new record')}${p.payload?.targetId ? ' → ' + esc(p.payload.targetId) : ''}<div class="muted">${esc(p.createdAt)}</div>
+        <div class="item" style="margin-bottom:8px"><strong>${esc(p.action)}</strong> · ${esc(p.payload?.title || p.recordId || 'new record')}${p.payload?.targetId ? ' → ' + esc(p.payload.targetId) : ''}<div>${esc(String(p.payload?.body || '').replace(/\s+/g, ' ').slice(0, 240))}</div><div class="muted">${esc(p.createdAt)}${p.payload?.source ? ' · ' + esc(p.payload.source) : ''}</div>
         <button type="button" class="btn" data-mw-review="approve" data-mw-id="${esc(p.id)}">Approve</button>
         <button type="button" class="btn secondary" data-mw-review="reject" data-mw-id="${esc(p.id)}">Reject</button></div>`).join('') : '<div class="empty">No pending Memory proposals.</div>';
     } catch (error) { $('mwQueueList').textContent = error.message; }

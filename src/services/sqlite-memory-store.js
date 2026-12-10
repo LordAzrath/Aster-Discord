@@ -292,6 +292,13 @@ function createMemoryStore({root=process.env.ASTER_MEMORY_DIR||path.join(__dirna
   function rebuildCatalogue(){ensureInitialized();return rebuildSearchIndexes();}
   function verifyIntegrity(){ensureInitialized();const checks=all('PRAGMA integrity_check').map(r=>Object.values(r)[0]);if(ftsAvailable){for(const table of ['memory_records_fts','messages_fts','message_revisions_fts']){try{run('INSERT INTO '+table+'('+table+') VALUES(?)','integrity-check');}catch(error){checks.push(table+' integrity check failed: '+String(error.message||error).slice(0,160));}}}return {ok:checks.length===1&&checks[0]==='ok',checks,schemaVersion:SCHEMA_VERSION,ftsAvailable};}
   function optimize(){ensureInitialized();db.exec('PRAGMA optimize');if(ftsAvailable){for(const table of ['memory_records_fts','messages_fts','message_revisions_fts'])run('INSERT INTO '+table+'('+table+') VALUES(?)','optimize');}const result={optimized:true,at:stamp()};run('INSERT INTO maintenance_log(id,operation,result_json,completed_at) VALUES(?,?,?,?)',crypto.randomUUID(),'optimize',JSON.stringify(result),result.at);return result;}
+  function getHistorianStats(guildId){
+    ensureInitialized();const id=String(guildId||'');if(!/^\d{17,20}$/.test(id))throw new Error('A valid Discord guild ID is required.');
+    const e=get('SELECT COUNT(*) AS total,COUNT(DISTINCT type) AS distinctTypes,MIN(recorded_at) AS firstAt,MAX(recorded_at) AS latestAt FROM events WHERE guild_id=?',id);
+    const m=get("SELECT COUNT(*) AS revisions,COUNT(DISTINCT message_id) AS distinctMessages,MIN(recorded_at) AS firstAt,MAX(recorded_at) AS latestAt,SUM(CASE WHEN action IN ('delete','bulk-delete') THEN 1 ELSE 0 END) AS deleteMarkers FROM message_revisions WHERE guild_id=?",id);
+    const snapshot=get('SELECT captured_at,reason FROM guild_snapshots WHERE guild_id=? ORDER BY captured_at DESC,rowid DESC LIMIT 1',id);
+    return {events:{total:Number(e.total||0),distinctTypes:Number(e.distinctTypes||0),firstAt:e.firstAt||null,latestAt:e.latestAt||null},messages:{revisions:Number(m.revisions||0),distinctMessages:Number(m.distinctMessages||0),deleteMarkers:Number(m.deleteMarkers||0),firstAt:m.firstAt||null,latestAt:m.latestAt||null},snapshot:snapshot?{capturedAt:snapshot.captured_at,reason:snapshot.reason}:null};
+  }
   function getStatus(){
     ensureInitialized();const count=Number(get("SELECT count(*) AS count FROM memory_records WHERE status='active'")?.count||0),events=Number(get('SELECT count(*) AS count FROM events')?.count||0),messages=Number(get('SELECT count(*) AS count FROM messages')?.count||0),snapshots=Number(get('SELECT count(*) AS count FROM guild_snapshots')?.count||0),bytes=fs.statSync(dbPath).size;
     const guilds=Number(get('SELECT count(DISTINCT guild_id) AS count FROM (SELECT guild_id FROM events UNION SELECT guild_id FROM messages UNION SELECT guild_id FROM guild_snapshots)')?.count||0);
@@ -299,6 +306,6 @@ function createMemoryStore({root=process.env.ASTER_MEMORY_DIR||path.join(__dirna
   }
   function close(){if(closed||!db)return;db.close();closed=true;}
   ensureInitialized();
-  return Object.freeze({root:memoryRoot,dirs,initialize:ensureInitialized,isOwner:id=>owners.has(String(id)),getCoreInstructions,buildContext,createRecord,updateRecord,archiveRecord,restoreRecord,moveRecord,linkRecords,rebuildCatalogue,getRecord,listRecords,search,getRecordHistory,appendEvent,captureMessage,captureDeletion,captureMember,captureGuildSnapshot,getEventHistory,getMessageHistory,searchMessages,getSnapshot,getStatus,getSetting,setSetting,deleteSetting,verifyIntegrity,optimize,close});
+  return Object.freeze({root:memoryRoot,dirs,initialize:ensureInitialized,isOwner:id=>owners.has(String(id)),getCoreInstructions,buildContext,createRecord,updateRecord,archiveRecord,restoreRecord,moveRecord,linkRecords,rebuildCatalogue,getRecord,listRecords,search,getRecordHistory,appendEvent,captureMessage,captureDeletion,captureMember,captureGuildSnapshot,getEventHistory,getMessageHistory,searchMessages,getSnapshot,getHistorianStats,getStatus,getSetting,setSetting,deleteSetting,verifyIntegrity,optimize,close});
 }
 module.exports={createMemoryStore,DEFAULT_CORE,SCHEMA_VERSION,safeId,redactMessageContent};

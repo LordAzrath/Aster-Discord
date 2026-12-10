@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.2.7: stability and maintenance release
+// 1.2.8: Historian and Memory Intelligence
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 40
-        versionName = "1.2.7"
+        versionCode = 41
+        versionName = "1.2.8"
     }
 
     signingConfigs {

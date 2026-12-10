@@ -65,7 +65,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     return memoryStore.createRecord({
       id: input.id, title: input.title, type: input.type, scope: filter.scope,
       guildId: filter.guildId, userId: filter.userId, parentId: input.parentId,
-      tags: input.tags, source: 'owner-workspace', confidence: input.confidence,
+      tags: input.tags, source: String(input.source || 'owner-workspace').slice(0, 120), confidence: input.confidence,
       body: redactMessageContent(String(input.body || ''))
     }, actorId);
   }
