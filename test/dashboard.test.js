@@ -488,37 +488,37 @@ test('dashboard exposes owner-only SQLite Memory status and maintenance controls
 test('Memory Workspace API browses, edits, archives and restores owner records', async (t) => {
   const { base, token } = await setup(t);
   const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base };
-  const created = await fetch(base + '/api/v1/memory/records', {
+  const created = await fetch(base + '/api/memory/records', {
     method: 'POST', headers, body: JSON.stringify({ scope: 'misc', title: 'Workspace test', type: 'note', tags: ['test'], body: 'Initial Memory body.' })
   });
   assert.equal(created.status, 201);
   const record = (await created.json()).record;
   assert.ok(record.id);
 
-  const listed = await fetch(base + '/api/v1/memory/records?scope=misc', { headers });
+  const listed = await fetch(base + '/api/memory/records?scope=misc', { headers });
   assert.equal(listed.status, 200);
   assert.equal((await listed.json()).records[0].id, record.id);
 
-  const detail = await fetch(base + '/api/v1/memory/records/' + record.id, { headers });
+  const detail = await fetch(base + '/api/memory/records/' + record.id, { headers });
   assert.equal((await detail.json()).record.body, 'Initial Memory body.');
 
-  const updated = await fetch(base + '/api/v1/memory/records/' + record.id, {
+  const updated = await fetch(base + '/api/memory/records/' + record.id, {
     method: 'PATCH', headers, body: JSON.stringify({ body: 'Updated Memory body.' })
   });
   assert.equal(updated.status, 200);
   assert.equal((await updated.json()).record.revision, 2);
 
-  const history = await fetch(base + '/api/v1/memory/records/' + record.id + '/history', { headers });
+  const history = await fetch(base + '/api/memory/records/' + record.id + '/history', { headers });
   assert.equal((await history.json()).history[0].body, 'Initial Memory body.');
 
-  const archived = await fetch(base + '/api/v1/memory/records/' + record.id + '/archive', { method: 'POST', headers, body: '{}' });
+  const archived = await fetch(base + '/api/memory/records/' + record.id + '/archive', { method: 'POST', headers, body: '{}' });
   assert.equal(archived.status, 200);
-  const archivedList = await fetch(base + '/api/v1/memory/records?scope=misc&status=archived', { headers });
+  const archivedList = await fetch(base + '/api/memory/records?scope=misc&status=archived', { headers });
   assert.equal((await archivedList.json()).records[0].id, record.id);
 
-  const restored = await fetch(base + '/api/v1/memory/records/' + record.id + '/restore', { method: 'POST', headers, body: '{}' });
+  const restored = await fetch(base + '/api/memory/records/' + record.id + '/restore', { method: 'POST', headers, body: '{}' });
   assert.equal(restored.status, 200);
-  const activeList = await fetch(base + '/api/v1/memory/records?scope=misc', { headers });
+  const activeList = await fetch(base + '/api/memory/records?scope=misc', { headers });
   assert.equal((await activeList.json()).records[0].id, record.id);
 });
 
@@ -545,7 +545,7 @@ test('Memory Workspace surfaces duplicate conflicts and queues reviewed merges',
   const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base };
   const created = [];
   for (const body of ['First version.', 'Second version.']) {
-    const response = await fetch(base + '/api/v1/memory/records', {
+    const response = await fetch(base + '/api/memory/records', {
       method: 'POST', headers, body: JSON.stringify({ scope: 'misc', title: 'Duplicate candidate', body })
     });
     created.push((await response.json()).record);
@@ -563,7 +563,7 @@ test('Memory Workspace surfaces duplicate conflicts and queues reviewed merges',
     method: 'POST', headers, body: JSON.stringify({ decision: 'approve' })
   });
   assert.equal(approved.status, 200);
-  const archived = await fetch(base + '/api/v1/memory/records?scope=misc&status=archived', { headers });
+  const archived = await fetch(base + '/api/memory/records?scope=misc&status=archived', { headers });
   assert.ok((await archived.json()).records.some((record) => record.id === candidates[0].sourceId));
 });
 
@@ -593,17 +593,17 @@ test('dashboard Memory controls copy, compare and selectively export explicit re
   memoryStore.createRecord({ id: 'memory-source', scope: 'misc', title: 'Original', body: 'First version.' }, owner);
   memoryStore.updateRecord('memory-source', { body: 'Second version.' }, owner);
   const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base };
-  const comparison = await fetch(base + '/api/v1/memory/records/memory-source/compare?revision=1', { headers: { Authorization: 'Bearer ' + token } });
+  const comparison = await fetch(base + '/api/memory/records/memory-source/compare?revision=1', { headers: { Authorization: 'Bearer ' + token } });
   assert.equal(comparison.status, 200);
   assert.equal((await comparison.json()).comparison.changes.find(item => item.field === 'body').after, 'Second version.');
-  const copied = await fetch(base + '/api/v1/memory/records/memory-source/copy', { method: 'POST', headers, body: JSON.stringify({ title: 'Copied record' }) });
+  const copied = await fetch(base + '/api/memory/records/memory-source/copy', { method: 'POST', headers, body: JSON.stringify({ title: 'Copied record' }) });
   assert.equal(copied.status, 201);
   const copy = await copied.json();
   assert.equal(copy.record.title, 'Copied record');
   assert.equal(copy.copiedFrom, 'memory-source');
-  const exported = await fetch(base + '/api/v1/memory/records/export', { method: 'POST', headers, body: JSON.stringify({ ids: ['memory-source', copy.record.id] }) });
+  const exported = await fetch(base + '/api/memory/records/export', { method: 'POST', headers, body: JSON.stringify({ ids: ['memory-source', copy.record.id] }) });
   assert.equal(exported.status, 200);
   assert.equal((await exported.json()).count, 2);
-  const invalid = await fetch(base + '/api/v1/memory/records/export', { method: 'POST', headers, body: JSON.stringify({ ids: [] }) });
+  const invalid = await fetch(base + '/api/memory/records/export', { method: 'POST', headers, body: JSON.stringify({ ids: [] }) });
   assert.equal(invalid.status, 400);
 });
