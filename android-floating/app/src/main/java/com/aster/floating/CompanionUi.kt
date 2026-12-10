@@ -1220,7 +1220,7 @@ class CompanionUi(
         val raw = prefs.getString("activity", "[]") ?: "[]"
         return try {
             val array = JSONArray(raw)
-            (0 until array.length()).map { array.getJSONObject(it) }.reversed()
+            (0 until array.length()).map { array.getJSONObject(it) }
         } catch (_: Exception) { emptyList() }
     }
 
