@@ -1,6 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
-ROOT="$HOME/Aster"
+ROOT="${ASTER_ROOT:-$HOME/Aster}"
 cd "$ROOT" || { echo "Aster folder not found at $ROOT"; exit 1; }
 echo "=== Aster Update ==="
 command -v node >/dev/null 2>&1 || { echo "Node.js is not installed."; exit 1; }
@@ -11,16 +11,70 @@ fi
 
 if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then echo "This folder is not a Git repository."; exit 1; fi
 
-# Preserve the locally generated lockfile, but protect every other local change.
-CHANGES="$(git status --porcelain | awk '$1 == "??" && $2 == "package-lock.json" { next } { print }')"
-if [ -n "$CHANGES" ]; then
-  echo "STOP: local changes detected. Nothing was overwritten."
-  printf '%s\n' "$CHANGES"
-  echo "Commit or stash these changes, then run Update again."
-  exit 1
-fi
-if [ -f package-lock.json ] && ! git ls-files --error-unmatch package-lock.json >/dev/null 2>&1; then
-  echo "Keeping your existing untracked package-lock.json; it will not be overwritten."
+# Capture changed paths before stashing so local versions can be restored even
+# when the incoming release changes or adds a file with the same path.
+TRACKED_PATHS=()
+UNTRACKED_PATHS=()
+while IFS= read -r -d '' path; do TRACKED_PATHS+=("$path"); done < <(git diff --name-only --no-renames -z HEAD --)
+while IFS= read -r -d '' path; do UNTRACKED_PATHS+=("$path"); done < <(git ls-files --others --exclude-standard -z)
+
+STASH_REF=""
+RESTORE_PENDING=0
+restore_local_changes() {
+  local path
+  if [ -z "$STASH_REF" ]; then return 0; fi
+  echo "Restoring your local files..."
+  for path in "${TRACKED_PATHS[@]}"; do
+    if git cat-file -e "$STASH_REF:$path" 2>/dev/null; then
+      git restore --source="$STASH_REF" --worktree -- "$path"
+    else
+      rm -f -- "$path"
+    fi
+  done
+  if [ "${#UNTRACKED_PATHS[@]}" -gt 0 ]; then
+    for path in "${UNTRACKED_PATHS[@]}"; do
+      git restore --source="$STASH_REF^3" --worktree -- "$path"
+    done
+  fi
+  git stash drop stash@{0} >/dev/null
+  STASH_REF=""
+  RESTORE_PENDING=0
+  echo "Local files restored. Any file that conflicts with the release remains local and is reported below."
+}
+
+cleanup_restore() {
+  if [ "$RESTORE_PENDING" = 1 ]; then
+    echo "WARNING: automatic restoration did not finish. Your saved changes remain in Git stash."
+    restore_local_changes || echo "Recovery needed: run 'git stash list' and do not drop the Aster updater stash."
+  fi
+}
+trap cleanup_restore EXIT
+
+if [ "${#TRACKED_PATHS[@]}" -gt 0 ] || [ "${#UNTRACKED_PATHS[@]}" -gt 0 ]; then
+  echo
+  echo "Local changes detected:"
+  git status --short
+  echo
+  echo "Continue updating while preserving these local files? (Y/N)"
+  REPLY=""
+  if ! read -r REPLY; then
+    echo "No interactive input available. Update cancelled; nothing was changed."
+    exit 1
+  fi
+  case "$REPLY" in
+    [Yy]|[Yy][Ee][Ss]) ;;
+    *) echo "Update cancelled. Your local files were not changed."; exit 0 ;;
+  esac
+
+  OLD_STASH="$(git rev-parse -q --verify refs/stash 2>/dev/null || true)"
+  git stash push --include-untracked -m "Aster updater: preserve local files"
+  STASH_REF="$(git rev-parse -q --verify refs/stash 2>/dev/null || true)"
+  if [ -z "$STASH_REF" ] || [ "$STASH_REF" = "$OLD_STASH" ]; then
+    echo "Could not safely save local changes. Update cancelled."
+    exit 1
+  fi
+  RESTORE_PENDING=1
+  echo "Local changes safely saved before updating."
 fi
 
 # Aster releases are published on main. Never silently follow a stale feature branch.
@@ -43,6 +97,10 @@ else
   git pull --ff-only origin main
 fi
 
+if [ "$RESTORE_PENDING" = 1 ]; then
+  restore_local_changes
+fi
+
 echo "[2/4] Installing/updating Node dependencies..."
 npm install --no-audit --no-fund
 
@@ -52,6 +110,11 @@ npm run check
 echo "[4/4] Running automated tests..."
 npm test
 
+if [ -n "$(git status --short)" ]; then
+  echo
+  echo "Local files currently preserved:"
+  git status --short
+fi
 echo
 echo "Aster Update complete. The bot was NOT started or restarted."
 echo "Use Run (or Aster Run) when you want to bring Aster online."
