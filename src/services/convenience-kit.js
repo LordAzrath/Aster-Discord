@@ -102,7 +102,7 @@ function createConvenienceKit({ ownerUserIds = [], storage = null, now = () => n
     const actor = requireOwner(actorId), key = cleanName(name);
     if (!Array.isArray(emojis) || emojis.length < 1 || emojis.length > 10) throw new Error('A reaction preset must contain 1–10 emoji values.');
     const clean = [...new Set(emojis.map(value => String(value || '').trim()))];
-    if (clean.some(value => value.length > 64 || !value || /[\r\n<>@]/.test(value) && !/^<a?:[a-zA-Z0-9_]{2,32}:\\d{17,20}>$/.test(value))) throw new Error('Reaction presets accept Unicode emoji or valid Discord custom emoji markup only.');
+    if (clean.some(value => value.length > 64 || !value || /[\r\n<>@]/.test(value) && !/^<a?:[a-zA-Z0-9_]{2,32}:\d{17,20}>$/.test(value))) throw new Error('Reaction presets accept Unicode emoji or valid Discord custom emoji markup only.');
     if (Object.keys(state.reactionPresets || {}).length >= 30 && !Object.hasOwn(state.reactionPresets || {}, key)) throw new Error('The reaction preset limit has been reached.');
     const reactionPresets = { ...(state.reactionPresets || {}), [key]: clean };
     persist({ ...state, reactionPresets }, actor);
