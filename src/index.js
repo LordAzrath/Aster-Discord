@@ -646,7 +646,7 @@ const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter
 const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, agentRuntime, agentConversationStore, identityProfile });
 let apiServer = { close() {} };
 try {
-  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, historian, memoryIntelligence, memoryMaintenance, agentRuntime, agentConversationStore, toolRegistry, identityProfile, thoughtArchive, convenienceKit });
+  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, historian, memoryIntelligence, memoryMaintenance, agentRuntime, agentConversationStore, toolRegistry, identityProfile, thoughtArchive, convenienceKit });
   apiServer.ready.catch((error) => {
     console.error('Aster local API could not start:', error.message);
     eventEngine.publish({ source: 'runtime', category: 'warning', severity: 'warning', title: 'Aster API unavailable', body: 'The local API could not bind to its configured loopback port. The Discord bot and dashboard remain available.', dedupeKey: 'api-start-failed' });
