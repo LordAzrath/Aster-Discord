@@ -14,6 +14,7 @@ test('task templates create bounded, dependency-aware durable plans', t => {
   t.after(() => { store.close(); fs.rmSync(root, { recursive: true, force: true }); });
   const templates = createTaskTemplates({ taskStore: store });
   assert.equal(templates.list().length, 3);
+  assert.equal(templates.get('release-validation').version, 1);
   const task = templates.create('release-validation', { priority: 5, title: 'Validate Aster' });
   assert.equal(task.title, 'Validate Aster');
   assert.equal(task.priority, 5);
