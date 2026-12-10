@@ -134,3 +134,38 @@ test('Memory Workspace copies without changing the source and compares revisions
   assert.throws(() => workspace.copy(source.id, 'No access', '99999999999999999'), /authenticated Aster owner/);
   assert.throws(() => workspace.compare(source.id, 2, OWNER), /earlier positive revision/);
 });
+
+
+test('Memory organisation metadata supports bookmarks, pins, categories, aliases, annotations and dates', t => {
+  const { workspace } = fixture(t);
+  const record = workspace.create({ scope: 'misc', title: 'Azure project notes', body: 'A private project record.' }, OWNER);
+  const metadata = workspace.updateMetadata(record.id, {
+    bookmarked: true, pinned: true, category: 'Projects', aliases: ['Aster notes', 'Project A'],
+    accessLabel: 'personal', expiresAt: '2027-12-31T00:00:00Z', reminderAt: '2027-01-01T00:00:00Z',
+    sourceReferences: ['https://example.com/reference']
+  }, OWNER);
+  assert.equal(metadata.bookmarked, true);
+  assert.equal(metadata.pinned, true);
+  assert.equal(metadata.category, 'Projects');
+  assert.equal(metadata.accessLabel, 'personal');
+  assert.equal(workspace.listBookmarks({ scope: 'misc' }, OWNER)[0].id, record.id);
+  assert.equal(workspace.listCategories({ scope: 'misc' }, OWNER)[0], 'Projects');
+  assert.equal(workspace.findByAlias('project a', OWNER)[0].id, record.id);
+  workspace.addAnnotation(record.id, 'Review this at the next audit.', OWNER);
+  assert.equal(workspace.getMetadata(record.id, OWNER).annotations.length, 1);
+  assert.throws(() => workspace.updateMetadata(record.id, { accessLabel: 'public' }, OWNER), /Unknown Memory access label/);
+  assert.throws(() => workspace.updateMetadata(record.id, { sourceReferences: ['file:///private'] }, OWNER), /http\(s\) or aster/);
+});
+
+test('Memory collections preserve scope boundaries and persist in SQLite', t => {
+  const { store, workspace } = fixture(t);
+  const a = workspace.create({ scope: 'server', guildId: GUILD_A, title: 'Guild record A', body: 'A' }, OWNER);
+  const b = workspace.create({ scope: 'misc', title: 'General record B', body: 'B' }, OWNER);
+  const collection = workspace.createCollection({ scope: 'server', guildId: GUILD_A, name: 'Project references' }, OWNER);
+  workspace.updateCollection(collection.id, 'add', a.id, OWNER);
+  assert.throws(() => workspace.updateCollection(collection.id, 'add', b.id, OWNER), /same privacy scope/);
+  assert.equal(workspace.listCollections({ scope: 'server', guildId: GUILD_A }, OWNER)[0].recordIds[0], a.id);
+  assert.throws(() => workspace.createCollection({ scope: 'server', guildId: GUILD_B, name: 'Not allowed' }, OWNER), /allowlisted server/);
+  const restarted = createMemoryWorkspace({ memoryStore: store, ownerUserIds: [OWNER], allowedGuildIds: [GUILD_A] });
+  assert.equal(restarted.listCollections({ scope: 'server', guildId: GUILD_A }, OWNER)[0].recordIds[0], a.id);
+});
