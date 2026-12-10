@@ -46,6 +46,7 @@ echo "Main commit: ${LATEST_SHA:0:12}"
 RUN_ID=""
 RUN_STATUS=""
 RUN_CONCLUSION=""
+REUSED_SUCCESS=0
 LAST_RUN="$(gh run list --repo "$REPO" --workflow "$WORKFLOW" --branch main --limit 1 --json databaseId,headSha,status,conclusion)"
 LAST_ID="$(printf '%s' "$LAST_RUN" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const x=JSON.parse(s)[0];process.stdout.write(x?String(x.databaseId):'')}catch{}})")"
 LAST_SHA="$(printf '%s' "$LAST_RUN" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const x=JSON.parse(s)[0];process.stdout.write(x?.headSha||'')}catch{}})")"
@@ -64,6 +65,7 @@ fi
 
 if [ -n "$RUN_ID" ] && [ "$RUN_STATUS" = "completed" ] && [ "$RUN_CONCLUSION" = "success" ]; then
   echo "[2/4] Reusing the existing signed APK build (run $RUN_ID); no new workflow needed."
+  REUSED_SUCCESS=1
 elif [ -n "$RUN_ID" ] && { [ "$RUN_STATUS" = "queued" ] || [ "$RUN_STATUS" = "in_progress" ]; }; then
   echo "[2/4] A build for this exact Android source is already running (run $RUN_ID); waiting for it."
 elif [ -n "$RUN_ID" ] && [ "$RUN_STATUS" = "completed" ] && [ "$RUN_CONCLUSION" != "success" ]; then
@@ -109,9 +111,32 @@ fi
 TARGET="$TMP/$RUN_ID"
 mkdir -p "$TARGET"
 if ! gh run download "$RUN_ID" --repo "$REPO" --name "$ARTIFACT" --dir "$TARGET" >/dev/null 2>&1; then
-  echo "The matching build has no downloadable APK artifact."
-  echo "No APK was installed. Check the run: https://github.com/$REPO/actions/runs/$RUN_ID"
-  exit 1
+  if [ "$REUSED_SUCCESS" = "1" ]; then
+    echo "The cached APK artifact is no longer available; requesting one fresh build."
+    REQUEST_ID="$(date -u +%Y%m%dT%H%M%SZ)-${RANDOM}-${RANDOM}"
+    gh workflow run "$WORKFLOW" --repo "$REPO" --ref main --field "request_id=$REQUEST_ID"
+    FRESH_RUN_ID=""
+    for _ in $(seq 1 60); do
+      FRESH_RUN_ID="$(gh run list --repo "$REPO" --workflow "$WORKFLOW" --branch main --event workflow_dispatch --limit 20 --json databaseId,displayTitle --jq "[.[] | select((.displayTitle // \"\") | contains(\"$REQUEST_ID\"))] | first | .databaseId // empty" 2>/dev/null || true)"
+      [ -n "$FRESH_RUN_ID" ] && break
+      sleep 2
+    done
+    if [ -z "$FRESH_RUN_ID" ] || ! gh run watch "$FRESH_RUN_ID" --repo "$REPO" --exit-status; then
+      echo "Fresh Companion build did not complete. No APK was installed."
+      exit 1
+    fi
+    RUN_ID="$FRESH_RUN_ID"
+    TARGET="$TMP/$RUN_ID"
+    mkdir -p "$TARGET"
+    if ! gh run download "$RUN_ID" --repo "$REPO" --name "$ARTIFACT" --dir "$TARGET" >/dev/null 2>&1; then
+      echo "Fresh build completed but its APK artifact could not be downloaded."
+      exit 1
+    fi
+  else
+    echo "The matching build has no downloadable APK artifact."
+    echo "No APK was installed. Check the run: https://github.com/$REPO/actions/runs/$RUN_ID"
+    exit 1
+  fi
 fi
 APK="$(find "$TARGET" -type f -name '*.apk' -print -quit)"
 if [ -z "$APK" ] || [ ! -s "$APK" ]; then
