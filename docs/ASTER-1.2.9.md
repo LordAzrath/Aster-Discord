@@ -42,7 +42,8 @@ Memory/
 - If no AI generator is active, no idle thoughts or AI-task thoughts are generated and nothing is written to `Core/Thoughts`. Task journal records remain separate under `Memory/Tasks`.
 - Only generated outputs are archived, not hidden internal reasoning, raw prompts or full conversation transcripts.
 - Ideas saved for later consideration are separate Markdown files in `Memory/Misc/Ideas`.
-- Aster may append entries to its own current runtime archive, but it has no archive edit/delete operations and cannot rewrite or remove previous Core thought files. Core identity, authority, security and memory policy remain creator-controlled.\n- Aster can manage the non-authoritative Ideas collection: create, revise, categorize and archive ideas. Archiving is non-destructive; idea files are retained. Ideas never grant permission to act.
+- Aster may append entries to its own current runtime archive, but it has no archive edit/delete operations and cannot rewrite or remove previous Core thought files. Core identity, authority, security and memory policy remain creator-controlled.
+- Aster can manage the non-authoritative Ideas collection: create, revise, categorize and archive ideas. Archiving is non-destructive; idea files are retained. Ideas never grant permission to act.
 - Files are created with restrictive permissions; symlink and non-regular-file targets are rejected.
 
 ## Idle generation and proactive communication
