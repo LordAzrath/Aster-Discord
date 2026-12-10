@@ -423,6 +423,7 @@ class CompanionUi(
         render("")
         search.addTextChangedListener(SimpleTextWatcher { render(it) })
         content.addView(actionButton("Open notification inbox", false) { actions["inbox"]?.invoke() }, matchWrap(dp(44)))
+        content.addView(actionButton("Open notification inbox", false) { actions["inbox"]?.invoke() }, matchWrap(dp(44)))
         content.addView(actionButton("Refresh history", false) { showTab(2) }, matchWrap(dp(44)))
         return scroll
     }
