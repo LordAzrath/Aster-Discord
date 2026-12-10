@@ -394,7 +394,7 @@ test('Aster 1.2.9 release metadata stays aligned across Node, Android and Window
   assert.equal(packageInfo.version, '1.2.9');
   assert.match(gradle, /versionCode = 42/);
   assert.match(gradle, /versionName = "1.2.9"/);
-  assert.match(windows, /<Version>1.2.8<\/Version>/);
+  assert.match(windows, /<Version>1.2.9<\/Version>/);
 });
 
 
