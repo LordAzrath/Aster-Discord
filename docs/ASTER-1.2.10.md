@@ -131,7 +131,7 @@ Existing foundations confirmed during inspection (not counted as new implementat
 
 ## Status
 
-The release remains in progress and the PR remains draft. Five implementation slices are now committed with focused tests. Memory maintenance, runtime journals and task controls are available through local services/API where described; the native Companion screen still needs corresponding panels, and many of the accepted 30 capabilities remain unimplemented. No provider is enabled, no paid service is introduced, and the existing SQLite memory database is not reset or destructively migrated.
+The release remains in progress and the PR remains draft. Five implementation slices are now committed with focused tests. Memory maintenance reports and timelines, runtime journals and task controls are now available through owner-authenticated local API routes; the native Companion screen still needs corresponding panels, and many of the accepted 30 capabilities remain unimplemented. No provider is enabled, no paid service is introduced, and the existing SQLite memory database is not reset or destructively migrated.
 
 
 ### Slice 5 — runtime journal access, task reflections and Companion controls
@@ -142,3 +142,11 @@ The release remains in progress and the PR remains draft. Five implementation sl
 - Added concise task reflections for terminal tasks. Reflections are owner-authored outcome/learning/improvement notes, stored as tasked thoughts; they do not capture hidden reasoning, raw prompts or full transcripts.
 - Added focused tests for archive browsing, path validation and owner-gated task reflections.
 - These controls are API-accessible; the native Companion screen has not yet been updated to present them as interactive panels.
+
+
+### Slice 6 — owner Memory maintenance API
+
+- Wired the existing read-only maintenance report and record timeline into the local API.
+- Added Companion-owner-only GET routes for a global/private review or one explicitly selected allowlisted server, plus per-record revision history.
+- Reports remain advisory and do not promote, merge, archive or otherwise mutate records.
+- No new database migration or provider call was introduced.
