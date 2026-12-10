@@ -443,7 +443,7 @@ function startTerminalConsole() {
     output: process.stdout,
     prompt: 'Aster> ',
     completer: (line) => {
-      const commands = ['help', 'status', 'dashboard', 'memory', 'servers', 'channels', 'send', 'reply', 'quit', 'alias', 'favourite', 'favorite', 'history', 'chain', 'timestamp', 'mention', 'message-link', 'repeat', 'example', 'shortcut', ...convenienceKit.listAliases().map(item => item.name)];
+      const commands = ['help', 'status', 'dashboard', 'memory', 'servers', 'channels', 'send', 'reply', 'quit', 'alias', 'favourite', 'favorite', 'history', 'chain', 'timestamp', 'mention', 'message-link', 'channel', 'member', 'repeat', 'example', 'shortcut', ...convenienceKit.listAliases().map(item => item.name)];
       const matches = [...new Set(commands)].filter(item => item.startsWith(line.toLowerCase()));
       return [matches.length ? matches : commands, line];
     }
@@ -465,6 +465,8 @@ function startTerminalConsole() {
       '  timestamp <date|unix-ms>     Format a Discord timestamp',
       '  mention <type> <id>          Format a user, role or channel mention',
       '  message-link <url>           Parse a Discord message link without fetching it',
+      '  channel <id>                  Show an allowlisted Discord channel summary',
+      '  member <guildId> <userId>     Show one member in an allowlisted server',
       '  repeat                       Preview the last command; never re-executes it',
       '  example <command>            Show a built-in command example',
       '  shortcut <me|today|yesterday|here> Resolve a safe contextual shortcut',
@@ -537,7 +539,27 @@ function startTerminalConsole() {
       } else if (command === 'message-link') {
         if (args.length !== 1) console.log('Usage: message-link <url>');
         else console.log(JSON.stringify(parseDiscordMessageLink(args[0]), null, 2));
-      if (command === 'help') {
+      } else if (command === 'channel') {
+        if (args.length !== 1) console.log('Usage: channel <channelId>');
+        else console.log(JSON.stringify(await discordService.getChannelInfo({ channelId: args[0] }), null, 2));
+      } else if (command === 'member') {
+        if (args.length !== 2) console.log('Usage: member <guildId> <userId>');
+        else if (!config.allowedGuildIds.includes(args[0])) console.log('That server is not allowlisted.');
+        else {
+          const guild = await client.guilds.fetch(args[0]);
+          const member = await guild.members.fetch(args[1]);
+          console.log(JSON.stringify({
+            id: member.id,
+            username: member.user.username,
+            globalName: member.user.globalName || null,
+            displayName: member.displayName,
+            nickname: member.nickname || null,
+            bot: Boolean(member.user.bot),
+            joinedAt: member.joinedAt?.toISOString?.() || null,
+            roleIds: member.roles.cache.map(role => role.id)
+          }, null, 2));
+        }
+      } else if (command === 'help') {
         help();
       } else if (command === 'memory') {
         const sub = (args.shift() || 'status').toLowerCase();
