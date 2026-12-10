@@ -13,7 +13,19 @@ Aster is an independent Discord bot and local control centre for Android and Win
 - Windows desktop **Aster.exe** Companion with service controls and authenticated proposal review; Command Prompt and PowerShell command runners
 - Provider-neutral agent runtime and Companion chat; live AI remains disabled and no paid model calls are made
 - SQLite-backed local Memory with FTS5 search (when available), record revisions, event/message history, integrity checks and owner-only maintenance
+- Current maintenance release: **Aster 1.2.7**; Companion app **1.2.7** (version code **40**)
 - Discord token remains in a platform-local `.env`; Windows setup restricts its ACL to the current account
+
+## Aster 1.2.7 — stability and maintenance
+
+- Expands syntax validation to discover every JavaScript file recursively across source, dashboard, scripts and tests, reducing the risk that newly added modules escape checks.
+- Handles fatal unhandled promise rejections by performing an orderly shutdown and returning a failing process exit status rather than continuing in an unknown state.
+- Makes shutdown cleanup resilient: dashboard, local API, Discord client and SQLite Memory are each closed independently, and shutdown no longer forces an immediate process exit that can truncate logs.
+- Access-control JSON now fails closed when malformed or unreadable instead of silently falling back to environment allowlists.
+- Clearing activity resets stale event deduplication and notification rate-limit state; update regression tests also cover locally deleted tracked files.
+- Companion APK updates now inspect failed workflow job metadata and distinguish a GitHub runner-allocation failure (no runner and no steps) from an actual build-step failure. Failed builds never replace the last downloaded APK.
+- Aligns package and Android Companion release metadata at 1.2.7; Companion version code is 40.
+- No new AI provider, model calls, paid services, cloud sync, or autonomous Discord administration.
 
 ## Aster 1.1.2 — command, UI and graphics overhaul
 
@@ -65,6 +77,7 @@ Aster uses one canonical command registry for standalone shell commands, `Aster 
 | Dashboard | `Dashboard` | `Dash`, `Web`, `controlpanel`; `Open Dashboard` / `Dashboard Open` |
 | Diagnose / health | `Diagnose`, `Health Checkup` | `Doctor`, `Diag`, `Troubleshoot`; `Health`, `System Health`, `Check Health` |
 | Check / maintenance | `Check`, `Maintenance` | `Test`, `Tests`, `Verify`, `Validate`; `Maintain`, `Reliability`, `Stability`, `Security`, `Feature Freeze` |
+| Public repository audit | `Publicity` | `Public Audit`, `Repository Audit`, `Public Readiness`, `Repo Audit` |
 | Shortcuts | `Shortcuts` | `Widgets`, `Widget`, `refreshshortcuts`, `setupwidgets` |
 | App / Companion / Boot setup | `App Setup`, `Companion Setup`, `Boot Setup` | `Setup App`, `Android Setup`; `Setup Companion`, `Termux Setup`; `Setup Boot`, `Startup Setup` |
 | Notifications | `Notifications Test`, `Notifications Setup` | `Alert Test`, `Test Alerts`; `Alert Setup`, `Connect Alerts` |
@@ -114,7 +127,7 @@ Logs are stored at `~/Aster/logs/aster.log`. The process manager uses a Termux w
 
 ## Android app
 
-The Android Companion app is version 1.2.5 (version code 38). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
+The Android Companion app is version 1.2.7 (version code 40). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
 
 The Android companion is named **Aster Companion App**. Opening the app no longer starts or restarts Aster automatically; use **Start** when you want to run the bot. The main app gives the embedded dashboard the full available space by default; open **Command & Tools** to access the grouped native control panel. The dashboard is organised into Overview, Discord, Access and System workspaces, with a refreshed responsive visual system. The browser and floating dashboard remain optional.
 

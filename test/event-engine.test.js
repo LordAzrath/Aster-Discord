@@ -92,3 +92,22 @@ test('event engine acknowledges only queued IDs and counts delivery once', () =>
   assert.deepEqual(engine.getPendingNotifications().map(item => item.id), ['two']);
   assert.equal(engine.getHealth().delivered, 1);
 });
+
+
+test('clearing activity also resets deduplication and notification rate-limit state', () => {
+  let time = 1000;
+  const engine = createEventEngine({ now: () => time, notificationLimit: 1 });
+  const first = engine.publish({ id: 'repeat-after-clear', dedupeKey: 'repeat-after-clear', body: 'first' });
+  assert.equal(first.status, 'queued');
+  time++;
+  assert.equal(engine.publish({ id: 'rate-limited', body: 'second' }).status, 'rate-limited');
+  assert.equal(engine.clear(), 2);
+  time++;
+  const afterClear = engine.publish({ id: 'repeat-after-clear', dedupeKey: 'repeat-after-clear', body: 'after clear' });
+  assert.ok(afterClear);
+  assert.equal(afterClear.body, 'after clear');
+  assert.equal(afterClear.status, 'queued');
+  assert.equal(engine.getPendingNotifications().length, 1);
+  assert.equal(engine.getHealth().deduplicated, 0);
+  assert.equal(engine.getHealth().rateLimited, 1);
+});

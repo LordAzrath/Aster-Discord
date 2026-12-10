@@ -574,8 +574,12 @@ client.on(Events.ShardError, (error, shardId) => {
 });
 
 process.on('unhandledRejection', (error) => {
-  console.error('Unhandled promise rejection:', error);
-  eventEngine.publish({ source: 'runtime', category: 'error', severity: 'error', title: 'Unhandled promise rejection', body: 'An internal Aster operation failed unexpectedly. Check the service logs for details.', dedupeKey: 'unhandled-rejection:' + String(error?.message || error).slice(0, 120) });
+  console.error('Unhandled promise rejection; shutting Aster down to avoid continuing in an unknown state:', error);
+  eventEngine.publish({ source: 'runtime', category: 'error', severity: 'critical', title: 'Unhandled promise rejection', body: 'Aster encountered an unhandled internal failure and is shutting down safely. Check the service logs before restarting.', dedupeKey: 'unhandled-rejection:' + String(error?.message || error).slice(0, 120) });
+  shutdownAster('unhandledRejection', 1).catch((shutdownError) => {
+    console.error('Aster fatal shutdown failed:', shutdownError);
+    process.exitCode = 1;
+  });
 });
 
 process.on('uncaughtExceptionMonitor', (error) => {
@@ -587,19 +591,20 @@ process.on('warning', (warning) => {
 });
 
 let shuttingDown = false;
-async function shutdownAster(signal) {
+async function shutdownAster(signal, exitCode = 0) {
+  process.exitCode = Math.max(Number(process.exitCode) || 0, Number(exitCode) || 0);
   if (shuttingDown) return;
   shuttingDown = true;
   console.log('Shutting down Aster (' + signal + ')...');
-  dashboard.close();
-  apiServer.close();
-  client.destroy();
-  memoryStore.close();
-  process.exit(0);
+  try { dashboard.close(); } catch (error) { console.error('Dashboard shutdown failed:', error.message); process.exitCode = 1; }
+  try { apiServer.close(); } catch (error) { console.error('API shutdown failed:', error.message); process.exitCode = 1; }
+  try { client.destroy(); } catch (error) { console.error('Discord client shutdown failed:', error.message); process.exitCode = 1; }
+  try { memoryStore.close(); } catch (error) { console.error('Memory shutdown failed:', error.message); process.exitCode = 1; }
+  console.log('Aster shutdown sequence completed.');
 }
 
-process.on('SIGINT', () => { shutdownAster('SIGINT').catch(() => process.exit(1)); });
-process.on('SIGTERM', () => { shutdownAster('SIGTERM').catch(() => process.exit(1)); });
+process.on('SIGINT', () => { shutdownAster('SIGINT').catch((error) => { console.error('Aster shutdown failed:', error); process.exitCode = 1; }); });
+process.on('SIGTERM', () => { shutdownAster('SIGTERM').catch((error) => { console.error('Aster shutdown failed:', error); process.exitCode = 1; }); });
 
 const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter(item => !item.alert)].slice(0, 100);
 const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, agentRuntime, agentConversationStore, identityProfile });
@@ -618,8 +623,8 @@ try {
 startTerminalConsole();
 client.login(config.token).catch((error) => {
   console.error('Could not log in to Discord:', error.message);
-  dashboard.close();
-  apiServer.close();
-  client.destroy();
-  process.exit(1);
+  shutdownAster('discord-login-failed', 1).catch((shutdownError) => {
+    console.error('Aster login-failure cleanup failed:', shutdownError);
+    process.exitCode = 1;
+  });
 });

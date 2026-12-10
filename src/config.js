@@ -8,15 +8,32 @@ function parseCsv(value) {
   return (value || '').split(',').map((item) => item.trim()).filter(Boolean);
 }
 
-function loadAccessFile() {
+function loadAccessFile(filePath = path.join(__dirname, '..', 'data', 'access-control.json')) {
+  let raw;
   try {
-    const file = path.join(__dirname, '..', 'data', 'access-control.json');
-    const value = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return {
-      authorisedUserIds: Array.isArray(value.authorisedUserIds) ? value.authorisedUserIds.filter((id) => /^\d{17,20}$/.test(id)) : null,
-      allowedGuildIds: Array.isArray(value.allowedGuildIds) ? value.allowedGuildIds.filter((id) => /^\d{17,20}$/.test(id)) : null
-    };
-  } catch { return {}; }
+    raw = fs.readFileSync(filePath, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return {};
+    throw new Error('Aster access-control settings could not be read. Refusing to fall back to environment access lists: ' + error.message);
+  }
+  let value;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw new Error('Aster access-control settings contain invalid JSON. Repair or move data/access-control.json before restarting; environment access lists were not used.');
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Aster access-control settings must be a JSON object. Environment access lists were not used.');
+  }
+  for (const key of ['authorisedUserIds', 'allowedGuildIds']) {
+    if (Object.hasOwn(value, key) && !Array.isArray(value[key])) {
+      throw new Error('Aster access-control setting ' + key + ' must be an array. Environment access lists were not used.');
+    }
+  }
+  return {
+    authorisedUserIds: Array.isArray(value.authorisedUserIds) ? value.authorisedUserIds.filter((id) => typeof id === 'string' && /^\d{17,20}$/.test(id)) : null,
+    allowedGuildIds: Array.isArray(value.allowedGuildIds) ? value.allowedGuildIds.filter((id) => typeof id === 'string' && /^\d{17,20}$/.test(id)) : null
+  };
 }
 
 function loadConfig() {
@@ -43,4 +60,4 @@ function loadConfig() {
   });
 }
 
-module.exports = { loadConfig };
+module.exports = { loadConfig, loadAccessFile };

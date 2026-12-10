@@ -54,7 +54,7 @@ test('every registered command has at least three true synonyms and unique alias
       aliases.set(key, entry.command);
     }
   }
-  assert.equal(commandMap.commands.length, 31);
+  assert.equal(commandMap.commands.length, 32);
 });
 
 test('every canonical command has a concrete dispatcher handler', () => {
@@ -67,7 +67,7 @@ test('every canonical command has a concrete dispatcher handler', () => {
     'aster-service.sh', 'aster-doctor.sh', 'aster-health.sh', 'aster-maintenance.sh',
     'install-termux-shortcuts.sh', 'setup-android-signing.sh',
     'configure-termux-companion.sh', 'setup-termux-boot.sh',
-    'test-native-notifications.sh', 'aster-memory.js'
+    'test-native-notifications.sh', 'aster-memory.js', 'aster-publicity.sh'
   ]) {
     assert.ok(fs.existsSync(path.join(root, 'scripts', script)), 'missing command target: ' + script);
   }
@@ -145,7 +145,7 @@ test('generated aliases do not shadow critical Bash builtins', { skip: process.p
 });
 
 test('Termux Widget has one prefix-free entry per action and no duplicate App Update entry', () => {
-  const labels = ['"Backup"', '"Update"', '"Update App"', '"Run"', '"Start"', '"Stop"', '"Restart"', '"Status"', '"Logs"', '"Dashboard"', '"Diagnose"', '"Health Checkup"', '"Check"', '"Maintenance"', '"Shortcuts"', '"App Setup"', '"Companion Setup"', '"Boot Setup"', '"Notifications Test"', '"Notifications Setup"', '"Memory Status"', '"Memory Verify"', '"Memory Optimize"'];
+  const labels = ['"Backup"', '"Update"', '"Update App"', '"Run"', '"Start"', '"Stop"', '"Restart"', '"Status"', '"Logs"', '"Dashboard"', '"Diagnose"', '"Health Checkup"', '"Check"', '"Maintenance"', '"Publicity"', '"Shortcuts"', '"App Setup"', '"Companion Setup"', '"Boot Setup"', '"Notifications Test"', '"Notifications Setup"', '"Memory Status"', '"Memory Verify"', '"Memory Optimize"'];
   for (const label of labels) assert.ok(shortcuts.includes('write_shortcut ' + label), 'missing Widget entry: ' + label);
   assert.match(shortcuts, /write_shortcut "Update App"/);
   assert.doesNotMatch(shortcuts, /write_shortcut "App Update"/);
@@ -299,7 +299,8 @@ test('Update asks before proceeding and preserves local files while applying the
     git(source, ['config', 'user.name', 'Aster Test']);
     git(source, ['config', 'user.email', 'aster-test@example.invalid']);
     fs.writeFileSync(path.join(source, 'tracked.txt'), 'release base\n');
-    git(source, ['add', 'tracked.txt']);
+    fs.writeFileSync(path.join(source, 'deleted-local.txt'), 'release base deletion target\n');
+    git(source, ['add', '.']);
     git(source, ['commit', '-m', 'base']);
     git(source, ['remote', 'add', 'origin', bare]);
     git(source, ['push', '-u', 'origin', 'main']);
@@ -307,11 +308,13 @@ test('Update asks before proceeding and preserves local files while applying the
 
     fs.writeFileSync(path.join(source, 'release-file.txt'), 'new release file\n');
     fs.writeFileSync(path.join(source, 'tracked.txt'), 'upstream version\n');
+    fs.writeFileSync(path.join(source, 'deleted-local.txt'), 'upstream replacement\n');
     git(source, ['add', '.']);
     git(source, ['commit', '-m', 'release update']);
     git(source, ['push', 'origin', 'main']);
 
     fs.writeFileSync(path.join(project, 'tracked.txt'), 'my local version\n');
+    fs.unlinkSync(path.join(project, 'deleted-local.txt'));
     fs.writeFileSync(path.join(project, 'local-only.txt'), 'keep me\n');
     fs.writeFileSync(path.join(project, 'package-lock.json'), '{"local":true}\n');
 
@@ -334,6 +337,7 @@ test('Update asks before proceeding and preserves local files while applying the
     assert.match(accepted.stdout, /Continue updating while preserving these local files\? \(Y\/N\)/);
     assert.match(accepted.stdout, /Local files restored/);
     assert.equal(fs.readFileSync(path.join(project, 'tracked.txt'), 'utf8'), 'my local version\n');
+    assert.equal(fs.existsSync(path.join(project, 'deleted-local.txt')), false, 'a locally deleted tracked file must stay deleted');
     assert.equal(fs.readFileSync(path.join(project, 'local-only.txt'), 'utf8'), 'keep me\n');
     assert.equal(fs.readFileSync(path.join(project, 'package-lock.json'), 'utf8'), '{"local":true}\n');
     assert.equal(fs.readFileSync(path.join(project, 'release-file.txt'), 'utf8'), 'new release file\n');
@@ -354,4 +358,52 @@ test('Update asks before proceeding and preserves local files while applying the
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
+});
+
+
+test('maintenance syntax checks discover nested source, service and test modules', () => {
+  const checker = fs.readFileSync(path.join(root, 'scripts/check.js'), 'utf8');
+  assert.match(checker, /function collectFiles/);
+  assert.match(checker, /\['src', 'public', 'scripts', 'test'\]/);
+  assert.match(checker, /flatMap\(collectFiles\)/);
+  for (const file of ['src/services/identity-profile.js', 'src/services/memory-workspace.js', 'src/services/tool-registry.js']) {
+    assert.ok(fs.existsSync(path.join(root, file)), 'expected maintenance-covered source file: ' + file);
+  }
+});
+
+test('fatal unhandled rejections trigger orderly shutdown with a failing exit status', () => {
+  const source = fs.readFileSync(path.join(root, 'src/index.js'), 'utf8');
+  assert.match(source, /process\.on\('unhandledRejection'[\s\S]*?shutdownAster\('unhandledRejection', 1\)/);
+  assert.match(source, /async function shutdownAster\(signal, exitCode = 0\)/);
+  assert.match(source, /memoryStore\.close\(\)/);
+  assert.doesNotMatch(source, /process\.exit\(0\)/);
+});
+
+test('Companion updater distinguishes runner allocation failures from build failures', () => {
+  const updater = fs.readFileSync(path.join(root, 'scripts/update-aster-app.sh'), 'utf8');
+  assert.match(updater, /actions\/runs\/\$RUN_ID\/jobs/);
+  assert.match(updater, /runner-provisioning failure/);
+  assert.match(updater, /runner started the job or build steps ran/);
+  assert.match(updater, /No APK was downloaded or installed/);
+});
+
+test('Aster 1.2.7 release metadata stays aligned across Node and Android', () => {
+  const packageInfo = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const gradle = fs.readFileSync(path.join(root, 'android-floating/app/build.gradle.kts'), 'utf8');
+  assert.equal(packageInfo.version, '1.2.7');
+  assert.match(gradle, /versionCode = 40/);
+  assert.match(gradle, /versionName = "1.2.7"/);
+});
+
+
+test('Publicity is a read-only repository exposure audit with secret-safe reporting', () => {
+  const audit = fs.readFileSync(path.join(root, 'scripts/aster-publicity.sh'), 'utf8');
+  assert.match(audit, /read-only/i);
+  assert.match(audit, /gitleaks git/);
+  assert.match(audit, /--redact/);
+  assert.match(audit, /gh secret list/);
+  assert.match(audit, /actions\/artifacts/);
+  assert.match(audit, /No credentials are printed/);
+  assert.match(audit, /Do NOT change repository visibility/);
+  assert.match(fs.readFileSync(path.join(root, 'scripts/aster-command.js'), 'utf8'), /case 'publicity':[\s\S]*?aster-publicity\.sh/);
 });

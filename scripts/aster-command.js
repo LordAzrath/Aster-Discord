@@ -116,6 +116,8 @@ function main() {
     }
     case 'maintenance':
       return runBash('aster-maintenance.sh', args);
+    case 'publicity':
+      return runBash('aster-publicity.sh', args);
     case 'shortcuts':
       return runBash('install-termux-shortcuts.sh', args);
     case 'app-setup':
