@@ -72,3 +72,44 @@ test('malformed SQLite identity settings are rejected rather than silently reset
   memory.setSetting('identity-profile',{version:99,mode:'unknown',serverProfiles:{}},OWNER);
   assert.throws(()=>createIdentityProfile({ownerUserIds:[OWNER],storage:memory}),/unsupported structure/);
 });
+
+
+test('identity preferences validate, persist, affect instructions and retain change history', t => {
+  const { root, memory, identity } = fixture(t);
+  const result = identity.setPreferences({
+    displayName: 'Aster Prime',
+    responseLength: 'detailed',
+    language: 'en-GB',
+    timezone: 'Europe/London',
+    dateFormat: 'DMY',
+    pronunciations: { Azrath: 'AZ-rath' },
+    vocabulary: [{ from: 'bot', to: 'assistant' }],
+    interaction: { notifications: false }
+  }, { actorId: OWNER });
+  assert.equal(result.updated, true);
+  assert.equal(identity.getPreferences().displayName, 'Aster Prime');
+  const instructions = identity.buildInstructions();
+  assert.match(instructions, /DISPLAY NAME: Aster Prime/);
+  assert.match(instructions, /Europe\/London/);
+  assert.match(instructions, /AZ-rath/);
+  assert.match(instructions, /not permission grants/);
+  assert.ok(identity.getHistory(20, { actorId: OWNER }).some(item => item.changedKeys.includes('displayName')));
+  assert.throws(() => identity.setPreferences({ timezone: 'Mars/Olympus' }, { actorId: OWNER }), /IANA timezone/);
+  assert.throws(() => identity.setPreferences({ responseLength: 'unlimited' }, { actorId: OTHER }), /authenticated owner/);
+  memory.close();
+  const reopenedMemory = createMemoryStore({ root, ownerUserIds: [OWNER] });
+  const reopened = createIdentityProfile({ ownerUserIds: [OWNER], storage: reopenedMemory });
+  assert.equal(reopened.getPreferences().timezone, 'Europe/London');
+  assert.equal(reopened.getHistory(50, { actorId: OWNER }).length > 0, true);
+  reopenedMemory.close();
+});
+
+test('legacy version 2 identity settings load and upgrade additively', t => {
+  const { memory } = fixture(t);
+  memory.setSetting('identity-profile', { version: 2, mode: 'focused', serverProfiles: {} }, OWNER);
+  const migrated = createIdentityProfile({ ownerUserIds: [OWNER], storage: memory });
+  assert.equal(migrated.getStatus().mode, 'focused');
+  assert.equal(migrated.getPreferences().displayName, 'Aster');
+  migrated.setPreferences({ language: 'cy' }, { actorId: OWNER });
+  assert.equal(memory.getSetting('identity-profile').version, 3);
+});
