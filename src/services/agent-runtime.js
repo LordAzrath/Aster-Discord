@@ -28,8 +28,46 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
     return contextAssembler.assemble({ ...input, query: input.query || input.message || '' });
   }
 
+  function recordTaskNote(input = {}) {
+    const note = String(input.taskNote || input.taskSummary || '').trim();
+    if (!note || !thoughtArchive || typeof thoughtArchive.recordTaskNote !== 'function') return false;
+    try {
+      thoughtArchive.recordTaskNote(note, { source: 'agent-runtime:' + String(input.taskType || 'general').slice(0, 40) });
+      return true;
+    } catch (error) {
+      process.emitWarning('Aster could not archive a tasked-thought summary: ' + String(error?.message || error));
+      return false;
+    }
+  }
+
+  function createTask(input) {
+    if (!taskStore) throw new Error('Durable agent task storage is unavailable.');
+    return taskStore.createTask(input);
+  }
+  function getTask(id) {
+    if (!taskStore) throw new Error('Durable agent task storage is unavailable.');
+    return taskStore.getTask(id);
+  }
+  function listTasks(options) {
+    if (!taskStore) throw new Error('Durable agent task storage is unavailable.');
+    return taskStore.listTasks(options);
+  }
+  function checkpointTask(id, checkpoint) {
+    if (!taskStore) throw new Error('Durable agent task storage is unavailable.');
+    return taskStore.checkpoint(id, checkpoint);
+  }
+  function transitionTask(id, status, options) {
+    if (!taskStore) throw new Error('Durable agent task storage is unavailable.');
+    return taskStore.transition(id, status, options);
+  }
+  function resumeTask(id, options) {
+    if (!taskStore) throw new Error('Durable agent task storage is unavailable.');
+    return taskStore.resume(id, options);
+  }
+
   async function respond(input = {}) {
     const context = prepare(input);
+    recordTaskNote(input);
     if (!active) return { status: 'disabled', reason: 'AI is not enabled. No provider request was made.', context };
     if (!router || (typeof router.select !== 'function' && typeof router.selectCandidates !== 'function')) return { status: 'unavailable', reason: 'No approved free provider is configured.', context };
     const routeInput = { taskType: input.taskType || 'general', preferredProvider: input.preferredProvider || null, preferredModel: input.preferredModel || null };
