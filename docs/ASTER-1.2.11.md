@@ -1,0 +1,78 @@
+# Aster 1.2.11 — Convenience and capability expansion
+
+## Release intent
+
+1.2.11 is the final large pre-AI feature programme. It tracks 110 small capabilities: the 80-item accepted feature list plus 30 convenience additions. Implement in tested slices; do not treat a listed feature as shipped until it has a working implementation, permission boundary, tests and user-facing documentation.
+
+No AI provider, model call, paid service, cloud dependency or autonomous source modification is introduced. The existing SQLite Memory database, task journals and thought archives must be preserved. Existing Core authority and action approval boundaries remain unchanged.
+
+## Scope: 110 features
+
+### Original 80 accepted ideas
+
+The original 80 are tracked in the 1.2.11 planning record from the preceding release discussion and grouped into Memory/knowledge, identity, tasks, Discord interaction, server intelligence, events/scheduling, Android Companion and AI preparation. The release will reuse existing foundations rather than duplicate them.
+
+### 30 convenience additions (items 81–110)
+
+81. Command aliases.
+82. Bounded command history.
+83. Favourite commands.
+84. Command autocomplete.
+85. Command examples.
+86. Safe command-chain parsing (parsing only; no implicit execution).
+87. Compact quick status.
+88. Recent action summaries.
+89. Repeat-last-command preview.
+90. Unambiguous argument shortcuts.
+91. Quick Memory creation.
+92. Non-destructive Memory copying.
+93. Memory tag editing.
+94. Revision comparison.
+95. Exact Memory ID/title lookup.
+96. Collection shortcuts.
+97. Selective Memory export.
+98. Discord message-link recognition.
+99. Discord timestamp conversion.
+100. Safe user/role/channel mention formatting.
+101. Reaction presets.
+102. Channel information shortcut.
+103. User information shortcut.
+104. Discord permission preview.
+105. Role hierarchy preview.
+106. Task creation from message references.
+107. Task reference attachments.
+108. Task result copying/package.
+109. Task snoozing.
+110. Action dry-run previews.
+
+## Implemented slices
+
+### Slice 1 — utility and command convenience foundations
+
+- Added src/services/convenience-kit.js with strict Discord message URL parsing, Discord timestamp formatting and validated user/role/channel mention formatting.
+- Added an owner-controlled command alias registry with bounded names/targets, persistence through the existing settings adapter, and refusal of obvious destructive/arbitrary-execution targets.
+- Added owner-controlled favourite commands, bounded recent command history, safe command-chain parsing (parse only; never executes commands), compact status shaping, task progress calculation and bounded task result packages.
+- Added three read-only local tools: utility.discord_timestamp, utility.discord_mention and utility.discord_message_link. Mention tool results explicitly disable automatic mention parsing.
+- Added focused unit tests for validation, owner gating, persistence, bounds, URL parsing, task summaries and utility tool exposure.
+- Command history is session-local; it is not written to owner-only settings as a synthetic system actor.
+- These utilities are foundational services/tools. User-facing command and Companion integrations are tracked separately and must not be described as complete yet.
+
+## Release-wide safety and compatibility
+
+- No tool in this release can run arbitrary shell commands or bypass existing Discord proposal/approval paths.
+- Message-link parsing extracts identifiers only; it does not fetch message content or bypass server/channel allowlists.
+- Mention formatting never sends a mention; callers must continue to use allowedMentions: { parse: [] } for sends.
+- Aliases are data, not permissions. Resolution must still pass through the ordinary command router and authorization checks.
+- Command chains are bounded and parsed only. Each action must be separately validated; no implicit batch side effects.
+- Memory exports and copies must preserve privacy scope and provenance.
+- Task references must be bounded and safe; no filesystem URI exposure.
+- Every Discord action rechecks current permissions at execution time.
+- AI/provider activation remains deferred to 1.3.x.
+
+## Validation gates
+
+- Run Node syntax checks and the full automated test suite.
+- Test storage compatibility against existing SQLite settings and old task journals.
+- Test owner/non-owner access, malformed IDs/URLs, malicious command strings, mention suppression, and command-chain bounds.
+- Run Android and Windows Companion workflows for the final release commit.
+- Update public help and docs only for implemented functionality.
