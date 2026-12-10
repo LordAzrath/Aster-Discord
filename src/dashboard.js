@@ -246,6 +246,10 @@ function startDashboard({ client, config, discordService = createDiscordService(
       if (req.method === 'GET' && url.pathname === '/api/convenience/history') {
         sendJson(res, 200, { history: convenienceKit.listHistory({ limit: Number(url.searchParams.get('limit') || 20) }) }); return;
       }
+      if (req.method === 'GET' && url.pathname === '/api/convenience/examples') {
+        const example = convenienceKit.getCommandExample(url.searchParams.get('name'));
+        return sendJson(res, example ? 200 : 404, example ? { example } : { error: 'No example is registered for that command.' });
+      }
       if (req.method === 'GET' && url.pathname === '/api/convenience/repeat-preview') {
         sendJson(res, 200, { preview: convenienceKit.previewRepeatLastCommand() }); return;
       }
