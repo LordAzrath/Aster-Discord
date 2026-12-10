@@ -80,6 +80,29 @@ test('task store enforces bounded plans and valid state transitions', t => {
   assert.throws(() => store.transition(task.id, 'running'), /Invalid task transition/);
 });
 
+
+test('pausing a task interrupts its active step and requires safe explicit resumption', t => {
+  const { store } = fixture(t);
+  const task = store.createTask({ title: 'Pause-safe work', steps: [{ title: 'Read-only inspection', replaySafe: true, idempotencyKey: 'pause-read-001' }] });
+  store.transition(task.id, 'running');
+  store.checkpoint(task.id, { stepId: 'step-1', status: 'running' });
+  const paused = store.transition(task.id, 'paused');
+  assert.equal(paused.steps[0].status, 'interrupted');
+  assert.throws(() => store.transition(task.id, 'queued'), /Invalid task transition/);
+  assert.equal(store.resume(task.id, { approved: true }).status, 'queued');
+});
+
+test('a task cannot be marked completed while planned steps remain unfinished', t => {
+  const { store } = fixture(t);
+  const task = store.createTask({ title: 'Incomplete plan', steps: ['Inspect', 'Verify'] });
+  store.transition(task.id, 'running');
+  assert.throws(() => store.transition(task.id, 'completed'), /steps remain unfinished/);
+  store.checkpoint(task.id, { stepId: 'step-1', status: 'completed' });
+  assert.throws(() => store.transition(task.id, 'completed'), /steps remain unfinished/);
+  store.checkpoint(task.id, { stepId: 'step-2', status: 'completed' });
+  assert.equal(store.transition(task.id, 'completed').status, 'completed');
+});
+
 test('corrupt task data is not overwritten during recovery', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-task-corrupt-'));
   const directory = path.join(root, 'Tasks');
