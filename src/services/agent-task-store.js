@@ -19,9 +19,9 @@ function text(value, limit = 1000) {
     .trim().slice(0, limit);
 }
 
-function createAgentTaskStore({ root, now = () => new Date() } = {}) {
+function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [], allowedUserIds = [] } = {}) {
   if (!root) throw new TypeError('A Memory root is required.');
-  const memoryRoot = path.resolve(root);
+  const memoryRoot = path.resolve(root);\n  const configuredOwners = new Set(ownerUserIds.map(String));\n  const allowedActors = new Set(allowedUserIds.map(String));\n  for (const id of configuredOwners) allowedActors.add(id);
   const taskDir = path.join(memoryRoot, 'Tasks');
   try { fs.mkdirSync(taskDir, { mode: 0o700 }); }
   catch (error) { if (error.code !== 'EEXIST') throw error; }
@@ -57,7 +57,7 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
     let changed = false;
     for (const task of tasks) {
       if (!Number.isInteger(task.priority) || task.priority < 1 || task.priority > 5) { task.priority = 3; changed = true; }
-      for (const [key, fallback] of Object.entries({ labels: [], category: 'general', deadlineAt: null, milestones: [], references: [], comments: [], snoozedUntil: null })) if (task[key] === undefined) { task[key] = fallback; changed = true; }
+      for (const [key, fallback] of Object.entries({ labels: [], category: 'general', deadlineAt: null, milestones: [], references: [], comments: [], snoozedUntil: null, owner: { type: 'aster', id: null, label: 'Aster' }, handoverHistory: [] })) if (task[key] === undefined) { task[key] = fallback; changed = true; }
       for (const step of task.steps || []) if (!Array.isArray(step.dependsOn)) { step.dependsOn = []; changed = true; }
       if (task.status === 'running') {
         task.status = 'interrupted';
@@ -74,7 +74,7 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
   function find(id) { return tasks.find(task => task.id === String(id)) || null; }
   function snapshot(task) { return task ? JSON.parse(JSON.stringify(task)) : null; }
 
-  function createTask({ id = null, title, goal = '', steps = [], idempotencyKey = null, source = 'agent', priority = 3, labels = [], category = 'general', deadlineAt = null, milestones = [], references = [] } = {}) {
+  function createTask({ id = null, title, goal = '', steps = [], idempotencyKey = null, source = 'agent', priority = 3, labels = [], category = 'general', deadlineAt = null, milestones = [], references = [], owner = null } = {}) {
     ensureOpen();
     const cleanTitle = text(title, 180);
     if (!cleanTitle) throw new Error('A task title is required.');
@@ -228,6 +228,36 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
     return snapshot(task);
   }
 
+  function cleanOwner(input = {}) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Task owner must be an object.');
+    const type = String(input.type || 'aster');
+    if (!['aster', 'owner', 'user'].includes(type)) throw new Error('Task owner type must be Aster, owner or an authorised user.');
+    if (type === 'aster') return { type, id: null, label: 'Aster' };
+    const id = String(input.id || '');
+    if (!allowedActors.has(id)) throw new Error('Task ownership can only be assigned to a configured authorised user.');
+    return { type, id, label: text(input.label || (configuredOwners.has(id) ? 'Owner' : 'Authorised user'), 80) };
+  }
+  function assignOwner(id, owner, { actorId = null, approved = false, reason = '' } = {}) {
+    ensureOpen();
+    if (!actorId || !configuredOwners.has(String(actorId))) throw new Error('Task ownership changes require an authenticated configured owner.');
+    if (approved !== true) throw new Error('Task ownership changes require explicit owner confirmation.');
+    const task = find(id);
+    if (!task) throw new Error('Task not found.');
+    if (TERMINAL.has(task.status)) throw new Error('Completed, failed or cancelled tasks cannot be reassigned.');
+    const nextOwner = cleanOwner(owner);
+    const previousOwner = task.owner || { type: 'aster', id: null, label: 'Aster' };
+    if (JSON.stringify(previousOwner) === JSON.stringify(nextOwner)) return snapshot(task);
+    const at = now().toISOString();
+    task.handoverHistory = [...(task.handoverHistory || []), { from: previousOwner, to: nextOwner, reason: text(reason, 500), actorId: String(actorId), at }].slice(-50);
+    task.owner = nextOwner;
+    task.updatedAt = at;
+    persist();
+    return snapshot(task);
+  }
+  function handover(id, target, { actorId = null, approved = false, reason = '' } = {}) {
+    return assignOwner(id, target, { actorId, approved, reason: text(reason, 500) || 'Explicit owner handover' });
+  }
+
   function snooze(id, until = null) {
     ensureOpen();
     const task = find(id);
@@ -344,7 +374,7 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
   function close() { if (closed) return; persist(); closed = true; }
 
   load();
-  return Object.freeze({ createTask, updateTaskDetails, addTaskComment, addTaskReference, snooze, transition, checkpoint, resume, retryStep, getTask, listTasks, getStatus, close });
+  return Object.freeze({ createTask, updateTaskDetails, addTaskComment, addTaskReference, assignOwner, handover, snooze, transition, checkpoint, resume, retryStep, getTask, listTasks, getStatus, close });
 }
 
 module.exports = { createAgentTaskStore, MAX_TASKS, MAX_STEPS };
