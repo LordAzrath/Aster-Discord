@@ -20,10 +20,10 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
   const saved = storage.getSetting('capability-workspace-v1');
   const state = saved && saved.version === 1 ? saved : {
     version: 1, calendar: [], eventRules: [], scheduledActions: [],
-    toolResults: [], providerProfiles: [], memberNotes: [], resources: [],
+    toolResults: [], providerProfiles: [], memberNotes: [], resources: [], rolePresets: [], welcomeProfiles: [], configSnapshots: [],
     eventBookmarks: [], quietHours: { enabled: false, start: '22:00', end: '07:00', timezone: 'UTC' }
   };
-  for (const key of ['calendar', 'eventRules', 'scheduledActions', 'toolResults', 'providerProfiles', 'memberNotes', 'resources', 'eventBookmarks']) {
+  for (const key of ['calendar', 'eventRules', 'scheduledActions', 'toolResults', 'providerProfiles', 'memberNotes', 'resources', 'rolePresets', 'welcomeProfiles', 'configSnapshots', 'eventBookmarks']) {
     if (!Array.isArray(state[key])) state[key] = [];
   }
   if (!state.quietHours || typeof state.quietHours !== 'object') state.quietHours = { enabled: false, start: '22:00', end: '07:00', timezone: 'UTC' };
@@ -222,6 +222,64 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
   }
   function listEventBookmarks(guild, actorId) { requireOwner(actorId); const id = guildId(guild); return state.eventBookmarks.filter(item => item.guildId === id).map(snapshot); }
 
+
+  function createRolePreset(input = {}, actorId) {
+    requireOwner(actorId);
+    const id = guildId(input.guildId), name = cleanText(input.name, 80);
+    if (!name || !Array.isArray(input.roleIds) || input.roleIds.length < 1 || input.roleIds.length > 20) throw new Error('A role preset needs a name and 1–20 role IDs.');
+    const roleIds = [...new Set(input.roleIds.map(String))];
+    if (roleIds.some(value => !/^\\d{17,20}$/.test(value))) throw new Error('Every preset role must have a valid Discord ID.');
+    const preset = { id: randomUUID(), guildId: id, name, roleIds, note: cleanText(input.note, 300),
+      createdAt: now().toISOString(), mode: 'proposal-template-only',
+      warning: 'This preset does not assign roles. Role existence, bot permissions and hierarchy must be rechecked before a separate approved action.' };
+    state.rolePresets.unshift(preset); state.rolePresets = state.rolePresets.slice(0, 100); persist(actorId); return snapshot(preset);
+  }
+  function listRolePresets(guild, actorId) { requireOwner(actorId); const id = guildId(guild); return state.rolePresets.filter(item => item.guildId === id).map(snapshot); }
+  function setWelcomeProfile(input = {}, actorId) {
+    requireOwner(actorId);
+    const id = guildId(input.guildId), channel = String(input.channelId || '');
+    if (!/^\\d{17,20}$/.test(channel)) throw new Error('Welcome profile requires a valid channel ID.');
+    const message = cleanText(input.message, 1800);
+    if (!message) throw new Error('Welcome profile message cannot be empty.');
+    const profile = { id: randomUUID(), guildId: id, channelId: channel, message, updatedAt: now().toISOString(),
+      active: false, status: 'draft', note: 'Configuration only. No automatic welcome message is sent.' };
+    state.welcomeProfiles = state.welcomeProfiles.filter(item => item.guildId !== id);
+    state.welcomeProfiles.unshift(profile); persist(actorId); return snapshot(profile);
+  }
+  function getWelcomeProfile(guild, actorId) { requireOwner(actorId); const id = guildId(guild); const item = state.welcomeProfiles.find(value => value.guildId === id); return item ? snapshot(item) : null; }
+  function saveConfigSnapshot(guild, input = {}, actorId) {
+    requireOwner(actorId);
+    const id = guildId(guild);
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Server configuration snapshot must be an object.');
+    const allowed = {};
+    for (const key of ['guild', 'counts', 'categories', 'channels', 'roles', 'emojis', 'stickers']) if (Object.hasOwn(input, key)) allowed[key] = input[key];
+    const serialised = JSON.stringify(allowed);
+    if (serialised.length > 60000) throw new Error('Configuration snapshots are limited to 60 KB.');
+    const snapshotItem = { id: randomUUID(), guildId: id, reason: cleanText(input.reason || 'manual-snapshot', 80),
+      createdAt: now().toISOString(), data: JSON.parse(serialised), restorable: false,
+      note: 'Read-only snapshot for comparison and recovery planning. It is not an automatic restore operation.' };
+    state.configSnapshots.unshift(snapshotItem); state.configSnapshots = state.configSnapshots.slice(0, 20); persist(actorId); return snapshot(snapshotItem);
+  }
+  function listConfigSnapshots(guild, actorId) { requireOwner(actorId); const id = guildId(guild); return state.configSnapshots.filter(item => item.guildId === id).map(snapshot); }
+  function getChannelActivity(guild, channel, actorId, limit = 500) {
+    requireOwner(actorId);
+    const id = guildId(guild), channelId = String(channel || '');
+    if (!/^\\d{17,20}$/.test(channelId)) throw new Error('Channel ID must be a valid Discord ID.');
+    const messages = storage.getMessageHistory({ guildId: id, channelId, limit: Math.max(1, Math.min(500, Number(limit) || 500)) });
+    const authors = new Map();
+    for (const item of messages) { const author = item.author?.id || item.author?.username || 'unknown'; authors.set(author, (authors.get(author) || 0) + 1); }
+    return { guildId: id, channelId, capturedMessages: messages.length, topAuthors: [...authors].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([author, count]) => ({ author, count })),
+      latestCapturedAt: messages[0]?.recordedAt || null, coverage: 'Captured message history only; not a complete live Discord activity count.' };
+  }
+  function getMemberActivity(guild, userId, actorId, limit = 500) {
+    requireOwner(actorId);
+    const id = guildId(guild), member = String(userId || '');
+    if (!/^\\d{17,20}$/.test(member)) throw new Error('Member ID must be a valid Discord ID.');
+    const messages = storage.getMessageHistory({ guildId: id, limit: Math.max(1, Math.min(500, Number(limit) || 500)) }).filter(item => String(item.author?.id || '') === member);
+    return { guildId: id, userId: member, capturedMessages: messages.length, channels: [...new Set(messages.map(item => item.channelId))],
+      latestCapturedAt: messages[0]?.recordedAt || null, coverage: 'Captured message history only; not a complete live member activity report.' };
+  }
+
   function setProviderProfile(input = {}, actorId) {
     requireOwner(actorId);
     const providerId = cleanText(input.providerId, 60), modelId = cleanText(input.modelId, 100);
@@ -246,6 +304,7 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
   return Object.freeze({ createCalendarEvent, listCalendar, updateCalendarEvent, setQuietHours, getQuietHours, isQuietHours,
     createEventRule, listEventRules, setEventRuleEnabled, matchEvent, createScheduledAction, listScheduledActions, approveScheduledAction,
     addMemberNote, listMemberNotes, addResource, listResources, bookmarkEvent, listEventBookmarks,
+    createRolePreset, listRolePresets, setWelcomeProfile, getWelcomeProfile, saveConfigSnapshot, listConfigSnapshots, getChannelActivity, getMemberActivity,
     setProviderProfile, listProviderProfiles, saveToolResult, listToolResults });
 }
 
