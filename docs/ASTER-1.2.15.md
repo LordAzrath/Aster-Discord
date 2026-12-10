@@ -16,6 +16,10 @@
 - Restore Minimal to the earlier deep navy / teal Aster appearance.
 - Restyle the command output window to follow the active theme, with a distinct operation header and improved output spacing.
 
+## Settings interaction repair
+
+- Keep every settings row tappable and add a clearly visible, independently clickable **Open** button. This covers visual theme, display mode, density, Home customisation, notifications, privacy and advanced settings.
+
 ## Release
 
 - Android Companion version: 1.2.15.
