@@ -9,7 +9,7 @@ async function api(url,options={}){const r=await fetch(url,{...options,headers:{
 function setHTML(id,markup){const el=$(id);if(!el||el.innerHTML===markup)return;const pageY=window.scrollY,scrollTop=el.scrollTop,scrollLeft=el.scrollLeft;el.innerHTML=markup;el.scrollTop=scrollTop;el.scrollLeft=scrollLeft;window.scrollTo(0,pageY);}
 function renderActivity(){const query=$('activitySearch').value.trim().toLowerCase();const source=filter==='alerts'?latest.filter(x=>x.alert):filter==='errors'?latest.filter(x=>['error','critical'].includes(x.severity)):filter==='connections'?latest.filter(x=>x.category==='connection'):filter==='warnings'?latest.filter(x=>x.severity==='warning'):filter==='reactions'?latest.filter(x=>String(x.eventType||x.category||'').includes('reaction')):latest;const items=source.filter(x=>[x.author,x.guildName,x.channelName,x.content,x.title,x.category,x.severity].some(v=>String(v||'').toLowerCase().includes(query)));const markup=items.length?items.map(x=>'<article class="item"><div class="item-head"><strong>'+esc(x.title||x.author||'Activity')+'</strong><small>'+esc(x.guildName||'Aster')+' · '+esc(x.channelName||x.category||'event')+' · '+esc(x.time||x.timestamp||'')+'</small></div><p>'+esc(x.content||x.body||'')+'</p><div class="actions">'+(x.channelId&&x.messageId?'<button class="btn secondary" data-reply="'+esc(x.channelId)+'" data-message="'+esc(x.messageId)+'">Reply</button>':'')+(x.channelId?'<button class="btn secondary" data-use-channel="'+esc(x.channelId)+'">Use channel</button>':'')+(x.severity?'<span class="pill">'+esc(x.severity)+'</span>':'')+(x.status?'<span class="pill">'+esc(x.status)+'</span>':'')+(x.unread?'<span class="pill online">Unread</span>':'')+(x.alert?'<span class="pill online">Aster alert</span>':'')+'</div></article>').join(''):'<div class="empty">'+(query?'No matching activity.':'Nothing in this activity filter yet.')+'</div>';setHTML('activity',markup);}
 function renderMessages(items,guildId,channelId){$('discordMessages').innerHTML=items.length?items.map(m=>'<article class="item"><div class="item-head"><strong>'+esc(m.author)+(m.bot?' · bot':'')+'</strong><small>'+esc(m.time)+'</small></div><p>'+esc(m.content||'[No text content]')+'</p>'+(m.embeds||[]).map(e=>'<div class="item"><strong>'+esc(e.title||'Embed')+'</strong><p>'+esc(e.description||'')+'</p>'+(e.image?'<img src="'+esc(e.image)+'" alt="Embed media" loading="lazy" style="max-width:100%;border-radius:12px">':'')+(e.url?'<p><a href="'+esc(e.url)+'" target="_blank" rel="noopener noreferrer">Open embed link</a></p>':'')+'</div>').join('')+(m.attachments||[]).map(a=>'<p><a href="'+esc(a.url)+'" target="_blank" rel="noopener noreferrer">'+esc(a.name||'Attachment')+'</a></p>').join('')+(m.stickers||[]).map(s=>'<span class="pill">'+esc(s.name)+' sticker</span>').join('')+'<div class="actions">'+(m.reactions||[]).map(r=>'<button class="btn secondary" data-react="'+esc(m.id)+'" data-emoji="'+esc(r.emoji)+'">'+esc(r.emoji)+' '+r.count+(r.me?' ✓':'')+'</button>').join('')+(m.components||[]).map(row=>(row.components||[]).map(component=>'<span class="pill">'+esc(component.label||'Embedded button')+(component.disabled?' · disabled':' · visible only')+'</span>').join('')).join('')+'<button class="btn secondary" data-browse-reply="'+esc(m.id)+'">Reply</button><button class="btn secondary" data-react="'+esc(m.id)+'" data-emoji="👍">👍</button><button class="btn secondary" data-react="'+esc(m.id)+'" data-emoji="❤️">❤️</button>'+(m.authorId&&m.authorId===state?.userId?'<button class="btn secondary" data-edit-message="'+esc(m.id)+'">Edit Aster message</button><button class="btn secondary" data-delete-message="'+esc(m.id)+'">Delete Aster message</button>':'')+'<a href="https://discord.com/channels/'+esc(guildId)+'/'+esc(channelId)+'/'+esc(m.id)+'" target="_blank" rel="noopener noreferrer">Open in Discord</a></div></article>').join(''):'<div class="empty">No messages found.</div>';}
-function render(){if(!state)return;latest=state.activity||[];
+function render(){if(!state)return;latest=state.activity||[];window.dispatchEvent(new Event('aster-dashboard-state'));
 const serverOptions='<option value="">Choose a server…</option>'+(state.servers||[]).filter(x=>x.allowed).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join('');
 for(const id of ['serverInspect','memberServer','identityServer']){const el=$(id);if(el&&el.dataset.optionsMarkup!==serverOptions){const old=el.value;el.innerHTML=serverOptions;el.dataset.optionsMarkup=serverOptions;if((state.servers||[]).some(x=>x.id===old&&x.allowed))el.value=old;}}
 const parentOptions='<option value="">Choose a channel…</option>'+(state.channels||[]).filter(c=>[0,5,15].includes(c.type)).map(c=>'<option value="'+esc(c.id)+'">#'+esc(c.name)+' · '+esc(c.guildName)+(c.type===15?' · Forum':'')+'</option>').join('');
@@ -208,6 +208,128 @@ if($('identityMode')){
     finally{button.disabled=false;}
   });
 }
+
+/* Aster 1.2.11: owner-only convenience controls and live dry-run previews. */
+(function installConvenienceControls(){
+  const aside=document.querySelector('.layout aside');
+  if(!aside||document.getElementById('convenienceControls'))return;
+  const panel=document.createElement('section');
+  panel.id='convenienceControls';panel.className='panel';
+  panel.innerHTML=`
+    <h2>Convenience & action tools</h2>
+    <p class="muted">Owner-only local controls. Changes stay on this device. Reaction presets are applied only when you explicitly select a message and confirm.</p>
+    <details open><summary>Aliases & favourites</summary>
+      <div class="field"><label for="ckAliasName">Alias name</label><input id="ckAliasName" maxlength="40" placeholder="e.g. quickstatus"></div>
+      <div class="field"><label for="ckAliasCommand">Command target</label><input id="ckAliasCommand" maxlength="160" placeholder="e.g. status"></div>
+      <button class="btn" id="ckAddAlias" type="button">Save alias</button><div id="ckAliases" class="activity" style="margin-top:8px"></div>
+      <div class="field"><label for="ckFavourite">Favourite command</label><input id="ckFavourite" maxlength="160" placeholder="e.g. memory status"></div>
+      <button class="btn secondary" id="ckAddFavourite" type="button">Add favourite</button><div id="ckFavourites" class="activity" style="margin-top:8px"></div>
+    </details>
+    <details><summary>Reaction presets</summary>
+      <div class="field"><label for="ckPresetName">Preset name</label><input id="ckPresetName" maxlength="40" placeholder="e.g. approval"></div>
+      <div class="field"><label for="ckPresetEmojis">Emoji values (comma separated)</label><input id="ckPresetEmojis" maxlength="400" placeholder="👍, 👀, ✅"></div>
+      <button class="btn" id="ckAddPreset" type="button">Save preset</button><div id="ckPresets" class="activity" style="margin-top:8px"></div>
+      <h3>Apply a preset manually</h3>
+      <div class="field"><label for="ckApplyPreset">Preset</label><select id="ckApplyPreset"><option value="">Choose a preset…</option></select></div>
+      <div class="field"><label for="ckApplyChannel">Allowlisted channel</label><select id="ckApplyChannel"><option value="">Choose a channel…</option></select></div>
+      <div class="field"><label for="ckApplyMessage">Message ID</label><input id="ckApplyMessage" inputmode="numeric" placeholder="17–20 digit message ID"></div>
+      <button class="btn secondary" id="ckApplyPresetButton" type="button">Apply to selected message</button>
+      <p class="muted" id="ckPresetStatus" role="status"></p>
+    </details>
+    <details><summary>Command history & shortcuts</summary>
+      <div class="actions"><button class="btn secondary" id="ckRefreshHistory" type="button">Refresh history</button><button class="btn secondary" id="ckRepeatPreview" type="button">Preview last command</button></div>
+      <div id="ckRepeatResult" class="muted"></div><div id="ckHistory" class="activity" style="margin-top:8px"></div>
+      <div class="field"><label for="ckChain">Parse command chain (never executes)</label><input id="ckChain" maxlength="1000" placeholder="status && memory status"></div>
+      <button class="btn secondary" id="ckParseChain" type="button">Parse only</button><div id="ckChainResult" class="muted"></div>
+    </details>
+    <details><summary>Live action preview</summary>
+      <p class="muted">Checks the current Discord target and permissions without creating a proposal or performing the action. State may change before approval.</p>
+      <div class="field"><label for="ckActionType">Action</label><select id="ckActionType">
+        <option value="send_message">Send message</option><option value="reply_to_message">Reply to message</option><option value="create_thread">Create thread</option><option value="create_forum_post">Create forum post</option><option value="edit_own_message">Edit Aster message</option><option value="delete_own_message">Delete Aster message</option><option value="add_reaction">Add reaction</option>
+      </select></div>
+      <div class="field"><label for="ckActionChannel">Channel</label><select id="ckActionChannel"><option value="">Choose a channel…</option></select></div>
+      <div class="field"><label for="ckActionMessage">Message ID (where required)</label><input id="ckActionMessage" inputmode="numeric" placeholder="17–20 digit message ID"></div>
+      <div class="field"><label for="ckActionName">Thread / forum title (where required)</label><input id="ckActionName" maxlength="100"></div>
+      <div class="field"><label for="ckActionContent">Content (where required)</label><textarea id="ckActionContent" maxlength="2000" rows="3"></textarea></div>
+      <div class="field"><label for="ckActionEmoji">Emoji (reaction only)</label><input id="ckActionEmoji" maxlength="100" placeholder="👍"></div>
+      <button class="btn" id="ckPreviewAction" type="button">Check action (no changes)</button><div id="ckActionResult" class="activity" style="margin-top:8px"></div>
+    </details>
+    <details><summary>Recent action summaries</summary><button class="btn secondary" id="ckRefreshAudit" type="button">Refresh action history</button><div id="ckAudit" class="activity" style="margin-top:8px"></div></details>
+    <div id="ckStatus" class="muted" role="status" style="margin-top:8px"></div>`;
+  aside.appendChild(panel);
+  const get=id=>document.getElementById(id);
+  const set=(id,value)=>{if(get(id))get(id).textContent=value;};
+  async function loadLists(){
+    try{
+      const [aliases,favourites,presets]=await Promise.all([
+        api('/api/convenience/aliases'),api('/api/convenience/favourites'),api('/api/convenience/reaction-presets')
+      ]);
+      get('ckAliases').innerHTML=(aliases.aliases||[]).map(x=>'<div class="server"><span><strong>'+esc(x.name)+'</strong> → '+esc(x.command)+'</span><button class="btn secondary" data-ck-remove-alias="'+esc(x.name)+'" type="button">Remove</button></div>').join('')||'<div class="empty">No aliases saved.</div>';
+      get('ckFavourites').innerHTML=(favourites.favourites||[]).map(x=>'<div class="server"><span>'+esc(x)+'</span><button class="btn secondary" data-ck-remove-favourite="'+esc(x)+'" type="button">Remove</button></div>').join('')||'<div class="empty">No favourites saved.</div>';
+      get('ckPresets').innerHTML=(presets.presets||[]).map(x=>'<div class="server"><span><strong>'+esc(x.name)+'</strong> · '+esc(x.emojis.join(' '))+'</span><button class="btn secondary" data-ck-remove-preset="'+esc(x.name)+'" type="button">Remove</button></div>').join('')||'<div class="empty">No reaction presets saved.</div>';
+      const options='<option value="">Choose a preset…</option>'+(presets.presets||[]).map(x=>'<option value="'+esc(x.name)+'">'+esc(x.name)+' · '+esc(x.emojis.join(' '))+'</option>').join('');
+      get('ckApplyPreset').innerHTML=options;
+      populateConvenienceChannels();
+    }catch(error){set('ckStatus',error.message);}
+  }
+  function populateConvenienceChannels(){
+    const options='<option value="">Choose a channel…</option>'+(state?.channels||[]).filter(x=>x.canRead).map(x=>'<option value="'+esc(x.id)+'">#'+esc(x.name)+' · '+esc(x.guildName)+'</option>').join('');
+    for(const id of ['ckApplyChannel','ckActionChannel']){const el=get(id);if(!el)return;const old=el.value;el.innerHTML=options;if((state?.channels||[]).some(x=>x.id===old))el.value=old;}
+  }
+  async function loadHistory(){
+    try{
+      const result=await api('/api/convenience/history?limit=20');
+      get('ckHistory').innerHTML=(result.history||[]).map(x=>'<div class="server"><span>'+esc(x.command)+'<small> · '+esc(x.status)+' · '+esc(x.at)+'</small></span></div>').join('')||'<div class="empty">No command history yet.</div>';
+    }catch(error){set('ckHistory',error.message);}
+  }
+  async function loadAudit(){
+    try{
+      const result=await api('/api/actions/audit');
+      get('ckAudit').innerHTML=(result.entries||[]).map(x=>'<div class="server"><span><strong>'+esc(x.type)+'</strong> · '+esc(x.status)+'<small> · '+esc(x.targetId||'no target')+' · '+esc(x.at||'')+'</small></span></div>').join('')||'<div class="empty">No recent action audit entries.</div>';
+    }catch(error){set('ckAudit',error.message);}
+  }
+  get('ckAddAlias').onclick=async()=>{try{await api('/api/convenience/aliases',{method:'POST',body:JSON.stringify({name:get('ckAliasName').value,command:get('ckAliasCommand').value})});get('ckAliasName').value='';get('ckAliasCommand').value='';await loadLists();set('ckStatus','Alias saved.');}catch(e){set('ckStatus',e.message);}};
+  get('ckAddFavourite').onclick=async()=>{try{await api('/api/convenience/favourites',{method:'POST',body:JSON.stringify({command:get('ckFavourite').value})});get('ckFavourite').value='';await loadLists();set('ckStatus','Favourite saved.');}catch(e){set('ckStatus',e.message);}};
+  get('ckAddPreset').onclick=async()=>{try{await api('/api/convenience/reaction-presets',{method:'POST',body:JSON.stringify({name:get('ckPresetName').value,emojis:get('ckPresetEmojis').value.split(',').map(x=>x.trim()).filter(Boolean)})});get('ckPresetName').value='';get('ckPresetEmojis').value='';await loadLists();set('ckStatus','Reaction preset saved.');}catch(e){set('ckStatus',e.message);}};
+  panel.addEventListener('click',async event=>{
+    const alias=event.target.closest('[data-ck-remove-alias]'),favourite=event.target.closest('[data-ck-remove-favourite]'),preset=event.target.closest('[data-ck-remove-preset]');
+    try{
+      if(alias){await api('/api/convenience/aliases/'+encodeURIComponent(alias.dataset.ckRemoveAlias),{method:'DELETE',body:'{}'});await loadLists();}
+      else if(favourite){await api('/api/convenience/favourites',{method:'DELETE',body:JSON.stringify({command:favourite.dataset.ckRemoveFavourite})});await loadLists();}
+      else if(preset){await api('/api/convenience/reaction-presets/'+encodeURIComponent(preset.dataset.ckRemovePreset),{method:'DELETE',body:'{}'});await loadLists();}
+    }catch(error){set('ckStatus',error.message);}
+  });
+  get('ckApplyPresetButton').onclick=async()=>{
+    const name=get('ckApplyPreset').value,channelId=get('ckApplyChannel').value,messageId=get('ckApplyMessage').value.trim();
+    if(!name||!channelId||!/^\d{17,20}$/.test(messageId)){set('ckPresetStatus','Choose a preset and channel, then enter a valid message ID.');return;}
+    if(!confirm('Apply every emoji in preset "'+name+'" to this Discord message? This will add reactions.'))return;
+    const button=get('ckApplyPresetButton');button.disabled=true;
+    try{const result=await api('/api/convenience/reaction-presets/apply',{method:'POST',body:JSON.stringify({name,channelId,messageId})});set('ckPresetStatus','Applied '+result.count+' reaction(s); '+(result.failures||[]).length+' failed.');}
+    catch(error){set('ckPresetStatus','Could not apply preset: '+error.message);}
+    finally{button.disabled=false;}
+  };
+  get('ckRefreshHistory').onclick=loadHistory;
+  get('ckRepeatPreview').onclick=async()=>{try{const result=await api('/api/convenience/repeat-preview');set('ckRepeatResult',result.preview?('Preview only: '+result.preview.command+' · '+result.preview.recordedAt):'No previous command to preview.');}catch(e){set('ckRepeatResult',e.message);}};
+  get('ckParseChain').onclick=async()=>{try{const result=await api('/api/convenience/parse-chain',{method:'POST',body:JSON.stringify({input:get('ckChain').value})});set('ckChainResult','Parsed (not executed): '+result.commands.join(' → '));}catch(e){set('ckChainResult',e.message);}};
+  get('ckPreviewAction').onclick=async()=>{
+    const type=get('ckActionType').value,channelId=get('ckActionChannel').value,messageId=get('ckActionMessage').value.trim(),name=get('ckActionName').value.trim(),content=get('ckActionContent').value.trim(),emoji=get('ckActionEmoji').value.trim();
+    const input={channelId};
+    if(['reply_to_message','edit_own_message','delete_own_message','add_reaction'].includes(type))input.messageId=messageId;
+    if(['send_message','reply_to_message','edit_own_message','create_thread','create_forum_post'].includes(type))input.content=content;
+    if(['create_thread','create_forum_post'].includes(type))input.name=name;
+    if(type==='add_reaction')input.emoji=emoji;
+    const button=get('ckPreviewAction');button.disabled=true;
+    try{
+      const result=await api('/api/actions/preview',{method:'POST',body:JSON.stringify({type,input})});
+      const checks=result.live.checks||[];
+      get('ckActionResult').innerHTML='<div class="item"><strong>'+(result.canProceed?'All current checks passed':'Some checks failed')+'</strong><div class="muted">'+esc(result.live.channelName||channelId)+' · checked '+esc(result.live.checkedAt)+'</div>'+checks.map(x=>'<div class="server"><span>'+esc(x.name)+'</span><strong class="'+(x.allowed?'':'muted')+'">'+(x.allowed?'Pass':'Blocked')+'</strong><small>'+esc(x.detail)+'</small></div>').join('')+'<p class="muted">No proposal created. Nothing executed. Permissions are rechecked if a later action is approved.</p></div>';
+    }catch(error){get('ckActionResult').textContent=error.message;}
+    finally{button.disabled=false;}
+  };
+  get('ckRefreshAudit').onclick=loadAudit;
+  loadLists();loadHistory();loadAudit();
+  window.addEventListener('aster-dashboard-state',populateConvenienceChannels);
+})();
 
 /* Aster 1.1.2: compact, task-oriented dashboard navigation. */
 (function installAsterNavigation(){

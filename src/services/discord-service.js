@@ -19,6 +19,92 @@ function createDiscordService({ client, config } = {}) {
     return channel;
   }
 
+  async function getChannelInfo({ channelId }) {
+    const channel = await allowedChannel(channelId);
+    const permissions = channel.permissionsFor?.(client.user);
+    if (!permissions?.has(PermissionFlagsBits.ViewChannel)) throw new Error('Aster cannot view this channel.');
+    return {
+      id: channel.id, guildId: channel.guildId, name: channel.name || null,
+      type: channel.type, parentId: channel.parentId || null,
+      topic: typeof channel.topic === 'string' ? channel.topic.slice(0, 1024) : null,
+      nsfw: Boolean(channel.nsfw), slowmodeSeconds: Number(channel.rateLimitPerUser || 0)
+    };
+  }
+
+  async function previewChannelPermission({ channelId, action, guildId = null }) {
+    const channel = await allowedChannel(channelId);
+    if (guildId && String(channel.guildId) !== String(guildId)) throw new Error('Channel does not belong to the requested server.');
+    const required = {
+      view: PermissionFlagsBits.ViewChannel,
+      send: channel.isThread?.() ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages,
+      react: PermissionFlagsBits.AddReactions,
+      manageMessages: PermissionFlagsBits.ManageMessages,
+      createThreads: PermissionFlagsBits.CreatePublicThreads,
+      manageChannels: PermissionFlagsBits.ManageChannels
+    }[action];
+    if (!required) throw new Error('Unknown channel action for permission preview.');
+    const permissions = channel.permissionsFor?.(client.user);
+    return { channelId: channel.id, action, permission: String(required), allowed: Boolean(permissions?.has(required)), checkedAt: new Date().toISOString(), note: 'Preview only; permissions are checked again immediately before any action.' };
+  }
+
+  async function previewAction({ type, input = {} }) {
+    const data = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+    const channel = await allowedChannel(data.channelId);
+    const permissions = channel.permissionsFor?.(client.user);
+    const checks = [];
+    const check = (name, allowed, detail) => checks.push({ name, allowed: Boolean(allowed), detail });
+    check('View Channel', permissions?.has(PermissionFlagsBits.ViewChannel), 'Aster must be able to view the destination channel.');
+    let target = null;
+    if (['reply_to_message', 'edit_own_message', 'delete_own_message', 'add_reaction'].includes(type)) {
+      if (!channel.messages) throw new Error('This channel does not support message lookup.');
+      try { target = await channel.messages.fetch(String(data.messageId || '')); }
+      catch { check('Target message exists', false, 'The selected message could not be fetched from this channel.'); }
+      if (target) {
+        check('Target message exists', true, 'The message was fetched from the selected allowlisted channel.');
+        if (type === 'reply_to_message') check('Reply target', true, 'The reply target is available.');
+        if (type === 'edit_own_message' || type === 'delete_own_message') {
+          check('Aster authored target', target.author?.id === client.user.id, 'Aster may only edit or delete its own messages.');
+        }
+      }
+    }
+    if (type === 'send_message' || type === 'reply_to_message') {
+      const permission = channel.isThread?.() ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages;
+      check('Send permission', Boolean(channel.isSendable?.() && permissions?.has(permission)), 'Current effective send permission and channel sendability.');
+    } else if (type === 'add_reaction') {
+      check('Add Reactions', permissions?.has(PermissionFlagsBits.AddReactions), 'Current effective Add Reactions permission.');
+    } else if (type === 'create_thread') {
+      check('Thread parent type', channel.type !== ChannelType.GuildForum && channel.type !== ChannelType.GuildMedia && !channel.isThread?.(), 'A regular text or announcement channel is required.');
+      check('Create Public Threads', permissions?.has(PermissionFlagsBits.CreatePublicThreads), 'Current effective Create Public Threads permission.');
+      check('Send Messages in Threads', permissions?.has(PermissionFlagsBits.SendMessagesInThreads), 'Current effective Send Messages in Threads permission.');
+    } else if (type === 'create_forum_post') {
+      check('Forum channel', channel.type === ChannelType.GuildForum, 'A Forum channel is required.');
+      check('Send Messages', permissions?.has(PermissionFlagsBits.SendMessages), 'Current effective Send Messages permission.');
+    } else if (type !== 'edit_own_message' && type !== 'delete_own_message') {
+      if (!['send_message','reply_to_message','add_reaction','create_thread','create_forum_post'].includes(type)) throw new Error('Unsupported action type for live preview.');
+    }
+    return {
+      type, channelId: channel.id, guildId: channel.guildId, channelName: channel.name || null,
+      messageId: target?.id || null, targetAuthorId: target?.author?.id || null,
+      checks, canProceed: checks.every(item => item.allowed), checkedAt: new Date().toISOString(),
+      note: 'Read-only snapshot. Discord state can change; the normal action path rechecks permissions and ownership before execution.'
+    };
+  }
+
+  async function previewRoleHierarchy({ guildId, roleId }) {
+    const id = String(guildId || ''), targetId = String(roleId || '');
+    if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
+    if (!config.allowedGuildIds.includes(id)) throw new Error('This server is not allowlisted.');
+    if (!/^\d{17,20}$/.test(targetId)) throw new Error('A valid Discord role ID is required.');
+    const guild = await client.guilds.fetch(id);
+    const role = await guild.roles.fetch(targetId);
+    if (!role) throw new Error('Role not found.');
+    const member = await guild.members.fetch(client.user.id);
+    const canManagePermission = Boolean(member.permissions?.has(PermissionFlagsBits.ManageRoles));
+    const above = Boolean(member.roles?.highest && member.roles.highest.position > role.position);
+    const manageable = role.id !== guild.id && !role.managed && canManagePermission && above;
+    return { guildId: id, roleId: role.id, roleName: role.name, botHighestRole: member.roles?.highest?.name || null, canManage: manageable, reasons: [role.id === guild.id ? 'The @everyone role cannot be managed.' : null, role.managed ? 'Discord-managed roles cannot be managed.' : null, !canManagePermission ? 'Aster lacks Manage Roles permission.' : null, !above ? 'The target role is not below Aster’s highest role.' : null].filter(Boolean) };
+  }
+
   async function sendMessage({ channelId, content, payload, replyToMessageId = null }) {
     const channel = await allowedChannel(channelId);
     const permission = channel.isThread?.()
@@ -106,7 +192,7 @@ function createDiscordService({ client, config } = {}) {
   }
 
   return Object.freeze({
-    allowedChannel, sendMessage, addReaction, editOwnMessage, deleteOwnMessage,
+    allowedChannel, getChannelInfo, previewChannelPermission, previewAction, previewRoleHierarchy, sendMessage, addReaction, editOwnMessage, deleteOwnMessage,
     createThread, createForumPost
   });
 }

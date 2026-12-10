@@ -9,10 +9,12 @@ const path = require('node:path');
 const { startDashboard } = require('../src/dashboard');
 const { createEventEngine } = require('../src/services/event-engine');
 const { createMemoryStore } = require('../src/services/memory-store');
+const { createMemoryWorkspace } = require('../src/services/memory-workspace');
 const { createContextAssembler } = require('../src/services/context-assembler');
 const { createAgentRuntime } = require('../src/services/agent-runtime');
 const { createAgentConversationStore } = require('../src/services/agent-conversation-store');
 const { createIdentityProfile } = require('../src/services/identity-profile');
+const { createConvenienceKit } = require('../src/services/convenience-kit');
 
 function makeHarness() {
   const sent = [];
@@ -75,6 +77,9 @@ function makeHarness() {
   const agentRuntime = createAgentRuntime({ contextAssembler: createContextAssembler({ memoryStore }), ownerUserIds });
   const agentConversationStore = createAgentConversationStore();
   const identityProfile = createIdentityProfile({ ownerUserIds, creatorUserIds: ownerUserIds, storage: memoryStore });
+  const memoryWorkspace = createMemoryWorkspace({ memoryStore, ownerUserIds, allowedGuildIds: config.allowedGuildIds });
+  const convenienceKit = createConvenienceKit({ ownerUserIds, storage: memoryStore });
+  const approvalBroker = { getAudit: () => [{ id: 'audit-1', type: 'send_message', status: 'completed', targetId: 'channel-allowed', at: '2026-12-10T00:00:00.000Z' }] };
   const eventEngine = createEventEngine();
   eventEngine.publish({ id: 'event-test-1', source: 'runtime', category: 'error', severity: 'error', title: 'Test error', body: 'A safe diagnostic event.' });
   const dashboard = startDashboard({
@@ -87,10 +92,10 @@ function makeHarness() {
     accessFilePath: path.join(testDir, 'access-control.json'),
     logDirectory: logDir,
     getActivity: () => [{ id: 'message-1', content: 'hello', alert: true }],
-    memoryStore, agentRuntime, agentConversationStore, identityProfile,
+    memoryStore, memoryWorkspace, agentRuntime, agentConversationStore, identityProfile, convenienceKit, approvalBroker,
     port: 0
   });
-  return { dashboard, sent, deleted, testDir, eventEngine, agentConversationStore, identityProfile, memoryStore };
+  return { dashboard, sent, deleted, testDir, eventEngine, agentConversationStore, identityProfile, memoryStore, memoryWorkspace, convenienceKit };
 }
 
 async function setup(t) {
@@ -562,4 +567,45 @@ test('Memory Workspace surfaces duplicate conflicts and queues reviewed merges',
   assert.equal(approved.status, 200);
   const archived = await fetch(base + '/api/memory/records?scope=misc&status=archived', { headers });
   assert.ok((await archived.json()).records.some((record) => record.id === candidates[0].sourceId));
+});
+
+
+test('dashboard exposes owner-only convenience controls and recent action summaries', async (t) => {
+  const { base, token } = await setup(t);
+  const headers = { Authorization: 'Bearer ' + token };
+  const listed = await fetch(base + '/api/convenience/aliases', { headers });
+  assert.equal(listed.status, 200);
+  assert.deepEqual((await listed.json()).aliases, []);
+  const saved = await fetch(base + '/api/convenience/aliases', {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', Origin: base },
+    body: JSON.stringify({ name: 'quick', command: 'status' })
+  });
+  assert.equal(saved.status, 201);
+  assert.equal((await saved.json()).alias.name, 'quick');
+  const audit = await fetch(base + '/api/actions/audit', { headers });
+  assert.equal(audit.status, 200);
+  assert.equal((await audit.json()).entries[0].id, 'audit-1');
+  const denied = await fetch(base + '/api/convenience/aliases');
+  assert.equal(denied.status, 401);
+});
+
+test('dashboard Memory controls copy, compare and selectively export explicit records', async (t) => {
+  const { base, token, memoryStore } = await setup(t);
+  const owner = '12345678901234567';
+  memoryStore.createRecord({ id: 'memory-source', scope: 'misc', title: 'Original', body: 'First version.' }, owner);
+  memoryStore.updateRecord('memory-source', { body: 'Second version.' }, owner);
+  const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base };
+  const comparison = await fetch(base + '/api/memory/records/memory-source/compare?revision=1', { headers: { Authorization: 'Bearer ' + token } });
+  assert.equal(comparison.status, 200);
+  assert.equal((await comparison.json()).comparison.changes.find(item => item.field === 'body').after, 'Second version.');
+  const copied = await fetch(base + '/api/memory/records/memory-source/copy', { method: 'POST', headers, body: JSON.stringify({ title: 'Copied record' }) });
+  assert.equal(copied.status, 201);
+  const copy = await copied.json();
+  assert.equal(copy.record.title, 'Copied record');
+  assert.equal(copy.copiedFrom, 'memory-source');
+  const exported = await fetch(base + '/api/memory/records/export', { method: 'POST', headers, body: JSON.stringify({ ids: ['memory-source', copy.record.id] }) });
+  assert.equal(exported.status, 200);
+  assert.equal((await exported.json()).count, 2);
+  const invalid = await fetch(base + '/api/memory/records/export', { method: 'POST', headers, body: JSON.stringify({ ids: [] }) });
+  assert.equal(invalid.status, 400);
 });

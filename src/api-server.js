@@ -10,7 +10,7 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, agentRuntime = null, agentConversationStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, agentConversationStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, convenienceKit = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -421,12 +421,13 @@ function startApiServer({
 
     if (!url.pathname.startsWith('/api/v1/')) return send(res, 404, { error: 'Not found.' });
     const isToolExecution = req.method === 'POST' && url.pathname === '/api/v1/tools/execute';
-    const isWrite = ['POST', 'PATCH', 'DELETE'].includes(req.method) && !isToolExecution;
+    const isActionPreview = req.method === 'POST' && url.pathname === '/api/v1/actions/preview';
+    const isWrite = ['POST', 'PATCH', 'DELETE'].includes(req.method) && !isToolExecution && !isActionPreview;
     const isAgentChat = req.method === 'POST' && url.pathname === '/api/v1/agent/chat';
     const isIdentityControl = req.method === 'POST' && url.pathname.startsWith('/api/v1/identity/');
     const isMemoryMaintenance = req.method === 'POST' && url.pathname === '/api/v1/memory/optimize';
     const isTaskControl = url.pathname.startsWith('/api/v1/agent/tasks/');
-    const requiredScope = (isAgentChat || isToolExecution || isIdentityControl || isMemoryMaintenance || isTaskControl) ? 'read' : url.pathname.includes('/approve') ? 'approve'
+    const requiredScope = (isAgentChat || isToolExecution || isIdentityControl || isMemoryMaintenance || isTaskControl || isActionPreview) ? 'read' : url.pathname.includes('/approve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
         : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' || url.pathname === '/api/v1/tools/audit' ? 'review'
           : isWrite ? 'propose' : 'read';
@@ -448,6 +449,9 @@ function startApiServer({
         if (req.method === 'GET' && url.pathname === '/api/v1/identity/status') {
           return send(res, 200, { identity: identityProfile.getStatus() });
         }
+        if (req.method === 'GET' && url.pathname === '/api/v1/identity/preferences') return send(res, 200, { preferences: identityProfile.getPreferences() });
+        if (req.method === 'GET' && url.pathname === '/api/v1/identity/history') return send(res, 200, { history: identityProfile.getHistory(Number(url.searchParams.get('limit') || 20), { actorId: identityOwnerId }) });
+        if (req.method === 'POST' && url.pathname === '/api/v1/identity/preferences') return send(res, 200, identityProfile.setPreferences(await readBody(req), { actorId: identityOwnerId }));
         if (req.method === 'GET' && url.pathname === '/api/v1/identity/server-profile') {
           const guildId = String(url.searchParams.get('guildId') || '');
           if (!/^\d{17,20}$/.test(guildId) || !config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
@@ -525,6 +529,232 @@ function startApiServer({
       }
       const ownerCompanion = /^companion(?:Windows)?$/i.test(clientName)
         && /^\d{17,20}$/.test(identityOwnerId) && config.authorisedUserIds?.includes(identityOwnerId);
+      if (isActionPreview) {
+        if (!ownerCompanion) return send(res, 403, { error: 'Action previews require an authenticated owner in Aster Companion.' });
+        const body = await readBody(req);
+        const preview = broker.preview({ type: String(body.type || ''), input: body.input });
+        const live = await discordService.previewAction({ type: preview.type, input: body.input });
+        return send(res, 200, { ...preview, live, canProceed: live.canProceed, proposalCreated: false, executed: false });
+      }
+      if (url.pathname.startsWith('/api/v1/workspace/')) {
+        if (!ownerCompanion) return send(res, 403, { error: 'Capability workspace requires an authenticated owner in Aster Companion.' });
+        if (!capabilityWorkspace) return send(res, 503, { error: 'Capability workspace is unavailable.' });
+        const base = '/api/v1/workspace';
+        if (url.pathname === base + '/calendar') {
+          if (req.method === 'GET') return send(res, 200, { events: capabilityWorkspace.listCalendar({ from: url.searchParams.get('from'), to: url.searchParams.get('to'), guild: url.searchParams.get('guildId'), limit: Number(url.searchParams.get('limit') || 100) }, identityOwnerId) });
+          if (req.method === 'POST') return send(res, 201, { event: capabilityWorkspace.createCalendarEvent(await readBody(req), identityOwnerId) });
+        }
+        const calendarMatch = url.pathname.match(/^\/api\/v1\/workspace\/calendar\/([a-f0-9-]{36})$/i);
+        if (calendarMatch && req.method === 'PATCH') return send(res, 200, { event: capabilityWorkspace.updateCalendarEvent(calendarMatch[1], await readBody(req), identityOwnerId) });
+        if (url.pathname === base + '/quiet-hours') {
+          if (req.method === 'GET') return send(res, 200, { quietHours: capabilityWorkspace.getQuietHours(identityOwnerId) });
+          if (req.method === 'POST') return send(res, 200, { quietHours: capabilityWorkspace.setQuietHours(await readBody(req), identityOwnerId) });
+        }
+        if (req.method === 'GET' && url.pathname === base + '/event-rule-history') return send(res, 200, { history: capabilityWorkspace.listEventRuleHistory(identityOwnerId, Number(url.searchParams.get('limit') || 50)) });
+        if (url.pathname === base + '/event-rules') {
+          if (req.method === 'GET') return send(res, 200, { rules: capabilityWorkspace.listEventRules(identityOwnerId) });
+          if (req.method === 'POST') return send(res, 201, { rule: capabilityWorkspace.createEventRule(await readBody(req), identityOwnerId) });
+        }
+        const ruleMatch = url.pathname.match(/^\/api\/v1\/workspace\/event-rules\/([a-f0-9-]{36})\/enabled$/i);
+        if (ruleMatch && req.method === 'POST') return send(res, 200, { rule: capabilityWorkspace.setEventRuleEnabled(ruleMatch[1], (await readBody(req)).enabled, identityOwnerId) });
+        if (url.pathname === base + '/scheduled-actions') {
+          if (req.method === 'GET') return send(res, 200, { actions: capabilityWorkspace.listScheduledActions(identityOwnerId) });
+          if (req.method === 'POST') return send(res, 201, { action: capabilityWorkspace.createScheduledAction(await readBody(req), identityOwnerId) });
+        }
+        const scheduleMatch = url.pathname.match(/^\/api\/v1\/workspace\/scheduled-actions\/([a-f0-9-]{36})\/approve$/i);
+        if (scheduleMatch && req.method === 'POST') return send(res, 200, { action: capabilityWorkspace.approveScheduledAction(scheduleMatch[1], await readBody(req), identityOwnerId) });
+        if (url.pathname === base + '/member-notes') {
+          if (req.method === 'GET') return send(res, 200, { notes: capabilityWorkspace.listMemberNotes(url.searchParams.get('guildId'), url.searchParams.get('userId'), identityOwnerId) });
+          if (req.method === 'POST') { const body = await readBody(req); return send(res, 201, { note: capabilityWorkspace.addMemberNote(body.guildId, body.userId, body.note, identityOwnerId) }); }
+        }
+        if (url.pathname === base + '/resources') {
+          if (req.method === 'GET') return send(res, 200, { resources: capabilityWorkspace.listResources(url.searchParams.get('guildId'), identityOwnerId) });
+          if (req.method === 'POST') return send(res, 201, { resource: capabilityWorkspace.addResource(await readBody(req), identityOwnerId) });
+        }
+        if (url.pathname === base + '/event-bookmarks') {
+          if (req.method === 'GET') return send(res, 200, { bookmarks: capabilityWorkspace.listEventBookmarks(url.searchParams.get('guildId'), identityOwnerId) });
+          if (req.method === 'POST') { const body = await readBody(req); return send(res, 201, { bookmark: capabilityWorkspace.bookmarkEvent(body.guildId, body.eventId, body.note, identityOwnerId) }); }
+        }
+        if (url.pathname === base + '/message-bookmarks') {
+          if (req.method === 'GET') return send(res, 200, { bookmarks: capabilityWorkspace.listMessageBookmarks(url.searchParams.get('guildId'), identityOwnerId) });
+          if (req.method === 'POST') {
+            const body = await readBody(req);
+            return send(res, 201, { bookmark: capabilityWorkspace.bookmarkMessage(body.guildId, body.channelId, body.messageId, body.note, identityOwnerId) });
+          }
+        }
+        const messageAnnotationMatch = url.pathname.match(/^\/api\/v1\/workspace\/message-bookmarks\/([0-9]{17,20})\/annotations$/);
+        if (messageAnnotationMatch && req.method === 'POST') {
+          const body = await readBody(req);
+          return send(res, 201, { bookmark: capabilityWorkspace.annotateMessageBookmark(body.guildId, messageAnnotationMatch[1], body.note, identityOwnerId) });
+        }
+        if (req.method === 'GET' && url.pathname === base + '/message-quote') {
+          const guildId = String(url.searchParams.get('guildId') || ''), channelId = String(url.searchParams.get('channelId') || ''), messageId = String(url.searchParams.get('messageId') || '');
+          if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+          const message = await singleChannelMessage(guildId, channelId, messageId);
+          if (!message) return send(res, 404, { error: 'Message not found or unavailable.' });
+          const author = String(message.author?.displayName || message.author?.username || 'Unknown author').slice(0, 100);
+          const content = String(message.content || '[No text content]').slice(0, 1800).replace(/^/gm, '> ');
+          const source = 'https://discord.com/channels/' + guildId + '/' + channelId + '/' + messageId;
+          return send(res, 200, { quote: author + ' wrote:\n' + content + '\n\nSource: ' + source, source, allowedMentions: { parse: [] } });
+        }
+        if (url.pathname === base + '/provider-profiles') {
+          if (req.method === 'GET') return send(res, 200, { profiles: capabilityWorkspace.listProviderProfiles(identityOwnerId), metadataOnly: true, providerCallsEnabled: false });
+          if (req.method === 'POST') return send(res, 201, { profile: capabilityWorkspace.setProviderProfile(await readBody(req), identityOwnerId), metadataOnly: true, providerCallsEnabled: false });
+        }
+        if (url.pathname === base + '/tool-results') {
+          if (req.method === 'GET') return send(res, 200, { references: capabilityWorkspace.listToolResults(identityOwnerId) });
+          if (req.method === 'POST') return send(res, 201, { reference: capabilityWorkspace.saveToolResult(await readBody(req), identityOwnerId) });
+        }
+        if (url.pathname === base + '/role-presets') {
+          if (req.method === 'GET') return send(res, 200, { presets: capabilityWorkspace.listRolePresets(url.searchParams.get('guildId'), identityOwnerId) });
+          if (req.method === 'POST') return send(res, 201, { preset: capabilityWorkspace.createRolePreset(await readBody(req), identityOwnerId) });
+        }
+        if (url.pathname === base + '/welcome-profile') {
+          if (req.method === 'GET') return send(res, 200, { profile: capabilityWorkspace.getWelcomeProfile(url.searchParams.get('guildId'), identityOwnerId) });
+          if (req.method === 'POST') return send(res, 200, { profile: capabilityWorkspace.setWelcomeProfile(await readBody(req), identityOwnerId) });
+        }
+        if (url.pathname === base + '/config-snapshots') {
+          if (req.method === 'GET') return send(res, 200, { snapshots: capabilityWorkspace.listConfigSnapshots(url.searchParams.get('guildId'), identityOwnerId) });
+          if (req.method === 'POST') {
+            const body = await readBody(req), guildId = String(body.guildId || '');
+            const snapshotData = await guildExplorer(guildId);
+            if (!snapshotData) return send(res, 404, { error: 'Guild is not allowlisted or unavailable.' });
+            return send(res, 201, { snapshot: capabilityWorkspace.saveConfigSnapshot(guildId, { ...snapshotData, reason: body.reason || 'manual-snapshot' }, identityOwnerId) });
+          }
+        }
+        if (req.method === 'GET' && url.pathname === base + '/channel-activity') {
+          return send(res, 200, { activity: capabilityWorkspace.getChannelActivity(url.searchParams.get('guildId'), url.searchParams.get('channelId'), identityOwnerId, Number(url.searchParams.get('limit') || 500)) });
+        }
+        if (req.method === 'GET' && url.pathname === base + '/member-activity') {
+          return send(res, 200, { activity: capabilityWorkspace.getMemberActivity(url.searchParams.get('guildId'), url.searchParams.get('userId'), identityOwnerId, Number(url.searchParams.get('limit') || 500)) });
+        }
+        return send(res, 404, { error: 'Unknown capability workspace route.' });
+      }
+      if (['/api/v1/memory/bookmarks', '/api/v1/memory/categories', '/api/v1/memory/aliases', '/api/v1/memory/collections'].includes(url.pathname) || /^\/api\/v1\/memory\/collections\/[a-f0-9-]{36}\/(?:add|remove)$/i.test(url.pathname)) {
+        if (!ownerCompanion) return send(res, 403, { error: 'Memory workspace operations require an authenticated owner in Aster Companion.' });
+        if (!memoryWorkspace) return send(res, 503, { error: 'Memory workspace is unavailable.' });
+        if (req.method === 'GET' && url.pathname === '/api/v1/memory/bookmarks') return send(res, 200, { bookmarks: memoryWorkspace.listBookmarks({ scope: url.searchParams.get('scope') || 'misc', guildId: url.searchParams.get('guildId') || undefined }, identityOwnerId) });
+        if (req.method === 'GET' && url.pathname === '/api/v1/memory/categories') return send(res, 200, { categories: memoryWorkspace.listCategories({ scope: url.searchParams.get('scope') || 'misc', guildId: url.searchParams.get('guildId') || undefined }, identityOwnerId) });
+        if (req.method === 'GET' && url.pathname === '/api/v1/memory/aliases') return send(res, 200, { matches: memoryWorkspace.findByAlias(url.searchParams.get('q') || '', identityOwnerId) });
+        if (url.pathname === '/api/v1/memory/collections') {
+          if (req.method === 'GET') return send(res, 200, { collections: memoryWorkspace.listCollections({ scope: url.searchParams.get('scope') || 'misc', guildId: url.searchParams.get('guildId') || undefined }, identityOwnerId) });
+          if (req.method === 'POST') return send(res, 201, { collection: memoryWorkspace.createCollection(await readBody(req), identityOwnerId) });
+        }
+        const collectionMatch = url.pathname.match(/^\/api\/v1\/memory\/collections\/([a-f0-9-]{36})\/(add|remove)$/i);
+        if (collectionMatch && req.method === 'POST') return send(res, 200, { collection: memoryWorkspace.updateCollection(collectionMatch[1], collectionMatch[2], String((await readBody(req)).recordId || ''), identityOwnerId) });
+      }
+      if (url.pathname === '/api/v1/memory/records' || url.pathname.startsWith('/api/v1/memory/records/')) {
+        if (!ownerCompanion) return send(res, 403, { error: 'Memory workspace operations require an authenticated owner in Aster Companion.' });
+        if (!memoryWorkspace) return send(res, 503, { error: 'Memory workspace is unavailable.' });
+        if (req.method === 'GET' && url.pathname === '/api/v1/memory/records') {
+          const scope = String(url.searchParams.get('scope') || 'misc');
+          const guildId = url.searchParams.get('guildId') || undefined;
+          const query = String(url.searchParams.get('query') || '').slice(0, 200);
+          return send(res, 200, memoryWorkspace.list({ scope, guildId, query, limit: Number(url.searchParams.get('limit') || 50), offset: Number(url.searchParams.get('offset') || 0), status: url.searchParams.get('status') || 'active' }, identityOwnerId));
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/memory/records') {
+          const body = await readBody(req);
+          return send(res, 201, { record: memoryWorkspace.create(body, identityOwnerId) });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/memory/records/export') {
+          const body = await readBody(req);
+          if (!Array.isArray(body.ids) || body.ids.length < 1 || body.ids.length > 100) return send(res, 400, { error: 'Selective export requires 1–100 explicit Memory record IDs.' });
+          const records = body.ids.map(id => memoryWorkspace.get(String(id), identityOwnerId));
+          if (records.some(record => !record)) return send(res, 404, { error: 'Every exported record must exist in the owner-authorised scope.' });
+          return send(res, 200, { format: 'aster-memory-export-v1', exportedAt: new Date().toISOString(), count: records.length, records });
+        }
+        const recordMatch = url.pathname.match(/^\/api\/v1\/memory\/records\/([A-Za-z0-9_-]{1,100})(?:\/(history|copy|compare|metadata|annotations))?$/);
+        if (!recordMatch) return send(res, 404, { error: 'Unknown Memory record route.' });
+        const recordId = recordMatch[1], action = recordMatch[2] || null;
+        if (req.method === 'GET' && action === null) {
+          const record = memoryWorkspace.get(recordId, identityOwnerId);
+          return record ? send(res, 200, { record }) : send(res, 404, { error: 'Memory record not found in your authorised scope.' });
+        }
+        if (req.method === 'GET' && action === 'history') {
+          return send(res, 200, { history: memoryWorkspace.history(recordId, identityOwnerId, 50) });
+        }
+        if (req.method === 'GET' && action === 'metadata') return send(res, 200, { metadata: memoryWorkspace.getMetadata(recordId, identityOwnerId) });
+        if (req.method === 'PATCH' && action === 'metadata') return send(res, 200, { metadata: memoryWorkspace.updateMetadata(recordId, await readBody(req), identityOwnerId) });
+        if (req.method === 'POST' && action === 'annotations') return send(res, 201, { metadata: memoryWorkspace.addAnnotation(recordId, (await readBody(req)).note, identityOwnerId) });
+        if (req.method === 'GET' && action === 'compare') return send(res, 200, { comparison: memoryWorkspace.compare(recordId, Number(url.searchParams.get('revision')), identityOwnerId) });
+        if (req.method === 'POST' && action === 'copy') {
+          const source = memoryWorkspace.get(recordId, identityOwnerId);
+          if (!source) return send(res, 404, { error: 'Memory record not found in your authorised scope.' });
+          const body = await readBody(req);
+          const copy = memoryWorkspace.create({
+            scope: source.scope,
+            guildId: source.guildId || undefined,
+            title: String(body.title || ('Copy of ' + source.title)).slice(0, 180),
+            type: source.type,
+            tags: source.tags,
+            confidence: source.confidence,
+            source: 'owner-memory-copy:' + source.id + ':' + String(source.source || 'unknown').slice(0, 60),
+            body: source.body
+          }, identityOwnerId);
+          return send(res, 201, { record: copy, copiedFrom: source.id });
+        }
+        if (req.method === 'PATCH' && action === null) {
+          const body = await readBody(req);
+          const allowed = {};
+          for (const key of ['title', 'type', 'tags', 'confidence', 'source', 'body']) if (Object.hasOwn(body, key)) allowed[key] = body[key];
+          return send(res, 200, { record: memoryWorkspace.update(recordId, allowed, identityOwnerId) });
+        }
+        return send(res, 405, { error: 'Unsupported Memory record method.' });
+      }
+      if (url.pathname.startsWith('/api/v1/convenience/')) {
+        if (!ownerCompanion) return send(res, 403, { error: 'Convenience settings require an authenticated owner in Aster Companion.' });
+        if (!convenienceKit) return send(res, 503, { error: 'Convenience services are unavailable.' });
+        if (req.method === 'GET' && url.pathname === '/api/v1/convenience/aliases') {
+          return send(res, 200, { aliases: convenienceKit.listAliases(), execution: 'Aliases can be invoked in the local terminal through the ordinary command dispatcher; Companion UI controls are not yet connected.' });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/convenience/aliases') {
+          const body = await readBody(req);
+          return send(res, 201, { alias: convenienceKit.addAlias(body.name, body.command, identityOwnerId), execution: 'stored-and-available-in-local-terminal' });
+        }
+        const aliasMatch = url.pathname.match(/^\/api\/v1\/convenience\/aliases\/([a-zA-Z0-9_.% -]{1,120})$/);
+        if (req.method === 'DELETE' && aliasMatch) {
+          return send(res, 200, convenienceKit.removeAlias(decodeURIComponent(aliasMatch[1]), identityOwnerId));
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v1/convenience/favourites') {
+          return send(res, 200, { favourites: convenienceKit.listFavourites() });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/convenience/favourites') {
+          const body = await readBody(req);
+          return send(res, 201, convenienceKit.addFavourite(body.command, identityOwnerId));
+        }
+        if (req.method === 'DELETE' && url.pathname === '/api/v1/convenience/favourites') {
+          const body = await readBody(req);
+          return send(res, 200, convenienceKit.removeFavourite(body.command, identityOwnerId));
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v1/convenience/reaction-presets') {
+          return send(res, 200, { presets: convenienceKit.listReactionPresets() });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/convenience/reaction-presets') {
+          const body = await readBody(req);
+          return send(res, 201, { preset: convenienceKit.addReactionPreset(body.name, body.emojis, identityOwnerId) });
+        }
+        const presetMatch = url.pathname.match(/^\/api\/v1\/convenience\/reaction-presets\/([a-zA-Z0-9_.% -]{1,120})$/);
+        if (req.method === 'DELETE' && presetMatch) {
+          return send(res, 200, convenienceKit.removeReactionPreset(decodeURIComponent(presetMatch[1]), identityOwnerId));
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v1/convenience/history') {
+          return send(res, 200, { history: convenienceKit.listHistory({ limit: Number(url.searchParams.get('limit') || 20) }) });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/convenience/history') {
+          const body = await readBody(req);
+          return send(res, 201, { entry: convenienceKit.recordCommand(body.command, { status: body.status || 'accepted', source: body.source || 'companion' }) });
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v1/convenience/examples') {
+          const example = convenienceKit.getCommandExample(url.searchParams.get('name'));
+          return example ? send(res, 200, { example }) : send(res, 404, { error: 'No example is registered for that command.' });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/convenience/parse-chain') {
+          const body = await readBody(req);
+          return send(res, 200, { commands: convenienceKit.parseCommandChain(body.input), execution: 'not-executed' });
+        }
+        return send(res, 404, { error: 'Unknown convenience endpoint.' });
+      }
+
       if (url.pathname.startsWith('/api/v1/agent/thoughts')) {
         if (!ownerCompanion) return send(res, 403, { error: 'Runtime journals require an authenticated owner in Aster Companion.' });
         if (!agentRuntime) return send(res, 503, { error: 'Agent runtime is unavailable.' });
@@ -539,17 +769,37 @@ function startApiServer({
         if (!ownerCompanion) return send(res, 403, { error: 'Task controls require an authenticated owner in Aster Companion.' });
         if (!agentRuntime) return send(res, 503, { error: 'Agent runtime is unavailable.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/agent/tasks') {
-          return send(res, 200, { tasks: agentRuntime.listTasks({ status: url.searchParams.get('status') || null, limit: Number(url.searchParams.get('limit') || 50) }) });
+          return send(res, 200, { tasks: agentRuntime.listTasks({ status: url.searchParams.get('status') || null, limit: Number(url.searchParams.get('limit') || 50), includeSnoozed: url.searchParams.get('includeSnoozed') === 'true' }) });
         }
-        const taskMatch = url.pathname.match(/^\/api\/v1\/agent\/tasks\/([A-Za-z0-9_-]{1,80})(?:\/(pause|resume|cancel|reflect))?$/);
+        if (req.method === 'POST' && url.pathname === '/api/v1/agent/tasks') {
+          const body = await readBody(req);
+          return send(res, 201, { task: agentRuntime.createTask(body) });
+        }
+        const taskMatch = url.pathname.match(/^\/api\/v1\/agent\/tasks\/([A-Za-z0-9_-]{1,80})(?:\/(pause|resume|cancel|reflect|package|comments|references|snooze|unsnooze|ownership|handover))?$/);
         if (!taskMatch) return send(res, 404, { error: 'Unknown task route.' });
         const taskId = taskMatch[1], action = taskMatch[2] || null;
         if (req.method === 'GET' && !action) {
           const task = agentRuntime.getTask(taskId);
           return task ? send(res, 200, { task }) : send(res, 404, { error: 'Task not found.' });
         }
-        if (req.method !== 'POST' || !action) return send(res, 405, { error: 'Use GET for task details or POST for a task control.' });
+        if (req.method === 'PATCH' && !action) {
+          const body = await readBody(req);
+          return send(res, 200, { task: agentRuntime.updateTaskDetails(taskId, body, { actorId: identityOwnerId }) });
+        }
+        if (req.method === 'GET' && action === 'package') {
+          const task = agentRuntime.getTask(taskId);
+          if (!task) return send(res, 404, { error: 'Task not found.' });
+          if (!convenienceKit) return send(res, 503, { error: 'Task result packaging is unavailable.' });
+          return send(res, 200, { package: convenienceKit.createTaskResultPackage(task, task.references || []) });
+        }
+        if (req.method !== 'POST' || !action) return send(res, 405, { error: 'Use GET/PATCH for task details or POST for a task control.' });
         const body = await readBody(req);
+        if (action === 'comments') return send(res, 201, { task: agentRuntime.addTaskComment(taskId, body.comment, { actorId: identityOwnerId }) });
+        if (action === 'references') return send(res, 201, { task: agentRuntime.addTaskReference(taskId, body.reference, { actorId: identityOwnerId }) });
+        if (action === 'ownership') return send(res, 200, { task: agentRuntime.assignTaskOwner(taskId, body.owner, { actorId: identityOwnerId, approved: body.approved === true, reason: body.reason || '' }) });
+        if (action === 'handover') return send(res, 200, { task: agentRuntime.handoverTask(taskId, body.target, { actorId: identityOwnerId, approved: body.approved === true, reason: body.reason || '' }) });
+        if (action === 'snooze') return send(res, 200, { task: agentRuntime.snoozeTask(taskId, body.until, { actorId: identityOwnerId }) });
+        if (action === 'unsnooze') return send(res, 200, { task: agentRuntime.snoozeTask(taskId, null, { actorId: identityOwnerId }) });
         if (action === 'pause') return send(res, 200, { task: agentRuntime.transitionTask(taskId, 'paused') });
         if (action === 'cancel') return send(res, 200, { task: agentRuntime.transitionTask(taskId, 'cancelled') });
         if (action === 'resume') return send(res, 200, { task: agentRuntime.resumeTask(taskId, { approved: body.approved === true }) });
@@ -567,7 +817,10 @@ function startApiServer({
         const name = String(body.name || '');
         if (!body.input || typeof body.input !== 'object' || Array.isArray(body.input)) return send(res, 400, { error: 'input must be a JSON object.' });
         const result = await toolRegistry.execute(name, body.input, { scope: 'read', client: clientName });
-        return send(res, 200, result);
+        const reference = body.saveReference === true && ownerCompanion && capabilityWorkspace
+          ? capabilityWorkspace.saveToolResult({ tool: name, summary: String(JSON.stringify(result.result ?? result) || 'Tool completed.').slice(0, 500), guildId: body.input.guildId || null, source: 'tool-execution:' + clientName }, identityOwnerId)
+          : null;
+        return send(res, 200, { ...result, ...(reference ? { reference } : {}) });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/health') {
         return send(res, 200, { ok: true, api: packageInfo.version, gatewayConnected: client.isReady(), uptimeSeconds: Math.floor(process.uptime()) });
@@ -593,6 +846,14 @@ function startApiServer({
       if (req.method === 'GET' && stickerMatch) {
         const explorer = await guildExplorer(stickerMatch[1]);
         return explorer ? send(res, 200, { guildId: stickerMatch[1], stickers: explorer.stickers }) : send(res, 404, { error: 'Guild is not allowlisted.' });
+      }
+      const permissionPreviewMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/channels\/([0-9]{17,20})\/permission-preview$/);
+      if (req.method === 'GET' && permissionPreviewMatch) {
+        const guildId = permissionPreviewMatch[1], channelId = permissionPreviewMatch[2];
+        if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+        const action = String(url.searchParams.get('action') || '');
+        const result = await discordService.previewChannelPermission({ guildId, channelId, action });
+        return send(res, 200, result);
       }
       const channelDetailMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/channels\/([0-9]{17,20})$/);
       if (req.method === 'GET' && channelDetailMatch) {
@@ -625,6 +886,11 @@ function startApiServer({
       if (req.method === 'GET' && rolesMatch) {
         const roles = await guildRoles(rolesMatch[1]);
         return roles ? send(res, 200, { guildId: rolesMatch[1], roles }) : send(res, 404, { error: 'Guild is not allowlisted.' });
+      }
+      const rolePreviewMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/roles\/([0-9]{17,20})\/preview$/);
+      if (req.method === 'GET' && rolePreviewMatch) {
+        const result = await discordService.previewRoleHierarchy({ guildId: rolePreviewMatch[1], roleId: rolePreviewMatch[2] });
+        return send(res, 200, result);
       }
       const memberMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/members\/([0-9]{17,20})$/);
       if (req.method === 'GET' && memberMatch) {

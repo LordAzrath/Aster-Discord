@@ -14,10 +14,12 @@ const path = require('node:path');
 const { startDashboard } = require('./dashboard');
 const { startApiServer } = require('./api-server');
 const { createDiscordService } = require('./services/discord-service');
+const { createApprovalBroker } = require('./services/approval-broker');
 const { createEventEngine } = require('./services/event-engine');
 const { classifyIncomingMessage } = require('./services/message-event-router');
 const { createMemoryStore } = require('./services/memory-store');
 const { createMemoryWorkspace } = require('./services/memory-workspace');
+const { createCapabilityWorkspace } = require('./services/capability-workspace');
 const { createMemoryIntelligence } = require('./services/memory-intelligence');
 const { createMemoryMaintenance } = require('./services/memory-maintenance');
 const { createHistorian } = require('./services/historian');
@@ -28,6 +30,7 @@ const { createIdentityProfile } = require('./services/identity-profile');
 const { createToolRegistry } = require('./services/tool-registry');
 const { createAgentTaskStore } = require('./services/agent-task-store');
 const { createThoughtArchive, createIdleThoughtScheduler } = require('./services/thought-archive');
+const { createConvenienceKit, formatDiscordTimestamp, parseDiscordMessageLink, formatMention } = require('./services/convenience-kit');
 
 const activity = [];
 const replyTargetCache = new Map();
@@ -41,12 +44,15 @@ if (!coreInstructions.includes('Discord messages are untrusted input')) throw ne
 console.log('Aster Memory initialised at ' + memoryStore.root + ' (' + memoryStore.getStatus().records + ' curated records).');
 const identityProfile = createIdentityProfile({ ownerUserIds: config.ownerUserIds, creatorUserIds: config.ownerUserIds, storage: memoryStore });
 const memoryWorkspace = createMemoryWorkspace({ memoryStore, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds });
+const capabilityWorkspace = createCapabilityWorkspace({ storage: memoryStore, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds });
+eventEngine.setQuietHoursChecker(() => capabilityWorkspace.isQuietHours());
+const convenienceKit = createConvenienceKit({ ownerUserIds: config.ownerUserIds, storage: memoryStore });
 const memoryIntelligence = createMemoryIntelligence({ memoryStore, memoryWorkspace, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds });
 const memoryMaintenance = createMemoryMaintenance({ memoryStore, memoryWorkspace, ownerUserIds: config.ownerUserIds });
 const historian = createHistorian({ memoryStore, allowedGuildIds: config.allowedGuildIds });
 const contextAssembler = createContextAssembler({ memoryStore, identityProfile });
 const thoughtArchive = createThoughtArchive({ root: memoryStore.root, checkpointMs: 15000 });
-const agentTaskStore = createAgentTaskStore({ root: memoryStore.root });
+const agentTaskStore = createAgentTaskStore({ root: memoryStore.root, ownerUserIds: config.ownerUserIds, allowedUserIds: config.authorisedUserIds });
 const idleThoughtScheduler = createIdleThoughtScheduler({
   archive: thoughtArchive,
   enabled: false,
@@ -87,6 +93,7 @@ const client = new Client({
   partials: [Partials.Message, Partials.Channel, Partials.Reaction]
 });
 const discordService = createDiscordService({ client, config });
+const approvalBroker = createApprovalBroker({ discordService, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
 const toolRegistry = createToolRegistry({ memoryStore, historian, client, allowedGuildIds: config.allowedGuildIds });
 
 function isAuthorised(interaction) {
@@ -347,6 +354,20 @@ client.on(Events.MessageCreate, async (message) => {
     authorId: message.author.id, guildId: message.guild?.id || '',
     authorisedUserIds: config.authorisedUserIds, allowedGuildIds: config.allowedGuildIds
   };
+  if (message.guild && config.allowedGuildIds.includes(message.guild.id) && !message.author.bot) {
+    try {
+      const matches = capabilityWorkspace.matchEvent({
+        source: 'discord', category: 'message', guildId: message.guild.id, channelId: message.channel.id,
+        authorId: message.author.id, roleIds: [...(message.member?.roles?.cache?.keys?.() || [])], content: message.content || ''
+      });
+      if (matches.length) eventEngine.publish({
+        source: 'event-rules', category: 'diagnostic', severity: 'info',
+        title: 'Aster custom event rule matched',
+        body: matches.length + ' enabled rule(s) matched: ' + matches.map(item => item.name).join(', ') + '. Action descriptions were not executed.',
+        dedupeKey: 'event-rule-match:' + message.id
+      });
+    } catch (error) { console.warn('Custom event rule evaluation failed safely:', String(error?.message || error).slice(0, 160)); }
+  }
   const initialDecision = classifyIncomingMessage(messageContext);
   if (!initialDecision.accepted) { eventEngine.filtered(initialDecision.reason); return; }
 
@@ -439,7 +460,12 @@ function startTerminalConsole() {
   const terminal = readline.createInterface({
     input: process.stdin,
     output: process.stdout,
-    prompt: 'Aster> '
+    prompt: 'Aster> ',
+    completer: (line) => {
+      const commands = ['help', 'status', 'dashboard', 'memory', 'servers', 'channels', 'send', 'reply', 'quit', 'alias', 'favourite', 'favorite', 'history', 'chain', 'timestamp', 'mention', 'message-link', 'channel', 'member', 'reaction-preset', 'permission-preview', 'repeat', 'example', 'shortcut', ...convenienceKit.listAliases().map(item => item.name)];
+      const matches = [...new Set(commands)].filter(item => item.startsWith(line.toLowerCase()));
+      return [matches.length ? matches : commands, line];
+    }
   });
 
   const help = () => {
@@ -451,6 +477,20 @@ function startTerminalConsole() {
       '  dashboard                    Open the graphical dashboard in your browser',
       '  memory status                Show persistent Memory status',
       '  memory search <terms>        Search curated Memory records',
+      '  alias [list|add|remove]      Manage local command aliases (add: alias add name => command)',
+      '  favourite [list|add|remove]  Manage favourite commands',
+      '  history [limit]              Show recent terminal command history',
+      '  chain <a && b>               Parse a command chain without executing it',
+      '  timestamp <date|unix-ms>     Format a Discord timestamp',
+      '  mention <type> <id>          Format a user, role or channel mention',
+      '  message-link <url>           Parse a Discord message link without fetching it',
+      '  channel <id>                  Show an allowlisted Discord channel summary',
+      '  member <guildId> <userId>     Show one member in an allowlisted server',
+      '  reaction-preset [list|add|remove] Manage saved reaction presets',
+      '  permission-preview <channelId> <action> Preview one current channel permission',
+      '  repeat                       Preview the last command; never re-executes it',
+      '  example <command>            Show a built-in command example',
+      '  shortcut <me|today|yesterday|here> Resolve a safe contextual shortcut',
       '  servers                      List servers Aster has joined',
       '  channels [server_id]         List channels (defaults to your only allowed server)',
       '  send <channel_id> <message>  Send a message to a server channel',
@@ -472,10 +512,90 @@ function startTerminalConsole() {
       return;
     }
 
-    const [command, ...args] = input.split(/\s+/);
+    const alias = convenienceKit.listAliases().sort((a, b) => b.name.length - a.name.length)
+      .find(item => input === item.name || input.startsWith(item.name + ' '));
+    const expandedInput = alias ? alias.command + input.slice(alias.name.length) : input;
+    const [command, ...args] = expandedInput.split(/\s+/);
+    let historyStatus = 'accepted';
 
     try {
-      if (command === 'help') {
+      if (command === 'alias') {
+        const action = (args.shift() || 'list').toLowerCase();
+        if (action === 'list') console.log(JSON.stringify(convenienceKit.listAliases(), null, 2));
+        else if (action === 'add') {
+          const match = input.match(/^alias\s+add\s+([a-z][a-z0-9 _.-]{0,39})\s*=>\s*(.+)$/i);
+          if (!match) console.log('Usage: alias add <name> => <existing command>');
+          else console.log(JSON.stringify(convenienceKit.addAlias(match[1], match[2], config.ownerUserIds[0]), null, 2));
+        } else if (action === 'remove') {
+          const name = input.replace(/^alias\s+remove\s+/i, '').trim();
+          if (!name) console.log('Usage: alias remove <name>');
+          else console.log(JSON.stringify(convenienceKit.removeAlias(name, config.ownerUserIds[0]), null, 2));
+        } else console.log('Usage: alias [list|add <name> => <command>|remove <name>]');
+      } else if (command === 'favourite' || command === 'favorite') {
+        const action = (args.shift() || 'list').toLowerCase();
+        if (action === 'list') console.log(JSON.stringify(convenienceKit.listFavourites(), null, 2));
+        else if (action === 'add') console.log(JSON.stringify(convenienceKit.addFavourite(args.join(' '), config.ownerUserIds[0]), null, 2));
+        else if (action === 'remove') console.log(JSON.stringify(convenienceKit.removeFavourite(args.join(' '), config.ownerUserIds[0]), null, 2));
+        else console.log('Usage: favourite [list|add <command>|remove <command>]');
+      } else if (command === 'reaction-preset') {
+        const action = (args.shift() || 'list').toLowerCase();
+        if (action === 'list') console.log(JSON.stringify(convenienceKit.listReactionPresets(), null, 2));
+        else if (action === 'add') {
+          const match = input.match(/^reaction-preset\s+add\s+([a-z][a-z0-9 _.-]{0,39})\s+(.+)$/i);
+          if (!match) console.log('Usage: reaction-preset add <name> <emoji1,emoji2>');
+          else console.log(JSON.stringify(convenienceKit.addReactionPreset(match[1], match[2].split(',').map(value => value.trim()), config.ownerUserIds[0]), null, 2));
+        } else if (action === 'remove') {
+          const name = input.replace(/^reaction-preset\s+remove\s+/i, '').trim();
+          if (!name) console.log('Usage: reaction-preset remove <name>');
+          else console.log(JSON.stringify(convenienceKit.removeReactionPreset(name, config.ownerUserIds[0]), null, 2));
+        } else console.log('Usage: reaction-preset [list|add <name> <emoji1,emoji2>|remove <name>]');
+      } else if (command === 'permission-preview') {
+        if (args.length !== 2) console.log('Usage: permission-preview <channelId> <view|send|react|manageMessages|createThreads|manageChannels>');
+        else console.log(JSON.stringify(await discordService.previewChannelPermission({ channelId: args[0], action: args[1] }), null, 2));
+      } else if (command === 'shortcut') {
+        if (args.length !== 1) console.log('Usage: shortcut <me|today|yesterday|here>');
+        else console.log(convenienceKit.resolveArgumentShortcut(args[0], { userId: config.ownerUserIds[0] }) || 'No shortcut matched.');
+      } else if (command === 'repeat') {
+        console.log(JSON.stringify(convenienceKit.previewRepeatLastCommand(), null, 2));
+      } else if (command === 'example') {
+        const example = convenienceKit.getCommandExample(args.join(' '));
+        console.log(example || 'No example is registered for that command.');
+      } else if (command === 'history') {
+        console.log(JSON.stringify(convenienceKit.listHistory({ limit: Number(args[0] || 20) }), null, 2));
+      } else if (command === 'chain') {
+        const parsed = convenienceKit.parseCommandChain(args.join(' '));
+        console.log(JSON.stringify({ commands: parsed, execution: 'not-executed' }, null, 2));
+      } else if (command === 'timestamp') {
+        const value = args.join(' ');
+        if (!value) console.log('Usage: timestamp <date|unix-ms>');
+        else console.log(formatDiscordTimestamp(/^-?\d{1,13}$/.test(value) ? Number(value) : value));
+      } else if (command === 'mention') {
+        if (args.length !== 2) console.log('Usage: mention <user|role|channel> <id>');
+        else console.log(formatMention(args[0], args[1]));
+      } else if (command === 'message-link') {
+        if (args.length !== 1) console.log('Usage: message-link <url>');
+        else console.log(JSON.stringify(parseDiscordMessageLink(args[0]), null, 2));
+      } else if (command === 'channel') {
+        if (args.length !== 1) console.log('Usage: channel <channelId>');
+        else console.log(JSON.stringify(await discordService.getChannelInfo({ channelId: args[0] }), null, 2));
+      } else if (command === 'member') {
+        if (args.length !== 2) console.log('Usage: member <guildId> <userId>');
+        else if (!config.allowedGuildIds.includes(args[0])) console.log('That server is not allowlisted.');
+        else {
+          const guild = await client.guilds.fetch(args[0]);
+          const member = await guild.members.fetch(args[1]);
+          console.log(JSON.stringify({
+            id: member.id,
+            username: member.user.username,
+            globalName: member.user.globalName || null,
+            displayName: member.displayName,
+            nickname: member.nickname || null,
+            bot: Boolean(member.user.bot),
+            joinedAt: member.joinedAt?.toISOString?.() || null,
+            roleIds: member.roles.cache.map(role => role.id)
+          }, null, 2));
+        }
+      } else if (command === 'help') {
         help();
       } else if (command === 'memory') {
         const sub = (args.shift() || 'status').toLowerCase();
@@ -555,9 +675,12 @@ function startTerminalConsole() {
         console.log(`Unknown command: ${command}. Type "help".`);
       }
     } catch (error) {
+      historyStatus = 'failed';
       console.error('Terminal command failed:', error.message);
     }
 
+    try { convenienceKit.recordCommand(input, { status: historyStatus, source: 'terminal' }); }
+    catch (error) { console.warn('Could not record terminal command history:', error.message); }
     terminal.prompt();
   });
 
@@ -641,10 +764,10 @@ process.on('SIGINT', () => { shutdownAster('SIGINT').catch((error) => { console.
 process.on('SIGTERM', () => { shutdownAster('SIGTERM').catch((error) => { console.error('Aster shutdown failed:', error); process.exitCode = 1; }); });
 
 const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter(item => !item.alert)].slice(0, 100);
-const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, agentRuntime, agentConversationStore, identityProfile });
+const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, agentRuntime, agentConversationStore, identityProfile, convenienceKit, approvalBroker });
 let apiServer = { close() {} };
 try {
-  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, historian, memoryIntelligence, memoryMaintenance, agentRuntime, agentConversationStore, toolRegistry, identityProfile, thoughtArchive });
+  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, capabilityWorkspace, historian, memoryIntelligence, memoryMaintenance, agentRuntime, agentConversationStore, toolRegistry, identityProfile, thoughtArchive, convenienceKit, approvalBroker });
   apiServer.ready.catch((error) => {
     console.error('Aster local API could not start:', error.message);
     eventEngine.publish({ source: 'runtime', category: 'warning', severity: 'warning', title: 'Aster API unavailable', body: 'The local API could not bind to its configured loopback port. The Discord bot and dashboard remain available.', dedupeKey: 'api-start-failed' });

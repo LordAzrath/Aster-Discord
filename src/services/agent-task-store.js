@@ -19,9 +19,12 @@ function text(value, limit = 1000) {
     .trim().slice(0, limit);
 }
 
-function createAgentTaskStore({ root, now = () => new Date() } = {}) {
+function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [], allowedUserIds = [] } = {}) {
   if (!root) throw new TypeError('A Memory root is required.');
   const memoryRoot = path.resolve(root);
+  const configuredOwners = new Set(ownerUserIds.map(String));
+  const allowedActors = new Set(allowedUserIds.map(String));
+  for (const id of configuredOwners) allowedActors.add(id);
   const taskDir = path.join(memoryRoot, 'Tasks');
   try { fs.mkdirSync(taskDir, { mode: 0o700 }); }
   catch (error) { if (error.code !== 'EEXIST') throw error; }
@@ -57,6 +60,7 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
     let changed = false;
     for (const task of tasks) {
       if (!Number.isInteger(task.priority) || task.priority < 1 || task.priority > 5) { task.priority = 3; changed = true; }
+      for (const [key, fallback] of Object.entries({ labels: [], category: 'general', deadlineAt: null, milestones: [], references: [], comments: [], snoozedUntil: null, owner: { type: 'aster', id: null, label: 'Aster' }, handoverHistory: [] })) if (task[key] === undefined) { task[key] = fallback && typeof fallback === 'object' ? JSON.parse(JSON.stringify(fallback)) : fallback; changed = true; }
       for (const step of task.steps || []) if (!Array.isArray(step.dependsOn)) { step.dependsOn = []; changed = true; }
       if (task.status === 'running') {
         task.status = 'interrupted';
@@ -73,13 +77,23 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
   function find(id) { return tasks.find(task => task.id === String(id)) || null; }
   function snapshot(task) { return task ? JSON.parse(JSON.stringify(task)) : null; }
 
-  function createTask({ id = null, title, goal = '', steps = [], idempotencyKey = null, source = 'agent', priority = 3 } = {}) {
+  function createTask({ id = null, title, goal = '', steps = [], idempotencyKey = null, source = 'agent', priority = 3, labels = [], category = 'general', deadlineAt = null, milestones = [], references = [] } = {}) {
     ensureOpen();
     const cleanTitle = text(title, 180);
     if (!cleanTitle) throw new Error('A task title is required.');
     if (!Array.isArray(steps) || steps.length > MAX_STEPS) throw new Error('A task may contain at most 25 steps.');
     const taskPriority = Number(priority);
     if (!Number.isInteger(taskPriority) || taskPriority < 1 || taskPriority > 5) throw new Error('Task priority must be an integer from 1 to 5.');
+    if (!Array.isArray(labels) || labels.length > 20 || labels.some(item => typeof item !== 'string' || item.length > 40)) throw new Error('Task labels must be a list of at most 20 short text values.');
+    const cleanLabels = [...new Set(labels.map(item => text(item, 40).toLowerCase()).filter(Boolean))];
+    const cleanCategory = text(category, 40).toLowerCase() || 'general';
+    if (!/^[a-z0-9][a-z0-9 _.-]{0,39}$/.test(cleanCategory)) throw new Error('Task category has an invalid format.');
+    const cleanDeadline = deadlineAt == null || deadlineAt === '' ? null : new Date(deadlineAt).toISOString();
+    if (!Array.isArray(milestones) || milestones.length > 20) throw new Error('A task may have at most 20 milestones.');
+    const cleanMilestones = milestones.map((item, index) => ({ id: 'milestone-' + (index + 1), title: text(item?.title ?? item, 120), completed: Boolean(item?.completed) })).filter(item => item.title);
+    if (!Array.isArray(references) || references.length > 20) throw new Error('A task may have at most 20 references.');
+    const cleanReferences = references.map(item => cleanReference(item));
+    const cleanTaskOwner = { type: 'aster', id: null, label: 'Aster' };
     const cleanSteps = steps.map((step, index) => {
       const label = text(typeof step === 'string' ? step : step?.title, 180);
       if (!label) throw new Error('Every task step requires a title.');
@@ -118,7 +132,7 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
       if (existing) {
         const existingSteps = (existing.steps || []).map(step => ({ title: step.title, replaySafe: Boolean(step.replaySafe), idempotencyKey: step.idempotencyKey || null, dependsOn: step.dependsOn || [] }));
         const requestedSteps = cleanSteps.map(step => ({ title: step.title, replaySafe: step.replaySafe, idempotencyKey: step.idempotencyKey, dependsOn: step.dependsOn }));
-        const same = existing.title === cleanTitle && existing.goal === text(goal, 4000) && Number(existing.priority || 3) === taskPriority && JSON.stringify(existingSteps) === JSON.stringify(requestedSteps);
+        const same = existing.title === cleanTitle && existing.goal === text(goal, 4000) && Number(existing.priority || 3) === taskPriority && JSON.stringify(existingSteps) === JSON.stringify(requestedSteps) && JSON.stringify(existing.labels || []) === JSON.stringify(cleanLabels) && String(existing.category || 'general') === cleanCategory && String(existing.deadlineAt || '') === String(cleanDeadline || '') && JSON.stringify(existing.milestones || []) === JSON.stringify(cleanMilestones) && JSON.stringify(existing.references || []) === JSON.stringify(cleanReferences) && JSON.stringify(existing.owner || { type: 'aster', id: null, label: 'Aster' }) === JSON.stringify(cleanTaskOwner);
         if (!same) throw new Error('Idempotency key was already used for a different task.');
         return snapshot(existing);
       }
@@ -132,6 +146,15 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
       source: text(source, 80) || 'agent',
       idempotencyKey: key || null,
       priority: taskPriority,
+      labels: cleanLabels,
+      category: cleanCategory,
+      deadlineAt: cleanDeadline,
+      snoozedUntil: null,
+      owner: cleanTaskOwner,
+      handoverHistory: [],
+      milestones: cleanMilestones,
+      references: cleanReferences,
+      comments: [],
       status: 'queued',
       steps: cleanSteps,
       createdAt,
@@ -147,6 +170,117 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
       if (removable < 0) { tasks.pop(); throw new Error('Task history is full; archive completed tasks before creating another.'); }
       tasks.splice(removable, 1);
     }
+    persist();
+    return snapshot(task);
+  }
+
+  function cleanReference(item) {
+    if (!item || typeof item !== 'object') throw new Error('A task reference must be an object.');
+    const label = text(item.label, 100), uri = text(item.uri, 500);
+    if (!label || !/^(https?:\/\/|aster:)/i.test(uri)) throw new Error('Task references require a label and an http(s) or aster: URI.');
+    return { label, uri };
+  }
+
+  function updateTaskDetails(id, patch = {}) {
+    ensureOpen();
+    const task = find(id);
+    if (!task) throw new Error('Task not found.');
+    const allowed = new Set(['labels', 'category', 'deadlineAt', 'milestones']);
+    for (const key of Object.keys(patch)) if (!allowed.has(key)) throw new Error('Unsupported task detail: ' + key);
+    if (patch.labels !== undefined) {
+      if (!Array.isArray(patch.labels) || patch.labels.length > 20 || patch.labels.some(item => typeof item !== 'string' || item.length > 40)) throw new Error('Task labels must be a list of at most 20 short text values.');
+      task.labels = [...new Set(patch.labels.map(item => text(item, 40).toLowerCase()).filter(Boolean))];
+    }
+    if (patch.category !== undefined) {
+      const value = text(patch.category, 40).toLowerCase();
+      if (!/^[a-z0-9][a-z0-9 _.-]{0,39}$/.test(value)) throw new Error('Task category has an invalid format.');
+      task.category = value;
+    }
+    if (patch.deadlineAt !== undefined) task.deadlineAt = patch.deadlineAt == null || patch.deadlineAt === '' ? null : new Date(patch.deadlineAt).toISOString();
+    if (patch.milestones !== undefined) {
+      if (!Array.isArray(patch.milestones) || patch.milestones.length > 20) throw new Error('A task may have at most 20 milestones.');
+      task.milestones = patch.milestones.map((item, index) => ({ id: 'milestone-' + (index + 1), title: text(item?.title ?? item, 120), completed: Boolean(item?.completed) })).filter(item => item.title);
+    }
+    task.updatedAt = now().toISOString();
+    persist();
+    return snapshot(task);
+  }
+
+  function addTaskComment(id, comment, actor = 'owner') {
+    ensureOpen();
+    const task = find(id);
+    if (!task) throw new Error('Task not found.');
+    const body = text(comment, 1000);
+    if (!body) throw new Error('Task comment cannot be empty.');
+    task.comments = Array.isArray(task.comments) ? task.comments : [];
+    if (task.comments.length >= 100) throw new Error('The task comment limit has been reached.');
+    task.comments.push({ id: crypto.randomUUID(), body, actor: text(actor, 80) || 'owner', at: now().toISOString() });
+    task.updatedAt = now().toISOString();
+    persist();
+    return snapshot(task);
+  }
+
+  function addTaskReference(id, reference) {
+    ensureOpen();
+    const task = find(id);
+    if (!task) throw new Error('Task not found.');
+    task.references = Array.isArray(task.references) ? task.references : [];
+    const clean = cleanReference(reference);
+    if (task.references.length >= 20) throw new Error('The task reference limit has been reached.');
+    if (task.references.some(item => item.uri === clean.uri)) return snapshot(task);
+    task.references.push(clean);
+    task.updatedAt = now().toISOString();
+    persist();
+    return snapshot(task);
+  }
+
+  function cleanOwner(input = {}) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Task owner must be an object.');
+    const type = String(input.type || 'aster');
+    if (!['aster', 'owner', 'user'].includes(type)) throw new Error('Task owner type must be Aster, owner or an authorised user.');
+    if (type === 'aster') return { type, id: null, label: 'Aster' };
+    const id = String(input.id || '');
+    if (!allowedActors.has(id)) throw new Error('Task ownership can only be assigned to a configured authorised user.');
+    if (type === 'owner' && !configuredOwners.has(id)) throw new Error('Owner task assignment must target a configured owner.');
+    return { type, id, label: text(input.label || (configuredOwners.has(id) ? 'Owner' : 'Authorised user'), 80) };
+  }
+  function assignOwner(id, owner, { actorId = null, approved = false, reason = '' } = {}) {
+    ensureOpen();
+    if (!actorId || !configuredOwners.has(String(actorId))) throw new Error('Task ownership changes require an authenticated configured owner.');
+    if (approved !== true) throw new Error('Task ownership changes require explicit owner confirmation.');
+    const task = find(id);
+    if (!task) throw new Error('Task not found.');
+    if (TERMINAL.has(task.status)) throw new Error('Completed, failed or cancelled tasks cannot be reassigned.');
+    const nextOwner = cleanOwner(owner);
+    const previousOwner = task.owner || { type: 'aster', id: null, label: 'Aster' };
+    if (JSON.stringify(previousOwner) === JSON.stringify(nextOwner)) return snapshot(task);
+    const at = now().toISOString();
+    task.handoverHistory = [...(task.handoverHistory || []), { from: previousOwner, to: nextOwner, reason: text(reason, 500), actorId: String(actorId), at }].slice(-50);
+    task.owner = nextOwner;
+    task.updatedAt = at;
+    persist();
+    return snapshot(task);
+  }
+  function handover(id, target, { actorId = null, approved = false, reason = '' } = {}) {
+    return assignOwner(id, target, { actorId, approved, reason: text(reason, 500) || 'Explicit owner handover' });
+  }
+
+  function snooze(id, until = null) {
+    ensureOpen();
+    const task = find(id);
+    if (!task) throw new Error('Task not found.');
+    if (TERMINAL.has(task.status) || task.status === 'interrupted') throw new Error('Only active or paused tasks can be snoozed.');
+    let value = null;
+    if (until !== null && until !== '') {
+      const timestamp = Date.parse(until);
+      if (!Number.isFinite(timestamp)) throw new Error('Snooze time must be a valid date-time.');
+      const nowTime = now().getTime();
+      if (timestamp <= nowTime) throw new Error('Snooze time must be in the future.');
+      if (timestamp > nowTime + 366 * 24 * 60 * 60 * 1000) throw new Error('Tasks can be snoozed for at most 366 days.');
+      value = new Date(timestamp).toISOString();
+    }
+    task.snoozedUntil = value;
+    task.updatedAt = now().toISOString();
     persist();
     return snapshot(task);
   }
@@ -234,10 +368,10 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
   }
 
   function getTask(id) { ensureOpen(); return snapshot(find(id)); }
-  function listTasks({ status = null, limit = 50 } = {}) {
+  function listTasks({ status = null, limit = 50, includeSnoozed = false } = {}) {
     ensureOpen();
     const max = Math.max(1, Math.min(MAX_TASKS, Number(limit) || 50));
-    return tasks.filter(task => !status || task.status === status)
+    return tasks.filter(task => (!status || task.status === status) && (includeSnoozed || !task.snoozedUntil || Date.parse(task.snoozedUntil) <= now().getTime()))
       .slice().sort((a, b) => Number(b.priority || 3) - Number(a.priority || 3) || b.updatedAt.localeCompare(a.updatedAt)).slice(0, max).map(snapshot);
   }
   function getStatus() {
@@ -247,7 +381,7 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
   function close() { if (closed) return; persist(); closed = true; }
 
   load();
-  return Object.freeze({ createTask, transition, checkpoint, resume, retryStep, getTask, listTasks, getStatus, close });
+  return Object.freeze({ createTask, updateTaskDetails, addTaskComment, addTaskReference, assignOwner, handover, snooze, transition, checkpoint, resume, retryStep, getTask, listTasks, getStatus, close });
 }
 
 module.exports = { createAgentTaskStore, MAX_TASKS, MAX_STEPS };

@@ -24,14 +24,24 @@
       <label>Scope<select id="mwScope"><option value="misc">General knowledge</option><option value="user">Your global profile</option><option value="server">Server memory</option></select></label>
       <label>Server ID (server scope)<input id="mwGuild" inputmode="numeric" placeholder="Allowlisted Discord server ID"></label>
       <label>Search<input id="mwSearch" placeholder="Search titles, tags and content"></label>
-      <label>Records<select id="mwStatus"><option value="active">Active</option><option value="archived">Archived</option></select></label>
+      <label>Records<select id="mwRecordStatus"><option value="active">Active</option><option value="archived">Archived</option></select></label>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
       <button type="button" class="btn" id="mwRefresh">Browse records</button>
       <button type="button" class="btn secondary" id="mwNew">New record</button>
       <button type="button" class="btn secondary" id="mwReviewRefresh">Review queue</button>
       <button type="button" class="btn secondary" id="mwFindDuplicates">Find possible duplicates</button>
+      <button type="button" class="btn secondary" data-mw-scope="misc">General</button>
+      <button type="button" class="btn secondary" data-mw-scope="user">Profile</button>
+      <button type="button" class="btn secondary" data-mw-scope="server">Server</button>
     </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-bottom:12px">
+      <label>Open exact Memory ID<input id="mwExactId" placeholder="Paste a record ID"></label>
+      <div style="display:flex;align-items:end"><button type="button" class="btn secondary" id="mwOpenExact">Open exact ID</button></div>
+      <label>Selective export IDs (comma separated)<input id="mwExportIds" placeholder="1–100 explicit record IDs"></label>
+      <div style="display:flex;align-items:end"><button type="button" class="btn secondary" id="mwExport">Export selected records</button></div>
+    </div>
+    <pre id="mwExportResult" class="item" hidden style="white-space:pre-wrap;max-height:260px;overflow:auto"></pre>
     <div id="mwDuplicates" class="activity"></div>
     <div id="mwStatus" class="muted" role="status">Choose a scope and browse.</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:12px">
@@ -88,7 +98,7 @@
   async function browse() {
     try {
       const scope = $('mwScope').value, guildId = $('mwGuild').value.trim();
-      const params = new URLSearchParams({ scope, status: $('mwStatus').value, q: $('mwSearch').value.trim(), limit: '100' });
+      const params = new URLSearchParams({ scope, status: $('mwRecordStatus').value, q: $('mwSearch').value.trim(), limit: '100' });
       if (scope === 'server') params.set('guildId', guildId);
       const result = await api('/api/memory/records?' + params);
       records = result.records || []; renderRecords();
@@ -107,13 +117,32 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><input id="mwLinkIds" placeholder="Related record IDs, comma separated" style="flex:1;min-width:180px"><button type="button" class="btn secondary" id="mwLinkSave">Link records</button></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
           <button type="button" class="btn" id="mwEdit">Edit</button>
+          <button type="button" class="btn secondary" id="mwCopy">Copy record</button>
           <button type="button" class="btn secondary" id="mwHistory">Revision history</button>
           <button type="button" class="btn secondary" id="mwArchive">Archive</button>
         </div><div id="mwHistoryView" class="muted"></div>`;
       $('mwEdit').onclick = () => showEditor(record);
       $('mwHistory').onclick = async () => {
-        try { const h = await api('/api/memory/records/' + encodeURIComponent(id) + '/history'); $('mwHistoryView').textContent = h.history.map(x => 'Revision ' + x.revision + ' · ' + x.updatedAt + ' · ' + x.title).join(' | ') || 'No previous revisions.'; }
-        catch (e) { $('mwHistoryView').textContent = e.message; }
+        try {
+          const h = await api('/api/memory/records/' + encodeURIComponent(id) + '/history');
+          $('mwHistoryView').innerHTML = h.history.length ? h.history.map(x => '<div class="server"><span>Revision '+esc(x.revision)+' · '+esc(x.updatedAt)+' · '+esc(x.title)+'</span><button type="button" class="btn secondary" data-mw-compare="'+esc(x.revision)+'">Compare with current</button></div>').join('') : 'No previous revisions.';
+        } catch (e) { $('mwHistoryView').textContent = e.message; }
+      };
+      $('mwHistoryView').onclick = async (event) => {
+        const target = event.target.closest('[data-mw-compare]'); if (!target) return;
+        try {
+          const result = await api('/api/memory/records/' + encodeURIComponent(id) + '/compare?revision=' + encodeURIComponent(target.dataset.mwCompare));
+          const changes = result.comparison.changes || [];
+          $('mwHistoryView').innerHTML = changes.length ? '<h4>Revision '+esc(result.comparison.fromRevision)+' → '+esc(result.comparison.toRevision)+'</h4>'+changes.map(change => '<div class="item"><strong>'+esc(change.field)+'</strong><p><span class="muted">Before:</span> '+esc(JSON.stringify(change.before))+'</p><p><span class="muted">After:</span> '+esc(JSON.stringify(change.after))+'</p></div>').join('') : '<div class="empty">No differences found.</div>';
+        } catch (e) { $('mwHistoryView').textContent = e.message; }
+      };
+      $('mwCopy').onclick = async () => {
+        const title = window.prompt('Title for the new copy:', 'Copy of ' + record.title);
+        if (title === null) return;
+        try {
+          const result = await api('/api/memory/records/' + encodeURIComponent(id) + '/copy', { method: 'POST', body: JSON.stringify({ title }) });
+          setStatus('Created a separate copy from '+result.copiedFrom+'.'); await browse(); await inspect(result.record.id);
+        } catch (e) { setStatus(e.message); }
       };
       $('mwLinkSave').onclick = async () => {
         const relatedIds = $('mwLinkIds').value.split(',').map(x => x.trim()).filter(Boolean);
@@ -198,5 +227,26 @@
     try { await api('/api/memory/review/' + encodeURIComponent(target.dataset.mwId), { method: 'POST', body: JSON.stringify({ decision: target.dataset.mwReview }) }); await refreshQueue(); await browse(); }
     catch (error) { setStatus(error.message); }
   });
-  $('mwStatus').addEventListener('change', browse);
+  $('mwOpenExact').addEventListener('click', () => {
+    const id = $('mwExactId').value.trim();
+    if (!id) return setStatus('Enter a Memory record ID.');
+    inspect(id);
+  });
+  $('mwExport').addEventListener('click', async () => {
+    const ids = [...new Set($('mwExportIds').value.split(',').map(x => x.trim()).filter(Boolean))];
+    if (!ids.length || ids.length > 100) return setStatus('Enter 1–100 explicit Memory record IDs.');
+    try {
+      const result = await api('/api/memory/records/export', { method: 'POST', body: JSON.stringify({ ids }) });
+      $('mwExportResult').hidden = false;
+      $('mwExportResult').textContent = JSON.stringify(result, null, 2);
+      setStatus('Export prepared for '+result.count+' selected record(s). Nothing was deleted or moved.');
+    } catch (error) { setStatus(error.message); }
+  });
+  view.addEventListener('click', (event) => {
+    const shortcut = event.target.closest('[data-mw-scope]');
+    if (!shortcut) return;
+    $('mwScope').value = shortcut.dataset.mwScope;
+    browse();
+  });
+    $('mwRecordStatus').addEventListener('change', browse);
 })();

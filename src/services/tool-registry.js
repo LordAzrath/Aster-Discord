@@ -1,5 +1,7 @@
 'use strict';
 
+const { formatDiscordTimestamp, parseDiscordMessageLink, formatMention } = require('./convenience-kit');
+
 const SNOWFLAKE = /^\d{17,20}$/;
 const TOOL_ID = /^[a-z][a-z0-9_.-]{1,79}$/;
 
@@ -34,6 +36,10 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
   const tools = new Map();
   const audit = [];
   const guilds = new Set(allowedGuildIds.map(String));
+
+  register({ name: 'utility.discord_timestamp', category: 'utility', risk: 'read-only', description: 'Format a date or Unix millisecond timestamp as a Discord timestamp tag.', schema: { required: ['value'], properties: { value: { type: 'string', minLength: 1, maxLength: 40 }, style: { type: 'string', minLength: 1, maxLength: 1, pattern: /^[tTdDfFR]$/ } } }, handler: args => ({ timestamp: formatDiscordTimestamp(args.value, args.style || 'f') }) });
+  register({ name: 'utility.discord_mention', category: 'utility', risk: 'read-only', description: 'Format a validated Discord user, role or channel mention without pinging anyone.', schema: { required: ['kind', 'id'], properties: { kind: { type: 'string', minLength: 1, maxLength: 8, pattern: /^(user|role|channel)$/ }, id: { type: 'snowflake' } } }, handler: args => ({ mention: formatMention(args.kind, args.id), allowedMentions: { parse: [] } }) });
+  register({ name: 'utility.discord_message_link', category: 'utility', risk: 'read-only', description: 'Parse a Discord message URL into server, channel and message IDs. Does not fetch or expose message content.', schema: { required: ['url'], properties: { url: { type: 'string', minLength: 20, maxLength: 500 } } }, handler: args => parseDiscordMessageLink(args.url) });
 
   function register(definition) {
     if (!definition || !TOOL_ID.test(definition.name || '') || tools.has(definition.name)) throw new Error('Tool name is invalid or already registered.');

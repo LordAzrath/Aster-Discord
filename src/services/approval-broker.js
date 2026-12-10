@@ -219,6 +219,17 @@ function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = ()
     if (changed) persist();
   }
 
+  function preview({ type, input }) {
+    const data = validateAction(type, input);
+    const details = describe(type, data);
+    return {
+      type, title: details.title, targetId: details.targetId,
+      targetName: details.targetName, preview: details.preview,
+      validated: true, proposalCreated: false, executed: false,
+      note: 'Payload validation only. This preview does not fetch Discord state or guarantee current permissions; proposal and approval checks still run separately.'
+    };
+  }
+
   function propose({ client = 'unknown', type, input, idempotencyKey = '' }) {
     expire();
     const clientName = String(client).slice(0, 80);
@@ -325,7 +336,7 @@ function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = ()
   }
 
   restore();
-  return Object.freeze({ propose, listPending, approve, reject, getAudit: () => audit.map((item) => ({ ...item })) });
+  return Object.freeze({ preview, propose, listPending, approve, reject, getAudit: () => audit.map((item) => ({ ...item })) });
 }
 
 module.exports = { createApprovalBroker, validateAction };

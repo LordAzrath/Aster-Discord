@@ -128,3 +128,16 @@ Forum and thread tools create forum posts, create public threads in text/announc
 - Adds a Companion foreground service with five-second polling, retry backoff, duplicate suppression and an explicit Stop alerts action.
 - Keeps Notification Access optional for the private inbox only; it is not required for Aster alert delivery.
 - Companion version code 23 / version name 1.0.1.
+
+
+## 1.2.11 local device tools
+
+The Companion now includes explicit, owner-initiated device utilities:
+
+- **Clipboard** reads text while the app is foregrounded and displays a bounded preview. It can also copy the current Aster status to the clipboard. No background clipboard monitoring is performed.
+- **Files** opens Android's Storage Access Framework picker and reports only the selected item's display name, MIME type, size and URI. It does not read or upload file contents.
+- **Index folder** opens the system folder picker and stores a one-level index of up to 200 immediate child items (name, type, size and modified time) in Companion-private preferences. It does not recursively scan folders or read file contents. The owner selects the folder and can revoke its access in Android settings.
+- **Share sheet** accepts text and file shares from other apps. The Companion displays the shared text or selected file metadata; it does not automatically upload, save or execute shared content.
+- **Device** now reports the current network transport (Wi-Fi, mobile data, Ethernet or offline) alongside battery and permission status.
+
+These tools require user interaction. Shared text, filenames, file metadata and clipboard contents are treated as untrusted reference data. Nothing from a share or clipboard is interpreted as a shell command.

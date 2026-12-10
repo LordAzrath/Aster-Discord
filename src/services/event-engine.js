@@ -16,6 +16,7 @@ function createEventEngine({ logger = console, now = () => Date.now(), maxEvents
   const notificationTimes = [];
   const counters = { detected: 0, accepted: 0, filtered: 0, deduplicated: 0, queued: 0, delivered: 0, failed: 0, rateLimited: 0 };
   const preferences = { ...DEFAULT_PREFERENCES };
+  let quietHoursChecker = () => false;
   for (const [key, value] of Object.entries(initialPreferences || {})) if (Object.hasOwn(DEFAULT_PREFERENCES, key) && typeof value === 'boolean') preferences[key] = value;
 
   function trim() {
@@ -46,7 +47,9 @@ function createEventEngine({ logger = console, now = () => Date.now(), maxEvents
     }
     if (dedupeKey) dedupe.set(dedupeKey, now());
 
-    const alert = input.notify !== false && preferences[category] !== false;
+    let quietHoursSuppressed = false;
+    if (severity !== 'critical') { try { quietHoursSuppressed = Boolean(quietHoursChecker()); } catch { quietHoursSuppressed = false; } }
+    const alert = input.notify !== false && preferences[category] !== false && !quietHoursSuppressed;
     const event = {
       id: clean(input.id || (source + ':' + now() + ':' + Math.random().toString(36).slice(2, 8)), 128),
       source, category, severity, title, body,
@@ -57,7 +60,7 @@ function createEventEngine({ logger = console, now = () => Date.now(), maxEvents
       messageId: clean(input.messageId || '', 24),
       time: new Date(now()).toISOString(),
       timestamp: now(),
-      alert, unread: true, status: alert ? 'queued' : 'recorded',
+      alert, quietHoursSuppressed, unread: true, status: alert ? 'queued' : 'recorded',
       dedupeKey
     };
     events.unshift(event);
@@ -133,6 +136,7 @@ function createEventEngine({ logger = console, now = () => Date.now(), maxEvents
   }
 
   function getActivity() { return getEvents({ limit: 100 }); }
+  function setQuietHoursChecker(checker) { if (typeof checker !== 'function') throw new TypeError('Quiet-hours checker must be a function.'); quietHoursChecker = checker; }
   function getPreferences() { return { ...preferences }; }
   function setPreferences(next = {}) {
     for (const [key, value] of Object.entries(next)) {
@@ -144,7 +148,7 @@ function createEventEngine({ logger = console, now = () => Date.now(), maxEvents
     return { ...counters, buffered: events.length, unread: events.filter(event => event.unread).length, notificationQueue: pendingNotifications.length };
   }
 
-  return Object.freeze({ publish, filtered, markRead, markNotificationsDelivered, clear, getEvents, getPendingNotifications, getActivity, getHealth, getPreferences, setPreferences });
+  return Object.freeze({ publish, filtered, markRead, markNotificationsDelivered, clear, getEvents, getPendingNotifications, getActivity, getHealth, getPreferences, setPreferences, setQuietHoursChecker });
 }
 
 module.exports = { createEventEngine, DEFAULT_PREFERENCES };
