@@ -128,7 +128,7 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
       if (existing) {
         const existingSteps = (existing.steps || []).map(step => ({ title: step.title, replaySafe: Boolean(step.replaySafe), idempotencyKey: step.idempotencyKey || null, dependsOn: step.dependsOn || [] }));
         const requestedSteps = cleanSteps.map(step => ({ title: step.title, replaySafe: step.replaySafe, idempotencyKey: step.idempotencyKey, dependsOn: step.dependsOn }));
-        const same = existing.title === cleanTitle && existing.goal === text(goal, 4000) && Number(existing.priority || 3) === taskPriority && JSON.stringify(existingSteps) === JSON.stringify(requestedSteps) && JSON.stringify(existing.labels || []) === JSON.stringify(cleanLabels) && String(existing.category || 'general') === cleanCategory;
+        const same = existing.title === cleanTitle && existing.goal === text(goal, 4000) && Number(existing.priority || 3) === taskPriority && JSON.stringify(existingSteps) === JSON.stringify(requestedSteps) && JSON.stringify(existing.labels || []) === JSON.stringify(cleanLabels) && String(existing.category || 'general') === cleanCategory && String(existing.deadlineAt || '') === String(cleanDeadline || '') && JSON.stringify(existing.milestones || []) === JSON.stringify(cleanMilestones) && JSON.stringify(existing.references || []) === JSON.stringify(cleanReferences);
         if (!same) throw new Error('Idempotency key was already used for a different task.');
         return snapshot(existing);
       }
@@ -170,7 +170,7 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
   function cleanReference(item) {
     if (!item || typeof item !== 'object') throw new Error('A task reference must be an object.');
     const label = text(item.label, 100), uri = text(item.uri, 500);
-    if (!label || !/^(https?:\\/\\/|aster:)/i.test(uri)) throw new Error('Task references require a label and an http(s) or aster: URI.');
+    if (!label || !/^(https?:\/\/|aster:)/i.test(uri)) throw new Error('Task references require a label and an http(s) or aster: URI.');
     return { label, uri };
   }
 
