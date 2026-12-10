@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.2.12: Android Companion six-tab redesign
+// 1.2.13: Companion crash fix release (PR #42)
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 43
-        versionName = "1.2.12"
+        versionCode = 44
+        versionName = "1.2.13"
     }
 
     signingConfigs {
