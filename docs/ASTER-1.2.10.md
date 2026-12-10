@@ -131,4 +131,14 @@ Existing foundations confirmed during inspection (not counted as new implementat
 
 ## Status
 
-The release remains in progress and the PR remains draft. Four implementation slices are now committed with focused tests, but the latest CI result still needs verification. Memory maintenance is not yet surfaced in Discord commands or the Companion dashboard, and several other accepted capabilities remain unimplemented. No provider is enabled, no paid service is introduced, and the existing SQLite memory database is not reset or destructively migrated.
+The release remains in progress and the PR remains draft. Five implementation slices are now committed with focused tests. Memory maintenance, runtime journals and task controls are available through local services/API where described; the native Companion screen still needs corresponding panels, and many of the accepted 30 capabilities remain unimplemented. No provider is enabled, no paid service is introduced, and the existing SQLite memory database is not reset or destructively migrated.
+
+
+### Slice 5 — runtime journal access, task reflections and Companion controls
+
+- Added a bounded read-only index and reader for prior runtime archives. Only regular files matching the runtime archive naming scheme are exposed; traversal, symlink targets and oversized archives are rejected.
+- Exposed owner-Companion-only API routes to list/read runtime journals and list/read durable tasks.
+- Added owner-Companion-only pause, resume, cancel and reflection routes. Resume still requires explicit approval and the task store's replay-safety/idempotency checks.
+- Added concise task reflections for terminal tasks. Reflections are owner-authored outcome/learning/improvement notes, stored as tasked thoughts; they do not capture hidden reasoning, raw prompts or full transcripts.
+- Added focused tests for archive browsing, path validation and owner-gated task reflections.
+- These controls are API-accessible; the native Companion screen has not yet been updated to present them as interactive panels.
