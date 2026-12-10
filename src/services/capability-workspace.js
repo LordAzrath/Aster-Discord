@@ -126,7 +126,9 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
     }
     const actions = Array.isArray(input.actions) ? input.actions.slice(0, 10).map(action => {
       if (!action || !ACTION_TYPES.has(action.type)) throw new Error('Event action type is not supported.');
-      return { type: action.type, payload: action.payload && typeof action.payload === 'object' && !Array.isArray(action.payload) ? JSON.parse(JSON.stringify(action.payload)).slice?.(0, 1000) || action.payload : {} };
+      const payload = action.payload && typeof action.payload === 'object' && !Array.isArray(action.payload) ? JSON.parse(JSON.stringify(action.payload)) : {};
+      if (JSON.stringify(payload).length > 2000) throw new Error('Event action payloads are limited to 2,000 characters.');
+      return { type: action.type, payload };
     }) : [];
     const cooldownSeconds = Math.max(0, Math.min(86400, Number(input.cooldownSeconds) || 0));
     const priority = Math.max(1, Math.min(5, Number(input.priority) || 3));
