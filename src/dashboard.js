@@ -251,6 +251,14 @@ function startDashboard({ client, config, discordService = createDiscordService(
         sendJson(res, 200, { history: memoryWorkspace.history(memoryRecordMatch[1], ownerId) });
         return;
       }
+      if (url.pathname === '/api/memory/duplicates' && req.method === 'GET') {
+        const candidates = memoryWorkspace?.findDuplicates({
+          scope: url.searchParams.get('scope') || 'misc',
+          guildId: url.searchParams.get('guildId')
+        }, ownerId) || [];
+        sendJson(res, 200, { candidates });
+        return;
+      }
       if (url.pathname === '/api/memory/review' && req.method === 'GET') {
         sendJson(res, 200, { proposals: memoryWorkspace?.getQueue(ownerId) || [] });
         return;
