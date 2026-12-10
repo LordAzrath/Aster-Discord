@@ -60,7 +60,7 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
     let changed = false;
     for (const task of tasks) {
       if (!Number.isInteger(task.priority) || task.priority < 1 || task.priority > 5) { task.priority = 3; changed = true; }
-      for (const [key, fallback] of Object.entries({ labels: [], category: 'general', deadlineAt: null, milestones: [], references: [], comments: [], snoozedUntil: null, owner: { type: 'aster', id: null, label: 'Aster' }, handoverHistory: [] })) if (task[key] === undefined) { task[key] = fallback; changed = true; }
+      for (const [key, fallback] of Object.entries({ labels: [], category: 'general', deadlineAt: null, milestones: [], references: [], comments: [], snoozedUntil: null, owner: { type: 'aster', id: null, label: 'Aster' }, handoverHistory: [] })) if (task[key] === undefined) { task[key] = fallback && typeof fallback === 'object' ? JSON.parse(JSON.stringify(fallback)) : fallback; changed = true; }
       for (const step of task.steps || []) if (!Array.isArray(step.dependsOn)) { step.dependsOn = []; changed = true; }
       if (task.status === 'running') {
         task.status = 'interrupted';
