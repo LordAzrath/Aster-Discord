@@ -647,13 +647,13 @@ function startApiServer({
         if (!ownerCompanion) return send(res, 403, { error: 'Task controls require an authenticated owner in Aster Companion.' });
         if (!agentRuntime) return send(res, 503, { error: 'Agent runtime is unavailable.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/agent/tasks') {
-          return send(res, 200, { tasks: agentRuntime.listTasks({ status: url.searchParams.get('status') || null, limit: Number(url.searchParams.get('limit') || 50) }) });
+          return send(res, 200, { tasks: agentRuntime.listTasks({ status: url.searchParams.get('status') || null, limit: Number(url.searchParams.get('limit') || 50), includeSnoozed: url.searchParams.get('includeSnoozed') === 'true' }) });
         }
         if (req.method === 'POST' && url.pathname === '/api/v1/agent/tasks') {
           const body = await readBody(req);
           return send(res, 201, { task: agentRuntime.createTask(body) });
         }
-        const taskMatch = url.pathname.match(/^\/api\/v1\/agent\/tasks\/([A-Za-z0-9_-]{1,80})(?:\/(pause|resume|cancel|reflect|package|comments|references))?$/);
+        const taskMatch = url.pathname.match(/^\/api\/v1\/agent\/tasks\/([A-Za-z0-9_-]{1,80})(?:\/(pause|resume|cancel|reflect|package|comments|references|snooze|unsnooze))?$/);
         if (!taskMatch) return send(res, 404, { error: 'Unknown task route.' });
         const taskId = taskMatch[1], action = taskMatch[2] || null;
         if (req.method === 'GET' && !action) {
@@ -674,6 +674,8 @@ function startApiServer({
         const body = await readBody(req);
         if (action === 'comments') return send(res, 201, { task: agentRuntime.addTaskComment(taskId, body.comment, { actorId: identityOwnerId }) });
         if (action === 'references') return send(res, 201, { task: agentRuntime.addTaskReference(taskId, body.reference, { actorId: identityOwnerId }) });
+        if (action === 'snooze') return send(res, 200, { task: agentRuntime.snoozeTask(taskId, body.until, { actorId: identityOwnerId }) });
+        if (action === 'unsnooze') return send(res, 200, { task: agentRuntime.snoozeTask(taskId, null, { actorId: identityOwnerId }) });
         if (action === 'pause') return send(res, 200, { task: agentRuntime.transitionTask(taskId, 'paused') });
         if (action === 'cancel') return send(res, 200, { task: agentRuntime.transitionTask(taskId, 'cancelled') });
         if (action === 'resume') return send(res, 200, { task: agentRuntime.resumeTask(taskId, { approved: body.approved === true }) });
