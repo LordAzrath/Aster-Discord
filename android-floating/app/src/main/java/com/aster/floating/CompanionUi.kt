@@ -432,16 +432,17 @@ class CompanionUi(
 
     private fun activityPage(): View {
         val (scroll, content) = scrollPage()
-        val summary = card(content, "Activity Overview", "Local record of Companion-initiated operations.")
         val entries = readActivity()
+        val summary = card(content, "Activity Overview", "Local record of Companion-initiated operations.")
         val completed = entries.count { it.optBoolean("success") }
         val failed = entries.size - completed
         addStatusRow(summary, "Recorded operations", entries.size.toString(), text)
         addStatusRow(summary, "Successful", completed.toString(), success)
         addStatusRow(summary, "Failed or timed out", failed.toString(), if (failed > 0) error else muted)
         content.addView(summary, matchWrap())
+
         val search = EditText(activity).apply {
-            hint = "Search activity"
+            hint = "Search activity, time or source"
             setHintTextColor(muted)
             setTextColor(this@CompanionUi.text)
             textSize = 14f
@@ -449,40 +450,108 @@ class CompanionUi(
             background = rounded(surface, Color.rgb(55, 77, 92), 12)
             setPadding(dp(13), dp(11), dp(13), dp(11))
         }
-        content.addView(search, matchWrap(dp(48)).apply { bottomMargin = dp(10) })
+        content.addView(search, matchWrap(dp(48)).apply { bottomMargin = dp(8) })
+
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val listCard = card(content, "Operation History", "Newest entries first.")
         listCard.addView(list)
-        content.addView(listCard, matchWrap())
+        var outcomeFilter = "all"
+        var categoryFilter = "all"
+
+        fun categoryOf(item: JSONObject): String {
+            val stored = item.optString("category")
+            if (stored.isNotBlank()) return stored
+            val title = item.optString("title").lowercase()
+            return when {
+                title.contains("notification") || title.contains("alert") -> "Notifications"
+                title.contains("update") -> "Updates"
+                title in setOf("start", "stop", "restart", "status") -> "Services"
+                title.contains("api") || title.contains("connect") -> "Connections"
+                else -> "Commands"
+            }
+        }
+
         fun render(filter: String) {
             list.removeAllViews()
-            val filtered = entries.filter {
-                (it.optString("title") + " " + it.optString("details")).contains(filter, true)
+            val query = filter.trim()
+            val filtered = entries.filter { item ->
+                val succeeded = item.optBoolean("success")
+                val outcomeMatches = when (outcomeFilter) {
+                    "success" -> succeeded
+                    "failed" -> !succeeded
+                    else -> true
+                }
+                val category = categoryOf(item)
+                val categoryMatches = categoryFilter == "all" || category.equals(categoryFilter, true)
+                val searchable = listOf(
+                    item.optString("title"),
+                    item.optString("details"),
+                    item.optString("time"),
+                    item.optString("source", "companion"),
+                    category
+                ).joinToString(" ")
+                outcomeMatches && categoryMatches && searchable.contains(query, true)
             }
             if (filtered.isEmpty()) list.addView(label("No matching activity.", 12f, muted, false))
             filtered.forEach { item ->
                 val row = LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(0, dp(9), 0, dp(9))
+                    isClickable = true
+                    isFocusable = true
                 }
                 val top = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
                 top.addView(label(item.optString("title", "Operation"), 13f, text, true), LinearLayout.LayoutParams(0, -2, 1f))
                 top.addView(label(if (item.optBoolean("success")) "Succeeded" else "Failed", 11f, if (item.optBoolean("success")) success else error, true))
                 row.addView(top)
-                row.addView(label(item.optString("time"), 10f, muted, false))
+                row.addView(label(
+                    item.optString("time") + " · " + categoryOf(item) + " · " + item.optString("source", "companion"),
+                    10f, muted, false
+                ))
                 row.setOnClickListener {
+                    val details = "Category: " + categoryOf(item) +
+                        "\nSource: " + item.optString("source", "companion") +
+                        "\nTime: " + item.optString("time") +
+                        "\nOutcome: " + item.optString("result", "Unknown") +
+                        "\n\n" + item.optString("details", "No output was captured.")
                     AlertDialog.Builder(activity).setTitle(item.optString("title", "Operation"))
-                        .setMessage(item.optString("details", "No output was captured."))
+                        .setMessage(details)
                         .setPositiveButton("Close", null)
-                        .setNeutralButton("Copy") { _, _ -> copyText(item.optString("details")) }.show()
+                        .setNeutralButton("Copy") { _, _ -> copyText(details) }.show()
                 }
                 list.addView(row)
                 list.addView(divider())
             }
         }
+
+        val filterRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val outcomeButton = actionButton("Outcome: All", false) {
+            val labels = arrayOf("All outcomes", "Succeeded", "Failed")
+            AlertDialog.Builder(activity).setTitle("Filter by outcome")
+                .setItems(labels) { _, which ->
+                    outcomeFilter = when (which) { 1 -> "success"; 2 -> "failed"; else -> "all" }
+                    it.text = "Outcome: " + labels[which].removeSuffix(" outcomes")
+                    render(search.text.toString())
+                }.show()
+        }
+        filterRow.addView(outcomeButton, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(5) })
+        val categoryButton = actionButton("Type: All", false) {
+            val labels = arrayOf("All types", "Commands", "Services", "Updates", "Notifications", "Connections")
+            AlertDialog.Builder(activity).setTitle("Filter by type")
+                .setItems(labels) { _, which ->
+                    categoryFilter = if (which == 0) "all" else labels[which]
+                    it.text = if (which == 0) "Type: All" else "Type: " + labels[which]
+                    render(search.text.toString())
+                }.show()
+        }
+        filterRow.addView(categoryButton, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(5) })
+        content.addView(filterRow, matchWrap(dp(46)).apply { bottomMargin = dp(8) })
+        content.addView(listCard, matchWrap())
         render("")
         search.addTextChangedListener(SimpleTextWatcher { render(it) })
-        content.addView(actionButton("Open notification inbox", false) { actions["inbox"]?.invoke() }, matchWrap(dp(48)))
         content.addView(actionButton("Open notification inbox", false) { actions["inbox"]?.invoke() }, matchWrap(dp(48)))
         content.addView(actionButton("Clear queued commands", false) { actions["cancelQueue"]?.invoke() }, matchWrap(dp(48)))
         content.addView(actionButton("Refresh history", false) { showTab(2) }, matchWrap(dp(48)))
