@@ -53,7 +53,7 @@ Brand reference: [Aster Minimal Brand Guide](../docs/ASTER-BRAND-GUIDE.md).
 
 ## Termux command controls
 
-The Companion organises commands under Home quick actions and Tools. The Devices tab contains Termux, notification, widget and Android integration controls. The Activity tab records Companion command outcomes locally. Each fixed command is allowlisted in the app and sent as a separate Termux background command. The Companion displays Termux's actual result bundle, including exit code and output. The **Terminal** tool remains available for commands explicitly entered by the device owner; interactive programs such as editors still need the Termux terminal.
+The Companion organises commands under Home quick actions and Tools. The Devices tab contains Termux, notification, widget and Android integration controls. The Activity tab records Companion command outcomes locally. Each fixed command is allowlisted in the app and sent as a separate Termux background command. The Companion interprets Termux's documented result bundle, including its `Activity.RESULT_OK` internal-error success sentinel, and shows command output without exposing routine exit-code metadata. The **Terminal** tool remains available for commands explicitly entered by the device owner; interactive programs such as editors still need the Termux terminal.
 
 The **Diagnose** command runs `scripts/aster-doctor.sh`. It checks the Aster folder, local `.env` presence without printing secrets, Node/npm, installed dependencies, service scripts, `allow-external-apps=true`, Widget shortcuts and optional GitHub CLI authentication. In Termux itself, the equivalent commands are `Doctor`, `Diagnose`, `Aster Doctor` and `Aster Diagnose`.
 
