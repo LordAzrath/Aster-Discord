@@ -38,6 +38,7 @@ test('agent runtime exposes durable task operations and records only explicit ta
     assert.equal(result.status, 'disabled');
     assert.equal(modelCalls, 0);
     assert.equal(thoughtArchive.getStatus().taskedThoughts, 1);
+    thoughtArchive.checkpoint();
     assert.equal(fs.readFileSync(thoughtArchive.getStatus().filePath, 'utf8').includes('A concise decision summary.'), true);
     const task = runtime.createTask({ title: 'Review release', steps: ['Inspect', 'Validate'] });
     assert.equal(task.status, 'queued');
