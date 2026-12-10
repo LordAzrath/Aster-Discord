@@ -54,6 +54,10 @@ class CompanionUi(
     private fun dp(value: Int): Int = (value * activity.resources.displayMetrics.density * densityScale).toInt()
     private fun prefDensity(): String = prefs.getString("density", "Comfortable") ?: "Comfortable"
 
+    fun refreshVisiblePage() {
+        if (::pageHost.isInitialized) showTab(selectedTab)
+    }
+
     fun build(): View {
         densityScale = when (prefDensity()) {
             "Compact" -> 0.88f

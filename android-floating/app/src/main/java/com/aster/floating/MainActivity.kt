@@ -45,6 +45,7 @@ import org.json.JSONObject
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var status: TextView
+    private lateinit var companionUi: CompanionUi
     private val handler = Handler(Looper.getMainLooper())
     private var attempts = 0
     private var dashboardRetry: Runnable? = null
@@ -99,6 +100,7 @@ class MainActivity : Activity() {
             runOperation = { operation, showOutput -> runControl(operation, showOutput) },
             actions = actions
         )
+        companionUi = ui
         setContentView(ui.build())
         ViewCompat.requestApplyInsets(window.decorView)
         status.text = "Status has not been verified yet. Refresh to check Aster."
