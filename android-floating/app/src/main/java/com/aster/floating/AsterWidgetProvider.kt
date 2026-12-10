@@ -29,11 +29,11 @@ class AsterWidgetProvider : AppWidgetProvider() {
         val state = controls.getString("verified_state", "unknown")
         val checkedAt = controls.getLong("verified_at", 0L)
         val fresh = checkedAt > 0L && System.currentTimeMillis() - checkedAt < 90000L
-        val pending = controls.getBoolean("command_pending", false) && System.currentTimeMillis() - controls.getLong("pending_since", 0L) < 900000L
+        val commandPending = controls.getBoolean("command_pending", false) && System.currentTimeMillis() - controls.getLong("pending_since", 0L) < 900000L
         val pendingOperation = controls.getString("pending_operation", "command")
         val checkedLabel = if (checkedAt > 0L) java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(checkedAt)) else "unknown"
         val status = when {
-            pending -> "Aster working · " + pendingOperation
+            commandPending -> "Aster working · " + pendingOperation
             !TermuxBridge.isInstalled(context) -> "Termux not detected · tap Aster"
             !TermuxBridge.hasPermission(context) -> "Setup needed · tap Aster"
             !fresh -> "Aster state unknown · open Companion"
@@ -64,11 +64,11 @@ class AsterWidgetProvider : AppWidgetProvider() {
                 val state = controls.getString("verified_state", "unknown")
                 val checkedAt = controls.getLong("verified_at", 0L)
                 val fresh = checkedAt > 0L && System.currentTimeMillis() - checkedAt < 90000L
-                val pending = controls.getBoolean("command_pending", false) && System.currentTimeMillis() - controls.getLong("pending_since", 0L) < 900000L
+                val commandPending = controls.getBoolean("command_pending", false) && System.currentTimeMillis() - controls.getLong("pending_since", 0L) < 900000L
                 val pendingOperation = controls.getString("pending_operation", "command")
                 val checkedLabel = if (checkedAt > 0L) java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(checkedAt)) else "unknown"
                 setTextViewText(R.id.widget_status, when {
-                    pending -> "Aster working · " + pendingOperation
+                    commandPending -> "Aster working · " + pendingOperation
                     !TermuxBridge.isInstalled(context) -> "Termux not detected · tap Aster"
                     !TermuxBridge.hasPermission(context) -> "Setup needed · tap Aster"
                     !fresh -> "Aster state unknown · open Companion"
