@@ -10,6 +10,7 @@ const { spawnSync } = require('node:child_process');
 const root = path.join(__dirname, '..');
 const shortcuts = fs.readFileSync(path.join(root, 'scripts/install-termux-shortcuts.sh'), 'utf8');
 const service = fs.readFileSync(path.join(root, 'scripts/aster-service.sh'), 'utf8');
+const updater = fs.readFileSync(path.join(root, 'scripts/update-aster.sh'), 'utf8');
 const health = fs.readFileSync(path.join(root, 'scripts/aster-health.sh'), 'utf8');
 const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
 const commandMap = JSON.parse(fs.readFileSync(path.join(root, 'scripts/aster-command-map.json'), 'utf8'));
@@ -236,16 +237,24 @@ test('notification documentation describes Companion polling rather than the ret
   assert.equal(readme.includes('same 127.0.0.1:8789 bridge used for real alerts'), false);
 });
 
-test('App updater waits for the exact workflow dispatch it created', () => {
-  const updater = fs.readFileSync(path.join(root, 'scripts/update-aster-app.sh'), 'utf8');
-  assert.match(updater, /REQUEST_ID=.*date -u/);
-  assert.match(updater, /--field "request_id=\$REQUEST_ID"/);
-  assert.match(updater, /--event workflow_dispatch/);
-  assert.match(updater, /displayTitle/);
-  assert.ok(updater.includes('contains(\\\"$REQUEST_ID\\\")'));
-  assert.match(updater, /gh run watch "\$RUN_ID"/);
-  const dispatchBlock = updater.slice(updater.indexOf('Give this dispatch'), updater.indexOf('if [ -z "$APK" ]'));
-  assert.equal(dispatchBlock.includes('--json databaseId'), false);
+test('Termux updater reads Y/N from its controlling terminal when launched by the Companion', () => {
+  assert.ok(updater.includes('read -r REPLY </dev/tty'));
+  assert.match(updater, /Update cancelled; nothing was changed/);
+  assert.match(updater, /git stash push --include-untracked/);
+  assert.match(updater, /git pull --ff-only origin main/);
+});
+
+test('App updater reuses the latest signed APK while Android source is unchanged', () => {
+  const appUpdater = fs.readFileSync(path.join(root, 'scripts/update-aster-app.sh'), 'utf8');
+  assert.match(appUpdater, /ANDROID_TREE_SHA/);
+  assert.match(appUpdater, /Reusing the existing signed APK build/);
+  assert.match(appUpdater, /Android source changed since the last build/);
+  assert.ok(appUpdater.includes('REQUEST_ID="$(date -u'));
+  assert.ok(appUpdater.includes('--field "request_id=$REQUEST_ID"'));
+  assert.match(appUpdater, /--event workflow_dispatch/);
+  assert.match(appUpdater, /displayTitle/);
+  assert.ok(appUpdater.includes('contains(\\\"$REQUEST_ID\\\")'));
+  assert.match(appUpdater, /gh run watch "\$RUN_ID"/);
 });
 
 test('Android workflows use current Node-compatible action majors and avoid canceling dispatch builds', () => {
