@@ -127,3 +127,15 @@ test('activity summaries report captured-history coverage and remain owner-only'
   assert.match(member.coverage, /not a complete live member activity report/);
   assert.throws(() => workspace.getMemberActivity(GUILD, OTHER, OTHER), /authenticated configured owner/);
 });
+
+test('Discord message bookmarks store references and private annotations without copying message content', t => {
+  const { workspace } = fixture(t);
+  const bookmark = workspace.bookmarkMessage(GUILD, '42345678901234567', '52345678901234567', 'Review this later.', OWNER);
+  assert.equal(bookmark.note, 'Review this later.');
+  assert.equal(Object.hasOwn(bookmark, 'content'), false);
+  const annotated = workspace.annotateMessageBookmark(GUILD, bookmark.messageId, 'Context from the owner.', OWNER);
+  assert.equal(annotated.annotations.length, 1);
+  assert.equal(workspace.listMessageBookmarks(GUILD, OWNER)[0].messageId, bookmark.messageId);
+  assert.throws(() => workspace.bookmarkMessage('42345678901234567', '42345678901234567', '52345678901234567', '', OWNER), /allowlisted server/);
+  assert.throws(() => workspace.annotateMessageBookmark(GUILD, '62345678901234567', 'No bookmark', OWNER), /Bookmark the message first/);
+});
