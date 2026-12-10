@@ -90,7 +90,7 @@ if [ "${#TRACKED_PATHS[@]}" -gt 0 ] || [ "${#UNTRACKED_PATHS[@]}" -gt 0 ]; then
   if [[ -r /dev/tty && -w /dev/tty ]]; then
     # A readable /dev/tty node may still be unavailable to a non-interactive
     # test/launcher. Fall back to stdin if opening the controlling TTY fails.
-    if ! read -r REPLY </dev/tty; then
+    if ! read -r REPLY </dev/tty 2>/dev/null; then
       if ! read -r REPLY; then
         echo "No interactive terminal input available. Update cancelled; nothing was changed."
         exit 1
@@ -117,7 +117,8 @@ if [ "${#TRACKED_PATHS[@]}" -gt 0 ] || [ "${#UNTRACKED_PATHS[@]}" -gt 0 ]; then
 fi
 
 # Aster releases are published on main. Never silently follow a stale feature branch.
-echo "[1/4] Checking GitHub main..."
+OLD_COMMIT="$(git rev-parse HEAD)"
+echo "[1/3] Checking GitHub main..."
 git fetch origin main
 BRANCH="$(git branch --show-current)"
 if [ "$BRANCH" != "main" ]; then
@@ -140,14 +141,16 @@ if [ "$RESTORE_PENDING" = 1 ]; then
   restore_local_changes
 fi
 
-echo "[2/4] Installing/updating Node dependencies..."
-npm install --no-audit --no-fund
+echo "[2/3] Checking whether Node dependencies changed..."
+if git diff --quiet "$OLD_COMMIT" HEAD -- package.json package-lock.json && [ -d node_modules ]; then
+  echo "Dependency manifests are unchanged and node_modules exists; skipping npm install."
+else
+  echo "Dependencies changed or node_modules is missing; installing only what's needed..."
+  npm install --prefer-offline --no-audit --no-fund
+fi
 
-echo "[3/4] Checking JavaScript and shell scripts..."
-npm run check
-
-echo "[4/4] Running automated tests..."
-npm test
+echo "[3/3] Update complete."
+echo "Full developer checks and tests are available separately with: npm run check && npm test"
 
 if [ -n "$(git status --short)" ]; then
   echo
