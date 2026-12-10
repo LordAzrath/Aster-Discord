@@ -103,6 +103,35 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     if (!get(id, actorId)) throw new Error('Memory record not found in your authorised scope.');
     return memoryStore.getRecordHistory(id, limit).filter((record) => canSee(record, actorId));
   }
+  function copy(id, title, actorId) {
+    requireOwner(actorId);
+    const source = get(id, actorId);
+    if (!source) throw new Error('Memory record not found in your authorised scope.');
+    const copied = memoryStore.createRecord({
+      title: String(title || ('Copy of ' + source.title)).slice(0, 180),
+      type: source.type, scope: source.scope, guildId: source.guildId,
+      userId: source.userId, parentId: source.parentId, tags: source.tags,
+      source: ('owner-memory-copy:' + source.id + ':' + String(source.source || 'unknown')).slice(0, 120),
+      confidence: source.confidence, body: source.body
+    }, actorId);
+    return { record: copied, copiedFrom: source.id };
+  }
+  function compare(id, revision, actorId) {
+    requireOwner(actorId);
+    const current = get(id, actorId);
+    if (!current) throw new Error('Memory record not found in your authorised scope.');
+    const requested = Number(revision);
+    if (!Number.isInteger(requested) || requested < 1 || requested >= Number(current.revision)) {
+      throw new Error('Choose an earlier positive revision number.');
+    }
+    const previous = history(id, actorId, 100).find(item => Number(item.revision) === requested);
+    if (!previous) throw new Error('The requested revision is not available in this record history.');
+    const fields = ['title','type','body','tags','confidence','source','scope','guildId'];
+    const changes = fields.filter(field => JSON.stringify(previous[field] ?? null) !== JSON.stringify(current[field] ?? null))
+      .map(field => ({ field, before: previous[field] ?? null, after: current[field] ?? null }));
+    return { id: current.id, fromRevision: requested, toRevision: current.revision, changes };
+  }
+
   function sameScope(a, b) {
     return a.scope === b.scope &&
       (a.scope !== 'server' || a.guildId === b.guildId) &&
@@ -198,7 +227,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     requireOwner(actorId);
     return memoryStore.getSetting('workspace-review-queue') || [];
   }
-  return Object.freeze({ list, get, create, update, archive, restore, link, history, findDuplicates, merge, propose, review, getQueue });
+  return Object.freeze({ list, get, create, update, copy, compare, archive, restore, link, history, findDuplicates, merge, propose, review, getQueue });
 }
 
 module.exports = { createMemoryWorkspace };
