@@ -15,6 +15,8 @@ The local Dashboard now includes a dedicated Memory navigation entry. The worksp
 - Archive and restore records without deleting their revision history.
 - Inspect bounded revision history.
 - Link records and inspect linked records, with scope validation inherited from the SQLite Memory engine.
+- Detect same-title duplicates and possible conflicts within the selected scope.
+- Queue a proposed merge for owner review; merge keeps the source record archived with its content and revision history intact.
 - Browse and review pending Memory change proposals.
 
 The interface is served from the local dashboard origin and uses its per-session bearer token. Mutating requests require same-origin JSON requests, rate limiting and an authenticated configured owner. It does not expose a public or LAN listener.
@@ -33,7 +35,9 @@ The SQLite store now supports bounded listing of archived records and explicit a
 
 ## Controlled curation and review queue
 
-Owners can submit create, update and archive proposals to a persistent local review queue. Each proposal has an ID, action, target, payload, creation time and review status. Approving a proposal applies it through the same owner-gated Memory service; rejecting it preserves a review outcome. The queue is stored in the existing SQLite app_settings table and retains a bounded recent history.
+Owners can submit create, update, archive and merge proposals to a persistent local review queue. Each proposal has an ID, action, target, payload, creation time and review status. Approving a proposal applies it through the same owner-gated Memory service; rejecting it preserves a review outcome. The queue is stored in the existing SQLite app_settings table and retains a bounded recent history.
+
+Duplicate detection is deliberately conservative: it groups exact normalised title matches and labels differing content as a possible conflict. It does not claim that either version is correct. A merge appends the source content with a provenance marker, links the records, and archives the source last; both records and their revision histories remain recoverable.
 
 The queue is a manual curation mechanism. Aster does not generate proposals from Discord messages or infer facts automatically in this release. Discord messages remain untrusted reference material and cannot write Memory or modify Core instructions.
 
