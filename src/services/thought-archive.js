@@ -213,10 +213,10 @@ function createIdleThoughtScheduler({
   function setBusy(value) { busy = Boolean(value); if (busy) notifyActivity(); }
   function getStatus() {
     return {
-      enabled: Boolean(enabled && typeof generator === 'function'),
+      enabled: Boolean(enabledFlag && typeof generatorFn === 'function'),
       running: active,
       busy: busy || Boolean(isBusy()),
-      generatorAvailable: typeof generator === 'function',
+      generatorAvailable: typeof generatorFn === 'function',
       inFlight,
       idleForMs: Math.max(0, now() - lastActivityAt),
       lastThoughtAt
@@ -224,13 +224,13 @@ function createIdleThoughtScheduler({
   }
 
   async function tick() {
-    if (!active || !enabled || typeof generator !== 'function' || inFlight) return;
+    if (!active || !enabledFlag || typeof generatorFn !== 'function' || inFlight) return;
     let externalBusy = false;
     try { externalBusy = Boolean(isBusy()); } catch { externalBusy = true; }
     if (busy || externalBusy || now() - lastActivityAt < idleThreshold) return;
     inFlight = true;
     try {
-      const result = await generator({ lastThoughtAt });
+      const result = await generatorFn({ lastThoughtAt });
       const thought = typeof result === 'string' ? result : result?.thought;
       if (typeof thought === 'string' && thought.trim()) {
         archive.recordIdleThought(thought, { source: 'idle-scheduler' });
@@ -260,7 +260,7 @@ function createIdleThoughtScheduler({
     return getStatus();
   }
 
-  return Object.freeze({ start, stop, tick, notifyActivity, setBusy, getStatus });
+  return Object.freeze({ start, stop, tick, notifyActivity, setBusy, setGenerator, setEnabled, getStatus });
 }
 
 module.exports = { createThoughtArchive, createIdleThoughtScheduler };
