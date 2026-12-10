@@ -1201,7 +1201,16 @@ class CompanionUi(
             minHeight = dp(48)
             isClickable = true
             isFocusable = true
-            setOnClickListener { performUiAction(click) }
+            setOnClickListener {
+                if (!isEnabled) return@setOnClickListener
+                isEnabled = false
+                alpha = 0.72f
+                performUiAction(click)
+                postDelayed({
+                    isEnabled = true
+                    alpha = 1f
+                }, 400)
+            }
         }
 
     private fun label(value: String, size: Float, color: Int, bold: Boolean): TextView =
