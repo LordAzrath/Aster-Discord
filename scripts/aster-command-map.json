@@ -624,6 +624,27 @@
         "record revisions",
         "revisions record"
       ]
+    },
+    {
+      "command": "publicity",
+      "synonyms": [
+        "publicaudit",
+        "publicationaudit",
+        "publicreadiness",
+        "repoaudit",
+        "repositoryaudit",
+        "publiccheck"
+      ],
+      "orientations": [
+        "publicity audit",
+        "audit publicity",
+        "public audit",
+        "audit public",
+        "repository audit",
+        "audit repository",
+        "public readiness",
+        "readiness public"
+      ]
     }
   ]
 }
