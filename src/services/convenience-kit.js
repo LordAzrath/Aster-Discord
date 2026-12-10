@@ -67,7 +67,7 @@ function createConvenienceKit({ ownerUserIds = [], storage = null, now = () => n
   function addAlias(name, command, actorId) {
     const actor = requireOwner(actorId), key = cleanName(name), value = cleanCommand(command);
     if (Object.keys(state.aliases).length >= 100 && !Object.hasOwn(state.aliases, key)) throw new Error('The alias limit has been reached.');
-    if (/^(?:aster\s+)?(?:delete|remove|reset|shell|exec|run command)\b/i.test(value)) throw new Error('Aliases cannot target destructive or arbitrary execution commands.');
+    if (/^(?:aster\s+)?(?:delete|remove|reset|shell|exec|run command|stop|shutdown|quit|exit|restart)\b/i.test(value)) throw new Error('Aliases cannot target destructive or arbitrary execution commands.');
     const next = { ...state, aliases: { ...state.aliases, [key]: value } };
     persist(next, actor);
     return { name: key, command: value };
