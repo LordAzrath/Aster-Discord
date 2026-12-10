@@ -57,7 +57,7 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
     let changed = false;
     for (const task of tasks) {
       if (!Number.isInteger(task.priority) || task.priority < 1 || task.priority > 5) { task.priority = 3; changed = true; }
-      for (const [key, fallback] of Object.entries({ labels: [], category: 'general', deadlineAt: null, milestones: [], references: [], comments: [] })) if (task[key] === undefined) { task[key] = fallback; changed = true; }
+      for (const [key, fallback] of Object.entries({ labels: [], category: 'general', deadlineAt: null, milestones: [], references: [], comments: [], snoozedUntil: null })) if (task[key] === undefined) { task[key] = fallback; changed = true; }
       for (const step of task.steps || []) if (!Array.isArray(step.dependsOn)) { step.dependsOn = []; changed = true; }
       if (task.status === 'running') {
         task.status = 'interrupted';
@@ -145,6 +145,7 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
       labels: cleanLabels,
       category: cleanCategory,
       deadlineAt: cleanDeadline,
+      snoozedUntil: null,
       milestones: cleanMilestones,
       references: cleanReferences,
       comments: [],
@@ -222,6 +223,26 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
     if (task.references.length >= 20) throw new Error('The task reference limit has been reached.');
     if (task.references.some(item => item.uri === clean.uri)) return snapshot(task);
     task.references.push(clean);
+    task.updatedAt = now().toISOString();
+    persist();
+    return snapshot(task);
+  }
+
+  function snooze(id, until = null) {
+    ensureOpen();
+    const task = find(id);
+    if (!task) throw new Error('Task not found.');
+    if (TERMINAL.has(task.status) || task.status === 'interrupted') throw new Error('Only active or paused tasks can be snoozed.');
+    let value = null;
+    if (until !== null && until !== '') {
+      const timestamp = Date.parse(until);
+      if (!Number.isFinite(timestamp)) throw new Error('Snooze time must be a valid date-time.');
+      const nowTime = now().getTime();
+      if (timestamp <= nowTime) throw new Error('Snooze time must be in the future.');
+      if (timestamp > nowTime + 366 * 24 * 60 * 60 * 1000) throw new Error('Tasks can be snoozed for at most 366 days.');
+      value = new Date(timestamp).toISOString();
+    }
+    task.snoozedUntil = value;
     task.updatedAt = now().toISOString();
     persist();
     return snapshot(task);
@@ -310,10 +331,10 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
   }
 
   function getTask(id) { ensureOpen(); return snapshot(find(id)); }
-  function listTasks({ status = null, limit = 50 } = {}) {
+  function listTasks({ status = null, limit = 50, includeSnoozed = false } = {})
     ensureOpen();
     const max = Math.max(1, Math.min(MAX_TASKS, Number(limit) || 50));
-    return tasks.filter(task => !status || task.status === status)
+    return tasks.filter(task => (!status || task.status === status) && (includeSnoozed || !task.snoozedUntil || Date.parse(task.snoozedUntil) <= now().getTime()))
       .slice().sort((a, b) => Number(b.priority || 3) - Number(a.priority || 3) || b.updatedAt.localeCompare(a.updatedAt)).slice(0, max).map(snapshot);
   }
   function getStatus() {
@@ -323,7 +344,7 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
   function close() { if (closed) return; persist(); closed = true; }
 
   load();
-  return Object.freeze({ createTask, updateTaskDetails, addTaskComment, addTaskReference, transition, checkpoint, resume, retryStep, getTask, listTasks, getStatus, close });
+  return Object.freeze({ createTask, updateTaskDetails, addTaskComment, addTaskReference, snooze, transition, checkpoint, resume, retryStep, getTask, listTasks, getStatus, close });
 }
 
 module.exports = { createAgentTaskStore, MAX_TASKS, MAX_STEPS };
