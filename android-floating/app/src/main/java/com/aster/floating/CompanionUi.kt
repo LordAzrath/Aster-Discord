@@ -194,15 +194,24 @@ class CompanionUi(
     private fun homePage(): View {
         val (scroll, content) = scrollPage()
         val cards = homeCards()
-        if (cards.contains("status")) addStatusCard(content)
-        if (cards.contains("quick")) addQuickActions(content)
-        if (cards.contains("activity")) addRecentActivityCard(content)
-        if (cards.contains("notifications")) addNotificationsCard(content)
-        if (cards.contains("termux")) addTermuxCard(content)
-        if (cards.contains("tasks")) addTasksCard(content)
-        if (cards.contains("updates")) addUpdateCard(content)
-        val edit = actionButton("Customise Home", false) { showHomeCustomiser() }
-        content.addView(edit, matchWrap(dp(48)).apply { topMargin = dp(8) })
+        homeCardOrder().filter { cards.contains(it) }.forEach { key ->
+            when (key) {
+                "status" -> addStatusCard(content)
+                "quick" -> addQuickActions(content)
+                "activity" -> addRecentActivityCard(content)
+                "notifications" -> addNotificationsCard(content)
+                "termux" -> addTermuxCard(content)
+                "tasks" -> addTasksCard(content)
+                "updates" -> addUpdateCard(content)
+            }
+        }
+        val customisation = card(content, "Personalise Home", "Choose the cards, quick actions and sizing you want.")
+        val firstRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        firstRow.addView(actionButton("Edit cards", false) { showHomeCustomiser() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
+        firstRow.addView(actionButton("Quick actions", false) { showQuickActionCustomiser() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) })
+        customisation.addView(firstRow)
+        customisation.addView(actionButton("Adjust card sizes", false) { showCardSizeEditor() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
+        content.addView(customisation, matchWrap())
         return scroll
     }
 
@@ -263,7 +272,13 @@ class CompanionUi(
             Triple("Restart", "restart", false),
             Triple("Status", "status", false),
             Triple("Update", "update", false),
-            Triple("Update App", "app-update", false)
+            Triple("Update App", "app-update", false),
+            Triple("Terminal", "terminal", false),
+            Triple("Dashboard", "dashboard", false),
+            Triple("Health Check", "health", false),
+            Triple("Logs", "logs", false),
+            Triple("Diagnose", "doctor", false),
+            Triple("Shortcuts", "shortcuts", false)
         )
         val selected = prefs.getStringSet("quick_actions", setOf("start", "status", "update", "app-update")) ?: emptySet()
         val grid = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -274,6 +289,8 @@ class CompanionUi(
                     when (item.second) {
                         "update" -> actions["confirmUpdate"]?.invoke()
                         "app-update" -> actions["confirmAppUpdate"]?.invoke()
+                        "terminal" -> actions["terminal"]?.invoke()
+                        "dashboard" -> actions["browser"]?.invoke()
                         else -> runOperation(item.second, true)
                     }
                 }
@@ -488,7 +505,7 @@ class CompanionUi(
         content.addView(tools, matchWrap())
         val entries = listOf(
             "Commands" to listOf(Triple("Run Aster", "start", "Start the bot service"), Triple("Stop Aster", "stop", "Stop the bot service"), Triple("Restart Aster", "restart", "Restart the bot service"), Triple("Status", "status", "Check actual service state"), Triple("Update project", "update", "Pull updates and install dependencies"), Triple("Update Companion", "app-update", "Build and install the Android app"), Triple("Health check", "health", "Run health diagnostics"), Triple("Diagnose", "doctor", "Inspect common setup issues"), Triple("Logs", "logs", "View recent service logs"), Triple("Maintenance", "maintenance", "Run safe maintenance")),
-            "Discord and approvals" to listOf(Triple("Pending actions", "pending", "Review owner approval requests"), Triple("Local dashboard", "dashboard", "Open Discord dashboard")),
+            "Discord and approvals" to listOf(Triple("Pending actions", "pending", "Review owner approval requests"), Triple("Local dashboard", "dashboard", "Open Discord dashboard"), Triple("Convenience controls", "convenience", "Open aliases, favourites and reaction presets"), Triple("Discord utilities", "discord-utils", "Open timestamp, mention and message-link tools")),
             "Memory and tasks" to listOf(Triple("Memory workspace", "memory", "Open the existing Memory workspace"), Triple("Task workspace", "tasks", "Open Aster task management")),
             "Shortcuts and setup" to listOf(Triple("Install shortcuts", "shortcuts", "Refresh Termux and widget shortcuts"), Triple("Companion setup", "setup", "Reconnect Termux integration")),
             "Terminal and files" to listOf(Triple("Terminal", "terminal", "Run an owner-entered command"), Triple("Choose files", "files", "Inspect selected file metadata"), Triple("Index folder", "index", "Index immediate folder metadata"), Triple("Browse indexed folder", "browse-index", "Review saved folder metadata"), Triple("Clipboard", "clipboard", "View clipboard while foregrounded")),
@@ -537,7 +554,10 @@ class CompanionUi(
             }
             if (tools.childCount == 0) tools.addView(label("No matching tools.", 12f, muted, false))
         }
-        render("")
+        val initialQuery = pendingToolSearch
+        pendingToolSearch = ""
+        if (initialQuery.isNotBlank()) search.setText(initialQuery)
+        render(initialQuery)
         search.addTextChangedListener(SimpleTextWatcher { render(it) })
         val dashboard = card(content, "Dashboard", "The existing full Discord dashboard remains available.")
         dashboard.addView(actionButton("Open dashboard in browser", false) { actions["browser"]?.invoke() }, matchWrap(dp(48)))
@@ -551,7 +571,7 @@ class CompanionUi(
             "update" -> actions["confirmUpdate"]?.invoke()
             "app-update" -> actions["confirmAppUpdate"]?.invoke()
             "pending" -> actions["pendingActions"]?.invoke()
-            "dashboard", "memory", "tasks" -> actions["browser"]?.invoke()
+            "dashboard", "memory", "tasks", "convenience", "discord-utils" -> actions["browser"]?.invoke()
             "shortcuts" -> runOperation("shortcuts", true)
             "setup" -> runOperation("setup", true)
             "terminal" -> actions["terminal"]?.invoke()
