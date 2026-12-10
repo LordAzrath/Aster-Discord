@@ -233,10 +233,11 @@ class AsterNotificationListener : NotificationListenerService() {
         val items = try { JSONArray(prefs.getString("items", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
         val item = JSONObject().put("package", packageName).put("title", title)
             .put("text", text).put("postedAt", postedAt)
+        val retention = prefs.getInt("retention", 100).coerceIn(25, 500)
         val next = JSONArray()
         next.put(item)
         for (i in 0 until items.length()) {
-            if (next.length() >= 100) break
+            if (next.length() >= retention) break
             val old = items.optJSONObject(i) ?: continue
             if (old.optLong("postedAt") == postedAt && old.optString("package") == packageName && old.optString("title") == title) continue
             next.put(old)

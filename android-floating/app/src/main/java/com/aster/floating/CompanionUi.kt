@@ -690,6 +690,9 @@ class CompanionUi(
         notifications.addView(divider())
         notifications.addView(settingRow("Local notification inbox", "Android channel", "Configure alerts from the optional notification listener") { openAlertChannelSettings("aster-native-alerts") })
         notifications.addView(divider())
+        val inboxPrefs = activity.getSharedPreferences("aster_notification_inbox", Context.MODE_PRIVATE)
+        notifications.addView(settingRow("Inbox retention", inboxPrefs.getInt("retention", 100).toString() + " items", "Choose how many local notifications to keep") { chooseInboxRetention() })
+        notifications.addView(divider())
         notifications.addView(settingRow("Send test alert", "Manual", "Create a local notification") { actions["sendAlert"]?.invoke() })
         content.addView(notifications, matchWrap())
         val privacy = card(content, "Privacy and Security", "Credentials remain in app-private storage.")
@@ -713,6 +716,19 @@ class CompanionUi(
         advanced.addView(settingRow("Clear local activity history", "Local history only", "Does not erase security audit records") { confirmClearActivity() })
         content.addView(advanced, matchWrap())
         return scroll
+    }
+
+    private fun chooseInboxRetention() {
+        val options = arrayOf("25", "50", "100", "200", "500")
+        val prefs = activity.getSharedPreferences("aster_notification_inbox", Context.MODE_PRIVATE)
+        val current = options.indexOf(prefs.getInt("retention", 100).toString()).coerceAtLeast(0)
+        AlertDialog.Builder(activity).setTitle("Notification inbox retention")
+            .setSingleChoiceItems(options, current) { dialog, which ->
+                val limit = options[which].toInt()
+                prefs.edit().putInt("retention", limit).apply()
+                dialog.dismiss()
+                Toast.makeText(activity, "Inbox retention set to " + limit + " items.", Toast.LENGTH_SHORT).show()
+            }.setNegativeButton("Cancel", null).show()
     }
 
     private fun openAlertChannelSettings(channelId: String) {
