@@ -98,6 +98,22 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
     return taskStore.resume(id, options);
   }
 
+  function updateTaskDetails(id, patch, { actorId = null } = {}) {
+    if (!actorId || !owners.has(String(actorId))) throw new Error('Task detail changes require an authenticated configured owner.');
+    if (!taskStore || typeof taskStore.updateTaskDetails !== 'function') throw new Error('Task detail editing is unavailable.');
+    return taskStore.updateTaskDetails(id, patch);
+  }
+  function addTaskComment(id, comment, { actorId = null } = {}) {
+    if (!actorId || !owners.has(String(actorId))) throw new Error('Task comments require an authenticated configured owner.');
+    if (!taskStore || typeof taskStore.addTaskComment !== 'function') throw new Error('Task comments are unavailable.');
+    return taskStore.addTaskComment(id, comment, actorId);
+  }
+  function addTaskReference(id, reference, { actorId = null } = {}) {
+    if (!actorId || !owners.has(String(actorId))) throw new Error('Task references require an authenticated configured owner.');
+    if (!taskStore || typeof taskStore.addTaskReference !== 'function') throw new Error('Task references are unavailable.');
+    return taskStore.addTaskReference(id, reference);
+  }
+
   function retryTaskStep(id, stepId, options) {
     if (!taskStore || typeof taskStore.retryStep !== 'function') throw new Error('Controlled task retry is unavailable.');
     return taskStore.retryStep(id, stepId, options);
@@ -165,7 +181,7 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
     };
   }
 
-  return Object.freeze({ getStatus, setEnabled, prepare, respond, createTask, getTask, listTasks, checkpointTask, transitionTask, resumeTask, retryTaskStep, listTaskTemplates, createTaskFromTemplate, listThoughtArchives, readThoughtArchive, recordTaskReflection });
+  return Object.freeze({ getStatus, setEnabled, prepare, respond, createTask, getTask, listTasks, checkpointTask, transitionTask, resumeTask, retryTaskStep, updateTaskDetails, addTaskComment, addTaskReference, listTaskTemplates, createTaskFromTemplate, listThoughtArchives, readThoughtArchive, recordTaskReflection });
 }
 
 module.exports = { createAgentRuntime };
