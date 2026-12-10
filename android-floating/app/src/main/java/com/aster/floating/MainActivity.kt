@@ -258,6 +258,9 @@ class MainActivity : Activity() {
                     val internalError = prefs.getInt("internal_error_" + requestId, 0)
                     val succeeded = exitCode == 0 && internalError == 0
                     CompanionUi.recordActivity(this@MainActivity, operation, succeeded, result.take(1800))
+                    if (succeeded && operation in setOf("start", "stop", "restart") && commandQueue.none { it.first == "status" }) {
+                        commandQueue.addFirst("status" to false)
+                    }
                     status.text = if (succeeded) "Termux completed: " + operation else "Termux failed: " + operation + " · exit " + exitCode
                     output?.text = result
                     prefs.edit()

@@ -16,6 +16,7 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
         val error = bundle?.getString("errmsg").orEmpty()
         val internalError = bundle?.getInt("err", 0) ?: 0
         val operation = intent.getStringExtra("operation")
+        val source = intent.getStringExtra("source") ?: "companion"
 
         var apiCredentialStored = false
         if (operation == "api-connect" && bundle != null && exitCode == 0 && internalError == 0 && error.isBlank()) {

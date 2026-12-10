@@ -27,7 +27,7 @@ class AsterQuickTileService : TileService() {
         }
         val last = getSharedPreferences("aster_controls", MODE_PRIVATE).getString("last_operation", "stop")
         val operation = if (last == "start" || last == "restart") "stop" else "start"
-        val requestId = TermuxBridge.run(this, operation)
+        val requestId = TermuxBridge.run(this, operation, "tile")
         Toast.makeText(this, if (requestId != null) "Aster $operation sent to Termux. Waiting for result." else "Could not contact Termux. Check its setup.", Toast.LENGTH_LONG).show()
         qsTile?.apply {
             label = "Aster"
