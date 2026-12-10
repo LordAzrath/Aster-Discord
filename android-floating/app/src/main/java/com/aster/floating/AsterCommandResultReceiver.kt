@@ -19,7 +19,12 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
         // Termux returns Activity.RESULT_OK (-1) in "err" when no internal error occurred.
         // Normalise its documented success sentinel to zero for Companion state handling.
         val termuxError = bundle?.getInt("err", Activity.RESULT_OK) ?: Activity.RESULT_CANCELED
-        val internalError = if (termuxError == Activity.RESULT_OK) 0 else termuxError
+        val internalError = when {
+            bundle == null -> 1
+            termuxError == Activity.RESULT_OK -> 0
+            termuxError == 0 -> -2
+            else -> termuxError
+        }
         val operation = intent.getStringExtra("operation")
         val source = intent.getStringExtra("source") ?: "companion"
 
