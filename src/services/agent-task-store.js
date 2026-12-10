@@ -90,6 +90,7 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
     const cleanMilestones = milestones.map((item, index) => ({ id: 'milestone-' + (index + 1), title: text(item?.title ?? item, 120), completed: Boolean(item?.completed) })).filter(item => item.title);
     if (!Array.isArray(references) || references.length > 20) throw new Error('A task may have at most 20 references.');
     const cleanReferences = references.map(item => cleanReference(item));
+    const cleanTaskOwner = owner ? cleanOwner(owner) : { type: 'aster', id: null, label: 'Aster' };
     const cleanSteps = steps.map((step, index) => {
       const label = text(typeof step === 'string' ? step : step?.title, 180);
       if (!label) throw new Error('Every task step requires a title.');
@@ -128,7 +129,7 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
       if (existing) {
         const existingSteps = (existing.steps || []).map(step => ({ title: step.title, replaySafe: Boolean(step.replaySafe), idempotencyKey: step.idempotencyKey || null, dependsOn: step.dependsOn || [] }));
         const requestedSteps = cleanSteps.map(step => ({ title: step.title, replaySafe: step.replaySafe, idempotencyKey: step.idempotencyKey, dependsOn: step.dependsOn }));
-        const same = existing.title === cleanTitle && existing.goal === text(goal, 4000) && Number(existing.priority || 3) === taskPriority && JSON.stringify(existingSteps) === JSON.stringify(requestedSteps) && JSON.stringify(existing.labels || []) === JSON.stringify(cleanLabels) && String(existing.category || 'general') === cleanCategory && String(existing.deadlineAt || '') === String(cleanDeadline || '') && JSON.stringify(existing.milestones || []) === JSON.stringify(cleanMilestones) && JSON.stringify(existing.references || []) === JSON.stringify(cleanReferences);
+        const same = existing.title === cleanTitle && existing.goal === text(goal, 4000) && Number(existing.priority || 3) === taskPriority && JSON.stringify(existingSteps) === JSON.stringify(requestedSteps) && JSON.stringify(existing.labels || []) === JSON.stringify(cleanLabels) && String(existing.category || 'general') === cleanCategory && String(existing.deadlineAt || '') === String(cleanDeadline || '') && JSON.stringify(existing.milestones || []) === JSON.stringify(cleanMilestones) && JSON.stringify(existing.references || []) === JSON.stringify(cleanReferences) && JSON.stringify(existing.owner || { type: 'aster', id: null, label: 'Aster' }) === JSON.stringify(cleanTaskOwner);
         if (!same) throw new Error('Idempotency key was already used for a different task.');
         return snapshot(existing);
       }
