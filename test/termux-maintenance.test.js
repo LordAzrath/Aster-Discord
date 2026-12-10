@@ -238,7 +238,7 @@ test('notification documentation describes Companion polling rather than the ret
 });
 
 test('Termux updater reads Y/N from its controlling terminal when launched by the Companion', () => {
-  assert.match(updater, /read -r REPLY <\\/dev\\/tty/);
+  assert.ok(updater.includes('read -r REPLY </dev/tty'));
   assert.match(updater, /Update cancelled; nothing was changed/);
   assert.match(updater, /git stash push --include-untracked/);
   assert.match(updater, /git pull --ff-only origin main/);
@@ -249,8 +249,8 @@ test('App updater reuses the latest signed APK while Android source is unchanged
   assert.match(appUpdater, /ANDROID_TREE_SHA/);
   assert.match(appUpdater, /Reusing the existing signed APK build/);
   assert.match(appUpdater, /Android source changed since the last build/);
-  assert.match(appUpdater, /REQUEST_ID=.*date -u/);
-  assert.match(appUpdater, /--field "request_id=\\$REQUEST_ID"/);
+  assert.ok(appUpdater.includes('REQUEST_ID="$(date -u'));
+  assert.ok(appUpdater.includes('--field "request_id=$REQUEST_ID"'));
   assert.match(appUpdater, /--event workflow_dispatch/);
   assert.match(appUpdater, /displayTitle/);
   assert.ok(appUpdater.includes('contains(\\\"$REQUEST_ID\\\")'));
