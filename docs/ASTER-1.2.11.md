@@ -53,6 +53,7 @@ The original 80 are tracked in the 1.2.11 planning record from the preceding rel
 - Added an owner-controlled command alias registry with bounded names/targets, persistence through the existing settings adapter, and refusal of obvious destructive/arbitrary-execution targets.
 - Added owner-controlled favourite commands, bounded recent command history, safe command-chain parsing (parse only; never executes commands), compact status shaping, task progress calculation and bounded task result packages.
 - Added three read-only local tools: utility.discord_timestamp, utility.discord_mention and utility.discord_message_link. Mention tool results explicitly disable automatic mention parsing.
+- Added owner-managed reaction presets, a small built-in command-example catalogue and contextual argument shortcuts for me, here, today and yesterday. Contextual shortcuts fail closed when the required user/channel ID is unavailable.
 - Added focused unit tests for validation, owner gating, persistence, bounds, URL parsing, task summaries and utility tool exposure.
 - Command history is session-local; it is not written to owner-only settings as a synthetic system actor.
 - Extended durable tasks with optional labels, categories, deadlines, milestones, comments and safe external/reference links. Older task journals are normalised additively in memory and persisted only when another existing recovery/normalisation write occurs; no schema version bump or task history reset.
