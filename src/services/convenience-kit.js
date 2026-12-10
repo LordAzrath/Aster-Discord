@@ -44,7 +44,7 @@ function createConvenienceKit({ ownerUserIds = [], storage = null, now = () => n
     if (!command || command.length > 160 || /[\u0000-\u001f]/.test(command)) throw new Error('Command must be 1–160 printable characters.');
     return command;
   };
-  let state = { version: 1, aliases: {}, favourites: [], history: [] };
+  let state = { version: 1, aliases: {}, favourites: [], reactionPresets: {}, history: [] };
   if (storage) {
     const saved = storage.getSetting('convenience-kit');
     if (saved != null) {
@@ -55,6 +55,7 @@ function createConvenienceKit({ ownerUserIds = [], storage = null, now = () => n
         version: 1,
         aliases: Object.fromEntries(Object.entries(saved.aliases).filter(([key, value]) => /^[a-z][a-z0-9 _.-]{0,39}$/.test(key) && typeof value === 'string').slice(0, 100)),
         favourites: [...new Set(saved.favourites.filter(value => typeof value === 'string').map(value => value.slice(0, 160)))].slice(0, 50),
+        reactionPresets: saved.reactionPresets && typeof saved.reactionPresets === 'object' && !Array.isArray(saved.reactionPresets) ? Object.fromEntries(Object.entries(saved.reactionPresets).filter(([key, value]) => /^[a-z][a-z0-9 _.-]{0,39}$/.test(key) && Array.isArray(value)).slice(0, 30)) : {},
         history: saved.history.filter(item => item && typeof item.command === 'string' && typeof item.at === 'string').slice(-limit)
       };
     }
@@ -97,6 +98,50 @@ function createConvenienceKit({ ownerUserIds = [], storage = null, now = () => n
     return { command: value, removed: favourites.length !== state.favourites.length };
   }
   function listFavourites() { return [...state.favourites]; }
+  function addReactionPreset(name, emojis, actorId) {
+    const actor = requireOwner(actorId), key = cleanName(name);
+    if (!Array.isArray(emojis) || emojis.length < 1 || emojis.length > 10) throw new Error('A reaction preset must contain 1–10 emoji values.');
+    const clean = [...new Set(emojis.map(value => String(value || '').trim()))];
+    if (clean.some(value => value.length > 64 || !value || /[\\r\\n<>@]/.test(value) && !/^<a?:[a-zA-Z0-9_]{2,32}:\\d{17,20}>$/.test(value))) throw new Error('Reaction presets accept Unicode emoji or valid Discord custom emoji markup only.');
+    if (Object.keys(state.reactionPresets || {}).length >= 30 && !Object.hasOwn(state.reactionPresets || {}, key)) throw new Error('The reaction preset limit has been reached.');
+    const reactionPresets = { ...(state.reactionPresets || {}), [key]: clean };
+    persist({ ...state, reactionPresets }, actor);
+    return { name: key, emojis: clean };
+  }
+  function removeReactionPreset(name, actorId) {
+    const actor = requireOwner(actorId), key = cleanName(name), reactionPresets = { ...(state.reactionPresets || {}) };
+    const removed = Object.hasOwn(reactionPresets, key);
+    delete reactionPresets[key];
+    persist({ ...state, reactionPresets }, actor);
+    return { name: key, removed };
+  }
+  function listReactionPresets() { return Object.entries(state.reactionPresets || {}).map(([name, emojis]) => ({ name, emojis: [...emojis] })); }
+  function getCommandExample(name) {
+    const examples = {
+      status: 'status',
+      'memory status': 'memory status',
+      'memory search': 'memory search <query>',
+      'task list': 'task list [status]',
+      'task create': 'task create <title>',
+      'discord channel': 'discord channel <channel-id>'
+    };
+    return examples[String(name || '').trim().toLowerCase()] || null;
+  }
+  function resolveArgumentShortcut(value, context = {}) {
+    const key = String(value || '').trim().toLowerCase();
+    if (key === 'me' || key === 'here') {
+      const id = key === 'me' ? context.userId : context.channelId;
+      if (!SNOWFLAKE.test(String(id || ''))) throw new Error('The requested shortcut has no valid current context.');
+      return String(id);
+    }
+    if (key === 'today' || key === 'yesterday') {
+      const date = now();
+      if (key === 'yesterday') date.setDate(date.getDate() - 1);
+      return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+    }
+    return null;
+  }
+
   function recordCommand(command, { status = 'accepted', source = 'unknown' } = {}) {
     const value = cleanCommand(command);
     const entry = { command: value, status: String(status).slice(0, 30), source: String(source).slice(0, 30), at: now().toISOString() };
@@ -150,6 +195,7 @@ function createConvenienceKit({ ownerUserIds = [], storage = null, now = () => n
   return Object.freeze({
     addAlias, removeAlias, resolveAlias, listAliases,
     addFavourite, removeFavourite, listFavourites,
+    addReactionPreset, removeReactionPreset, listReactionPresets, getCommandExample, resolveArgumentShortcut,
     recordCommand, listHistory, parseCommandChain,
     taskProgress, createTaskResultPackage, quickStatus
   });
