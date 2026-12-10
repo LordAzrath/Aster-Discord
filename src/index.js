@@ -522,11 +522,11 @@ function startTerminalConsole() {
         const action = (args.shift() || 'list').toLowerCase();
         if (action === 'list') console.log(JSON.stringify(convenienceKit.listReactionPresets(), null, 2));
         else if (action === 'add') {
-          const match = input.match(/^reaction-preset\\s+add\\s+([a-z][a-z0-9 _.-]{0,39})\\s+(.+)$/i);
+          const match = input.match(/^reaction-preset\s+add\s+([a-z][a-z0-9 _.-]{0,39})\s+(.+)$/i);
           if (!match) console.log('Usage: reaction-preset add <name> <emoji1,emoji2>');
           else console.log(JSON.stringify(convenienceKit.addReactionPreset(match[1], match[2].split(',').map(value => value.trim()), config.ownerUserIds[0]), null, 2));
         } else if (action === 'remove') {
-          const name = input.replace(/^reaction-preset\\s+remove\\s+/i, '').trim();
+          const name = input.replace(/^reaction-preset\s+remove\s+/i, '').trim();
           if (!name) console.log('Usage: reaction-preset remove <name>');
           else console.log(JSON.stringify(convenienceKit.removeReactionPreset(name, config.ownerUserIds[0]), null, 2));
         } else console.log('Usage: reaction-preset [list|add <name> <emoji1,emoji2>|remove <name>]');
