@@ -102,6 +102,7 @@
         <p>${esc(record.body)}</p><div class="muted">Source: ${esc(record.source)} · Confidence: ${esc(record.confidence)} · Revision: ${esc(record.revision)} · Updated: ${esc(record.updatedAt)}</div>
         <div class="muted">Tags: ${esc((record.tags || []).join(', ') || 'None')}</div>
         <h4>Relationships</h4><div>${(record.related || []).map((x) => esc(x.title) + ' · ' + esc(x.id)).join('<br>') || 'No linked records'}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><input id="mwLinkIds" placeholder="Related record IDs, comma separated" style="flex:1;min-width:180px"><button type="button" class="btn secondary" id="mwLinkSave">Link records</button></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
           <button type="button" class="btn" id="mwEdit">Edit</button>
           <button type="button" class="btn secondary" id="mwHistory">Revision history</button>
@@ -111,6 +112,12 @@
       $('mwHistory').onclick = async () => {
         try { const h = await api('/api/memory/records/' + encodeURIComponent(id) + '/history'); $('mwHistoryView').textContent = h.history.map(x => 'Revision ' + x.revision + ' · ' + x.updatedAt + ' · ' + x.title).join(' | ') || 'No previous revisions.'; }
         catch (e) { $('mwHistoryView').textContent = e.message; }
+      };
+      $('mwLinkSave').onclick = async () => {
+        const relatedIds = $('mwLinkIds').value.split(',').map(x => x.trim()).filter(Boolean);
+        if (!relatedIds.length) return;
+        try { await api('/api/memory/records/' + encodeURIComponent(id) + '/links', { method: 'POST', body: JSON.stringify({ relatedIds }) }); await inspect(id); setStatus('Memory relationships updated.'); }
+        catch (e) { setStatus(e.message); }
       };
       $('mwArchive').onclick = async () => {
         if (!confirm('Archive this Memory record? It can be restored later.')) return;
