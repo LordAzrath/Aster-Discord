@@ -105,7 +105,16 @@ Implemented on the release branch:
 
 Existing foundations confirmed during inspection (not counted as new implementation in this slice): SQLite FTS keyword retrieval with deterministic ranking, confidence/provenance fields, revision history, relationship links, context assembly with scope boundaries, owner-reviewed duplicate/merge proposals, durable task checkpoints and explicit resume safeguards. These foundations will be extended where needed rather than duplicated.
 
-Remaining scope: all other accepted capabilities, integration into user-facing command/API/Companion surfaces, broader integration tests and Android/Windows validation. The new maintenance service is implemented but is not yet wired into the dashboard or commands.
+Remaining scope: all other accepted capabilities, integration into user-facing command/API/Companion surfaces, broader integration tests and Android/Windows validation. The maintenance service is implemented but is not yet wired into the dashboard or commands.
+
+### Slice 2 — task dependencies and priority queue
+
+- Task steps can declare prerequisite step IDs; unknown, self-referential and cyclic dependencies are rejected.
+- Dependent steps begin blocked and cannot run until all prerequisites are completed. Completing a prerequisite releases newly-ready steps.
+- Tasks support a validated priority from 1 (low) to 5 (urgent); queue listings order by priority, then most recently updated.
+- Existing task journals are normalised in memory with default priority/dependency fields and persisted only when a compatibility normalisation or existing interrupted-task recovery already requires a write. No task history is discarded.
+- Added tests for dependency-cycle rejection, execution gating, unblocking, priority ordering and bounds.
+- This slice changes the existing task journal format additively; no schema version bump or external dependency is required.
 
 ## Status
 
