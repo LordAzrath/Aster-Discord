@@ -107,6 +107,9 @@ object TermuxBridge {
             if (activeId >= 0 && System.currentTimeMillis() - activeAt < COMMAND_LOCK_MAX_AGE_MS) return null
             if (activeId >= 0) {
                 prefs.edit().remove("active_request_id").remove("active_request_at").remove("pending_$activeId").apply()
+                context.getSharedPreferences("aster_controls", Context.MODE_PRIVATE).edit()
+                    .putBoolean("command_pending", false).remove("pending_operation").remove("pending_since").apply()
+                AsterWidgetProvider.refresh(context)
             }
 
             val requestId = requestCounter.updateAndGet { if (it >= Int.MAX_VALUE - 1) 1 else it + 1 }
