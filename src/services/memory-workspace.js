@@ -52,10 +52,10 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     const record = memoryStore.getRecord(id);
     if (!canSee(record, actorId)) return null;
     const related = (record.relatedIds || []).map((relatedId) => {
-      const item = memoryStore.getRecord(relatedId);
-      return canSee(item, actorId) ? { id: item.id, title: item.title, type: item.type, scope: item.scope } : null;
+      const item = memoryStore.getRecord(relatedId, { includeArchived: true });
+      return canSee(item, actorId) ? { id: item.id, title: item.title, type: item.type, scope: item.scope, status: item.status } : null;
     }).filter(Boolean);
-    const parent = record.parentId ? memoryStore.getRecord(record.parentId) : null;
+    const parent = record.parentId ? memoryStore.getRecord(record.parentId, { includeArchived: true }) : null;
     return { ...record, related, parent: canSee(parent, actorId) ? { id: parent.id, title: parent.title, type: parent.type } : null };
   }
   function create(input, actorId) {
