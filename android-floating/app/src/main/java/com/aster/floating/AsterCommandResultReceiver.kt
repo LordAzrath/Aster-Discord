@@ -80,6 +80,12 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
                 .putLong("last_success_at", System.currentTimeMillis())
                 .apply()
         }
+        context.getSharedPreferences("aster_controls", Context.MODE_PRIVATE).edit()
+            .putBoolean("command_pending", false).remove("pending_operation").remove("pending_since").apply()
+        AsterWidgetProvider.refresh(context)
+        if (Build.VERSION.SDK_INT >= 24) {
+            try { android.service.quicksettings.TileService.requestListeningState(context, android.content.ComponentName(context, AsterQuickTileService::class.java)) } catch (_: Exception) { }
+        }
         if (operation == "status") {
             val state = when {
                 succeeded && stdout.contains("Aster is running (PID") -> "running"

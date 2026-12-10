@@ -142,19 +142,30 @@ object TermuxBridge {
                 .remove("exit_$requestId")
                 .remove("internal_error_$requestId")
                 .apply()
+            val controls = context.getSharedPreferences("aster_controls", Context.MODE_PRIVATE)
+            controls.edit().putBoolean("command_pending", true)
+                .putString("pending_operation", operation ?: "terminal")
+                .putLong("pending_since", now).apply()
+            AsterWidgetProvider.refresh(context)
             return try {
                 if (context.startService(intent) == null) {
                     prefs.edit().remove("pending_$requestId").remove("submitted_$requestId")
                         .remove("active_request_id").remove("active_request_at").apply()
+                    controls.edit().putBoolean("command_pending", false).remove("pending_operation").remove("pending_since").apply()
+                    AsterWidgetProvider.refresh(context)
                     null
                 } else requestId
             } catch (_: SecurityException) {
                 prefs.edit().remove("pending_$requestId").remove("submitted_$requestId")
                     .remove("active_request_id").remove("active_request_at").apply()
+                controls.edit().putBoolean("command_pending", false).remove("pending_operation").remove("pending_since").apply()
+                AsterWidgetProvider.refresh(context)
                 null
             } catch (_: Exception) {
                 prefs.edit().remove("pending_$requestId").remove("submitted_$requestId")
                     .remove("active_request_id").remove("active_request_at").apply()
+                controls.edit().putBoolean("command_pending", false).remove("pending_operation").remove("pending_since").apply()
+                AsterWidgetProvider.refresh(context)
                 null
             }
         }
