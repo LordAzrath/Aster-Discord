@@ -527,7 +527,7 @@ class CompanionUi(
         val composer = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = rounded(surface, Color.rgb(55, 77, 92), 18)
+            background = rounded(surface, accentSecondary, 18)
         }
         val input = EditText(activity).apply {
             hint = "Connect an AI provider to message Aster"
@@ -573,7 +573,7 @@ class CompanionUi(
             setTextColor(this@CompanionUi.text)
             textSize = 14f
             setSingleLine(true)
-            background = rounded(surface, Color.rgb(55, 77, 92), 12)
+            background = rounded(surface, accentSecondary, 12)
             setPadding(dp(13), dp(11), dp(13), dp(11))
         }
         content.addView(search, matchWrap(dp(48)).apply { bottomMargin = dp(8) })
@@ -697,7 +697,7 @@ class CompanionUi(
             setTextColor(this@CompanionUi.text)
             textSize = 14f
             setSingleLine(true)
-            background = rounded(surface, Color.rgb(55, 77, 92), 12)
+            background = rounded(surface, accentSecondary, 12)
             setPadding(dp(13), dp(11), dp(13), dp(11))
         }
         content.addView(search, matchWrap(dp(48)).apply { bottomMargin = dp(12) })
@@ -1287,7 +1287,7 @@ class CompanionUi(
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(if (primary) Color.rgb(12, 30, 39) else this@CompanionUi.text)
             backgroundTintList = null
-            background = rounded(if (primary) accent else surfaceAlt, if (primary) accent else Color.rgb(66, 91, 108), 12)
+            background = rounded(if (primary) accent else surfaceAlt, if (primary) accent else accentSecondary, 12)
             stateListAnimator = null
             minHeight = dp(48)
             minimumHeight = dp(48)
@@ -1346,7 +1346,7 @@ class CompanionUi(
         }
 
     private fun divider(): View = View(activity).apply {
-        setBackgroundColor(Color.rgb(52, 70, 86))
+        setBackgroundColor(Color.argb(90, Color.red(accentSecondary), Color.green(accentSecondary), Color.blue(accentSecondary)))
         layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply {
             topMargin = dp(4)
             bottomMargin = dp(4)
