@@ -44,7 +44,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     const records = rows.slice(offset, offset + limit).map((row) => {
       const full = memoryStore.getRecord(row.id, { ...filter, includeArchived: status === 'archived' });
       if (!full || !canSee(full, actorId)) return null;
-      return { ...full, excerpt: String(full.body || '').replace(/\s+/g, ' ').trim().slice(0, 240), body: undefined };
+      return { ...full, excerpt: String(full.body || '').replace(/\s+/g, ' ').trim().slice(0, 240), metadata: metadata.records[full.id] || {}, body: undefined };
     }).filter(Boolean);
     return { scope: filter, records, total, offset, limit, hasMore: offset + records.length < total };
   }
