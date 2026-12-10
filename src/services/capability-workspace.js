@@ -19,7 +19,7 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
   const guilds = new Set(allowedGuildIds.map(String));
   const saved = storage.getSetting('capability-workspace-v1');
   const defaults = {
-    version: 1, calendar: [], eventRules: [], scheduledActions: [],
+    version: 1, calendar: [], eventRules: [], eventRuleHistory: [], scheduledActions: [],
     toolResults: [], providerProfiles: [], memberNotes: [], resources: [],
     rolePresets: [], welcomeProfiles: [], configSnapshots: [], eventBookmarks: [], messageBookmarks: [],
     quietHours: { enabled: false, start: '22:00', end: '07:00', timezone: 'UTC' }
@@ -28,7 +28,7 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
     throw new Error('Stored capability workspace has an unsupported structure; it was not overwritten.');
   }
   const state = saved == null ? defaults : { ...defaults, ...saved };
-  for (const key of ['calendar', 'eventRules', 'scheduledActions', 'toolResults', 'providerProfiles', 'memberNotes', 'resources', 'rolePresets', 'welcomeProfiles', 'configSnapshots', 'eventBookmarks', 'messageBookmarks']) {
+  for (const key of ['calendar', 'eventRules', 'eventRuleHistory', 'scheduledActions', 'toolResults', 'providerProfiles', 'memberNotes', 'resources', 'rolePresets', 'welcomeProfiles', 'configSnapshots', 'eventBookmarks', 'messageBookmarks']) {
     if (!Array.isArray(state[key])) throw new Error('Stored capability workspace field ' + key + ' is malformed; it was not overwritten.');
   }
   if (!state.quietHours || typeof state.quietHours !== 'object' || Array.isArray(state.quietHours)) {
@@ -164,8 +164,19 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
       rule.lastTriggeredAt = new Date(at).toISOString();
       matches.push({ ruleId: rule.id, name: rule.name, priority: rule.priority, actions: snapshot(rule.actions), note: 'Matched rule only. Actions are proposals/descriptions and were not executed.' });
     }
-    // Cooldown timestamps are runtime-only; persistent configuration remains owner-managed.
+    if (matches.length) {
+      const serviceOwner = owners.values().next().value;
+      if (serviceOwner) {
+        state.eventRuleHistory.unshift(...matches.map(item => ({ id: randomUUID(), ruleId: item.ruleId, name: item.name, priority: item.priority, matchedAt: new Date(at).toISOString(), actions: snapshot(item.actions) })));
+        state.eventRuleHistory = state.eventRuleHistory.slice(0, 200);
+        persist(serviceOwner);
+      }
+    }
     return matches;
+  }
+  function listEventRuleHistory(actorId, limit = 50) {
+    requireOwner(actorId);
+    return state.eventRuleHistory.slice(0, Math.max(1, Math.min(200, Number(limit) || 50))).map(snapshot);
   }
   function createScheduledAction(input = {}, actorId) {
     requireOwner(actorId);
@@ -342,7 +353,7 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
   function listToolResults(actorId) { requireOwner(actorId); return state.toolResults.map(snapshot); }
 
   return Object.freeze({ createCalendarEvent, listCalendar, updateCalendarEvent, setQuietHours, getQuietHours, isQuietHours,
-    createEventRule, listEventRules, setEventRuleEnabled, matchEvent, createScheduledAction, listScheduledActions, approveScheduledAction,
+    createEventRule, listEventRules, setEventRuleEnabled, matchEvent, listEventRuleHistory, createScheduledAction, listScheduledActions, approveScheduledAction,
     addMemberNote, listMemberNotes, addResource, listResources, bookmarkEvent, listEventBookmarks,
     bookmarkMessage, listMessageBookmarks, annotateMessageBookmark,
     createRolePreset, listRolePresets, setWelcomeProfile, getWelcomeProfile, saveConfigSnapshot, listConfigSnapshots, getChannelActivity, getMemberActivity,
