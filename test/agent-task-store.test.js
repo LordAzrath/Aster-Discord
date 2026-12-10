@@ -169,3 +169,38 @@ test('failed non-replay-safe steps cannot be retried', t => {
   store.transition(task.id, 'failed');
   assert.throws(() => store.retryStep(task.id, 'step-1', { approved: true }), /not marked replay-safe/);
 });
+
+test('task metadata supports labels, categories, deadlines and milestone progress without changing old task identity', t => {
+  const { store } = fixture(t);
+  const task = store.createTask({
+    title: 'Organise release',
+    labels: ['Release', 'Priority', 'release'],
+    category: 'release',
+    deadlineAt: '2027-01-01T12:00:00.000Z',
+    milestones: [{ title: 'Prepare notes' }, { title: 'Verify build', completed: true }]
+  });
+  assert.deepEqual(task.labels, ['release', 'priority']);
+  assert.equal(task.category, 'release');
+  assert.equal(task.milestones.length, 2);
+  assert.equal(task.milestones[1].completed, true);
+  const updated = store.updateTaskDetails(task.id, { labels: ['reviewed'], milestones: ['Final check'] });
+  assert.deepEqual(updated.labels, ['reviewed']);
+  assert.equal(updated.milestones[0].title, 'Final check');
+  assert.throws(() => store.updateTaskDetails(task.id, { status: 'completed' }), /Unsupported task detail/);
+  assert.throws(() => store.createTask({ title: 'Bad deadline', deadlineAt: 'not-a-date' }), /Invalid time value/);
+});
+
+test('task comments and safe references are bounded, deduplicated and persisted', t => {
+  const { root, store } = fixture(t);
+  const task = store.createTask({ title: 'Document work' });
+  store.addTaskComment(task.id, 'Remember to verify the Android build.', 'owner-1');
+  store.addTaskReference(task.id, { label: 'Pull request', uri: 'https://github.com/example/repo/pull/1' });
+  store.addTaskReference(task.id, { label: 'Same PR', uri: 'https://github.com/example/repo/pull/1' });
+  assert.equal(store.getTask(task.id).comments.length, 1);
+  assert.equal(store.getTask(task.id).references.length, 1);
+  assert.throws(() => store.addTaskReference(task.id, { label: 'Local file', uri: 'file:///private/key' }), /http/);
+  store.close();
+  const reopened = createAgentTaskStore({ root });
+  assert.equal(reopened.getTask(task.id).comments[0].body, 'Remember to verify the Android build.');
+  reopened.close();
+});
