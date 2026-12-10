@@ -61,7 +61,7 @@ The original 80 are tracked in the 1.2.11 planning record from the preceding rel
 - Added tests for task metadata bounds, persistence, reference validation and compatibility defaults.
 - Added read-only Discord channel summaries, effective channel permission previews and role-hierarchy previews. These inspect current allowlist and Discord permissions but never mutate Discord; real actions must still recheck permissions at execution time.
 - Added tests for channel visibility, denied permissions, role hierarchy and allowlist boundaries.
-- Added owner-only Companion API access for aliases, favourites, reaction presets, bounded command history, command examples and parse-only command chains. Alias management is exposed, but alias invocation through the command router is not yet wired.
+- Added owner-only Companion API access for aliases, favourites, reaction presets, bounded command history, command examples and parse-only command chains. Alias management and local terminal invocation are available; Companion screen controls remain outstanding.
 - Added owner-only scoped Memory API operations for quick creation, exact-ID reads, tag/metadata edits, revision history, non-destructive same-scope copying and selective export of 1–100 explicitly selected records. Copies retain the source record ID and prior provenance in their source metadata.
 - Added owner-only task API operations for creation, detail edits, comments, safe references and bounded result packages. Task creation accepts explicit references; no Discord content is fetched automatically from a message URL.
 - Documented the new endpoints in the local OpenAPI description. These are authenticated API integrations, not yet Companion screen/UI controls. Reaction presets are managed but are not automatically applied, and command history is recorded only when a caller submits an outcome; it is not silently inferred from every command.
@@ -73,6 +73,8 @@ The original 80 are tracked in the 1.2.11 planning record from the preceding rel
 - Memory listing, creation, update, history, copy and export operations enforce the existing owner and privacy-scope checks. Export requires explicit IDs (1–100); copy stays in the source privacy scope and records source provenance.
 - Durable task creation, metadata editing, comments, references and result packaging are exposed through the owner-only Companion API. Reference validation continues to reject local filesystem paths.
 - Command-chain parsing returns parsed segments with an explicit not-executed status. It never runs the chain.
+- The Termux/local terminal now exposes alias list/add/remove and resolves saved aliases through the existing command dispatcher. Built-in command names are reserved, lifecycle-changing targets are rejected, and aliases inherit the same underlying command checks.
+- The terminal exposes favourite list/add/remove, bounded command history, timestamp formatting, mention formatting and message-link parsing. Terminal command outcomes are added to the session-local history automatically.
 - These endpoints are API capabilities only; Android/Windows Companion screens and ordinary command-router invocation remain separate work.
 
 ## Release-wide safety and compatibility
