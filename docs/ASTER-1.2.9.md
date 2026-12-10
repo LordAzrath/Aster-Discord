@@ -36,10 +36,11 @@ Memory/
         └── <idea>.md
 ```
 
-- Each runtime has one Markdown archive with separate **Idle thoughts** and **Tasked thoughts** sections.
-- The archive is checkpointed every 15 seconds and written again during graceful shutdown.
-- A force-stop may lose only the interval since the last successful checkpoint.
-- Explicit task summaries can be recorded through the agent runtime. Raw prompts and full conversation transcripts are not automatically copied into thought files.
+- Each runtime has one Markdown archive with separate **Idle thoughts** and **Tasked thoughts** sections. The file is created only after Aster actually receives a generated thought; an AI-disabled runtime creates no empty thought archive.
+- Every generated idle thought and every successful AI task output is captured automatically by Aster. The model does not need to call a save tool, request a save, or remember to archive anything.
+- Each thought is written to disk immediately; a 15-second checkpoint remains as a recovery safeguard, and graceful shutdown writes a final snapshot.
+- If no AI generator is active, no idle thoughts or AI-task thoughts are generated and nothing is written to `Core/Thoughts`. Task journal records remain separate under `Memory/Tasks`.
+- Only generated outputs are archived, not hidden internal reasoning, raw prompts or full conversation transcripts.
 - Ideas saved for later consideration are separate Markdown files in `Memory/Misc/Ideas`.
 - Aster may append entries to its own current runtime archive, but it has no archive edit/delete operations and cannot rewrite or remove previous Core thought files. Core identity, authority, security and memory policy remain creator-controlled.\n- Aster can manage the non-authoritative Ideas collection: create, revise, categorize and archive ideas. Archiving is non-destructive; idea files are retained. Ideas never grant permission to act.
 - Files are created with restrictive permissions; symlink and non-regular-file targets are rejected.
@@ -55,7 +56,7 @@ A future provider-enabled release may supply the generator. Any generated idle t
 - Core protected instructions remain creator-controlled.
 - `Core/Thoughts` is a data archive despite its location under Core; it is never loaded as operating instructions.
 - `Misc/Ideas` is a non-authoritative idea collection.
-- Neither archive stores hidden chain-of-thought. Only explicit notes, summaries and generated thought outputs supplied to the archive are saved.
+- The archive never stores hidden chain-of-thought. It stores generated idle-thought text and successful task outputs that Aster captures automatically.
 - No existing SQLite records are migrated, reset, deleted or rewritten.
 - No new dependencies, model calls, paid services, cloud sync or autonomous Discord administration are introduced.
 
