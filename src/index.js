@@ -443,7 +443,7 @@ function startTerminalConsole() {
     output: process.stdout,
     prompt: 'Aster> ',
     completer: (line) => {
-      const commands = ['help', 'status', 'dashboard', 'memory', 'servers', 'channels', 'send', 'reply', 'quit', 'alias', 'favourite', 'favorite', 'history', 'chain', 'timestamp', 'mention', 'message-link', 'channel', 'member', 'repeat', 'example', 'shortcut', ...convenienceKit.listAliases().map(item => item.name)];
+      const commands = ['help', 'status', 'dashboard', 'memory', 'servers', 'channels', 'send', 'reply', 'quit', 'alias', 'favourite', 'favorite', 'history', 'chain', 'timestamp', 'mention', 'message-link', 'channel', 'member', 'reaction-preset', 'permission-preview', 'repeat', 'example', 'shortcut', ...convenienceKit.listAliases().map(item => item.name)];
       const matches = [...new Set(commands)].filter(item => item.startsWith(line.toLowerCase()));
       return [matches.length ? matches : commands, line];
     }
@@ -467,6 +467,8 @@ function startTerminalConsole() {
       '  message-link <url>           Parse a Discord message link without fetching it',
       '  channel <id>                  Show an allowlisted Discord channel summary',
       '  member <guildId> <userId>     Show one member in an allowlisted server',
+      '  reaction-preset [list|add|remove] Manage saved reaction presets',
+      '  permission-preview <channelId> <action> Preview one current channel permission',
       '  repeat                       Preview the last command; never re-executes it',
       '  example <command>            Show a built-in command example',
       '  shortcut <me|today|yesterday|here> Resolve a safe contextual shortcut',
@@ -516,6 +518,21 @@ function startTerminalConsole() {
         else if (action === 'add') console.log(JSON.stringify(convenienceKit.addFavourite(args.join(' '), config.ownerUserIds[0]), null, 2));
         else if (action === 'remove') console.log(JSON.stringify(convenienceKit.removeFavourite(args.join(' '), config.ownerUserIds[0]), null, 2));
         else console.log('Usage: favourite [list|add <command>|remove <command>]');
+      } else if (command === 'reaction-preset') {
+        const action = (args.shift() || 'list').toLowerCase();
+        if (action === 'list') console.log(JSON.stringify(convenienceKit.listReactionPresets(), null, 2));
+        else if (action === 'add') {
+          const match = input.match(/^reaction-preset\\s+add\\s+([a-z][a-z0-9 _.-]{0,39})\\s+(.+)$/i);
+          if (!match) console.log('Usage: reaction-preset add <name> <emoji1,emoji2>');
+          else console.log(JSON.stringify(convenienceKit.addReactionPreset(match[1], match[2].split(',').map(value => value.trim()), config.ownerUserIds[0]), null, 2));
+        } else if (action === 'remove') {
+          const name = input.replace(/^reaction-preset\\s+remove\\s+/i, '').trim();
+          if (!name) console.log('Usage: reaction-preset remove <name>');
+          else console.log(JSON.stringify(convenienceKit.removeReactionPreset(name, config.ownerUserIds[0]), null, 2));
+        } else console.log('Usage: reaction-preset [list|add <name> <emoji1,emoji2>|remove <name>]');
+      } else if (command === 'permission-preview') {
+        if (args.length !== 2) console.log('Usage: permission-preview <channelId> <view|send|react|manageMessages|createThreads|manageChannels>');
+        else console.log(JSON.stringify(await discordService.previewChannelPermission({ channelId: args[0], action: args[1] }), null, 2));
       } else if (command === 'shortcut') {
         if (args.length !== 1) console.log('Usage: shortcut <me|today|yesterday|here>');
         else console.log(convenienceKit.resolveArgumentShortcut(args[0], { userId: config.ownerUserIds[0] }) || 'No shortcut matched.');
