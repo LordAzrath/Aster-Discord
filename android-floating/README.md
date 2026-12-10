@@ -1,6 +1,6 @@
 # Aster Companion App 1.2.12
 
-The Android app is named **Aster Companion App**. Version 1.2.12 introduces a native six-tab interface: Home, Chat, Activity, Tools, Devices and Settings. Home cards and display density are configurable. The Chat page is an honest provider-not-connected shell until the planned 1.3.x AI integration. The existing local dashboard remains available from Tools.
+The Android app is named **Aster Companion App**. Version 1.2.12 introduces a native six-tab interface: Home, Chat, Activity, Tools, Devices and Settings. Home cards can be reordered, shown or hidden, and individually resized; quick actions, display density and the default opening tab are configurable. The Chat page is an honest provider-not-connected shell until the planned 1.3.x AI integration. The existing local dashboard remains available from Tools.
 
 ## Requirements
 
