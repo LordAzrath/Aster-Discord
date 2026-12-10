@@ -126,13 +126,13 @@ function createMemoryStore({root=process.env.ASTER_MEMORY_DIR||path.join(__dirna
     const n={...r,relatedIds:[...new Set([...r.relatedIds,...unique])],updatedAt:stamp(),revision:r.revision+1};
     tx(()=>{upsertRecord(n);for(const other of unique)run('INSERT OR IGNORE INTO memory_record_links(record_id,related_id,created_at) VALUES(?,?,?)',r.id,other,stamp());});return rowRecord(recordRow(id));
   }
-  function getRecord(id,{guildId=null,userId=null}={}){
-    ensureInitialized();const r=rowRecord(recordRow(id));if(!r||r.status!=='active')return null;
+  function getRecord(id,{guildId=null,userId=null,includeArchived=false}={}){
+    ensureInitialized();const r=rowRecord(recordRow(id));if(!r||(!includeArchived&&r.status!=='active'))return null;
     if(r.scope==='server'&&guildId&&r.guildId!==String(guildId))return null;
     if(r.scope==='user'&&userId&&r.userId!==String(userId))return null;return r;
   }
-  function listRecords({scope=null,guildId=null,userId=null,limit=100}={}){
-    ensureInitialized();const w=["status='active'"],p=[];
+  function listRecords({scope=null,guildId=null,userId=null,status='active',limit=100}={}){
+    ensureInitialized();const safeStatus=['active','archived'].includes(status)?status:'active';const w=['status=?'],p=[safeStatus];
     if(scope){w.push('scope=?');p.push(scope);}if(guildId){w.push('guild_id=?');p.push(String(guildId));}if(userId){w.push('user_id=?');p.push(String(userId));}
     p.push(Math.max(1,Math.min(500,Number(limit)||100)));
     return all('SELECT * FROM memory_records WHERE '+w.join(' AND ')+' ORDER BY updated_at DESC,id LIMIT ?',...p).map(row=>{const r=rowRecord(row);delete r.body;return r;});
