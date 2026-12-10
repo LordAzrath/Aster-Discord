@@ -533,7 +533,6 @@ class CompanionUi(
             AlertDialog.Builder(activity).setTitle("Filter by outcome")
                 .setItems(labels) { _, which ->
                     outcomeFilter = when (which) { 1 -> "success"; 2 -> "failed"; else -> "all" }
-                    it.text = "Outcome: " + labels[which].removeSuffix(" outcomes")
                     render(search.text.toString())
                 }.show()
         }
@@ -543,7 +542,6 @@ class CompanionUi(
             AlertDialog.Builder(activity).setTitle("Filter by type")
                 .setItems(labels) { _, which ->
                     categoryFilter = if (which == 0) "all" else labels[which]
-                    it.text = if (which == 0) "Type: All" else "Type: " + labels[which]
                     render(search.text.toString())
                 }.show()
         }
