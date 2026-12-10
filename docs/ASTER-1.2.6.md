@@ -30,6 +30,7 @@ The new memory-workspace service provides a platform-neutral owner-gated service
 - Cross-server and server/global-user relationships remain prohibited by the underlying Memory store.
 - Record lookup, relationship expansion and history inspection are checked against the current authorised scope.
 - Archived records are explicitly selected and cannot appear in normal active browsing.
+- Credential-shaped bearer strings, Discord bot tokens and private-key blocks are redacted from Memory Workspace body writes and queued proposals.
 
 The SQLite store now supports bounded listing of archived records and explicit archived-record retrieval for restoration. Existing callers continue to default to active records.
 
