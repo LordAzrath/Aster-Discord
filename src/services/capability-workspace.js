@@ -234,7 +234,7 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
   function bookmarkMessage(guild, channel, message, note, actorId) {
     requireOwner(actorId);
     const id = guildId(guild), channelId = String(channel || ''), messageId = String(message || '');
-    if (!/^\\d{17,20}$/.test(channelId) || !/^\\d{17,20}$/.test(messageId)) throw new Error('Message bookmarks require valid channel and message IDs.');
+    if (!/^\d{17,20}$/.test(channelId) || !/^\d{17,20}$/.test(messageId)) throw new Error('Message bookmarks require valid channel and message IDs.');
     const existing = state.messageBookmarks.find(item => item.guildId === id && item.messageId === messageId);
     if (existing) return snapshot(existing);
     const item = { id: randomUUID(), guildId: id, channelId, messageId, note: cleanText(note, 300), annotations: [], createdAt: now().toISOString() };
@@ -248,7 +248,7 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
   function annotateMessageBookmark(guild, message, note, actorId) {
     requireOwner(actorId);
     const id = guildId(guild), messageId = String(message || '');
-    if (!/^\\d{17,20}$/.test(messageId)) throw new Error('Message ID must be a valid Discord ID.');
+    if (!/^\d{17,20}$/.test(messageId)) throw new Error('Message ID must be a valid Discord ID.');
     const item = state.messageBookmarks.find(entry => entry.guildId === id && entry.messageId === messageId);
     if (!item) throw new Error('Bookmark the message before annotating it.');
     const text = cleanText(note, 1000);
