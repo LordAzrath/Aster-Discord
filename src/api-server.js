@@ -582,6 +582,29 @@ function startApiServer({
           if (req.method === 'GET') return send(res, 200, { references: capabilityWorkspace.listToolResults(identityOwnerId) });
           if (req.method === 'POST') return send(res, 201, { reference: capabilityWorkspace.saveToolResult(await readBody(req), identityOwnerId) });
         }
+        if (url.pathname === base + '/role-presets') {
+          if (req.method === 'GET') return send(res, 200, { presets: capabilityWorkspace.listRolePresets(url.searchParams.get('guildId'), identityOwnerId) });
+          if (req.method === 'POST') return send(res, 201, { preset: capabilityWorkspace.createRolePreset(await readBody(req), identityOwnerId) });
+        }
+        if (url.pathname === base + '/welcome-profile') {
+          if (req.method === 'GET') return send(res, 200, { profile: capabilityWorkspace.getWelcomeProfile(url.searchParams.get('guildId'), identityOwnerId) });
+          if (req.method === 'POST') return send(res, 200, { profile: capabilityWorkspace.setWelcomeProfile(await readBody(req), identityOwnerId) });
+        }
+        if (url.pathname === base + '/config-snapshots') {
+          if (req.method === 'GET') return send(res, 200, { snapshots: capabilityWorkspace.listConfigSnapshots(url.searchParams.get('guildId'), identityOwnerId) });
+          if (req.method === 'POST') {
+            const body = await readBody(req), guildId = String(body.guildId || '');
+            const snapshotData = await guildExplorer(guildId);
+            if (!snapshotData) return send(res, 404, { error: 'Guild is not allowlisted or unavailable.' });
+            return send(res, 201, { snapshot: capabilityWorkspace.saveConfigSnapshot(guildId, { ...snapshotData, reason: body.reason || 'manual-snapshot' }, identityOwnerId) });
+          }
+        }
+        if (req.method === 'GET' && url.pathname === base + '/channel-activity') {
+          return send(res, 200, { activity: capabilityWorkspace.getChannelActivity(url.searchParams.get('guildId'), url.searchParams.get('channelId'), identityOwnerId, Number(url.searchParams.get('limit') || 500)) });
+        }
+        if (req.method === 'GET' && url.pathname === base + '/member-activity') {
+          return send(res, 200, { activity: capabilityWorkspace.getMemberActivity(url.searchParams.get('guildId'), url.searchParams.get('userId'), identityOwnerId, Number(url.searchParams.get('limit') || 500)) });
+        }
         return send(res, 404, { error: 'Unknown capability workspace route.' });
       }
       if (['/api/v1/memory/bookmarks', '/api/v1/memory/categories', '/api/v1/memory/aliases', '/api/v1/memory/collections'].includes(url.pathname) || /^\/api\/v1\/memory\/collections\/[a-f0-9-]{36}\/(?:add|remove)$/i.test(url.pathname)) {
