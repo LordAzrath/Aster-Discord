@@ -421,12 +421,13 @@ function startApiServer({
 
     if (!url.pathname.startsWith('/api/v1/')) return send(res, 404, { error: 'Not found.' });
     const isToolExecution = req.method === 'POST' && url.pathname === '/api/v1/tools/execute';
-    const isWrite = ['POST', 'PATCH', 'DELETE'].includes(req.method) && !isToolExecution;
+    const isActionPreview = req.method === 'POST' && url.pathname === '/api/v1/actions/preview';
+    const isWrite = ['POST', 'PATCH', 'DELETE'].includes(req.method) && !isToolExecution && !isActionPreview;
     const isAgentChat = req.method === 'POST' && url.pathname === '/api/v1/agent/chat';
     const isIdentityControl = req.method === 'POST' && url.pathname.startsWith('/api/v1/identity/');
     const isMemoryMaintenance = req.method === 'POST' && url.pathname === '/api/v1/memory/optimize';
     const isTaskControl = url.pathname.startsWith('/api/v1/agent/tasks/');
-    const requiredScope = (isAgentChat || isToolExecution || isIdentityControl || isMemoryMaintenance || isTaskControl) ? 'read' : url.pathname.includes('/approve') ? 'approve'
+    const requiredScope = (isAgentChat || isToolExecution || isIdentityControl || isMemoryMaintenance || isTaskControl || isActionPreview) ? 'read' : url.pathname.includes('/approve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
         : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' || url.pathname === '/api/v1/tools/audit' ? 'review'
           : isWrite ? 'propose' : 'read';
@@ -525,6 +526,12 @@ function startApiServer({
       }
       const ownerCompanion = /^companion(?:Windows)?$/i.test(clientName)
         && /^\d{17,20}$/.test(identityOwnerId) && config.authorisedUserIds?.includes(identityOwnerId);
+      if (isActionPreview) {
+        if (!ownerCompanion) return send(res, 403, { error: 'Action previews require an authenticated owner in Aster Companion.' });
+        const body = await readBody(req);
+        const preview = broker.preview({ type: String(body.type || ''), input: body.input });
+        return send(res, 200, preview);
+      }
       if (url.pathname === '/api/v1/memory/records' || url.pathname.startsWith('/api/v1/memory/records/')) {
         if (!ownerCompanion) return send(res, 403, { error: 'Memory workspace operations require an authenticated owner in Aster Companion.' });
         if (!memoryWorkspace) return send(res, 503, { error: 'Memory workspace is unavailable.' });
