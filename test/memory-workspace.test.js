@@ -38,10 +38,12 @@ test('Memory Workspace creates, edits, links and preserves revision history', (t
   const { workspace } = fixture(t);
   const first = workspace.create({ scope: 'misc', title: 'First', body: 'Original detail.', tags: ['one'] }, OWNER);
   const second = workspace.create({ scope: 'misc', title: 'Second', body: 'Related detail.' }, OWNER);
-  workspace.update(first.id, { body: 'Revised detail.', title: 'First revised' }, OWNER);
+  workspace.update(first.id, { body: 'Revised detail.', title: 'First revised', confidence: 'confirmed', source: 'owner-reviewed' }, OWNER);
   workspace.link(first.id, [second.id], OWNER);
   const detail = workspace.get(first.id, OWNER);
   assert.equal(detail.body, 'Revised detail.');
+  assert.equal(detail.confidence, 'confirmed');
+  assert.equal(detail.source, 'owner-reviewed');
   assert.equal(detail.related[0].id, second.id);
   assert.ok(workspace.history(first.id, OWNER).some((revision) => revision.body === 'Original detail.'));
 });
