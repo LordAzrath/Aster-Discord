@@ -274,3 +274,84 @@ test('Termux start, update and diagnostics enforce the SQLite-compatible Node mi
   for (const source of [update, run, service, doctor, windows]) assert.match(source, /22\.13/);
   assert.match(readme, /Node\.js \*\*22\.13 or newer\*\*/);
 });
+
+
+test('Update asks before proceeding and preserves local files while applying the rest of a release', { skip: process.platform === 'win32' }, () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-update-preserve-'));
+  const source = path.join(temp, 'source');
+  const bare = path.join(temp, 'origin.git');
+  const project = path.join(temp, 'Aster');
+  const fakeBin = path.join(temp, 'bin');
+  const home = path.join(temp, 'home');
+  fs.mkdirSync(fakeBin, { recursive: true });
+  fs.mkdirSync(home, { recursive: true });
+
+  const git = (cwd, args) => {
+    const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    return result.stdout.trim();
+  };
+
+  try {
+    git(temp, ['init', '--bare', '--initial-branch=main', bare]);
+    fs.mkdirSync(source);
+    git(source, ['init', '--initial-branch=main']);
+    git(source, ['config', 'user.name', 'Aster Test']);
+    git(source, ['config', 'user.email', 'aster-test@example.invalid']);
+    fs.writeFileSync(path.join(source, 'tracked.txt'), 'release base\n');
+    git(source, ['add', 'tracked.txt']);
+    git(source, ['commit', '-m', 'base']);
+    git(source, ['remote', 'add', 'origin', bare]);
+    git(source, ['push', '-u', 'origin', 'main']);
+    git(temp, ['clone', bare, project]);
+
+    fs.writeFileSync(path.join(source, 'release-file.txt'), 'new release file\n');
+    fs.writeFileSync(path.join(source, 'tracked.txt'), 'upstream version\n');
+    git(source, ['add', '.']);
+    git(source, ['commit', '-m', 'release update']);
+    git(source, ['push', 'origin', 'main']);
+
+    fs.writeFileSync(path.join(project, 'tracked.txt'), 'my local version\n');
+    fs.writeFileSync(path.join(project, 'local-only.txt'), 'keep me\n');
+    fs.writeFileSync(path.join(project, 'package-lock.json'), '{"local":true}\n');
+
+    fs.writeFileSync(path.join(fakeBin, 'node'), '#!/bin/sh\n[ "$1" = "-e" ] && exit 0\nexit 0\n');
+    fs.writeFileSync(path.join(fakeBin, 'npm'), '#!/bin/sh\nexit 0\n');
+    fs.chmodSync(path.join(fakeBin, 'node'), 0o755);
+    fs.chmodSync(path.join(fakeBin, 'npm'), 0o755);
+
+    const updater = path.join(root, 'scripts', 'update-aster.sh');
+    const env = {
+      ...process.env,
+      HOME: home,
+      ASTER_ROOT: project,
+      PATH: fakeBin + path.delimiter + process.env.PATH
+    };
+    const accepted = spawnSync('bash', [updater], {
+      cwd: project, input: 'Y\n', encoding: 'utf8', env
+    });
+    assert.equal(accepted.status, 0, accepted.stderr || accepted.stdout);
+    assert.match(accepted.stdout, /Continue updating while preserving these local files\? \(Y\/N\)/);
+    assert.match(accepted.stdout, /Local files restored/);
+    assert.equal(fs.readFileSync(path.join(project, 'tracked.txt'), 'utf8'), 'my local version\n');
+    assert.equal(fs.readFileSync(path.join(project, 'local-only.txt'), 'utf8'), 'keep me\n');
+    assert.equal(fs.readFileSync(path.join(project, 'package-lock.json'), 'utf8'), '{"local":true}\n');
+    assert.equal(fs.readFileSync(path.join(project, 'release-file.txt'), 'utf8'), 'new release file\n');
+    assert.equal(git(project, ['stash', 'list']), '');
+
+    fs.writeFileSync(path.join(source, 'later-release.txt'), 'later\n');
+    git(source, ['add', '.']);
+    git(source, ['commit', '-m', 'later release']);
+    git(source, ['push', 'origin', 'main']);
+
+    const declined = spawnSync('bash', [updater], {
+      cwd: project, input: 'N\n', encoding: 'utf8', env
+    });
+    assert.equal(declined.status, 0, declined.stderr || declined.stdout);
+    assert.match(declined.stdout, /Update cancelled/);
+    assert.equal(fs.existsSync(path.join(project, 'later-release.txt')), false);
+    assert.equal(fs.readFileSync(path.join(project, 'tracked.txt'), 'utf8'), 'my local version\n');
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
