@@ -75,10 +75,13 @@
   }
   function renderRecords() {
     $('mwRecords').innerHTML = records.length ? records.map((r) => `
-      <button type="button" data-mw-record="${esc(r.id)}" class="item" style="display:block;width:100%;text-align:left;margin:0 0 8px;background:transparent;color:inherit;border:1px solid var(--line,#334155);border-radius:10px;padding:12px">
-        <strong>${esc(r.title)}</strong><div class="muted">${esc(r.type)} · ${esc(r.status)} · r${esc(r.revision)}</div>
-        <div class="muted">${esc(r.excerpt || r.tags?.join(', ') || 'No preview')}</div>
-      </button>`).join('') : '<div class="empty">No records in this scope.</div>';
+      <div class="item" style="margin:0 0 8px;border:1px solid var(--line,#334155);border-radius:10px;padding:12px">
+        <button type="button" data-mw-record="${esc(r.id)}" style="display:block;width:100%;text-align:left;background:transparent;color:inherit;border:0;padding:0">
+          <strong>${esc(r.title)}</strong><div class="muted">${esc(r.type)} · ${esc(r.status)} · r${esc(r.revision)}</div>
+          <div class="muted">${esc(r.excerpt || r.tags?.join(', ') || 'No preview')}</div>
+        </button>
+        ${r.status === 'archived' ? '<button type="button" class="btn secondary" data-mw-restore="' + esc(r.id) + '">Restore</button>' : ''}
+      </div>`).join('') : '<div class="empty">No records in this scope.</div>';
   }
   async function browse() {
     try {
@@ -156,6 +159,11 @@
   $('mwQueue').addEventListener('click', () => save(true));
   $('mwReviewRefresh').addEventListener('click', refreshQueue);
   $('mwRecords').addEventListener('click', (event) => { const target = event.target.closest('[data-mw-record]'); if (target) inspect(target.dataset.mwRecord); });
+  $('mwRecords').addEventListener('click', async (event) => {
+    const target = event.target.closest('[data-mw-restore]'); if (!target) return;
+    try { await api('/api/memory/records/' + encodeURIComponent(target.dataset.mwRestore) + '/restore', { method: 'POST', body: '{}' }); setStatus('Record restored.'); await browse(); }
+    catch (error) { setStatus(error.message); }
+  });
   $('mwQueueList').addEventListener('click', async (event) => {
     const target = event.target.closest('[data-mw-review]'); if (!target) return;
     try { await api('/api/memory/review/' + encodeURIComponent(target.dataset.mwId), { method: 'POST', body: JSON.stringify({ decision: target.dataset.mwReview }) }); await refreshQueue(); await browse(); }
