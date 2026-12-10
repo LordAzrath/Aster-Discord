@@ -31,10 +31,41 @@ test('Android Companion exposes five complete visual themes and a separate brigh
   }
   assert.match(ui, /"Visual theme"/);
   assert.match(ui, /"Display mode"/);
-  assert.match(ui, /applyLauncherIcon\(selected\)/);
+  assert.match(ui, /applyLauncherIcon\(style, if \(light\) "Light" else "Dark"\)/);
   assert.doesNotMatch(ui, /private fun chooseAccent/);
   assert.doesNotMatch(ui, /private fun chooseAppIcon/);
   assert.match(ui, /fun styleCommandOutput/);
   assert.match(gradle, /versionCode = 46/);
   assert.match(gradle, /versionName = "1.2.15"/);
+});
+
+test('Android Companion settings rows expose explicit Open buttons as well as row taps', () => {
+  const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
+  const settings = ui.slice(ui.indexOf('private fun settingsPage()'), ui.indexOf('private fun chooseInboxRetention()'));
+  const settingRow = ui.slice(ui.indexOf('private fun settingRow('), ui.indexOf('private fun actionButton('));
+
+  assert.match(settings, /settingRow\("Visual theme"/);
+  assert.match(settings, /settingRow\("Display mode"/);
+  assert.match(settingRow, /actionButton\("Open", false, click\)/);
+  assert.match(settingRow, /setOnClickListener \{ performUiAction\(click\) \}/);
+  assert.match(settingRow, /contentDescription = title/);
+});
+
+test('Android Companion provides distinct artwork for every theme and brightness mode', () => {
+  const manifest = read('android-floating/app/src/main/AndroidManifest.xml');
+  const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
+  const themes = ['minimal', 'celestial', 'fantasy', 'aurora', 'ember'];
+  const modes = ['light', 'dark'];
+
+  for (const theme of themes) {
+    for (const mode of modes) {
+      const icon = read('android-floating/app/src/main/res/drawable/aster_icon_' + theme + '_' + mode + '.xml');
+      assert.match(icon, /<vector/);
+      const className = 'Launcher' + theme[0].toUpperCase() + theme.slice(1) + mode[0].toUpperCase() + mode.slice(1);
+      assert.ok(manifest.includes(className), 'missing launcher alias ' + className);
+    }
+  }
+  assert.ok(ui.includes('private fun applyLauncherIcon(preset: String, mode: String)'));
+  assert.ok(ui.includes('applyLauncherIcon(style, if (light) "Light" else "Dark")'));
+  assert.ok(manifest.includes('android:name=".LauncherMinimalDark" android:targetActivity=".MainActivity" android:enabled="true"'));
 });

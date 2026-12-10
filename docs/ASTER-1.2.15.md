@@ -16,6 +16,18 @@
 - Restore Minimal to the earlier deep navy / teal Aster appearance.
 - Restyle the command output window to follow the active theme, with a distinct operation header and improved output spacing.
 
+## Settings interaction repair
+
+- Keep every settings row tappable and add a clearly visible, independently clickable **Open** button. This covers visual theme, display mode, density, Home customisation, notifications, privacy and advanced settings.
+
+## Theme artwork refresh
+
+- Restore Minimal's reference identity: a luminous four-point star inside a curved diamond outline on deep navy.
+- Redesign Celestial as a moon-and-orbit motif, Fantasy as an ornate arcane crest, Aurora as layered northern-light ribbons, and Ember as a rising flame with a bright core.
+- Provide a separate Light and Ash Dark launcher icon for every visual theme (10 launcher variants total).
+- Keep visual theme and brightness mode independent; changing either updates the app palette and matching launcher icon.
+- Give each theme a more vivid, higher-contrast palette while retaining the selected theme's identity in both brightness modes.
+
 ## Release
 
 - Android Companion version: 1.2.15.
