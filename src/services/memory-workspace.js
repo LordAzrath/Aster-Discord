@@ -269,13 +269,13 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
       current.pinned = patch.pinned;
     }
     if (Object.hasOwn(patch, 'category')) {
-      const value = String(patch.category || '').trim().replace(/[\\u0000-\\u001f]/g, '').slice(0, 60);
+      const value = String(patch.category || '').trim().replace(/[\u0000-\u001f]/g, '').slice(0, 60);
       if (value && !/^[\\p{L}\\p{N}][\\p{L}\\p{N} _.-]{0,59}$/u.test(value)) throw new Error('Memory category has an invalid format.');
       current.category = value || null;
     }
     if (Object.hasOwn(patch, 'aliases')) {
       if (!Array.isArray(patch.aliases) || patch.aliases.length > 20) throw new Error('Memory aliases must contain at most 20 names.');
-      current.aliases = [...new Set(patch.aliases.map(value => String(value || '').trim().replace(/[\\u0000-\\u001f]/g, '').slice(0, 80)).filter(Boolean))];
+      current.aliases = [...new Set(patch.aliases.map(value => String(value || '').trim().replace(/[\u0000-\u001f]/g, '').slice(0, 80)).filter(Boolean))];
     }
     if (Object.hasOwn(patch, 'accessLabel')) {
       if (!['private', 'personal', 'server', 'shared'].includes(patch.accessLabel)) throw new Error('Unknown Memory access label.');
@@ -307,7 +307,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     requireOwner(actorId);
     const record = get(id, actorId);
     if (!record) throw new Error('Memory record not found in your authorised scope.');
-    const clean = String(note || '').replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f]/g, '').trim().slice(0, 1000);
+    const clean = String(note || '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, 1000);
     if (!clean) throw new Error('An annotation cannot be empty.');
     const current = { ...(metadata.records[record.id] || {}) };
     current.annotations = [...(current.annotations || []), { id: randomUUID(), text: clean, createdAt: new Date().toISOString(), authorId: String(actorId) }].slice(-50);
@@ -344,7 +344,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
   function createCollection(input = {}, actorId) {
     requireOwner(actorId);
     const filter = scopeFilter(String(input.scope || 'misc'), actorId, input.guildId);
-    const name = String(input.name || '').trim().replace(/[\\u0000-\\u001f]/g, '').slice(0, 80);
+    const name = String(input.name || '').trim().replace(/[\u0000-\u001f]/g, '').slice(0, 80);
     if (!name) throw new Error('A collection name is required.');
     if (metadata.collections.length >= 100) throw new Error('The Memory collection limit has been reached.');
     if (metadata.collections.some(item => item.scope === filter.scope && item.guildId === filter.guildId && item.name.toLowerCase() === name.toLowerCase())) throw new Error('A collection with that name already exists in this scope.');
