@@ -55,6 +55,9 @@ The original 80 are tracked in the 1.2.11 planning record from the preceding rel
 - Added three read-only local tools: utility.discord_timestamp, utility.discord_mention and utility.discord_message_link. Mention tool results explicitly disable automatic mention parsing.
 - Added focused unit tests for validation, owner gating, persistence, bounds, URL parsing, task summaries and utility tool exposure.
 - Command history is session-local; it is not written to owner-only settings as a synthetic system actor.
+- Extended durable tasks with optional labels, categories, deadlines, milestones, comments and safe external/reference links. Older task journals are normalised additively in memory and persisted only when another existing recovery/normalisation write occurs; no schema version bump or task history reset.
+- Exposed task detail edits, comments and reference attachment through owner-authenticated agent-runtime methods. References accept only http(s) or aster: URIs; local filesystem paths are rejected.
+- Added tests for task metadata bounds, persistence, reference validation and compatibility defaults.
 - These utilities are foundational services/tools. User-facing command and Companion integrations are tracked separately and must not be described as complete yet.
 
 ## Release-wide safety and compatibility
