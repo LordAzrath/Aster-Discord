@@ -108,6 +108,7 @@ class CompanionUi(
         activity.window.statusBarColor = bg
         activity.window.navigationBarColor = bg
         if (Build.VERSION.SDK_INT >= 29) activity.window.isNavigationBarContrastEnforced = false
+        if (::headerSubtitle.isInitialized) headerSubtitle.setTextColor(accentSecondary)
     }
 
     private fun chooseThemeStyle() {
@@ -146,7 +147,7 @@ class CompanionUi(
 
     private fun chooseAppIcon() {
         val names = arrayOf("Minimal", "Celestial", "Fantasy", "Aurora", "Ember")
-        val current = prefs.getString("app_icon", "Minimal")
+        val current = prefs.getString("app_icon", "Minimal") ?: "Minimal"
         AlertDialog.Builder(activity).setTitle("App icon preset")
             .setMessage("Changes the Aster launcher icon. Android may take a moment to refresh it.")
             .setSingleChoiceItems(names, names.indexOf(current).coerceAtLeast(0)) { dialog, which ->
@@ -1265,7 +1266,7 @@ class CompanionUi(
         runOperation(operation, true)
     }
 
-    private fun section(title: String): View = label(title.uppercase(), 10f, accent, true).apply {
+    private fun section(title: String): View = label(title.uppercase(), 10f, accentSecondary, true).apply {
         letterSpacing = 0.1f
         setPadding(dp(3), dp(12), dp(3), dp(8))
     }
