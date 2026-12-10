@@ -145,7 +145,7 @@
       const result = await api('/api/memory/review');
       const pending = (result.proposals || []).filter((p) => p.status === 'pending');
       $('mwQueueList').innerHTML = pending.length ? pending.map((p) => `
-        <div class="item" style="margin-bottom:8px"><strong>${esc(p.action)}</strong> · ${esc(p.recordId || 'new record')}<div class="muted">${esc(p.createdAt)}</div>
+        <div class="item" style="margin-bottom:8px"><strong>${esc(p.action)}</strong> · ${esc(p.recordId || 'new record')}${p.payload?.targetId ? ' → ' + esc(p.payload.targetId) : ''}<div class="muted">${esc(p.createdAt)}</div>
         <button type="button" class="btn" data-mw-review="approve" data-mw-id="${esc(p.id)}">Approve</button>
         <button type="button" class="btn secondary" data-mw-review="reject" data-mw-id="${esc(p.id)}">Reject</button></div>`).join('') : '<div class="empty">No pending Memory proposals.</div>';
     } catch (error) { $('mwQueueList').textContent = error.message; }
