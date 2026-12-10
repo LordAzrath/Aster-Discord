@@ -3,6 +3,7 @@ package com.aster.floating
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 
 class AsterCommandResultReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -16,6 +17,7 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
         val error = bundle?.getString("errmsg").orEmpty()
         val internalError = bundle?.getInt("err", 0) ?: 0
         val operation = intent.getStringExtra("operation")
+        val source = intent.getStringExtra("source") ?: "companion"
 
         var apiCredentialStored = false
         if (operation == "api-connect" && bundle != null && exitCode == 0 && internalError == 0 && error.isBlank()) {
@@ -58,11 +60,32 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
             .remove("pending_$id")
             .apply()
 
-        if (!operation.isNullOrBlank() && exitCode == 0 && internalError == 0 && error.isBlank()) {
+        val succeeded = bundle != null && exitCode == 0 && internalError == 0 && error.isBlank()
+        if (!operation.isNullOrBlank() && succeeded) {
             context.getSharedPreferences("aster_controls", Context.MODE_PRIVATE).edit()
                 .putString("last_operation", operation)
                 .putLong("last_success_at", System.currentTimeMillis())
                 .apply()
+        }
+        if (operation == "status") {
+            val state = when {
+                succeeded && stdout.contains("Aster is running (PID") -> "running"
+                succeeded && stdout.contains("Aster is not running.") -> "stopped"
+                else -> "unknown"
+            }
+            context.getSharedPreferences("aster_controls", Context.MODE_PRIVATE).edit()
+                .putString("verified_state", state)
+                .putLong("verified_at", System.currentTimeMillis())
+                .apply()
+            AsterWidgetProvider.refresh(context)
+            if (Build.VERSION.SDK_INT >= 24) {
+                try { android.service.quicksettings.TileService.requestListeningState(context, android.content.ComponentName(context, AsterQuickTileService::class.java)) } catch (_: Exception) { }
+            }
+        } else if (succeeded && operation in setOf("start", "stop", "restart")) {
+            AsterWidgetProvider.refresh(context)
+            if (source == "widget" || source == "tile") {
+                try { TermuxBridge.run(context, "status", "verify") } catch (_: Exception) { }
+            }
         }
     }
 }

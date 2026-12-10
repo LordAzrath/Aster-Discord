@@ -41,18 +41,30 @@ current_aster_pid() {
 
 acquire_control_lock() {
   local attempt owner
+  if [ -L "$LOCK_DIR" ]; then
+    echo "Safety stop: Aster control lock path is a symbolic link."
+    return 1
+  fi
   for attempt in $(seq 1 20); do
     if mkdir "$LOCK_DIR" 2>/dev/null; then
       printf '%s\n' "$$" > "$LOCK_DIR/pid"
-      trap 'if [ "$(cat "$LOCK_DIR/pid" 2>/dev/null || true)" = "$$" ]; then rm -rf "$LOCK_DIR"; fi' EXIT
+      trap 'if [ "$(cat "$LOCK_DIR/pid" 2>/dev/null || true)" = "$$" ]; then rm -f "$LOCK_DIR/pid"; rmdir "$LOCK_DIR" 2>/dev/null || true; fi' EXIT
       return 0
     fi
+    if [ -L "$LOCK_DIR" ]; then
+      echo "Safety stop: Aster control lock path became a symbolic link."
+      return 1
+    fi
     owner="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
-    if [[ ! "$owner" =~ ^[0-9]+$ ]] || ! kill -0 "$owner" 2>/dev/null; then
-      rm -rf "$LOCK_DIR"
+    if [[ "$owner" =~ ^[0-9]+$ ]] && kill -0 "$owner" 2>/dev/null; then
+      sleep 0.25
       continue
     fi
-    sleep 0.25
+    rm -f "$LOCK_DIR/pid"
+    if ! rmdir "$LOCK_DIR" 2>/dev/null; then
+      echo "Could not safely recover the stale Aster control lock."
+      return 1
+    fi
   done
   echo "Another Aster service operation is still running. Wait a moment and retry."
   return 1

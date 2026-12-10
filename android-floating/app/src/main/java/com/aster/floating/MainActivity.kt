@@ -51,6 +51,9 @@ class MainActivity : Activity() {
     private var dashboardRetry: Runnable? = null
     private val filePickerRequest = 4101
     private val folderPickerRequest = 4102
+    private val commandQueue = java.util.ArrayDeque<Pair<String, Boolean>>()
+    private var commandInProgress = false
+    private var activeOperation: String? = null
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
@@ -63,7 +66,7 @@ class MainActivity : Activity() {
         createNotificationChannel()
         buildInterface()
         handleIncomingShare(intent)
-        status.text = "Local dashboard · use Start when you want to run Aster. Opening Companion will not start or restart the bot."
+        status.text = "Aster Companion is ready. Open Home to check the current status."
     }
 
     private fun buildInterface() {
@@ -173,13 +176,35 @@ class MainActivity : Activity() {
             showTermuxSetupHelp("Android has not granted Aster the Run commands in Termux permission.")
             return
         }
+        if (commandInProgress) {
+            if (operation == activeOperation || commandQueue.any { it.first == operation }) {
+                Toast.makeText(this, "That operation is already running or queued.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            if (commandQueue.size >= 8) {
+                Toast.makeText(this, "Aster's command queue is full. Wait for an operation to finish.", Toast.LENGTH_LONG).show()
+                return
+            }
+            commandQueue.addLast(operation to showOutput)
+            status.text = operation + " queued · " + commandQueue.size + " waiting"
+            Toast.makeText(this, operation + " added to the command queue.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        commandInProgress = true
+        activeOperation = operation
+        dispatchControl(operation, showOutput)
+    }
+
+    private fun dispatchControl(operation: String, showOutput: Boolean) {
         val requestId = TermuxBridge.run(this, operation)
         if (requestId == null) {
             status.text = "Termux rejected the command request."
+            CompanionUi.recordActivity(this, operation, false, "Termux rejected the RUN_COMMAND request.")
             showTermuxSetupHelp("Aster could not submit the command. Check Termux, its RUN_COMMAND permission and allow-external-apps setting.")
+            finishCurrentCommand(true)
             return
         }
-        status.text = "Sending $operation to Termux…"
+        status.text = "Sending " + operation + " to Termux…"
         if (showOutput) {
             val output = TextView(this).apply {
                 text = "Waiting for Termux to execute the command…"
@@ -192,7 +217,7 @@ class MainActivity : Activity() {
             val scroll = android.widget.ScrollView(this).apply {
                 addView(output, android.widget.FrameLayout.LayoutParams(-1, -2))
             }
-            val dialog = AlertDialog.Builder(this).setTitle("Aster · $operation")
+            val dialog = AlertDialog.Builder(this).setTitle("Aster · " + operation)
                 .setView(scroll).setPositiveButton("Close", null).create()
             dialog.show()
             dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), dp(420))
@@ -201,6 +226,21 @@ class MainActivity : Activity() {
             watchCommandResult(requestId, operation, null, null)
         }
         Toast.makeText(this, "Sent to Termux. Waiting for its result…", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun finishCurrentCommand(continueQueue: Boolean) {
+        commandInProgress = false
+        activeOperation = null
+        if (!continueQueue) {
+            val discarded = commandQueue.size
+            commandQueue.clear()
+            if (discarded > 0) Toast.makeText(this, "Command queue paused after a timeout. Check Termux before retrying.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (commandQueue.isNotEmpty()) {
+            val next = commandQueue.removeFirst()
+            handler.post { runControl(next.first, next.second) }
+        }
     }
 
     private fun watchCommandResult(
@@ -214,34 +254,42 @@ class MainActivity : Activity() {
         val poll = object : Runnable {
             override fun run() {
                 val prefs = getSharedPreferences("aster_terminal", MODE_PRIVATE)
-                val result = prefs.getString("result_$requestId", null)
+                val result = prefs.getString("result_" + requestId, null)
                 if (result != null) {
-                    val exitCode = prefs.getInt("exit_$requestId", -1)
-                    val internalError = prefs.getInt("internal_error_$requestId", 0)
+                    val exitCode = prefs.getInt("exit_" + requestId, -1)
+                    val internalError = prefs.getInt("internal_error_" + requestId, 0)
                     val succeeded = exitCode == 0 && internalError == 0
                     CompanionUi.recordActivity(this@MainActivity, operation, succeeded, result.take(1800))
-                    status.text = if (succeeded) {
-                        "Termux completed: $operation"
-                    } else {
-                        "Termux failed: $operation · exit $exitCode"
+                    if (succeeded && operation in setOf("start", "stop", "restart") && commandQueue.none { it.first == "status" }) {
+                        commandQueue.addFirst("status" to false)
                     }
+                    status.text = if (succeeded) "Termux completed: " + operation else "Termux failed: " + operation + " · exit " + exitCode
+                    Toast.makeText(this@MainActivity, if (succeeded) "Aster " + operation + " completed." else "Aster " + operation + " failed. See Activity for details.", Toast.LENGTH_LONG).show()
                     output?.text = result
                     prefs.edit()
-                        .remove("result_$requestId")
-                        .remove("exit_$requestId")
-                        .remove("internal_error_$requestId")
-                        .remove("result_time_$requestId")
-                        .remove("submitted_$requestId")
+                        .remove("result_" + requestId)
+                        .remove("exit_" + requestId)
+                        .remove("internal_error_" + requestId)
+                        .remove("result_time_" + requestId)
+                        .remove("submitted_" + requestId)
+                        .remove("pending_" + requestId)
                         .apply()
+                    finishCurrentCommand(true)
                     return
                 }
                 if (System.currentTimeMillis() - started >= timeoutMs) {
-                    status.text = "No result received from Termux for $operation."
+                    status.text = "No result received from Termux for " + operation + "."
+                    Toast.makeText(this@MainActivity, operation + " timed out. The command queue has been paused.", Toast.LENGTH_LONG).show()
                     CompanionUi.recordActivity(this@MainActivity, operation, false, "Timed out waiting for Termux result.")
-                    output?.text = "No result received within ${timeoutMs / 60000} minutes.\n\nCheck Termux notifications and run Health Checkup from the app or Termux. Confirm Termux is version 0.109 or newer."
+                    output?.text = "No result received within " + (timeoutMs / 60000) + " minutes.\n\nCheck Termux notifications and run Health Checkup from the app or Termux. Confirm Termux is version 0.109 or newer."
+                    finishCurrentCommand(false)
                     return
                 }
-                if (dialog == null || dialog.isShowing) handler.postDelayed(this, 400)
+                if (output != null && (dialog == null || dialog.isShowing)) {
+                    val elapsed = ((System.currentTimeMillis() - started) / 1000L)
+                    if (elapsed > 2L) output.text = "Running " + operation + "…\nElapsed: " + elapsed + " seconds\n\nClose this window to return to Aster. The operation will continue in the background."
+                }
+                handler.postDelayed(this, 400)
             }
         }
         handler.post(poll)
@@ -347,6 +395,7 @@ class MainActivity : Activity() {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
             }
             startActivityForResult(intent, filePickerRequest)
@@ -384,63 +433,72 @@ class MainActivity : Activity() {
     }
 
     private fun saveFolderIndex(uri: Uri) {
-        val rows = JSONArray()
-        var count = 0
-        try {
-            val treeId = DocumentsContract.getTreeDocumentId(uri)
-            val children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, treeId)
-            val columns = arrayOf(
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                DocumentsContract.Document.COLUMN_MIME_TYPE,
-                DocumentsContract.Document.COLUMN_SIZE,
-                DocumentsContract.Document.COLUMN_LAST_MODIFIED
-            )
-            contentResolver.query(children, columns, null, null, null)?.use { cursor ->
-                while (cursor.moveToNext() && count < 200) {
-                    val item = JSONObject()
-                    item.put("documentId", cursor.getString(0) ?: "")
-                    item.put("name", cursor.getString(1) ?: "")
-                    item.put("mimeType", cursor.getString(2) ?: "")
-                    item.put("size", if (cursor.isNull(3)) JSONObject.NULL else cursor.getLong(3))
-                    item.put("lastModified", if (cursor.isNull(4)) JSONObject.NULL else cursor.getLong(4))
-                    rows.put(item)
-                    count++
+        Thread {
+            try {
+                val rows = JSONArray()
+                var count = 0
+                val treeId = DocumentsContract.getTreeDocumentId(uri)
+                val children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, treeId)
+                val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                contentResolver.query(children, columns, null, null, null)?.use { cursor ->
+                    while (cursor.moveToNext() && count < 200) {
+                        val item = JSONObject()
+                        item.put("documentId", cursor.getString(0) ?: "")
+                        item.put("name", cursor.getString(1) ?: "")
+                        item.put("mimeType", cursor.getString(2) ?: "")
+                        item.put("size", if (cursor.isNull(3)) JSONObject.NULL else cursor.getLong(3))
+                        item.put("lastModified", if (cursor.isNull(4)) JSONObject.NULL else cursor.getLong(4))
+                        rows.put(item)
+                        count++
+                    }
                 }
+                getSharedPreferences("aster_local_file_index", Context.MODE_PRIVATE).edit()
+                    .putString("tree_uri", uri.toString()).putString("entries", rows.toString())
+                    .putLong("indexed_at", System.currentTimeMillis()).apply()
+                runOnUiThread {
+                    AlertDialog.Builder(this).setTitle("Local folder index")
+                        .setMessage("Indexed " + count + " immediate child item(s). Only names, types, sizes and timestamps were stored. File contents were not read. The index is limited to 200 items.")
+                        .setPositiveButton("Close", null).show()
+                }
+            } catch (error: Exception) {
+                runOnUiThread { Toast.makeText(this, "Could not index this folder: " + error.javaClass.simpleName, Toast.LENGTH_LONG).show() }
             }
-            getSharedPreferences("aster_local_file_index", Context.MODE_PRIVATE).edit()
-                .putString("tree_uri", uri.toString())
-                .putString("entries", rows.toString())
-                .putLong("indexed_at", System.currentTimeMillis())
-                .apply()
-            AlertDialog.Builder(this).setTitle("Local folder index")
-                .setMessage("Indexed $count immediate child item(s). Only names, types, sizes and timestamps were stored. File contents were not read. The index is limited to 200 items.")
-                .setPositiveButton("Close", null).show()
-        } catch (error: Exception) {
-            Toast.makeText(this, "Could not index this folder: ${error.message}", Toast.LENGTH_LONG).show()
+        }.start()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun sharedUris(intent: Intent): List<Uri> {
+        if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            return if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.toList().orEmpty()
+            else intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.toList().orEmpty()
         }
+        val single = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            else intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        return listOfNotNull(single)
     }
 
     private fun handleIncomingShare(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND) return
+        if (intent?.action !in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)) return
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
-        val uri = try { intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) } catch (_: Exception) { null }
+        val allUris = sharedUris(intent)
+        val uris = allUris.distinct().take(10)
         val details = buildString {
             if (text.isNotBlank()) append(text.take(3000))
-            if (uri != null) {
+            uris.forEachIndexed { index, uri ->
                 if (isNotEmpty()) append("\n\n")
-                append(describeUri(uri))
+                append("Shared file ").append(index + 1).append("\n").append(describeUri(uri))
             }
             if (isEmpty()) append("The shared item did not contain readable text or a file reference.")
+            if (allUris.size > 10) append("\n\nOnly the first 10 shared files are shown.")
         }
-        AlertDialog.Builder(this).setTitle("Shared with Aster Companion")
-            .setMessage(details)
+        AlertDialog.Builder(this).setTitle("Shared with Aster Companion").setMessage(details)
             .setNeutralButton("Copy shared text") { _, _ ->
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("Shared with Aster", text))
-                Toast.makeText(this, "Shared text copied.", Toast.LENGTH_SHORT).show()
-            }
-            .setPositiveButton("Close", null).show()
+                if (text.isNotBlank()) {
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Shared with Aster", text))
+                    Toast.makeText(this, "Shared text copied.", Toast.LENGTH_SHORT).show()
+                } else Toast.makeText(this, "The share did not contain text.", Toast.LENGTH_SHORT).show()
+            }.setPositiveButton("Close", null).show()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -452,16 +510,35 @@ class MainActivity : Activity() {
     @Deprecated("Android document picker callback")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != Activity.RESULT_OK) return
-        val uri = data?.data ?: return
-        try {
-            val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            if (flags != 0) contentResolver.takePersistableUriPermission(uri, flags)
-        } catch (_: Exception) {}
+        if (resultCode != Activity.RESULT_OK || data == null) return
         when (requestCode) {
-            filePickerRequest -> AlertDialog.Builder(this).setTitle("Selected file metadata")
-                .setMessage(describeUri(uri)).setPositiveButton("Close", null).show()
-            folderPickerRequest -> saveFolderIndex(uri)
+            filePickerRequest -> {
+                val selected = ArrayList<Uri>()
+                data.data?.let(selected::add)
+                data.clipData?.let { clip -> for (index in 0 until clip.itemCount) clip.getItemAt(index).uri?.let(selected::add) }
+                val uris = selected.distinct().take(20)
+                if (uris.isEmpty()) { Toast.makeText(this, "No file was selected.", Toast.LENGTH_SHORT).show(); return }
+                try {
+                    val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    if (flags != 0) uris.forEach { contentResolver.takePersistableUriPermission(it, flags) }
+                } catch (_: Exception) {}
+                Thread {
+                    val details = uris.mapIndexed { index, uri -> "File " + (index + 1) + "\n" + describeUri(uri) }.joinToString("\n\n")
+                    runOnUiThread {
+                        AlertDialog.Builder(this).setTitle("Selected file metadata")
+                            .setMessage(details + if (selected.size > 20) "\n\nOnly the first 20 selected files are shown." else "")
+                            .setPositiveButton("Close", null).show()
+                    }
+                }.start()
+            }
+            folderPickerRequest -> {
+                val uri = data.data ?: return
+                try {
+                    val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    if (flags != 0) contentResolver.takePersistableUriPermission(uri, flags)
+                } catch (_: Exception) {}
+                saveFolderIndex(uri)
+            }
         }
     }
 
@@ -642,12 +719,17 @@ class MainActivity : Activity() {
         val bytes = ByteArray(32)
         java.security.SecureRandom().nextBytes(bytes)
         val token = bytes.joinToString("") { "%02x".format(it) }
-        getSharedPreferences("aster_notification_bridge", MODE_PRIVATE).edit()
-            .putString("token", token)
-            .apply()
+        try {
+            AsterSecretStore.put(this, "notification_token", token)
+            getSharedPreferences("aster_notification_bridge", MODE_PRIVATE).edit().remove("token").apply()
+        } catch (_: Exception) {
+            status.text = "Could not securely store the notification credential."
+            Toast.makeText(this, "Android Keystore could not store the notification token.", Toast.LENGTH_LONG).show()
+            return
+        }
         val requestId = TermuxBridge.configureNativeAlerts(this, token)
         if (requestId == null) {
-            getSharedPreferences("aster_notification_bridge", MODE_PRIVATE).edit().remove("token").apply()
+            AsterSecretStore.remove(this, "notification_token")
             status.text = "Could not connect native notifications."
             Toast.makeText(this, "Termux rejected notification setup. Check its RUN_COMMAND permission.", Toast.LENGTH_LONG).show()
             return

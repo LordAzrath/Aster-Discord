@@ -39,7 +39,7 @@ object TermuxBridge {
         false
     }
 
-    fun run(context: Context, operation: String): Int? {
+    fun run(context: Context, operation: String, source: String = "companion"): Int? {
         if (operation !in operations) return null
         val command = when (operation) {
             "start", "stop", "restart", "status", "logs" ->
@@ -58,7 +58,7 @@ object TermuxBridge {
             else -> return null
         }
         val wrapped = "cd \"\$HOME/Aster\" || { echo 'Aster folder not found at ~/Aster'; exit 20; }; $command"
-        return runShellCommand(context, wrapped, "Aster $operation", "Runs the Aster $operation task in Termux.", operation)
+        return runShellCommand(context, wrapped, "Aster $operation", "Runs the Aster $operation task in Termux.", operation, source)
     }
 
     fun configureNativeAlerts(context: Context, token: String): Int? {
@@ -78,7 +78,8 @@ object TermuxBridge {
         command: String,
         label: String = "Aster Companion terminal",
         description: String = "Runs a command explicitly entered by the device owner in Aster Companion.",
-        operation: String? = null
+        operation: String? = null,
+        source: String = "companion"
     ): Int? {
         if (!hasPermission(context) || command.isBlank() || command.length > 4000) return null
         if (!isInstalled(context)) return null
@@ -95,6 +96,7 @@ object TermuxBridge {
         val resultIntent = Intent(context, AsterCommandResultReceiver::class.java)
             .putExtra("command_id", requestId)
             .putExtra("operation", operation)
+            .putExtra("source", source)
         val flags = PendingIntent.FLAG_ONE_SHOT or
             if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
         val resultPending = try {

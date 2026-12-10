@@ -49,6 +49,7 @@ class CompanionUi(
     private val tabNames = listOf("Home", "Chat", "Activity", "Tools", "Devices", "Settings")
     private val tabMarks = listOf("⌂", "✦", "◷", "⌘", "▣", "⚙")
     private var selectedTab = 0
+    private var pendingToolSearch = ""
     private var densityScale = 1f
 
     private fun dp(value: Int): Int = (value * activity.resources.displayMetrics.density * densityScale).toInt()
@@ -194,12 +195,29 @@ class CompanionUi(
         val card = card(parent, "Aster Status", "Live state is verified only when a check completes.")
         val termuxInstalled = activity.packageManager.getLaunchIntentForPackage("com.termux") != null
         val termuxPermission = TermuxBridge.hasPermission(activity)
-        addStatusRow(card, "Discord bot", "Not verified", muted)
-        addStatusRow(card, "Companion API", "Not verified", muted)
+        val controls = activity.getSharedPreferences("aster_controls", Context.MODE_PRIVATE)
+        val verifiedState = controls.getString("verified_state", "unknown")
+        val verifiedAt = controls.getLong("verified_at", 0L)
+        val fresh = verifiedAt > 0L && System.currentTimeMillis() - verifiedAt < 90000L
+        val processLabel = when { !fresh -> "Unknown / stale"; verifiedState == "running" -> "Running"; verifiedState == "stopped" -> "Stopped"; else -> "Unknown" }
+        val processColor = if (fresh && verifiedState == "running") success else if (fresh && verifiedState == "stopped") warning else muted
+        addStatusRow(card, "Aster process", processLabel, processColor)
+        addStatusRow(card, "Discord gateway", "Not verified by process check", muted)
+        val apiCredential = AsterSecretStore.get(activity, "companion_api_token").orEmpty().matches(Regex("[a-f0-9]{64}"))
+        addStatusRow(card, "Companion API credential", if (apiCredential) "Saved securely" else "Not configured", if (apiCredential) success else muted)
         addStatusRow(card, "Termux", if (termuxInstalled) "Installed" else "Not detected", if (termuxInstalled) success else warning)
         addStatusRow(card, "Termux command permission", if (termuxPermission) "Granted" else "Not granted", if (termuxPermission) success else warning)
-        addStatusRow(card, "Notifications", notificationPermissionLabel(), if (notificationPermissionGranted()) success else warning)
-        statusView.text = "Aster status has not been verified. Use Refresh status to query Termux."
+        val polling = activity.getSharedPreferences("aster_companion_polling", Context.MODE_PRIVATE)
+        addStatusRow(card, "Alert polling", if (polling.getBoolean("active", false)) "Running" else "Stopped", if (polling.getBoolean("active", false)) success else muted)
+        if (fresh) addStatusRow(card, "Last process check", java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(verifiedAt)), muted)
+        statusView.apply {
+            text = when { !fresh -> "Aster process state is unknown or stale. Refresh to verify."; verifiedState == "running" -> "Aster process is running. Discord gateway connectivity is a separate check."; verifiedState == "stopped" -> "Aster process is stopped."; else -> "Aster process state could not be verified." }
+            textSize = 11f
+            setTextColor(this@CompanionUi.text)
+            setPadding(dp(10), dp(9), dp(10), dp(9))
+            background = rounded(Color.rgb(20, 34, 47), Color.rgb(52, 72, 88), 10)
+        }
+        card.addView(statusView, matchWrap(dp(42)))
         card.addView(actionButton("Refresh status", true) { runOperation("status", false) }, matchWrap(dp(46)).apply { topMargin = dp(10) })
         parent.addView(card, matchWrap())
     }
@@ -269,6 +287,10 @@ class CompanionUi(
         val card = card(parent, "Notifications", "Permission and delivery are separate checks.")
         addStatusRow(card, "Android display permission", notificationPermissionLabel(), if (notificationPermissionGranted()) success else warning)
         addStatusRow(card, "Notification listener", if (notificationListenerEnabled()) "Enabled" else "Optional · disabled", if (notificationListenerEnabled()) success else muted)
+        val polling = activity.getSharedPreferences("aster_companion_polling", Context.MODE_PRIVATE)
+        addStatusRow(card, "Alert polling service", if (polling.getBoolean("active", false)) "Running" else "Stopped", if (polling.getBoolean("active", false)) success else muted)
+        val lastPoll = polling.getLong("last_success_at", 0L)
+        addStatusRow(card, "Last verified poll", if (lastPoll > 0L) java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(lastPoll)) else "Not yet verified", muted)
         card.addView(actionButton("Notification settings", false) { actions["notificationAccess"]?.invoke() }, matchWrap(dp(44)))
         parent.addView(card, matchWrap())
     }
@@ -302,6 +324,7 @@ class CompanionUi(
     }
 
     private fun chatPage(): View {
+        val page = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), 0, dp(16), dp(8)) }
         val (scroll, content) = scrollPage()
         val intro = card(content, "Aster Chat", "A dedicated conversation interface.")
         val emblem = label("✦", 36f, accent, true).apply { gravity = Gravity.CENTER }
@@ -317,15 +340,16 @@ class CompanionUi(
         val history = card(content, "Conversation History", "Saved conversations will appear here when chat storage is introduced.")
         history.addView(label("No conversations yet.", 12f, muted, false))
         content.addView(history, matchWrap())
+        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val composer = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(12), dp(9), dp(12), dp(9))
             background = rounded(surface, Color.rgb(55, 77, 92), 18)
         }
         val input = EditText(activity).apply {
             hint = "Chat will be available after AI setup"
             setHintTextColor(muted)
-            setTextColor(text)
+            setTextColor(this@CompanionUi.text)
             textSize = 14f
             isEnabled = false
             isFocusable = false
@@ -342,8 +366,8 @@ class CompanionUi(
                 .setPositiveButton("Understood", null).show()
         })
         composer.addView(composerRow)
-        content.addView(composer, matchWrap().apply { topMargin = dp(12) })
-        return scroll
+        page.addView(composer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(4) })
+        return page
     }
 
     private fun activityPage(): View {
@@ -359,7 +383,7 @@ class CompanionUi(
         val search = EditText(activity).apply {
             hint = "Search activity"
             setHintTextColor(muted)
-            setTextColor(text)
+            setTextColor(this@CompanionUi.text)
             textSize = 14f
             singleLine = true
             background = rounded(surface, Color.rgb(55, 77, 92), 12)
@@ -398,6 +422,7 @@ class CompanionUi(
         }
         render("")
         search.addTextChangedListener(SimpleTextWatcher { render(it) })
+        content.addView(actionButton("Open notification inbox", false) { actions["inbox"]?.invoke() }, matchWrap(dp(44)))
         content.addView(actionButton("Refresh history", false) { showTab(2) }, matchWrap(dp(44)))
         return scroll
     }
@@ -407,7 +432,7 @@ class CompanionUi(
         val search = EditText(activity).apply {
             hint = "Find a command or tool"
             setHintTextColor(muted)
-            setTextColor(text)
+            setTextColor(this@CompanionUi.text)
             textSize = 14f
             singleLine = true
             background = rounded(surface, Color.rgb(55, 77, 92), 12)
@@ -419,9 +444,23 @@ class CompanionUi(
         val entries = listOf(
             "Commands" to listOf(Triple("Run Aster", "start", "Start the bot service"), Triple("Stop Aster", "stop", "Stop the bot service"), Triple("Restart Aster", "restart", "Restart the bot service"), Triple("Status", "status", "Check actual service state"), Triple("Update project", "update", "Pull updates and install dependencies"), Triple("Update Companion", "app-update", "Build and install the Android app"), Triple("Health check", "health", "Run health diagnostics"), Triple("Diagnose", "doctor", "Inspect common setup issues"), Triple("Logs", "logs", "View recent service logs"), Triple("Maintenance", "maintenance", "Run safe maintenance")),
             "Discord and approvals" to listOf(Triple("Pending actions", "pending", "Review owner approval requests"), Triple("Local dashboard", "dashboard", "Open Discord dashboard")),
-            "Terminal and files" to listOf(Triple("Terminal", "terminal", "Run an owner-entered command"), Triple("Choose file", "files", "Inspect selected file metadata"), Triple("Index folder", "index", "Index immediate folder metadata"), Triple("Clipboard", "clipboard", "View clipboard while foregrounded")),
+            "Memory and tasks" to listOf(Triple("Memory workspace", "memory", "Open the existing Memory workspace"), Triple("Task workspace", "tasks", "Open Aster task management")),
+            "Shortcuts and setup" to listOf(Triple("Install shortcuts", "shortcuts", "Refresh Termux and widget shortcuts"), Triple("Companion setup", "setup", "Reconnect Termux integration")),
+            "Terminal and files" to listOf(Triple("Terminal", "terminal", "Run an owner-entered command"), Triple("Choose files", "files", "Inspect selected file metadata"), Triple("Index folder", "index", "Index immediate folder metadata"), Triple("Clipboard", "clipboard", "View clipboard while foregrounded")),
             "Notifications" to listOf(Triple("Notification inbox", "inbox", "Review available notifications"), Triple("Connect alerts", "connect-alerts", "Start notification polling"), Triple("Test alerts", "test-alerts", "Test notification delivery"), Triple("Stop alerts", "stop-alerts", "Stop notification polling"))
         )
+        val allTools = entries.flatMap { it.second }
+        val favourites = card(content, "Favourites", "Your locally pinned Companion tools.")
+        val favouriteIds = prefs.getStringSet("favourite_tools", emptySet()) ?: emptySet()
+        val favouriteItems = allTools.filter { favouriteIds.contains(it.second) }
+        if (favouriteItems.isEmpty()) {
+            favourites.addView(label("No favourites yet. Use the star beside a tool to pin it here.", 11f, muted, false))
+        } else {
+            favouriteItems.forEach { item ->
+                favourites.addView(actionButton(item.first, false) { runTool(item.second) }, matchWrap(dp(42)))
+            }
+        }
+        content.addView(favourites,  matchWrap())
         fun render(query: String) {
             tools.removeAllViews()
             entries.forEach { group ->
@@ -437,7 +476,15 @@ class CompanionUi(
                             isFocusable = true
                             setOnClickListener { runTool(item.second) }
                         }
-                        row.addView(label(item.first, 13f, text, true))
+                        val titleRow = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
+                        titleRow.addView(label(item.first, 13f, text, true), LinearLayout.LayoutParams(0, -2, 1f))
+                        val pinned = (prefs.getStringSet("favourite_tools", emptySet()) ?: emptySet()).contains(item.second)
+                        titleRow.addView(label(if (pinned) "★" else "☆", 18f, accent, true).apply {
+                            contentDescription = if (pinned) "Remove favourite" else "Add favourite"
+                            isClickable = true
+                            setOnClickListener { toggleFavouriteTool(item.second) }
+                        })
+                        row.addView(titleRow)
                         row.addView(label(item.third, 11f, muted, false))
                         tools.addView(row, matchWrap().apply { bottomMargin = dp(7) })
                     }
@@ -459,7 +506,9 @@ class CompanionUi(
             "update" -> actions["confirmUpdate"]?.invoke()
             "app-update" -> actions["confirmAppUpdate"]?.invoke()
             "pending" -> actions["pendingActions"]?.invoke()
-            "dashboard" -> actions["browser"]?.invoke()
+            "dashboard", "memory", "tasks" -> actions["browser"]?.invoke()
+            "shortcuts" -> runOperation("shortcuts", true)
+            "setup" -> runOperation("setup", true)
             "terminal" -> actions["terminal"]?.invoke()
             "files" -> actions["files"]?.invoke()
             "index" -> actions["indexFolder"]?.invoke()
@@ -470,6 +519,14 @@ class CompanionUi(
             "stop-alerts" -> actions["stopAlerts"]?.invoke()
             else -> runOperation(id, true)
         }
+    }
+
+    private fun toggleFavouriteTool(id: String) {
+        val favourites = (prefs.getStringSet("favourite_tools", emptySet()) ?: emptySet()).toMutableSet()
+        if (!favourites.add(id)) favourites.remove(id)
+        prefs.edit().putStringSet("favourite_tools", favourites).apply()
+        showTab(3)
+        Toast.makeText(activity, if (favourites.contains(id)) "Tool added to favourites." else "Tool removed from favourites.", Toast.LENGTH_SHORT).show()
     }
 
     private fun devicesPage(): View {
@@ -494,6 +551,8 @@ class CompanionUi(
         val termux = card(content, "Termux Integration", "The package and command permission are checked independently.")
         val installed = activity.packageManager.getLaunchIntentForPackage("com.termux") != null
         addStatusRow(termux, "Termux", if (installed) "Installed" else "Not detected", if (installed) success else warning)
+        val termuxVersion = try { activity.packageManager.getPackageInfo("com.termux", 0).versionName ?: "Version unavailable" } catch (_: Exception) { "Not detected" }
+        addStatusRow(termux, "Termux version", termuxVersion, muted)
         addStatusRow(termux, "RUN_COMMAND", if (TermuxBridge.hasPermission(activity)) "Granted" else "Not granted", if (TermuxBridge.hasPermission(activity)) success else warning)
         addStatusRow(termux, "Termux:API", if (activity.packageManager.getLaunchIntentForPackage("com.termux.api") != null) "Installed" else "Optional / not detected", muted)
         addStatusRow(termux, "Termux:Boot", if (activity.packageManager.getLaunchIntentForPackage("com.termux.boot") != null) "Installed" else "Optional / not detected", muted)
@@ -510,7 +569,10 @@ class CompanionUi(
         content.addView(notifications, matchWrap())
         val androidTools = card(content, "Android Integrations", "Optional capabilities are never treated as mandatory.")
         addStatusRow(androidTools, "Shizuku", if (activity.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api") != null) "Installed" else "Not detected", muted)
+        val termuxGuiInstalled = try { activity.packageManager.getPackageInfo("com.termux.gui", 0); true } catch (_: Exception) { false }
+        addStatusRow(androidTools, "Termux:GUI", if (termuxGuiInstalled) "Installed · optional" else "Not detected · optional", muted)
         addStatusRow(androidTools, "Overlay permission", if (Settings.canDrawOverlays(activity)) "Granted" else "Not granted", if (Settings.canDrawOverlays(activity)) success else warning)
+        androidTools.addView(label("Termux:GUI is optional. Native Android and Termux controls remain available when it is absent.", 11f, muted, false))
         androidTools.addView(actionButton("Device and permission details", false) { actions["device"]?.invoke() }, matchWrap(dp(44)))
         androidTools.addView(actionButton("Open overlay settings", false) {
             activity.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + activity.packageName)))
@@ -606,7 +668,7 @@ class CompanionUi(
         val checks = names.map { (key, title) ->
             CheckBox(activity).apply {
                 text = title
-                setTextColor(text)
+                setTextColor(this@CompanionUi.text)
                 textSize = 14f
                 isChecked = selected.contains(key) || key == "status"
                 isEnabled = key != "status"
@@ -637,6 +699,23 @@ class CompanionUi(
         prefs.getStringSet("home_cards", setOf("status", "quick", "activity", "notifications", "termux"))?.toSet()
             ?: setOf("status", "quick", "activity", "notifications", "termux")
 
+    private fun showCardSizeEditor() {
+        val cards = arrayOf("Aster Status", "Quick Actions", "Recent Activity", "Notifications", "Termux", "Tasks", "Updates")
+        AlertDialog.Builder(activity).setTitle("Choose a card")
+            .setItems(cards) { _, index ->
+                val key = "home_card_size_" + cards[index].lowercase().replace(Regex("[^a-z0-9]+"), "_")
+                val sizes = arrayOf("Compact", "Comfortable", "Expanded")
+                val current = sizes.indexOf(prefs.getString(key, "Comfortable")).coerceAtLeast(0)
+                AlertDialog.Builder(activity).setTitle(cards[index] + " size")
+                    .setSingleChoiceItems(sizes, current) { dialog, which ->
+                        prefs.edit().putString(key, sizes[which]).apply()
+                        dialog.dismiss()
+                        showTab(0)
+                        Toast.makeText(activity, cards[index] + " size saved.", Toast.LENGTH_SHORT).show()
+                    }.setNegativeButton("Cancel", null).show()
+            }.setNegativeButton("Close", null).show()
+    }
+
     private fun confirmResetLayout() {
         AlertDialog.Builder(activity).setTitle("Restore default layout?")
             .setMessage("This resets Home cards, quick actions, display density and the default opening tab. It does not delete Aster data, credentials or history.")
@@ -663,7 +742,7 @@ class CompanionUi(
         val input = EditText(activity).apply {
             hint = "Search commands and activity"
             setHintTextColor(muted)
-            setTextColor(text)
+            setTextColor(this@CompanionUi.text)
         }
         AlertDialog.Builder(activity).setTitle("Search Aster")
             .setView(input)
@@ -671,8 +750,8 @@ class CompanionUi(
             .setPositiveButton("Search") { _, _ ->
                 val query = input.text.toString().trim()
                 if (query.isNotEmpty()) {
+                    pendingToolSearch = query
                     showTab(3)
-                    Toast.makeText(activity, "Search for: " + query, Toast.LENGTH_SHORT).show()
                 }
             }.show()
     }
@@ -700,9 +779,12 @@ class CompanionUi(
     }
 
     private fun card(parent: LinearLayout, title: String, subtitle: String? = null): LinearLayout {
+        val sizeKey = "home_card_size_" + title.lowercase().replace(Regex("[^a-z0-9]+"), "_")
+        val cardSize = prefs.getString(sizeKey, "Comfortable")
+        val verticalPadding = when (cardSize) { "Compact" -> 8; "Expanded" -> 19; else -> 13 }
         val panel = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(13), dp(14), dp(13))
+            setPadding(dp(14), dp(verticalPadding), dp(14), dp(verticalPadding))
             background = rounded(surface, Color.rgb(48, 69, 84), 17)
         }
         panel.addView(label(title, 15f, text, true))
