@@ -11,9 +11,18 @@ class AsterQuickTileService : TileService() {
         super.onStartListening()
         qsTile?.apply {
             label = "Aster"
-            val last = getSharedPreferences("aster_controls", MODE_PRIVATE).getString("last_operation", "stop")
-            subtitle = if (!TermuxBridge.hasPermission(this@AsterQuickTileService)) "Permission needed" else if (last == "start" || last == "restart") "Tap to stop" else "Tap to start"
-            state = if (last == "start" || last == "restart") Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            val controls = getSharedPreferences("aster_controls", MODE_PRIVATE)
+            val verified = controls.getString("verified_state", "unknown")
+            val checkedAt = controls.getLong("verified_at", 0L)
+            val fresh = checkedAt > 0L && System.currentTimeMillis() - checkedAt < 90000L
+            subtitle = when {
+                !TermuxBridge.hasPermission(this@AsterQuickTileService) -> "Permission needed"
+                !fresh -> "State unknown · open Companion"
+                verified == "running" -> "Running · tap to stop"
+                verified == "stopped" -> "Stopped · tap to start"
+                else -> "State unknown · open Companion"
+            }
+            state = if (!fresh || verified == "unknown") Tile.STATE_UNAVAILABLE else if (verified == "running") Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             updateTile()
         }
     }
@@ -25,14 +34,23 @@ class AsterQuickTileService : TileService() {
             TermuxBridge.openCompanionForPermission(this)
             return
         }
-        val last = getSharedPreferences("aster_controls", MODE_PRIVATE).getString("last_operation", "stop")
-        val operation = if (last == "start" || last == "restart") "stop" else "start"
+        val controls = getSharedPreferences("aster_controls", MODE_PRIVATE)
+        val verified = controls.getString("verified_state", "unknown")
+        val checkedAt = controls.getLong("verified_at", 0L)
+        val fresh = checkedAt > 0L && System.currentTimeMillis() - checkedAt < 90000L
+        if (!fresh || verified == "unknown") {
+            val check = TermuxBridge.run(this, "status")
+            Toast.makeText(this, if (check != null) "Checking Aster status. Try the tile again shortly." else "Could not check Aster status. Open Companion.", Toast.LENGTH_LONG).show()
+            qsTile?.apply { subtitle = "Checking status"; state = Tile.STATE_UNAVAILABLE; updateTile() }
+            return
+        }
+        val operation = if (verified == "running") "stop" else "start"
         val requestId = TermuxBridge.run(this, operation)
-        Toast.makeText(this, if (requestId != null) "Aster $operation sent to Termux. Waiting for result." else "Could not contact Termux. Check its setup.", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, if (requestId != null) "Aster $operation sent. Status will be verified after completion." else "Could not contact Termux. Check its setup.", Toast.LENGTH_LONG).show()
         qsTile?.apply {
             label = "Aster"
-            subtitle = if (requestId != null) "Command sent" else "Check setup"
-            state = if (requestId != null) Tile.STATE_ACTIVE else Tile.STATE_UNAVAILABLE
+            subtitle = if (requestId != null) "Command sent · verifying" else "Check setup"
+            state = Tile.STATE_UNAVAILABLE
             updateTile()
         }
     }

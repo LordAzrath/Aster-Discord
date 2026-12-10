@@ -25,7 +25,19 @@ class AsterWidgetProvider : AppWidgetProvider() {
         views.setOnClickPendingIntent(R.id.widget_stop, pending(context, ACTION_STOP, 2))
         views.setOnClickPendingIntent(R.id.widget_dashboard, pending(context, ACTION_DASHBOARD, 3))
         views.setOnClickPendingIntent(R.id.widget_brand, pending(context, ACTION_OPEN, 4))
-        views.setTextViewText(R.id.widget_status, if (TermuxBridge.hasPermission(context)) "Termux bridge ready" else "Setup needed · tap Aster")
+        val controls = context.getSharedPreferences("aster_controls", Context.MODE_PRIVATE)
+        val state = controls.getString("verified_state", "unknown")
+        val checkedAt = controls.getLong("verified_at", 0L)
+        val fresh = checkedAt > 0L && System.currentTimeMillis() - checkedAt < 90000L
+        val status = when {
+            !TermuxBridge.isInstalled(context) -> "Termux not detected · tap Aster"
+            !TermuxBridge.hasPermission(context) -> "Setup needed · tap Aster"
+            !fresh -> "Aster state unknown · open Companion"
+            state == "running" -> "Aster running · verified"
+            state == "stopped" -> "Aster stopped · verified"
+            else -> "Aster state unknown · check in Companion"
+        }
+        views.setTextViewText(R.id.widget_status, status)
         return views
     }
 
@@ -35,6 +47,30 @@ class AsterWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        fun refresh(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val component = ComponentName(context, AsterWidgetProvider::class.java)
+            val ids = manager.getAppWidgetIds(component)
+            if (ids.isNotEmpty()) ids.forEach { manager.updateAppWidget(it, RemoteViews(context.packageName, R.layout.aster_widget).apply {
+                setOnClickPendingIntent(R.id.widget_start, pending(context, ACTION_START, 1))
+                setOnClickPendingIntent(R.id.widget_stop, pending(context, ACTION_STOP, 2))
+                setOnClickPendingIntent(R.id.widget_dashboard, pending(context, ACTION_DASHBOARD, 3))
+                setOnClickPendingIntent(R.id.widget_brand, pending(context, ACTION_OPEN, 4))
+                val controls = context.getSharedPreferences("aster_controls", Context.MODE_PRIVATE)
+                val state = controls.getString("verified_state", "unknown")
+                val checkedAt = controls.getLong("verified_at", 0L)
+                val fresh = checkedAt > 0L && System.currentTimeMillis() - checkedAt < 90000L
+                setTextViewText(R.id.widget_status, when {
+                    !TermuxBridge.isInstalled(context) -> "Termux not detected · tap Aster"
+                    !TermuxBridge.hasPermission(context) -> "Setup needed · tap Aster"
+                    !fresh -> "Aster state unknown · open Companion"
+                    state == "running" -> "Aster running · verified"
+                    state == "stopped" -> "Aster stopped · verified"
+                    else -> "Aster state unknown · check in Companion"
+                })
+            }) }
+        }
+
         const val ACTION_START = "com.aster.floating.widget.START"
         const val ACTION_STOP = "com.aster.floating.widget.STOP"
         const val ACTION_DASHBOARD = "com.aster.floating.widget.DASHBOARD"

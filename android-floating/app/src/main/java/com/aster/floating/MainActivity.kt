@@ -640,12 +640,17 @@ class MainActivity : Activity() {
         val bytes = ByteArray(32)
         java.security.SecureRandom().nextBytes(bytes)
         val token = bytes.joinToString("") { "%02x".format(it) }
-        getSharedPreferences("aster_notification_bridge", MODE_PRIVATE).edit()
-            .putString("token", token)
-            .apply()
+        try {
+            AsterSecretStore.put(this, "notification_token", token)
+            getSharedPreferences("aster_notification_bridge", MODE_PRIVATE).edit().remove("token").apply()
+        } catch (_: Exception) {
+            status.text = "Could not securely store the notification credential."
+            Toast.makeText(this, "Android Keystore could not store the notification token.", Toast.LENGTH_LONG).show()
+            return
+        }
         val requestId = TermuxBridge.configureNativeAlerts(this, token)
         if (requestId == null) {
-            getSharedPreferences("aster_notification_bridge", MODE_PRIVATE).edit().remove("token").apply()
+            AsterSecretStore.remove(this, "notification_token")
             status.text = "Could not connect native notifications."
             Toast.makeText(this, "Termux rejected notification setup. Check its RUN_COMMAND permission.", Toast.LENGTH_LONG).show()
             return

@@ -24,6 +24,11 @@ class CompanionNotificationPollingService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannels()
+        getSharedPreferences("aster_companion_polling", MODE_PRIVATE).edit()
+            .putBoolean("active", true)
+            .putLong("started_at", System.currentTimeMillis())
+            .remove("last_error")
+            .apply()
         startAsForegroundService()
     }
 
@@ -88,24 +93,50 @@ class CompanionNotificationPollingService : Service() {
         var delayMs = POLL_INTERVAL_MS
         while (running.get()) {
             try {
-                val token = getSharedPreferences("aster_notification_bridge", MODE_PRIVATE)
-                    .getString("token", "").orEmpty()
+                val legacyPrefs = getSharedPreferences("aster_notification_bridge", MODE_PRIVATE)
+                var token = AsterSecretStore.get(this, "notification_token").orEmpty()
+                if (!token.matches(Regex("[a-f0-9]{64}"))) {
+                    val legacy = legacyPrefs.getString("token", "").orEmpty()
+                    if (legacy.matches(Regex("[a-f0-9]{64}"))) {
+                        try {
+                            AsterSecretStore.put(this, "notification_token", legacy)
+                            legacyPrefs.edit().remove("token").apply()
+                            token = legacy
+                        } catch (_: Exception) {
+                            getSharedPreferences("aster_companion_polling", MODE_PRIVATE).edit()
+                                .putString("last_error", "Could not migrate notification credential to Android Keystore.")
+                                .apply()
+                        }
+                    }
+                }
                 if (!token.matches(Regex("[a-f0-9]{64}"))) {
                     delayMs = 10000L
                 } else {
                     val result = request("GET", "/api/companion/events", token)
                     if (result.first == 200) {
+                        getSharedPreferences("aster_companion_polling", MODE_PRIVATE).edit()
+                            .putLong("last_success_at", System.currentTimeMillis())
+                            .remove("last_error")
+                            .apply()
                         val payload = JSONObject(result.second)
                         val events = payload.optJSONArray("events") ?: JSONArray()
                         val delivered = deliverEvents(events, token)
                         delayMs = if (delivered) POLL_INTERVAL_MS else (delayMs * 2).coerceAtMost(MAX_BACKOFF_MS)
                     } else {
                         Log.w(TAG, "Aster polling endpoint returned HTTP ${result.first}.")
+                        getSharedPreferences("aster_companion_polling", MODE_PRIVATE).edit()
+                            .putString("last_error", "HTTP " + result.first)
+                            .putLong("last_error_at", System.currentTimeMillis())
+                            .apply()
                         delayMs = (delayMs * 2).coerceAtMost(MAX_BACKOFF_MS)
                     }
                 }
             } catch (error: Exception) {
                 Log.w(TAG, "Aster local polling attempt failed: ${error.javaClass.simpleName}")
+                getSharedPreferences("aster_companion_polling", MODE_PRIVATE).edit()
+                    .putString("last_error", error.javaClass.simpleName)
+                    .putLong("last_error_at", System.currentTimeMillis())
+                    .apply()
                 delayMs = (delayMs * 2).coerceAtMost(MAX_BACKOFF_MS)
             }
             try { Thread.sleep(delayMs) }
@@ -188,6 +219,10 @@ class CompanionNotificationPollingService : Service() {
 
     override fun onDestroy() {
         running.set(false)
+        getSharedPreferences("aster_companion_polling", MODE_PRIVATE).edit()
+            .putBoolean("active", false)
+            .putLong("stopped_at", System.currentTimeMillis())
+            .apply()
         worker?.interrupt()
         worker = null
         stopForeground(STOP_FOREGROUND_REMOVE)

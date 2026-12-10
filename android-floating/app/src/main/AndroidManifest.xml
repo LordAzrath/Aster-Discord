@@ -12,6 +12,7 @@
         <package android:name="com.discord" />
         <package android:name="com.termux.api" />
         <package android:name="com.termux.boot" />
+        <package android:name="com.termux.gui" />
         <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
