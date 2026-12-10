@@ -110,7 +110,7 @@ If Aster is offline, the Companion service retries and resumes polling when the 
 - Existing reaction chips and quick 👍 / ❤️ actions add reactions to the selected message.
 - Rich message composer supports message text, custom/Unicode emoji markup, embed title/description, HTTPS image/GIF URLs, media-only posts and up to three validated server sticker IDs.
 - Aster cannot click buttons or select menus belonging to another message's embedded components. Discord's bot interaction model does not allow a bot to impersonate a human click on another bot's component. It can inspect component metadata and open ordinary HTTPS links.
-- The current notification code sends alerts directly to the Companion listener on localhost port 8789. It does not call Termux:API. If Termux:API notifications persist, update the bot and fully restart its Node process, then reconnect Companion → Connect alerts. Test the Companion notification identity separately with Send alert.
+- Historical 0.9.6 implementation note: alerts were sent directly to the Companion listener on localhost port 8789. This path was superseded by the polling queue in 1.0.1 and the current dashboard API polling path on port 8787. Do not use this old 8789 troubleshooting procedure for current alert delivery.
 
 
 ## 0.9.6 final Discord management tools
@@ -157,9 +157,9 @@ These tools require user interaction. Shared text, filenames, file metadata and 
 ## 1.2.12 — native Companion redesign
 
 - Replaces the dashboard-first mobile layout with six native tabs: Home, Chat, Activity, Tools, Devices and Settings.
-- Home provides independently configurable overview cards, quick actions and a persistent display-density preference. The default opening tab is configurable.
+- Home provides configurable overview cards, saved card ordering, per-card sizing, independently selected quick actions, display density and a configurable default opening tab. Aster Status remains visible.
 - Chat is a dedicated chatbot-style conversation surface. It clearly reports that no AI provider is connected; it does not fabricate replies. Provider integration remains scheduled for 1.3.x.
-- Activity records bounded local outcomes from Companion-initiated Termux operations. It is separate from Aster's security audit history.
+- Activity records bounded local outcomes, timestamps, categories and originating surface for Companion-initiated Termux operations. It supports search and outcome/type filters, and is separate from Aster's security audit history.
 - Tools groups command operations, approvals, terminal, files, clipboard and notification utilities with search.
 - Devices groups Android, Termux, notification, widget, shortcut and service diagnostics. Installation and permission states are not presented as proof that a service is running.
 - Settings groups appearance, Home layout, privacy, API credential actions and diagnostics.
