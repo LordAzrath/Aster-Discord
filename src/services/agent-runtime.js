@@ -50,6 +50,29 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
     }
   }
 
+  function listThoughtArchives(options) {
+    if (!thoughtArchive || typeof thoughtArchive.listRuntimeArchives !== 'function') throw new Error('Runtime journal browsing is unavailable.');
+    return thoughtArchive.listRuntimeArchives(options);
+  }
+  function readThoughtArchive(id) {
+    if (!thoughtArchive || typeof thoughtArchive.readRuntimeArchive !== 'function') throw new Error('Runtime journal browsing is unavailable.');
+    return thoughtArchive.readRuntimeArchive(id);
+  }
+  function recordTaskReflection(id, reflection, { actorId = null } = {}) {
+    if (!actorId || !owners.has(String(actorId))) throw new Error('Task reflections require an authenticated configured owner.');
+    const task = getTask(id);
+    if (!task) throw new Error('Task not found.');
+    if (!['completed', 'failed', 'cancelled'].includes(task.status)) throw new Error('Reflections are available only after a task reaches a terminal state.');
+    if (!thoughtArchive || typeof thoughtArchive.recordTaskNote !== 'function') throw new Error('Task reflection archive is unavailable.');
+    const outcome = String(reflection?.outcome || '').trim().slice(0, 800);
+    const learned = String(reflection?.learned || '').trim().slice(0, 800);
+    const improvement = String(reflection?.improvement || '').trim().slice(0, 800);
+    if (!outcome && !learned && !improvement) throw new Error('A reflection needs at least one concise note.');
+    const note = ['Task reflection: ' + task.title, 'Outcome: ' + (outcome || 'Not supplied'), 'Learned: ' + (learned || 'Not supplied'), 'Improvement: ' + (improvement || 'Not supplied')].join('\n');
+    thoughtArchive.recordTaskNote(note, { source: 'owner-task-reflection:' + task.id });
+    return { saved: true, taskId: task.id };
+  }
+
   function createTask(input) {
     if (!taskStore) throw new Error('Durable agent task storage is unavailable.');
     return taskStore.createTask(input);
@@ -142,7 +165,7 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
     };
   }
 
-  return Object.freeze({ getStatus, setEnabled, prepare, respond, createTask, getTask, listTasks, checkpointTask, transitionTask, resumeTask, retryTaskStep, listTaskTemplates, createTaskFromTemplate });
+  return Object.freeze({ getStatus, setEnabled, prepare, respond, createTask, getTask, listTasks, checkpointTask, transitionTask, resumeTask, retryTaskStep, listTaskTemplates, createTaskFromTemplate, listThoughtArchives, readThoughtArchive, recordTaskReflection });
 }
 
 module.exports = { createAgentRuntime };
