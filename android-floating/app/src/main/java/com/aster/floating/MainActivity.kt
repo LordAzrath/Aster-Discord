@@ -345,6 +345,7 @@ class MainActivity : Activity() {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
             }
             startActivityForResult(intent, filePickerRequest)
@@ -382,61 +383,89 @@ class MainActivity : Activity() {
     }
 
     private fun saveFolderIndex(uri: Uri) {
-        val rows = JSONArray()
-        var count = 0
-        try {
-            val treeId = DocumentsContract.getTreeDocumentId(uri)
-            val children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, treeId)
-            val columns = arrayOf(
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                DocumentsContract.Document.COLUMN_MIME_TYPE,
-                DocumentsContract.Document.COLUMN_SIZE,
-                DocumentsContract.Document.COLUMN_LAST_MODIFIED
-            )
-            contentResolver.query(children, columns, null, null, null)?.use { cursor ->
-                while (cursor.moveToNext() && count < 200) {
-                    val item = JSONObject()
-                    item.put("documentId", cursor.getString(0) ?: "")
-                    item.put("name", cursor.getString(1) ?: "")
-                    item.put("mimeType", cursor.getString(2) ?: "")
-                    item.put("size", if (cursor.isNull(3)) JSONObject.NULL else cursor.getLong(3))
-                    item.put("lastModified", if (cursor.isNull(4)) JSONObject.NULL else cursor.getLong(4))
-                    rows.put(item)
-                    count++
+        Thread {
+            try {
+                val rows = JSONArray()
+                var count = 0
+                val treeId = DocumentsContract.getTreeDocumentId(uri)
+                val children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, treeId)
+                val columns = arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                    DocumentsContract.Document.COLUMN_SIZE,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED
+                )
+                contentResolver.query(children, columns, null, null, null)?.use { cursor ->
+                    while (cursor.moveToNext() && count < 200) {
+                        val item = JSONObject()
+                        item.put("documentId", cursor.getString(0) ?: "")
+                        item.put("name", cursor.getString(1) ?: "")
+                        item.put("mimeType", cursor.getString(2) ?: "")
+                        item.put("size", if (cursor.isNull(3)) JSONObject.NULL else cursor.getLong(3))
+                        item.put("lastModified", if (cursor.isNull(4)) JSONObject.NULL else cursor.getLong(4))
+                        rows.put(item)
+                        count++
+                    }
+                }
+                getSharedPreferences("aster_local_file_index", Context.MODE_PRIVATE).edit()
+                    .putString("tree_uri", uri.toString())
+                    .putString("entries", rows.toString())
+                    .putLong("indexed_at", System.currentTimeMillis())
+                    .apply()
+                runOnUiThread {
+                    AlertDialog.Builder(this).setTitle("Local folder index")
+                        .setMessage("Indexed " + count + " immediate child item(s). Only names, types, sizes and timestamps were stored. File contents were not read. The index is limited to 200 items.")
+                        .setPositiveButton("Close", null).show()
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "Could not index this folder: " + error.javaClass.simpleName, Toast.LENGTH_LONG).show()
                 }
             }
-            getSharedPreferences("aster_local_file_index", Context.MODE_PRIVATE).edit()
-                .putString("tree_uri", uri.toString())
-                .putString("entries", rows.toString())
-                .putLong("indexed_at", System.currentTimeMillis())
-                .apply()
-            AlertDialog.Builder(this).setTitle("Local folder index")
-                .setMessage("Indexed $count immediate child item(s). Only names, types, sizes and timestamps were stored. File contents were not read. The index is limited to 200 items.")
-                .setPositiveButton("Close", null).show()
-        } catch (error: Exception) {
-            Toast.makeText(this, "Could not index this folder: ${error.message}", Toast.LENGTH_LONG).show()
+        }.start()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun sharedUris(intent: Intent): List<Uri> {
+        if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            return if (Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.toList().orEmpty()
+            } else {
+                intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.toList().orEmpty()
+            }
         }
+        val single = if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        }
+        return listOfNotNull(single)
     }
 
     private fun handleIncomingShare(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND) return
+        if (intent?.action !in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)) return
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
-        val uri = try { intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) } catch (_: Exception) { null }
+        val uris = sharedUris(intent).distinct().take(10)
         val details = buildString {
             if (text.isNotBlank()) append(text.take(3000))
-            if (uri != null) {
+            uris.forEachIndexed { index, uri ->
                 if (isNotEmpty()) append("\n\n")
-                append(describeUri(uri))
+                append("Shared file ").append(index + 1).append("\n").append(describeUri(uri))
             }
             if (isEmpty()) append("The shared item did not contain readable text or a file reference.")
+            if (sharedUris(intent).size > 10) append("\n\nOnly the first 10 shared files are shown.")
         }
         AlertDialog.Builder(this).setTitle("Shared with Aster Companion")
             .setMessage(details)
             .setNeutralButton("Copy shared text") { _, _ ->
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("Shared with Aster", text))
-                Toast.makeText(this, "Shared text copied.", Toast.LENGTH_SHORT).show()
+                if (text.isNotBlank()) {
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Shared with Aster", text))
+                    Toast.makeText(this, "Shared text copied.", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "The share did not contain text.", Toast.LENGTH_SHORT).show()
+                }
             }
             .setPositiveButton("Close", null).show()
     }
@@ -450,16 +479,40 @@ class MainActivity : Activity() {
     @Deprecated("Android document picker callback")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != Activity.RESULT_OK) return
-        val uri = data?.data ?: return
-        try {
-            val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            if (flags != 0) contentResolver.takePersistableUriPermission(uri, flags)
-        } catch (_: Exception) {}
+        if (resultCode != Activity.RESULT_OK || data == null) return
         when (requestCode) {
-            filePickerRequest -> AlertDialog.Builder(this).setTitle("Selected file metadata")
-                .setMessage(describeUri(uri)).setPositiveButton("Close", null).show()
-            folderPickerRequest -> saveFolderIndex(uri)
+            filePickerRequest -> {
+                val selected = ArrayList<Uri>()
+                data.data?.let(selected::add)
+                data.clipData?.let { clip ->
+                    for (index in 0 until clip.itemCount) clip.getItemAt(index).uri?.let(selected::add)
+                }
+                val uris = selected.distinct().take(20)
+                if (uris.isEmpty()) {
+                    Toast.makeText(this, "No file was selected.", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                try {
+                    val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    if (flags != 0) uris.forEach { contentResolver.takePersistableUriPermission(it, flags) }
+                } catch (_: Exception) {}
+                Thread {
+                    val details = uris.mapIndexed { index, uri -> "File " + (index + 1) + "\n" + describeUri(uri) }.joinToString("\n\n")
+                    runOnUiThread {
+                        AlertDialog.Builder(this).setTitle("Selected file metadata")
+                            .setMessage(details + if (selected.size > 20) "\n\nOnly the first 20 selected files are shown." else "")
+                            .setPositiveButton("Close", null).show()
+                    }
+                }.start()
+            }
+            folderPickerRequest -> {
+                val uri = data.data ?: return
+                try {
+                    val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    if (flags != 0) contentResolver.takePersistableUriPermission(uri, flags)
+                } catch (_: Exception) {}
+                saveFolderIndex(uri)
+            }
         }
     }
 
