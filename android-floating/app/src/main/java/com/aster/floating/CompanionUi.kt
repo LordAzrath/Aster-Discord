@@ -684,7 +684,11 @@ class CompanionUi(
         val notifications = card(content, "Notifications", "Notification delivery preferences.")
         notifications.addView(settingRow("Notification access", if (notificationListenerEnabled()) "Enabled" else "Optional", "Open Android notification-listener settings") { actions["notificationAccess"]?.invoke() })
         notifications.addView(divider())
-        notifications.addView(settingRow("Alert behaviour", "Android channels", "Adjust sound, vibration, priority and Do Not Disturb behaviour") { openAlertChannelSettings() })
+        notifications.addView(settingRow("Aster alerts", "Android channel", "Adjust sound, vibration, priority and Do Not Disturb behaviour") { openAlertChannelSettings("aster-alerts") })
+        notifications.addView(divider())
+        notifications.addView(settingRow("Activity alerts", "Android channel", "Configure operational notification behaviour") { openAlertChannelSettings("aster-activity") })
+        notifications.addView(divider())
+        notifications.addView(settingRow("Local notification inbox", "Android channel", "Configure alerts from the optional notification listener") { openAlertChannelSettings("aster-native-alerts") })
         notifications.addView(divider())
         notifications.addView(settingRow("Send test alert", "Manual", "Create a local notification") { actions["sendAlert"]?.invoke() })
         content.addView(notifications, matchWrap())
@@ -711,11 +715,11 @@ class CompanionUi(
         return scroll
     }
 
-    private fun openAlertChannelSettings() {
+    private fun openAlertChannelSettings(channelId: String) {
         if (Build.VERSION.SDK_INT >= 26) {
             val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
-                .putExtra(Settings.EXTRA_CHANNEL_ID, "aster-alerts")
+                .putExtra(Settings.EXTRA_CHANNEL_ID, channelId)
             activity.startActivity(intent)
         } else {
             activity.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName))

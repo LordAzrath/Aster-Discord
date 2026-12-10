@@ -108,8 +108,11 @@ class AsterNotificationListener : NotificationListenerService() {
                     if (split > 0) headers[line.substring(0, split).trim().lowercase()] = line.substring(split + 1).trim()
                 }
                 val supplied = headers["authorization"].orEmpty().removePrefix("Bearer ").toByteArray(Charsets.UTF_8)
-                val expected = getSharedPreferences("aster_notification_bridge", MODE_PRIVATE)
-                    .getString("token", "").orEmpty().toByteArray(Charsets.UTF_8)
+                val secureToken = try { AsterSecretStore.get(this, "notification_token").orEmpty() } catch (_: Exception) { "" }
+                val legacyToken = getSharedPreferences("aster_notification_bridge", MODE_PRIVATE)
+                    .getString("token", "").orEmpty()
+                val expectedToken = if (secureToken.matches(Regex("[a-f0-9]{64}"))) secureToken else legacyToken
+                val expected = expectedToken.toByteArray(Charsets.UTF_8)
                 if (expected.size != 64 || !MessageDigest.isEqual(supplied, expected)) {
                     respond(client, 401, "Unauthorized")
                     return
