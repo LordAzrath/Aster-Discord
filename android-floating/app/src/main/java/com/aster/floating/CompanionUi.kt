@@ -1019,8 +1019,15 @@ class CompanionUi(
                 setTextColor(this@CompanionUi.text)
                 isChecked = selected.contains(id)
                 setPadding(dp(8), dp(6), dp(8), dp(6))
-                setOnCheckedChangeListener { _, checked ->
-                    if (checked) selected.add(id) else selected.remove(id)
+                setOnCheckedChangeListener { button, checked ->
+                    if (checked && selected.size >= 8 && !selected.contains(id)) {
+                        button.isChecked = false
+                        Toast.makeText(activity, "Home supports up to eight quick actions.", Toast.LENGTH_SHORT).show()
+                    } else if (checked) {
+                        selected.add(id)
+                    } else {
+                        selected.remove(id)
+                    }
                 }
             }
         }
@@ -1036,13 +1043,9 @@ class CompanionUi(
                 Toast.makeText(activity, "Default quick actions restored.", Toast.LENGTH_SHORT).show()
             }
             .setPositiveButton("Save") { _, _ ->
-                if (selected.size > 8) {
-                    Toast.makeText(activity, "Choose no more than eight quick actions.", Toast.LENGTH_LONG).show()
-                } else {
-                    prefs.edit().putStringSet("quick_actions", selected).apply()
-                    showTab(0)
-                    Toast.makeText(activity, "Quick actions saved.", Toast.LENGTH_SHORT).show()
-                }
+                prefs.edit().putStringSet("quick_actions", selected).apply()
+                showTab(0)
+                Toast.makeText(activity, "Quick actions saved.", Toast.LENGTH_SHORT).show()
             }.show()
     }
 
