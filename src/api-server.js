@@ -771,7 +771,10 @@ function startApiServer({
         const name = String(body.name || '');
         if (!body.input || typeof body.input !== 'object' || Array.isArray(body.input)) return send(res, 400, { error: 'input must be a JSON object.' });
         const result = await toolRegistry.execute(name, body.input, { scope: 'read', client: clientName });
-        return send(res, 200, result);
+        const reference = body.saveReference === true && ownerCompanion && capabilityWorkspace
+          ? capabilityWorkspace.saveToolResult({ tool: name, summary: JSON.stringify(result.result).slice(0, 500), guildId: body.input.guildId || null, source: 'tool-execution:' + clientName }, identityOwnerId)
+          : null;
+        return send(res, 200, { ...result, ...(reference ? { reference } : {}) });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/health') {
         return send(res, 200, { ok: true, api: packageInfo.version, gatewayConnected: client.isReady(), uptimeSeconds: Math.floor(process.uptime()) });
