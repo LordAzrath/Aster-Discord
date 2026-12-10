@@ -62,7 +62,7 @@ class MainActivity : Activity() {
         createNotificationChannel()
         buildInterface()
         handleIncomingShare(intent)
-        status.text = "Local dashboard · use Start when you want to run Aster. Opening Companion will not start or restart the bot."
+        status.text = "Aster Companion is ready. Open Home to check the current status."
     }
 
     private fun buildInterface() {

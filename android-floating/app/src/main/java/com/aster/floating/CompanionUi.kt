@@ -174,15 +174,19 @@ class CompanionUi(
     private fun homePage(): View {
         val (scroll, content) = scrollPage()
         val cards = homeCards()
-        if (cards.contains("status")) addStatusCard(content)
-        if (cards.contains("quick")) addQuickActions(content)
-        if (cards.contains("activity")) addRecentActivityCard(content)
-        if (cards.contains("notifications")) addNotificationsCard(content)
-        if (cards.contains("termux")) addTermuxCard(content)
-        if (cards.contains("tasks")) addTasksCard(content)
-        if (cards.contains("updates")) addUpdateCard(content)
-        val edit = actionButton("Customise Home", false) { showHomeCustomiser() }
-        content.addView(edit, matchWrap(dp(48)).apply { topMargin = dp(8) })
+        homeOrder().filter { cards.contains(it) }.forEach { key ->
+            when (key) {
+                "status" -> addStatusCard(content)
+                "quick" -> addQuickActions(content)
+                "activity" -> addRecentActivityCard(content)
+                "notifications" -> addNotificationsCard(content)
+                "termux" -> addTermuxCard(content)
+                "tasks" -> addTasksCard(content)
+                "updates" -> addUpdateCard(content)
+            }
+        }
+        content.addView(actionButton("Customise Home", false) { showHomeCustomiser() }, matchWrap(dp(48)).apply { topMargin = dp(8) })
+        content.addView(actionButton("Reorder Home cards", false) { showCardOrderEditor() }, matchWrap(dp(44)))
         return scroll
     }
 
@@ -195,7 +199,14 @@ class CompanionUi(
         addStatusRow(card, "Termux", if (termuxInstalled) "Installed" else "Not detected", if (termuxInstalled) success else warning)
         addStatusRow(card, "Termux command permission", if (termuxPermission) "Granted" else "Not granted", if (termuxPermission) success else warning)
         addStatusRow(card, "Notifications", notificationPermissionLabel(), if (notificationPermissionGranted()) success else warning)
-        statusView.text = "Aster status has not been verified. Use Refresh status to query Termux."
+        statusView.apply {
+            text = "Aster status has not been verified. Use Refresh status to query Termux."
+            textSize = 11f
+            setTextColor(muted)
+            setPadding(dp(10), dp(9), dp(10), dp(9))
+            background = rounded(Color.rgb(20, 34, 47), Color.rgb(52, 72, 88), 10)
+        }
+        card.addView(statusView, matchWrap(dp(42)))
         card.addView(actionButton("Refresh status", true) { runOperation("status", false) }, matchWrap(dp(46)).apply { topMargin = dp(10) })
         parent.addView(card, matchWrap())
     }
@@ -244,6 +255,7 @@ class CompanionUi(
             grid.addView(row)
         }
         card.addView(grid)
+        card.addView(actionButton("Edit quick actions", false) { showQuickActionCustomiser() }, matchWrap(dp(42)).apply { topMargin = dp(5) })
         parent.addView(card, matchWrap())
     }
 
@@ -535,6 +547,10 @@ class CompanionUi(
         appearance.addView(divider())
         appearance.addView(settingRow("Home screen", "Custom cards", "Choose which overview cards appear") { showHomeCustomiser() })
         appearance.addView(divider())
+        appearance.addView(settingRow("Quick actions", "Customise", "Choose the Home shortcuts") { showQuickActionCustomiser() })
+        appearance.addView(divider())
+        appearance.addView(settingRow("Card order", "Reorder", "Move Home cards up or down") { showCardOrderEditor() })
+        appearance.addView(divider())
         appearance.addView(settingRow("Default opening tab", tabNames[prefs.getInt("default_tab", 0).coerceIn(0, 5)], "Choose where Aster opens") { chooseDefaultTab() })
         content.addView(appearance, matchWrap())
         val notifications = card(content, "Notifications", "Notification delivery preferences.")
@@ -626,6 +642,69 @@ class CompanionUi(
                 prefs.edit().putStringSet("home_cards", enabled).apply()
                 showTab(0)
                 Toast.makeText(activity, "Home layout saved.", Toast.LENGTH_SHORT).show()
+            }.show()
+    }
+
+    private fun homeOrder(): List<String> {
+        val defaults = listOf("status", "quick", "activity", "notifications", "termux", "tasks", "updates")
+        val stored = try {
+            val array = JSONArray(prefs.getString("home_order", "[]") ?: "[]")
+            (0 until array.length()).map { array.getString(it) }.filter { defaults.contains(it) }
+        } catch (_: Exception) { emptyList() }
+        return (stored + defaults).distinct()
+    }
+
+    private fun showCardOrderEditor() {
+        val order = homeOrder().toMutableList()
+        val names = mapOf("status" to "Aster Status", "quick" to "Quick Actions", "activity" to "Recent Activity", "notifications" to "Notifications", "termux" to "Termux Status", "tasks" to "Tasks", "updates" to "Update Actions")
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(8)) }
+        fun render() {
+            list.removeAllViews()
+            order.forEachIndexed { index, key ->
+                val row = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
+                row.addView(label((index + 1).toString() + ". " + (names[key] ?: key), 12f, text, true), LinearLayout.LayoutParams(0, dp(42), 1f))
+                val up = actionButton("↑", false) { if (index > 0) { val item = order.removeAt(index); order.add(index - 1, item); render() } }
+                val down = actionButton("↓", false) { if (index < order.lastIndex) { val item = order.removeAt(index); order.add(index + 1, item); render() } }
+                up.isEnabled = index > 0
+                down.isEnabled = index < order.lastIndex
+                row.addView(up, LinearLayout.LayoutParams(dp(48), dp(42)).apply { marginEnd = dp(5) })
+                row.addView(down, LinearLayout.LayoutParams(dp(48), dp(42)))
+                list.addView(row)
+            }
+        }
+        render()
+        AlertDialog.Builder(activity).setTitle("Reorder Home cards")
+            .setView(list)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save order") { _, _ ->
+                val array = JSONArray()
+                order.forEach { array.put(it) }
+                prefs.edit().putString("home_order", array.toString()).apply()
+                showTab(0)
+                Toast.makeText(activity, "Home card order saved.", Toast.LENGTH_SHORT).show()
+            }.show()
+    }
+
+    private fun showQuickActionCustomiser() {
+        val options = linkedMapOf("start" to "Run Aster", "stop" to "Stop Aster", "restart" to "Restart Aster", "status" to "Check status", "update" to "Update project", "app-update" to "Update Companion")
+        val selected = prefs.getStringSet("quick_actions", setOf("start", "status", "update", "app-update"))?.toMutableSet() ?: mutableSetOf("start", "status", "update", "app-update")
+        val checks = options.map { (key, title) -> CheckBox(activity).apply {
+            text = title
+            setTextColor(text)
+            textSize = 13f
+            isChecked = selected.contains(key)
+            setPadding(dp(8), dp(7), dp(8), dp(7))
+        } }
+        val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; checks.forEach { addView(it) } }
+        AlertDialog.Builder(activity).setTitle("Quick Actions")
+            .setMessage("Choose which operations appear on Home.")
+            .setView(box)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val enabled = options.keys.filterIndexed { index, key -> checks[index].isChecked }.toSet()
+                prefs.edit().putStringSet("quick_actions", enabled).apply()
+                showTab(0)
+                Toast.makeText(activity, "Quick actions saved.", Toast.LENGTH_SHORT).show()
             }.show()
     }
 
