@@ -8,8 +8,9 @@ const { PermissionFlagsBits } = require('discord.js');
 const { createDiscordService } = require('./services/discord-service');
 const { spawn } = require('node:child_process');
 const { createMemoryWorkspace } = require('./services/memory-workspace');
+const { validateAction } = require('./services/approval-broker');
 
-function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, getNotificationHealth = null, notificationSettingsPath = null, companionTokenPath = null, accessFilePath = null, logDirectory = null, memoryStore = null, agentRuntime = null, agentConversationStore = null, identityProfile = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
+function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, getNotificationHealth = null, notificationSettingsPath = null, companionTokenPath = null, accessFilePath = null, logDirectory = null, memoryStore = null, agentRuntime = null, agentConversationStore = null, identityProfile = null, convenienceKit = null, approvalBroker = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('ASTER_DASHBOARD_PORT must be an integer from 0 to 65535.');
   const token = crypto.randomBytes(32).toString('hex');
   const memoryWorkspace = memoryStore ? createMemoryWorkspace({ memoryStore, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds }) : null;
@@ -218,6 +219,108 @@ function startDashboard({ client, config, discordService = createDiscordService(
         return;
       }
       sendJson(res, 404, { error: 'Unknown identity endpoint.' });
+      return;
+    }
+
+    if (url.pathname.startsWith('/api/convenience/')) {
+      const ownerId = String(config.ownerUserIds?.[0] || '');
+      if (!convenienceKit || !isSnowflake(ownerId) || !config.authorisedUserIds.includes(ownerId)) {
+        sendJson(res, 403, { error: 'Owner-authorised convenience controls are unavailable.' });
+        return;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/convenience/aliases') {
+        sendJson(res, 200, { aliases: convenienceKit.listAliases() }); return;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/convenience/favourites') {
+        sendJson(res, 200, { favourites: convenienceKit.listFavourites() }); return;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/convenience/reaction-presets') {
+        sendJson(res, 200, { presets: convenienceKit.listReactionPresets() }); return;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/convenience/history') {
+        sendJson(res, 200, { history: convenienceKit.listHistory({ limit: Number(url.searchParams.get('limit') || 20) }) }); return;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/convenience/repeat-preview') {
+        sendJson(res, 200, { preview: convenienceKit.previewRepeatLastCommand() }); return;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/actions/audit') {
+        sendJson(res, 200, { entries: (approvalBroker?.getAudit?.() || []).slice(-50).reverse() }); return;
+      }
+      const writePath = ['POST','DELETE'].includes(req.method);
+      if (writePath) {
+        if (!validOrigin(req)) { sendJson(res, 403, { error: 'Cross-origin convenience changes are not allowed.' }); return; }
+        if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) { sendJson(res, 415, { error: 'Convenience changes must use application/json.' }); return; }
+        if (!rateLimit(req, res)) return;
+      }
+      readBodyIfNeeded: {
+        if (req.method === 'POST' && url.pathname === '/api/convenience/aliases') {
+          readBody(req).then(body => sendJson(res, 201, { alias: convenienceKit.addAlias(body.name, body.command, ownerId) }))
+            .catch(error => sendJson(res, 400, { error: String(error?.message || 'Alias could not be saved.').slice(0, 200) }));
+          return;
+        }
+        if (req.method === 'DELETE' && url.pathname.startsWith('/api/convenience/aliases/')) {
+          const name = decodeURIComponent(url.pathname.slice('/api/convenience/aliases/'.length));
+          try { sendJson(res, 200, convenienceKit.removeAlias(name, ownerId)); }
+          catch (error) { sendJson(res, 400, { error: String(error?.message || 'Alias could not be removed.').slice(0, 200) }); }
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/convenience/favourites') {
+          readBody(req).then(body => sendJson(res, 201, convenienceKit.addFavourite(body.command, ownerId)))
+            .catch(error => sendJson(res, 400, { error: String(error?.message || 'Favourite could not be saved.').slice(0, 200) }));
+          return;
+        }
+        if (req.method === 'DELETE' && url.pathname === '/api/convenience/favourites') {
+          readBody(req).then(body => sendJson(res, 200, convenienceKit.removeFavourite(body.command, ownerId)))
+            .catch(error => sendJson(res, 400, { error: String(error?.message || 'Favourite could not be removed.').slice(0, 200) }));
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/convenience/reaction-presets') {
+          readBody(req).then(body => sendJson(res, 201, { preset: convenienceKit.addReactionPreset(body.name, body.emojis, ownerId) }))
+            .catch(error => sendJson(res, 400, { error: String(error?.message || 'Reaction preset could not be saved.').slice(0, 200) }));
+          return;
+        }
+        if (req.method === 'DELETE' && url.pathname.startsWith('/api/convenience/reaction-presets/')) {
+          const name = decodeURIComponent(url.pathname.slice('/api/convenience/reaction-presets/'.length));
+          try { sendJson(res, 200, convenienceKit.removeReactionPreset(name, ownerId)); }
+          catch (error) { sendJson(res, 400, { error: String(error?.message || 'Reaction preset could not be removed.').slice(0, 200) }); }
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/convenience/reaction-presets/apply') {
+          readBody(req).then(async body => {
+            const name = String(body.name || '').trim().toLowerCase();
+            const preset = convenienceKit.listReactionPresets().find(item => item.name === name);
+            if (!preset) return sendJson(res, 404, { error: 'Reaction preset not found.' });
+            if (!isSnowflake(body.channelId) || !isSnowflake(body.messageId)) return sendJson(res, 400, { error: 'Valid channel and message IDs are required.' });
+            await discordService.allowedChannel(body.channelId);
+            const applied = [];
+            for (const emoji of preset.emojis) {
+              await discordService.addReaction({ channelId: body.channelId, messageId: body.messageId, emoji });
+              applied.push(emoji);
+            }
+            sendJson(res, 200, { applied, count: applied.length, note: 'Applied manually by explicit owner request; no automatic message reactions are enabled.' });
+          }).catch(error => sendJson(res, 400, { error: String(error?.message || 'Preset could not be applied.').slice(0, 200) }));
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/api/convenience/parse-chain') {
+          readBody(req).then(body => sendJson(res, 200, { commands: convenienceKit.parseCommandChain(body.input), execution: 'not-executed' }))
+            .catch(error => sendJson(res, 400, { error: String(error?.message || 'Command chain could not be parsed.').slice(0, 200) }));
+          return;
+        }
+      }
+      sendJson(res, 404, { error: 'Unknown convenience endpoint.' });
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/actions/preview') {
+      const ownerId = String(config.ownerUserIds?.[0] || '');
+      if (!isSnowflake(ownerId) || !config.authorisedUserIds.includes(ownerId)) { sendJson(res, 403, { error: 'Action preview requires an authorised owner.' }); return; }
+      if (!validOrigin(req)) { sendJson(res, 403, { error: 'Cross-origin action previews are not allowed.' }); return; }
+      if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) { sendJson(res, 415, { error: 'Action previews must use application/json.' }); return; }
+      if (!rateLimit(req, res)) return;
+      readBody(req).then(async body => {
+        const data = validateAction(String(body.type || ''), body.input);
+        const live = await discordService.previewAction({ type: String(body.type || ''), input: data });
+        sendJson(res, 200, { type: String(body.type || ''), validated: true, proposalCreated: false, executed: false, live, canProceed: live.canProceed });
+      }).catch(error => sendJson(res, 400, { error: String(error?.message || 'Action preview failed.').slice(0, 240) }));
       return;
     }
 
