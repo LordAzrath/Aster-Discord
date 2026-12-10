@@ -508,23 +508,27 @@ class MainActivity : Activity() {
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
         val allUris = sharedUris(intent)
         val uris = allUris.distinct().take(10)
-        val details = buildString {
-            if (text.isNotBlank()) append(text.take(3000))
-            uris.forEachIndexed { index, uri ->
-                if (isNotEmpty()) append("\n\n")
-                append("Shared file ").append(index + 1).append("\n").append(describeUri(uri))
+        Thread {
+            val details = buildString {
+                if (text.isNotBlank()) append(text.take(3000))
+                uris.forEachIndexed { index, uri ->
+                    if (isNotEmpty()) append("\n\n")
+                    append("Shared file ").append(index + 1).append("\n").append(describeUri(uri))
+                }
+                if (isEmpty()) append("The shared item did not contain readable text or a file reference.")
+                if (allUris.size > 10) append("\n\nOnly the first 10 shared files are shown.")
             }
-            if (isEmpty()) append("The shared item did not contain readable text or a file reference.")
-            if (allUris.size > 10) append("\n\nOnly the first 10 shared files are shown.")
-        }
-        AlertDialog.Builder(this).setTitle("Shared with Aster Companion").setMessage(details)
-            .setNeutralButton("Copy shared text") { _, _ ->
-                if (text.isNotBlank()) {
-                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("Shared with Aster", text))
-                    Toast.makeText(this, "Shared text copied.", Toast.LENGTH_SHORT).show()
-                } else Toast.makeText(this, "The share did not contain text.", Toast.LENGTH_SHORT).show()
-            }.setPositiveButton("Close", null).show()
+            runOnUiThread {
+                AlertDialog.Builder(this).setTitle("Shared with Aster Companion").setMessage(details)
+                    .setNeutralButton("Copy shared text") { _, _ ->
+                        if (text.isNotBlank()) {
+                            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Shared with Aster", text))
+                            Toast.makeText(this, "Shared text copied.", Toast.LENGTH_SHORT).show()
+                        } else Toast.makeText(this, "The share did not contain text.", Toast.LENGTH_SHORT).show()
+                    }.setPositiveButton("Close", null).show()
+            }
+        }.start()
     }
 
     override fun onNewIntent(intent: Intent) {
