@@ -90,7 +90,7 @@ if [ "${#TRACKED_PATHS[@]}" -gt 0 ] || [ "${#UNTRACKED_PATHS[@]}" -gt 0 ]; then
   if [[ -r /dev/tty && -w /dev/tty ]]; then
     # A readable /dev/tty node may still be unavailable to a non-interactive
     # test/launcher. Fall back to stdin if opening the controlling TTY fails.
-    if ! read -r REPLY </dev/tty; then
+    if ! read -r REPLY </dev/tty 2>/dev/null; then
       if ! read -r REPLY; then
         echo "No interactive terminal input available. Update cancelled; nothing was changed."
         exit 1
@@ -117,7 +117,8 @@ if [ "${#TRACKED_PATHS[@]}" -gt 0 ] || [ "${#UNTRACKED_PATHS[@]}" -gt 0 ]; then
 fi
 
 # Aster releases are published on main. Never silently follow a stale feature branch.
-OLD_COMMIT="$(git rev-parse HEAD)"\necho "[1/3] Checking GitHub main..."
+OLD_COMMIT="$(git rev-parse HEAD)"
+echo "[1/3] Checking GitHub main..."
 git fetch origin main
 BRANCH="$(git branch --show-current)"
 if [ "$BRANCH" != "main" ]; then
