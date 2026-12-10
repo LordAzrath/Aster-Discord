@@ -38,3 +38,15 @@ test('Android Companion exposes five complete visual themes and a separate brigh
   assert.match(gradle, /versionCode = 46/);
   assert.match(gradle, /versionName = "1.2.15"/);
 });
+
+test('Android Companion settings rows expose explicit Open buttons as well as row taps', () => {
+  const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
+  const settings = ui.slice(ui.indexOf('private fun settingsPage()'), ui.indexOf('private fun chooseInboxRetention()'));
+  const settingRow = ui.slice(ui.indexOf('private fun settingRow('), ui.indexOf('private fun actionButton('));
+
+  assert.match(settings, /settingRow\("Visual theme"/);
+  assert.match(settings, /settingRow\("Display mode"/);
+  assert.match(settingRow, /actionButton\("Open", false, click\)/);
+  assert.match(settingRow, /setOnClickListener \{ performUiAction\(click\) \}/);
+  assert.match(settingRow, /contentDescription = title/);
+});
