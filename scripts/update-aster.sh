@@ -149,7 +149,18 @@ else
   npm install --prefer-offline --no-audit --no-fund
 fi
 
-echo "[3/3] Update complete."
+echo "[3/4] Installing the Termux-wide Shizuku rish command..."
+if [[ -f scripts/install-shizuku-rish.sh ]]; then
+  if bash scripts/install-shizuku-rish.sh; then
+    echo "Global rish command is ready (or will be ready when the Shizuku script is present)."
+  else
+    echo "WARNING: Shizuku rish setup could not be completed. The Aster update itself can continue."
+  fi
+else
+  echo "Shizuku rish installer is unavailable in this release; skipping."
+fi
+
+echo "[4/4] Update complete."
 echo "Full developer checks and tests are available separately with: npm run check && npm test"
 
 if [ -n "$(git status --short)" ]; then
