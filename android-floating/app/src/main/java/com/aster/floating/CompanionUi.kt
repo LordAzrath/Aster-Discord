@@ -42,23 +42,6 @@ class CompanionUi(
     private var accentSecondary = Color.rgb(190, 151, 220)
     private var text = Color.rgb(237, 243, 247)
     private var muted = Color.rgb(169, 186, 200)
-    private val accentPresets = linkedMapOf(
-        "Aster Teal" to Pair("#80C8D1", "#BE97DC"),
-        "Ocean" to Pair("#3B82F6", "#22C1C3"),
-        "Royal" to Pair("#6366F1", "#A78BFA"),
-        "Amethyst" to Pair("#9B6DCC", "#D58BC8"),
-        "Rose" to Pair("#E8799A", "#B58AE8"),
-        "Crimson" to Pair("#D94B62", "#F29A72"),
-        "Ember" to Pair("#D97745", "#E9B65C"),
-        "Gold" to Pair("#C49A45", "#E6C875"),
-        "Sage" to Pair("#729B78", "#B7C98A"),
-        "Forest" to Pair("#28765D", "#79B69B"),
-        "Mint" to Pair("#45A99A", "#9AD9C2"),
-        "Arctic" to Pair("#67A9D8", "#A5D7E8"),
-        "Silver" to Pair("#8C9AA8", "#C4CCD4"),
-        "Monochrome" to Pair("#A1A1AA", "#E4E4E7"),
-        "Sunset" to Pair("#E27670", "#E8A65C")
-    )
     private val success = Color.rgb(112, 201, 154)
     private val warning = Color.rgb(232, 173, 115)
     private val error = Color.rgb(220, 119, 119)
