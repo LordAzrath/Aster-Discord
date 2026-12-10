@@ -262,6 +262,7 @@ class MainActivity : Activity() {
                         commandQueue.addFirst("status" to false)
                     }
                     status.text = if (succeeded) "Termux completed: " + operation else "Termux failed: " + operation + " · exit " + exitCode
+                    Toast.makeText(this@MainActivity, if (succeeded) "Aster " + operation + " completed." else "Aster " + operation + " failed. See Activity for details.", Toast.LENGTH_LONG).show()
                     output?.text = result
                     prefs.edit()
                         .remove("result_" + requestId)
@@ -276,6 +277,7 @@ class MainActivity : Activity() {
                 }
                 if (System.currentTimeMillis() - started >= timeoutMs) {
                     status.text = "No result received from Termux for " + operation + "."
+                    Toast.makeText(this@MainActivity, operation + " timed out. The command queue has been paused.", Toast.LENGTH_LONG).show()
                     CompanionUi.recordActivity(this@MainActivity, operation, false, "Timed out waiting for Termux result.")
                     output?.text = "No result received within " + (timeoutMs / 60000) + " minutes.\n\nCheck Termux notifications and run Health Checkup from the app or Termux. Confirm Termux is version 0.109 or newer."
                     finishCurrentCommand(false)

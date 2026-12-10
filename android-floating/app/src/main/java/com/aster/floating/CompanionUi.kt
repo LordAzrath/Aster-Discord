@@ -265,6 +265,10 @@ class CompanionUi(
         val card = card(parent, "Notifications", "Permission and delivery are separate checks.")
         addStatusRow(card, "Android display permission", notificationPermissionLabel(), if (notificationPermissionGranted()) success else warning)
         addStatusRow(card, "Notification listener", if (notificationListenerEnabled()) "Enabled" else "Optional · disabled", if (notificationListenerEnabled()) success else muted)
+        val polling = activity.getSharedPreferences("aster_companion_polling", Context.MODE_PRIVATE)
+        addStatusRow(card, "Alert polling service", if (polling.getBoolean("active", false)) "Running" else "Stopped", if (polling.getBoolean("active", false)) success else muted)
+        val lastPoll = polling.getLong("last_success_at", 0L)
+        addStatusRow(card, "Last verified poll", if (lastPoll > 0L) java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(lastPoll)) else "Not yet verified", muted)
         card.addView(actionButton("Notification settings", false) { actions["notificationAccess"]?.invoke() }, matchWrap(dp(44)))
         parent.addView(card, matchWrap())
     }
@@ -490,6 +494,8 @@ class CompanionUi(
         val termux = card(content, "Termux Integration", "The package and command permission are checked independently.")
         val installed = activity.packageManager.getLaunchIntentForPackage("com.termux") != null
         addStatusRow(termux, "Termux", if (installed) "Installed" else "Not detected", if (installed) success else warning)
+        val termuxVersion = try { activity.packageManager.getPackageInfo("com.termux", 0).versionName ?: "Version unavailable" } catch (_: Exception) { "Not detected" }
+        addStatusRow(termux, "Termux version", termuxVersion, muted)
         addStatusRow(termux, "RUN_COMMAND", if (TermuxBridge.hasPermission(activity)) "Granted" else "Not granted", if (TermuxBridge.hasPermission(activity)) success else warning)
         addStatusRow(termux, "Termux:API", if (activity.packageManager.getLaunchIntentForPackage("com.termux.api") != null) "Installed" else "Optional / not detected", muted)
         addStatusRow(termux, "Termux:Boot", if (activity.packageManager.getLaunchIntentForPackage("com.termux.boot") != null) "Installed" else "Optional / not detected", muted)
