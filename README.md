@@ -13,8 +13,20 @@ Aster is an independent Discord bot and local control centre for Android and Win
 - Windows desktop **Aster.exe** Companion with service controls and authenticated proposal review; Command Prompt and PowerShell command runners
 - Provider-neutral agent runtime and Companion chat; live AI remains disabled and no paid model calls are made
 - SQLite-backed local Memory with FTS5 search (when available), record revisions, event/message history, integrity checks and owner-only maintenance
-- Current maintenance release: **Aster 1.2.7**; Companion app **1.2.7** (version code **40**)
+- Current release: **Aster 1.2.8**; Android Companion **1.2.8** (version code **41**); Windows Companion **1.2.8**
 - Discord token remains in a platform-local `.env`; Windows setup restricts its ACL to the current account
+
+## Aster 1.2.8 — Historian and Memory Intelligence
+
+- Merges captured server events and message revisions into a bounded, time-ordered Historian timeline, with per-server capture coverage and explicit gap/permission limitations.
+- Adds owner-only deterministic Memory suggestions: only explicit owner cues such as “Aster, remember that…” or “my preference: …” create pending proposals. Suggestions remain provenance-labelled reference material and require manual approval; nothing is silently promoted or deleted.
+- Supports private-DM owner cues as owner-global proposals and allowlisted-server cues as server-scoped proposals. Non-owner messages, unallowlisted servers and credential-like content are excluded.
+- Records thread membership changes where Discord supplies them. Existing message edits/deletions, role/member/channel events, snapshots and bounded startup backfill remain in place.
+- Adds REST and local MCP read tools for Historian timeline, capture coverage and Memory Intelligence status.
+- Aligns Android and Windows Companion metadata at 1.2.8; Android version code 41.
+- Includes Gitleaks in repository CI with a full-history checkout. This is an additional automated check, not a guarantee that every secret or external copy is detected.
+- This consolidated 1.2.8 update is based on the current `main`, which already contains the merged 1.2.7 maintenance, updater-preservation and Publicity work. Those commits are retained in history and are not cherry-picked a second time.
+- No AI provider, model calls, paid services, cloud sync, automatic Memory promotion, or autonomous Discord administration. See [Aster 1.2.8 release notes](docs/ASTER-1.2.8.md).
 
 ## Aster 1.2.7 — stability and maintenance
 

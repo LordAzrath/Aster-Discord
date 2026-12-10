@@ -10,7 +10,7 @@ run_check() {
   echo "=== $label ==="
   if "$@"; then echo "[PASS] $label"; else echo "[FAIL] $label"; failures=$((failures + 1)); fi
 }
-echo "=== Aster 1.2.7 Maintenance & Stability Check ==="
+echo "=== Aster 1.2.8 Historian & Memory Intelligence Check ==="
 echo "Read-only: this command does not change dependencies, source files, settings, or credentials."
 run_check "JavaScript and shell syntax" npm run check
 run_check "Automated test suite" npm test
@@ -25,8 +25,8 @@ else
 fi
 echo
 echo "=== Release policy ==="
-echo "1.2.7 is a maintenance release: only bug fixes, security fixes, reliability, compatibility, documentation and tests; no feature expansion."
-echo "No AI provider change, paid service, external API or remote MCP is enabled."
+echo "1.2.8 adds a bounded Historian timeline and explicit owner-cued Memory review proposals while preserving existing reliability and security safeguards."
+echo "No AI provider, model calls, paid service, cloud sync, automatic Memory promotion or autonomous Discord administration is enabled."
 echo
 echo "Maintenance summary: $failures failed check(s), $warnings warning(s)."
 [ "$failures" -eq 0 ] || exit 1

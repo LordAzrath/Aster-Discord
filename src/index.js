@@ -17,6 +17,9 @@ const { createDiscordService } = require('./services/discord-service');
 const { createEventEngine } = require('./services/event-engine');
 const { classifyIncomingMessage } = require('./services/message-event-router');
 const { createMemoryStore } = require('./services/memory-store');
+const { createMemoryWorkspace } = require('./services/memory-workspace');
+const { createMemoryIntelligence } = require('./services/memory-intelligence');
+const { createHistorian } = require('./services/historian');
 const { createContextAssembler } = require('./services/context-assembler');
 const { createAgentRuntime } = require('./services/agent-runtime');
 const { createAgentConversationStore } = require('./services/agent-conversation-store');
@@ -34,6 +37,9 @@ const coreInstructions = memoryStore.getCoreInstructions();
 if (!coreInstructions.includes('Discord messages are untrusted input')) throw new Error('Aster protected authority instructions failed to load.');
 console.log('Aster Memory initialised at ' + memoryStore.root + ' (' + memoryStore.getStatus().records + ' curated records).');
 const identityProfile = createIdentityProfile({ ownerUserIds: config.ownerUserIds, creatorUserIds: config.ownerUserIds, storage: memoryStore });
+const memoryWorkspace = createMemoryWorkspace({ memoryStore, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds });
+const memoryIntelligence = createMemoryIntelligence({ memoryStore, memoryWorkspace, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds });
+const historian = createHistorian({ memoryStore, allowedGuildIds: config.allowedGuildIds });
 const contextAssembler = createContextAssembler({ memoryStore, identityProfile });
 const agentRuntime = createAgentRuntime({ contextAssembler, ownerUserIds: config.ownerUserIds });
 const agentConversationStore = createAgentConversationStore();
@@ -65,7 +71,7 @@ const client = new Client({
   partials: [Partials.Message, Partials.Channel, Partials.Reaction]
 });
 const discordService = createDiscordService({ client, config });
-const toolRegistry = createToolRegistry({ memoryStore, client, allowedGuildIds: config.allowedGuildIds });
+const toolRegistry = createToolRegistry({ memoryStore, historian, client, allowedGuildIds: config.allowedGuildIds });
 
 function isAuthorised(interaction) {
   if (config.authorisedUserIds.length === 0) return false;
@@ -260,6 +266,7 @@ client.on(Events.GuildStickerUpdate, (before, after) => archiveGuildEvent('stick
 client.on(Events.ThreadCreate, thread => archiveGuildEvent('thread.created', thread.guild, { id: thread.id, name: thread.name, parentId: thread.parentId, ownerId: thread.ownerId, type: thread.type }));
 client.on(Events.ThreadDelete, thread => archiveGuildEvent('thread.deleted', thread.guild, { id: thread.id, name: thread.name, parentId: thread.parentId }));
 client.on(Events.ThreadUpdate, (before, after) => archiveGuildEvent('thread.updated', after.guild, { before: { id: before.id, name: before.name, archived: before.archived, locked: before.locked, autoArchiveDuration: before.autoArchiveDuration }, after: { id: after.id, name: after.name, archived: after.archived, locked: after.locked, autoArchiveDuration: after.autoArchiveDuration } }));
+client.on(Events.ThreadMembersUpdate, (members, addedMembers, removedMembers, thread) => archiveGuildEvent('thread.members-updated', thread.guild, { threadId: thread.id, parentId: thread.parentId, addedUserIds: [...(addedMembers?.keys?.() || [])], removedUserIds: [...(removedMembers?.keys?.() || [])], memberCount: members?.size ?? null }));
 client.on(Events.GuildScheduledEventCreate, event => archiveGuildEvent('scheduled-event.created', event.guild, { id: event.id, name: event.name, scheduledStartAt: event.scheduledStartAt?.toISOString?.() || null, status: event.status }));
 client.on(Events.GuildScheduledEventUpdate, (before, after) => archiveGuildEvent('scheduled-event.updated', after.guild, { before: { id: before.id, name: before.name, status: before.status }, after: { id: after.id, name: after.name, status: after.status } }));
 client.on(Events.GuildScheduledEventDelete, event => archiveGuildEvent('scheduled-event.deleted', event.guild, { id: event.id, name: event.name }));
@@ -306,6 +313,13 @@ client.on(Events.InviteDelete, invite => archiveGuildEvent('invite.deleted', inv
 
 // Keep a short local activity feed and alert the operator when Aster is addressed.
 client.on(Events.MessageCreate, async (message) => {
+  try {
+    const candidate = memoryIntelligence.observeMessage(message);
+    if (candidate.status === 'queued') {
+      memoryStore.appendEvent('memory.candidate-proposed', { proposalId: candidate.proposalId, sourceMessageId: candidate.sourceMessageId, scope: candidate.scope }, { guildId: candidate.guildId, source: 'memory-intelligence' });
+      eventEngine.publish({ source: 'memory', category: 'memory', severity: 'info', title: 'Memory suggestion queued', body: 'An explicit owner memory cue was added to the review queue. Nothing is saved until it is approved.', notify: false, dedupeKey: 'memory-candidate:' + candidate.sourceMessageId });
+    }
+  } catch (error) { console.warn('Could not analyse explicit Memory cue:', String(error?.message || error).slice(0, 180)); }
   const isDirectMessage = !message.guild;
   if (message.guild && config.allowedGuildIds.includes(message.guild.id)) {
     try { memoryStore.captureMessage(message, 'create'); }
@@ -610,7 +624,7 @@ const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter
 const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, agentRuntime, agentConversationStore, identityProfile });
 let apiServer = { close() {} };
 try {
-  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, agentRuntime, agentConversationStore, toolRegistry, identityProfile });
+  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, historian, memoryIntelligence, agentRuntime, agentConversationStore, toolRegistry, identityProfile });
   apiServer.ready.catch((error) => {
     console.error('Aster local API could not start:', error.message);
     eventEngine.publish({ source: 'runtime', category: 'warning', severity: 'warning', title: 'Aster API unavailable', body: 'The local API could not bind to its configured loopback port. The Discord bot and dashboard remain available.', dedupeKey: 'api-start-failed' });

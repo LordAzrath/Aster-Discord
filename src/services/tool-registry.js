@@ -30,7 +30,7 @@ function validateInput(schema, input) {
   return clean;
 }
 
-function createToolRegistry({ memoryStore, client = null, allowedGuildIds = [], now = () => new Date() } = {}) {
+function createToolRegistry({ memoryStore, historian = null, client = null, allowedGuildIds = [], now = () => new Date() } = {}) {
   const tools = new Map();
   const audit = [];
   const guilds = new Set(allowedGuildIds.map(String));
@@ -141,6 +141,10 @@ function createToolRegistry({ memoryStore, client = null, allowedGuildIds = [], 
       schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' }, type: { type: 'string', maxLength: 80 }, before: { type: 'string', maxLength: 40 }, limit: { type: 'integer', minimum: 1, maximum: 100 } } },
       handler: args => ({ guildId: args.guildId, events: memoryStore.getEventHistory({ guildId: args.guildId, type: args.type, before: args.before, limit: args.limit || 50 }) })
     });
+    if (historian) {
+      register({ name: 'memory.timeline', category: 'historian', risk: 'read-only', description: 'Read merged time-ordered message revisions and server events from one allowlisted guild.', schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' }, channelId: { type: 'snowflake' }, after: { type: 'string', maxLength: 40 }, before: { type: 'string', maxLength: 40 }, direction: { type: 'string', enum: ['asc', 'desc'] }, limit: { type: 'integer', minimum: 1, maximum: 200 } } }, handler: args => historian.timeline(args) });
+      register({ name: 'memory.coverage', category: 'historian', risk: 'read-only', description: 'Read actual Historian capture counts and documented capture limitations for one allowlisted guild.', schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' } } }, handler: args => historian.coverage(args) });
+    }
     register({
       name: 'memory.messages.search', category: 'historian', risk: 'read-only',
       description: 'Search archived message content in one server, optionally within one channel.',

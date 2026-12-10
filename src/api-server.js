@@ -10,7 +10,7 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, agentRuntime = null, agentConversationStore = null, toolRegistry = null, identityProfile = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, agentRuntime = null, agentConversationStore = null, toolRegistry = null, identityProfile = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -606,6 +606,7 @@ function startApiServer({
         return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested allowlisted guild.' });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/memory/status') return send(res, 200, memoryStore?.getStatus?.() || { enabled: false });
+      if (req.method === 'GET' && url.pathname === '/api/v1/memory/intelligence/status') return send(res, 200, memoryIntelligence?.getStatus?.() || { enabled: false });
       if (req.method === 'GET' && url.pathname === '/api/v1/memory/verify') {
         if (!memoryStore?.verifyIntegrity) return send(res, 503, { error: 'Memory integrity verification is unavailable.' });
         return send(res, 200, memoryStore.verifyIntegrity());
@@ -631,6 +632,20 @@ function startApiServer({
         const guildId = memoryEventsMatch[1];
         if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
         return send(res, 200, { guildId, events: memoryStore?.getEventHistory?.({ guildId, type: url.searchParams.get('type'), limit: Number(url.searchParams.get('limit') || 100), before: url.searchParams.get('before') }) || [] });
+      }
+      const memoryTimelineMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/timeline$/);
+      if (req.method === 'GET' && memoryTimelineMatch) {
+        const guildId = memoryTimelineMatch[1];
+        if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+        if (!historian) return send(res, 503, { error: 'Historian timeline is unavailable.' });
+        return send(res, 200, historian.timeline({ guildId, channelId: url.searchParams.get('channelId'), after: url.searchParams.get('after'), before: url.searchParams.get('before'), limit: Number(url.searchParams.get('limit') || 100), direction: url.searchParams.get('direction') || 'desc' }));
+      }
+      const memoryCoverageMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/coverage$/);
+      if (req.method === 'GET' && memoryCoverageMatch) {
+        const guildId = memoryCoverageMatch[1];
+        if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+        if (!historian) return send(res, 503, { error: 'Historian coverage is unavailable.' });
+        return send(res, 200, historian.coverage({ guildId }));
       }
       const memoryMessageSearchMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/messages\/search$/);
       if (req.method === 'GET' && memoryMessageSearchMatch) {
