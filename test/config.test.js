@@ -41,6 +41,8 @@ test('malformed or structurally invalid access-control files fail closed', () =>
     assert.throws(() => loadAccessFile(file), /invalid JSON.*environment access lists were not used/i);
     fs.writeFileSync(file, '[]');
     assert.throws(() => loadAccessFile(file), /must be a JSON object.*environment access lists were not used/i);
+    fs.writeFileSync(file, JSON.stringify({ authorisedUserIds: 'not-an-array' }));
+    assert.throws(() => loadAccessFile(file), /authorisedUserIds must be an array.*environment access lists were not used/i);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
