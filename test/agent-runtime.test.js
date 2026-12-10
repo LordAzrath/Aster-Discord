@@ -82,3 +82,18 @@ test('agent runtime retries once through the free fallback and reports total fai
   assert.equal(failed.attempts, 2);
   assert.equal(JSON.stringify(failed).includes('secret error detail'), false);
 });
+
+test('agent runtime exposes task templates and owner-approved retry delegation without enabling AI', () => {
+  const created = [];
+  const taskStore = {
+    createTask(input) { created.push(input); return { id: 'task-1', ...input }; },
+    retryStep(id, stepId, options) { return { id, stepId, options }; }
+  };
+  const runtime = createAgentRuntime({ contextAssembler, taskStore });
+  assert.equal(runtime.getStatus().modelCallsEnabled, false);
+  assert.ok(runtime.listTaskTemplates().some(item => item.id === 'release-validation'));
+  const task = runtime.createTaskFromTemplate('memory-review', { title: 'Review Memory' });
+  assert.equal(task.title, 'Review Memory');
+  assert.equal(created[0].source, 'template:memory-review');
+  assert.equal(runtime.retryTaskStep('task-1', 'step-1', { approved: true }).options.approved, true);
+});
