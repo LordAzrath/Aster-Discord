@@ -64,7 +64,7 @@ else
   echo "The requested Companion build did not complete successfully."
   JOBS_JSON="$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" 2>/dev/null || true)"
   if [ -n "$JOBS_JSON" ]; then
-    printf '%s' "$JOBS_JSON" | gh api --silent 2>/dev/null || true
+    printf '%s' "$JOBS_JSON" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{for(const j of JSON.parse(s).jobs||[])console.log('Job: '+j.name+' | result: '+j.conclusion+' | runner: '+(j.runner_name||'not assigned')+' | steps: '+(j.steps||[]).length)}catch{}})"
     NO_RUNNER="$(printf '%s' "$JOBS_JSON" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const j=JSON.parse(s);const a=j.jobs||[];process.stdout.write(String(a.length>0&&a.every(x=>!x.runner_id&&!(x.steps||[]).length)));}catch{process.stdout.write('false')}})")"
     if [ "$NO_RUNNER" = "true" ]; then
       echo "GitHub Actions did not assign a runner to this job; no build steps ran."
