@@ -218,8 +218,8 @@ class CompanionUi(
             setPadding(dp(10), dp(9), dp(10), dp(9))
             background = rounded(Color.rgb(20, 34, 47), Color.rgb(52, 72, 88), 10)
         }
-        card.addView(statusView, matchWrap(dp(42)))
-        card.addView(actionButton("Refresh status", true) { runOperation("status", false) }, matchWrap(dp(46)).apply { topMargin = dp(10) })
+        card.addView(statusView, matchWrap(dp(48)))
+        card.addView(actionButton("Refresh status", true) { runOperation("status", false) }, matchWrap(dp(48)).apply { topMargin = dp(10) })
         parent.addView(card, matchWrap())
     }
 
@@ -280,7 +280,7 @@ class CompanionUi(
                 addStatusRow(card, item.optString("title", "Operation"), item.optString("result", "Unknown"), if (item.optBoolean("success")) success else error)
             }
         }
-        card.addView(actionButton("View activity", false) { showTab(2) }, matchWrap(dp(42)).apply { topMargin = dp(6) })
+        card.addView(actionButton("View activity", false) { showTab(2) }, matchWrap(dp(48)).apply { topMargin = dp(6) })
         parent.addView(card, matchWrap())
     }
 
@@ -293,7 +293,7 @@ class CompanionUi(
         addStatusRow(card, "Alert polling service", if (pollingActive) "Running" else if (polling.getBoolean("active", false)) "Stale / unknown" else "Stopped", if (pollingActive) success else muted)
         val lastPoll = polling.getLong("last_success_at", 0L)
         addStatusRow(card, "Last verified poll", if (lastPoll > 0L) java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(lastPoll)) else "Not yet verified", muted)
-        card.addView(actionButton("Notification settings", false) { actions["notificationAccess"]?.invoke() }, matchWrap(dp(44)))
+        card.addView(actionButton("Notification settings", false) { actions["notificationAccess"]?.invoke() }, matchWrap(dp(48)))
         parent.addView(card, matchWrap())
     }
 
@@ -307,21 +307,21 @@ class CompanionUi(
         val installed = activity.packageManager.getLaunchIntentForPackage("com.termux") != null
         addStatusRow(card, "Termux package", if (installed) "Installed" else "Not detected", if (installed) success else warning)
         addStatusRow(card, "Run commands permission", if (TermuxBridge.hasPermission(activity)) "Granted" else "Required", if (TermuxBridge.hasPermission(activity)) success else warning)
-        card.addView(actionButton("Termux setup", false) { actions["termuxHelp"]?.invoke() }, matchWrap(dp(44)))
+        card.addView(actionButton("Termux setup", false) { actions["termuxHelp"]?.invoke() }, matchWrap(dp(48)))
         parent.addView(card, matchWrap())
     }
 
     private fun addTasksCard(parent: LinearLayout) {
         val card = card(parent, "Tasks", "Task information is managed by Aster's task workspace.")
         card.addView(label("Open the Aster dashboard to view and manage existing tasks.", 12f, muted, false))
-        card.addView(actionButton("Open dashboard", false) { actions["browser"]?.invoke() }, matchWrap(dp(44)))
+        card.addView(actionButton("Open dashboard", false) { actions["browser"]?.invoke() }, matchWrap(dp(48)))
         parent.addView(card, matchWrap())
     }
 
     private fun addUpdateCard(parent: LinearLayout) {
         val card = card(parent, "Updates", "Check the project and Companion separately.")
-        card.addView(actionButton("Update Aster project", false) { actions["confirmUpdate"]?.invoke() }, matchWrap(dp(44)))
-        card.addView(actionButton("Update Companion app", false) { actions["confirmAppUpdate"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
+        card.addView(actionButton("Update Aster project", false) { actions["confirmUpdate"]?.invoke() }, matchWrap(dp(48)))
+        card.addView(actionButton("Update Companion app", false) { actions["confirmAppUpdate"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         parent.addView(card, matchWrap())
     }
 
@@ -360,9 +360,9 @@ class CompanionUi(
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(8), dp(12), dp(14))
         })
-        empty.addView(actionButton("Check Aster status", false) { showTab(0) }, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(7) })
-        empty.addView(actionButton("Browse tools", false) { showTab(3) }, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(7) })
-        empty.addView(actionButton("Manage devices", false) { showTab(4) }, LinearLayout.LayoutParams(-1, dp(44)))
+        empty.addView(actionButton("Check Aster status", false) { showTab(0) }, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(7) })
+        empty.addView(actionButton("Browse tools", false) { showTab(3) }, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(7) })
+        empty.addView(actionButton("Manage devices", false) { showTab(4) }, LinearLayout.LayoutParams(-1, dp(48)))
         conversationScroll.addView(empty, ScrollView.LayoutParams(-1, -1))
         page.addView(conversationScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
@@ -450,9 +450,9 @@ class CompanionUi(
         }
         render("")
         search.addTextChangedListener(SimpleTextWatcher { render(it) })
-        content.addView(actionButton("Open notification inbox", false) { actions["inbox"]?.invoke() }, matchWrap(dp(44)))
-        content.addView(actionButton("Open notification inbox", false) { actions["inbox"]?.invoke() }, matchWrap(dp(44)))
-        content.addView(actionButton("Refresh history", false) { showTab(2) }, matchWrap(dp(44)))
+        content.addView(actionButton("Open notification inbox", false) { actions["inbox"]?.invoke() }, matchWrap(dp(48)))
+        content.addView(actionButton("Open notification inbox", false) { actions["inbox"]?.invoke() }, matchWrap(dp(48)))
+        content.addView(actionButton("Refresh history", false) { showTab(2) }, matchWrap(dp(48)))
         return scroll
     }
 
@@ -486,7 +486,7 @@ class CompanionUi(
             favourites.addView(label("No favourites yet. Use the star beside a tool to pin it here.", 11f, muted, false))
         } else {
             favouriteItems.forEach { item ->
-                favourites.addView(actionButton(item.first, false) { runTool(item.second) }, matchWrap(dp(42)))
+                favourites.addView(actionButton(item.first, false) { runTool(item.second) }, matchWrap(dp(48)))
             }
         }
         content.addView(favourites,  matchWrap())
@@ -524,8 +524,8 @@ class CompanionUi(
         render("")
         search.addTextChangedListener(SimpleTextWatcher { render(it) })
         val dashboard = card(content, "Dashboard", "The existing full Discord dashboard remains available.")
-        dashboard.addView(actionButton("Open dashboard in browser", false) { actions["browser"]?.invoke() }, matchWrap(dp(46)))
-        dashboard.addView(actionButton("Open floating dashboard", false) { actions["floating"]?.invoke() }, matchWrap(dp(46)).apply { topMargin = dp(7) })
+        dashboard.addView(actionButton("Open dashboard in browser", false) { actions["browser"]?.invoke() }, matchWrap(dp(48)))
+        dashboard.addView(actionButton("Open floating dashboard", false) { actions["floating"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         content.addView(dashboard, matchWrap().apply { topMargin = dp(12) })
         return scroll
     }
@@ -617,16 +617,16 @@ class CompanionUi(
         addStatusRow(termux, "RUN_COMMAND", if (TermuxBridge.hasPermission(activity)) "Granted" else "Not granted", if (TermuxBridge.hasPermission(activity)) success else warning)
         addStatusRow(termux, "Termux:API", if (activity.packageManager.getLaunchIntentForPackage("com.termux.api") != null) "Installed" else "Optional / not detected", muted)
         addStatusRow(termux, "Termux:Boot", if (activity.packageManager.getLaunchIntentForPackage("com.termux.boot") != null) "Installed" else "Optional / not detected", muted)
-        termux.addView(actionButton("Termux setup guide", false) { actions["termuxHelp"]?.invoke() }, matchWrap(dp(44)))
-        termux.addView(actionButton("Open terminal", false) { actions["terminal"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
+        termux.addView(actionButton("Termux setup guide", false) { actions["termuxHelp"]?.invoke() }, matchWrap(dp(48)))
+        termux.addView(actionButton("Open terminal", false) { actions["terminal"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         content.addView(termux, matchWrap())
         val notifications = card(content, "Notifications", "Permission, listener access and active delivery are distinct.")
         addStatusRow(notifications, "Post notifications", if (notificationPermissionGranted()) "Granted" else "Required", if (notificationPermissionGranted()) success else warning)
         addStatusRow(notifications, "Notification listener", if (notificationListenerEnabled()) "Enabled" else "Optional / disabled", muted)
-        notifications.addView(actionButton("Connect alerts", true) { actions["connectAlerts"]?.invoke() }, matchWrap(dp(44)))
-        notifications.addView(actionButton("Test delivery", false) { actions["testAlerts"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
-        notifications.addView(actionButton("Stop alerts", false) { actions["stopAlerts"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
-        notifications.addView(actionButton("Notification access settings", false) { actions["notificationAccess"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
+        notifications.addView(actionButton("Connect alerts", true) { actions["connectAlerts"]?.invoke() }, matchWrap(dp(48)))
+        notifications.addView(actionButton("Test delivery", false) { actions["testAlerts"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
+        notifications.addView(actionButton("Stop alerts", false) { actions["stopAlerts"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
+        notifications.addView(actionButton("Notification access settings", false) { actions["notificationAccess"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         content.addView(notifications, matchWrap())
         val androidTools = card(content, "Android Integrations", "Optional capabilities are never treated as mandatory.")
         addStatusRow(androidTools, "Shizuku", if (activity.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api") != null) "Installed" else "Not detected", muted)
@@ -634,24 +634,24 @@ class CompanionUi(
         addStatusRow(androidTools, "Termux:GUI", if (termuxGuiInstalled) "Installed · optional" else "Not detected · optional", muted)
         addStatusRow(androidTools, "Overlay permission", if (Settings.canDrawOverlays(activity)) "Granted" else "Not granted", if (Settings.canDrawOverlays(activity)) success else warning)
         androidTools.addView(label("Termux:GUI is optional. Native Android and Termux controls remain available when it is absent.", 11f, muted, false))
-        androidTools.addView(actionButton("Device and permission details", false) { actions["device"]?.invoke() }, matchWrap(dp(44)))
+        androidTools.addView(actionButton("Device and permission details", false) { actions["device"]?.invoke() }, matchWrap(dp(48)))
         androidTools.addView(actionButton("Open overlay settings", false) {
             activity.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + activity.packageName)))
-        }, matchWrap(dp(44)).apply { topMargin = dp(7) })
+        }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         content.addView(androidTools, matchWrap())
         val widget = card(content, "Widgets and Shortcuts", "Android home-screen and Quick Settings integrations.")
         widget.addView(label("Use the Termux:Widget shortcut installer from Tools. Android widgets and the Quick Settings tile are managed by the launcher and system UI.", 12f, muted, false))
-        widget.addView(actionButton("Install / refresh shortcuts", false) { runOperation("shortcuts", true) }, matchWrap(dp(44)))
-        widget.addView(actionButton("Open notification inbox", false) { actions["inbox"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
+        widget.addView(actionButton("Install / refresh shortcuts", false) { runOperation("shortcuts", true) }, matchWrap(dp(48)))
+        widget.addView(actionButton("Open notification inbox", false) { actions["inbox"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         content.addView(widget, matchWrap())
         val services = card(content, "Services and Connections", "Unknown means no authoritative live check has completed.")
         addStatusRow(services, "Aster bot", "Use Status to verify", muted)
         addStatusRow(services, "Local dashboard", "127.0.0.1:8787 · not verified", muted)
         addStatusRow(services, "Companion API", "127.0.0.1:8788 · credential required", muted)
-        services.addView(actionButton("Check Aster process", true) { runOperation("status", false) }, matchWrap(dp(44)))
-        services.addView(actionButton("Connect Companion API", false) { actions["connectApi"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
-        services.addView(actionButton("Review pending approvals", false) { actions["pendingActions"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
-        services.addView(actionButton("Export diagnostic summary", false) { shareDeviceDiagnostics() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
+        services.addView(actionButton("Check Aster process", true) { runOperation("status", false) }, matchWrap(dp(48)))
+        services.addView(actionButton("Connect Companion API", false) { actions["connectApi"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
+        services.addView(actionButton("Review pending approvals", false) { actions["pendingActions"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
+        services.addView(actionButton("Export diagnostic summary", false) { shareDeviceDiagnostics() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         content.addView(services, matchWrap())
         return scroll
     }
@@ -682,8 +682,8 @@ class CompanionUi(
         val app = card(content, "Application", "Aster Companion Android release.")
         addStatusRow(app, "Companion version", "1.2.12", text)
         addStatusRow(app, "Android API", Build.VERSION.SDK_INT.toString(), muted)
-        app.addView(actionButton("Check for Companion update", false) { actions["confirmAppUpdate"]?.invoke() }, matchWrap(dp(44)))
-        app.addView(actionButton("Open project dashboard", false) { actions["browser"]?.invoke() }, matchWrap(dp(44)).apply { topMargin = dp(7) })
+        app.addView(actionButton("Check for Companion update", false) { actions["confirmAppUpdate"]?.invoke() }, matchWrap(dp(48)))
+        app.addView(actionButton("Open project dashboard", false) { actions["browser"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         content.addView(app, matchWrap())
         val advanced = card(content, "Advanced", "Diagnostics and recovery.")
         advanced.addView(settingRow("Run diagnostics", "Owner initiated", "Inspect Termux and Companion setup") { runOperation("doctor", true) })
