@@ -88,9 +88,13 @@ if [ "${#TRACKED_PATHS[@]}" -gt 0 ] || [ "${#UNTRACKED_PATHS[@]}" -gt 0 ]; then
   # Companion/GUI command launchers may leave stdin detached from the terminal.
   # Prefer the controlling TTY so the user's Y/N answer is actually received.
   if [[ -r /dev/tty && -w /dev/tty ]]; then
+    # A readable /dev/tty node may still be unavailable to a non-interactive
+    # test/launcher. Fall back to stdin if opening the controlling TTY fails.
     if ! read -r REPLY </dev/tty; then
-      echo "Could not read a response from the terminal. Update cancelled; nothing was changed."
-      exit 1
+      if ! read -r REPLY; then
+        echo "No interactive terminal input available. Update cancelled; nothing was changed."
+        exit 1
+      fi
     fi
   elif ! read -r REPLY; then
     echo "No interactive terminal input available. Update cancelled; nothing was changed."
