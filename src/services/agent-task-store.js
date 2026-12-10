@@ -366,7 +366,7 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
   }
 
   function getTask(id) { ensureOpen(); return snapshot(find(id)); }
-  function listTasks({ status = null, limit = 50, includeSnoozed = false } = {})
+  function listTasks({ status = null, limit = 50, includeSnoozed = false } = {}) {
     ensureOpen();
     const max = Math.max(1, Math.min(MAX_TASKS, Number(limit) || 50));
     return tasks.filter(task => (!status || task.status === status) && (includeSnoozed || !task.snoozedUntil || Date.parse(task.snoozedUntil) <= now().getTime()))
