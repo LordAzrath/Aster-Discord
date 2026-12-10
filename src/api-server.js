@@ -550,6 +550,7 @@ function startApiServer({
           if (req.method === 'GET') return send(res, 200, { quietHours: capabilityWorkspace.getQuietHours(identityOwnerId) });
           if (req.method === 'POST') return send(res, 200, { quietHours: capabilityWorkspace.setQuietHours(await readBody(req), identityOwnerId) });
         }
+        if (req.method === 'GET' && url.pathname === base + '/event-rule-history') return send(res, 200, { history: capabilityWorkspace.listEventRuleHistory(identityOwnerId, Number(url.searchParams.get('limit') || 50)) });
         if (url.pathname === base + '/event-rules') {
           if (req.method === 'GET') return send(res, 200, { rules: capabilityWorkspace.listEventRules(identityOwnerId) });
           if (req.method === 'POST') return send(res, 201, { rule: capabilityWorkspace.createEventRule(await readBody(req), identityOwnerId) });
