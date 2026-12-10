@@ -85,8 +85,15 @@ if [ "${#TRACKED_PATHS[@]}" -gt 0 ] || [ "${#UNTRACKED_PATHS[@]}" -gt 0 ]; then
   echo
   echo "Continue updating while preserving these local files? (Y/N)"
   REPLY=""
-  if ! read -r REPLY; then
-    echo "No interactive input available. Update cancelled; nothing was changed."
+  # Companion/GUI command launchers may leave stdin detached from the terminal.
+  # Prefer the controlling TTY so the user's Y/N answer is actually received.
+  if [[ -r /dev/tty && -w /dev/tty ]]; then
+    if ! read -r REPLY </dev/tty; then
+      echo "Could not read a response from the terminal. Update cancelled; nothing was changed."
+      exit 1
+    fi
+  elif ! read -r REPLY; then
+    echo "No interactive terminal input available. Update cancelled; nothing was changed."
     exit 1
   fi
   case "$REPLY" in
