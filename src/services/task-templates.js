@@ -3,6 +3,7 @@
 const TEMPLATES = Object.freeze([
   Object.freeze({
     id: 'release-validation',
+    version: 1,
     title: 'Release validation',
     goal: 'Validate a release candidate without publishing or merging it.',
     priority: 4,
@@ -14,6 +15,7 @@ const TEMPLATES = Object.freeze([
   }),
   Object.freeze({
     id: 'memory-review',
+    version: 1,
     title: 'Memory maintenance review',
     goal: 'Review memory quality and propose safe maintenance actions. Do not mutate records.',
     priority: 3,
@@ -25,6 +27,7 @@ const TEMPLATES = Object.freeze([
   }),
   Object.freeze({
     id: 'discord-server-audit',
+    version: 1,
     title: 'Discord server audit',
     goal: 'Inspect server configuration and report findings. Do not change server settings.',
     priority: 3,
@@ -40,7 +43,7 @@ function createTaskTemplates({ taskStore } = {}) {
   if (!taskStore || typeof taskStore.createTask !== 'function') throw new TypeError('A durable task store is required.');
   function list() {
     return TEMPLATES.map(({ id, title, goal, priority, steps }) => ({
-      id, title, goal, priority,
+      id, version: TEMPLATES.find(item => item.id === id).version, title, goal, priority,
       steps: steps.map(step => ({ id: step.id, title: step.title, dependsOn: [...(step.dependsOn || [])] }))
     }));
   }
