@@ -6,7 +6,7 @@ const ACTION_TYPES = new Set(['notify_owner', 'create_task', 'propose_message'])
 const RULE_FIELDS = new Set(['source', 'category', 'guildId', 'channelId', 'authorId', 'roleId', 'contentIncludes']);
 
 function cleanText(value, max = 300) {
-  return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
+  return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{20,}\b/g, '[REDACTED_DISCORD_TOKEN]').replace(/(Bearer\s+)[^\s]+/gi, '$1[REDACTED]').trim().slice(0, max);
 }
 function date(value, label) {
   const stamp = Date.parse(value);
