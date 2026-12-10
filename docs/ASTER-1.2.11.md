@@ -254,3 +254,15 @@ The complete original numbered list is restored here from the accepted planning 
 - Activity summaries use only the bounded message history Aster has captured; they are not complete live server analytics.
 - Provider profiles are metadata-only and explicitly free-labelled. No AI provider is connected or called in 1.2.11.
 - The original 80-item programme is fully restored above. The 1.2.11 implementation now covers the persistent pre-AI foundations listed in the slices, while the specific write/automation boundaries above remain intentionally unimplemented rather than being represented as working features.
+
+
+## Final validation — 2026-12-10
+
+- **Node suite:** 266 tests passed, 0 failures.
+- **JavaScript syntax:** passed.
+- **Production dependency audit:** 0 vulnerabilities.
+- **Repository secret scan:** no leaks detected.
+- **Android Companion:** debug APK and signed release APK builds passed; artifacts uploaded by GitHub Actions.
+- **Windows Companion:** cross-platform syntax, Node tests, PowerShell syntax, desktop build and portable x64 package all passed; artifact uploaded.
+- **Latest observed branch head:** `70f747b44ee0110fe284c3a4230f081c00c5c795`. The final user-authored terminal-result cleanup commit is included.
+- PR #37 remains open, draft, mergeable and unmerged. Do not merge without explicit owner approval.
