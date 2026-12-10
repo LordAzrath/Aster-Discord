@@ -112,6 +112,7 @@ class CompanionNotificationPollingService : Service() {
                         }
                     }
                 }
+                if (token.matches(Regex("[a-f0-9]{64}"))) legacyPrefs.edit().remove("token").apply()
                 if (!token.matches(Regex("[a-f0-9]{64}"))) {
                     getSharedPreferences("aster_companion_polling", MODE_PRIVATE).edit().putString("last_error", "Notification token is not configured.").putLong("last_error_at", System.currentTimeMillis()).apply()
                     delayMs = 10000L
