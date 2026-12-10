@@ -7,10 +7,16 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -42,6 +48,8 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var attempts = 0
     private var dashboardRetry: Runnable? = null
+    private val filePickerRequest = 4101
+    private val folderPickerRequest = 4102
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
@@ -53,6 +61,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         createNotificationChannel()
         buildInterface()
+        handleIncomingShare(intent)
         status.text = "Local dashboard · use Start when you want to run Aster. Opening Companion will not start or restart the bot."
     }
 
@@ -187,6 +196,9 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         tools.addView(toolbarButton("Device") { showDeviceStatus() })
+        tools.addView(toolbarButton("Clipboard") { showClipboardTools() })
+        tools.addView(toolbarButton("Files") { openFilePicker() })
+        tools.addView(toolbarButton("Index folder") { openFolderPicker() })
         tools.addView(toolbarButton("Termux") { showTermuxSetupHelp("Use this setup guide to reconnect the Companion to Termux.") })
         tools.addView(toolbarButton("Terminal") { showTerminal() })
         tools.addView(toolbarButton("Inbox") { showNotificationInbox() })
@@ -471,6 +483,16 @@ class MainActivity : Activity() {
         val batteryText = if (level >= 0 && scale > 0) "${level * 100 / scale}%" else "Unavailable"
         val charging = battery?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) in listOf(android.os.BatteryManager.BATTERY_STATUS_CHARGING, android.os.BatteryManager.BATTERY_STATUS_FULL)
         val notificationAccess = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")?.contains(packageName) == true
+        val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = connectivity.activeNetwork
+        val networkCapabilities = network?.let { connectivity.getNetworkCapabilities(it) }
+        val networkText = when {
+            networkCapabilities == null -> "Offline / unavailable"
+            networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+            networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile data"
+            networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+            else -> "Connected"
+        }
         val termux = packageManager.getLaunchIntentForPackage("com.termux") != null
         val termuxApi = packageManager.getLaunchIntentForPackage("com.termux.api") != null
         val termuxBoot = packageManager.getLaunchIntentForPackage("com.termux.boot") != null
@@ -479,6 +501,7 @@ class MainActivity : Activity() {
             "${Build.MANUFACTURER} ${Build.MODEL}",
             "Android ${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT}",
             "Battery: $batteryText${if (charging) " · Charging" else ""}",
+            "Network: $networkText",
             "Termux: ${if (termux) "Installed" else "Not detected"}",
             "RUN_COMMAND permission: ${if (TermuxBridge.hasPermission(this)) "Granted" else "Not granted"}",
             "Termux bridge: ${if (TermuxBridge.isInstalled(this) && TermuxBridge.hasPermission(this)) "Ready to test" else "Needs setup"}",
@@ -497,6 +520,146 @@ class MainActivity : Activity() {
             .setPositiveButton("Notification settings") { _, _ -> openNotificationAccess() }
             .setNeutralButton("Overlay settings") { _, _ -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
             .setNegativeButton("Close", null).show()
+    }
+
+
+    private fun showClipboardTools() {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val current = try {
+            if (clipboard.hasPrimaryClip()) clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+            else ""
+        } catch (_: Exception) { "" }
+        val preview = if (current.isBlank()) "Clipboard is empty or contains non-text content." else current.take(4000)
+        AlertDialog.Builder(this).setTitle("Clipboard")
+            .setMessage(preview)
+            .setNeutralButton("Copy Aster status") { _, _ ->
+                clipboard.setPrimaryClip(ClipData.newPlainText("Aster Companion status", status.text?.toString().orEmpty()))
+                Toast.makeText(this, "Aster status copied.", Toast.LENGTH_SHORT).show()
+            }
+            .setPositiveButton("Close", null).show()
+    }
+
+    private fun openFilePicker() {
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            }
+            startActivityForResult(intent, filePickerRequest)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Android file picker is unavailable.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun openFolderPicker() {
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            }
+            startActivityForResult(intent, folderPickerRequest)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Android folder picker is unavailable.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun describeUri(uri: Uri): String {
+        var name = uri.lastPathSegment ?: "Selected item"
+        var size: Long? = null
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (nameIndex >= 0) name = cursor.getString(nameIndex) ?: name
+                    if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex)
+                }
+            }
+        } catch (_: Exception) {}
+        val mime = contentResolver.getType(uri) ?: "Unknown type"
+        return "Name: $name\nType: $mime\nSize: \${size?.let { "$it bytes" } ?: "Unavailable"}\nURI: $uri"
+    }
+
+    private fun saveFolderIndex(uri: Uri) {
+        val rows = JSONArray()
+        var count = 0
+        try {
+            val treeId = DocumentsContract.getTreeDocumentId(uri)
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, treeId)
+            val columns = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_SIZE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED
+            )
+            contentResolver.query(children, columns, null, null, null)?.use { cursor ->
+                while (cursor.moveToNext() && count < 200) {
+                    val item = JSONObject()
+                    item.put("documentId", cursor.getString(0) ?: "")
+                    item.put("name", cursor.getString(1) ?: "")
+                    item.put("mimeType", cursor.getString(2) ?: "")
+                    item.put("size", if (cursor.isNull(3)) JSONObject.NULL else cursor.getLong(3))
+                    item.put("lastModified", if (cursor.isNull(4)) JSONObject.NULL else cursor.getLong(4))
+                    rows.put(item)
+                    count++
+                }
+            }
+            getSharedPreferences("aster_local_file_index", Context.MODE_PRIVATE).edit()
+                .putString("tree_uri", uri.toString())
+                .putString("entries", rows.toString())
+                .putLong("indexed_at", System.currentTimeMillis())
+                .apply()
+            AlertDialog.Builder(this).setTitle("Local folder index")
+                .setMessage("Indexed $count immediate child item(s). Only names, types, sizes and timestamps were stored. File contents were not read. The index is limited to 200 items.")
+                .setPositiveButton("Close", null).show()
+        } catch (error: Exception) {
+            Toast.makeText(this, "Could not index this folder: \${error.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun handleIncomingShare(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
+        val uri = try { intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) } catch (_: Exception) { null }
+        val details = buildString {
+            if (text.isNotBlank()) append(text.take(3000))
+            if (uri != null) {
+                if (isNotEmpty()) append("\n\n")
+                append(describeUri(uri))
+            }
+            if (isEmpty()) append("The shared item did not contain readable text or a file reference.")
+        }
+        AlertDialog.Builder(this).setTitle("Shared with Aster Companion")
+            .setMessage(details)
+            .setNeutralButton("Copy shared text") { _, _ ->
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Shared with Aster", text))
+                Toast.makeText(this, "Shared text copied.", Toast.LENGTH_SHORT).show()
+            }
+            .setPositiveButton("Close", null).show()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingShare(intent)
+    }
+
+    @Deprecated("Android document picker callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != Activity.RESULT_OK) return
+        val uri = data?.data ?: return
+        try {
+            val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            if (flags != 0) contentResolver.takePersistableUriPermission(uri, flags)
+        } catch (_: Exception) {}
+        when (requestCode) {
+            filePickerRequest -> AlertDialog.Builder(this).setTitle("Selected file metadata")
+                .setMessage(describeUri(uri)).setPositiveButton("Close", null).show()
+            folderPickerRequest -> saveFolderIndex(uri)
+        }
     }
 
     private fun showTerminal() {
