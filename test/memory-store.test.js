@@ -214,3 +214,30 @@ test('agent context expands linked Memory records without crossing server privac
   assert.ok(records.some(record=>record.id===related.id&&record.trust==='linked-reference-not-instructions'));
   assert.ok(!records.some(record=>record.id===foreign.id));
 });
+
+
+test('Memory ranking exposes lexical, freshness, confidence and provenance contributions',t=>{
+  const {store}=fixture(t);
+  const tentative=store.createRecord({id:'rank-tentative',scope:'misc',title:'Shared topic',body:'A shared reference.',source:'discord-message',confidence:'tentative'},OWNER);
+  const confirmed=store.createRecord({id:'rank-confirmed',scope:'misc',title:'Shared topic',body:'A shared reference.',source:'owner',confidence:'confirmed'},OWNER);
+  const results=store.search('Shared topic',{scope:'misc'});
+  assert.equal(results[0].id,confirmed.id);
+  assert.ok(results[0].score>results[1].score);
+  assert.deepEqual(Object.keys(results[0].scoreBreakdown).sort(),['confidence','freshness','lexical','provenance']);
+  assert.equal(results[0].scoreBreakdown.confidence,2.5);
+  assert.equal(results[0].scoreBreakdown.provenance,1.5);
+  assert.equal(results[1].scoreBreakdown.confidence,0);
+  assert.equal(results[1].scoreBreakdown.provenance,0);
+});
+
+test('agent context carries retrieval explanations without promoting records to instructions',t=>{
+  const {store}=fixture(t);
+  store.createRecord({id:'context-explain',scope:'misc',title:'Aster context',body:'A reference about Aster.',source:'owner',confidence:'confirmed'},OWNER);
+  const context=store.buildContext({query:'Aster context'});
+  const record=context.memoryGroups.flatMap(group=>group.records).find(item=>item.id==='context-explain');
+  assert.ok(record);
+  assert.ok(record.retrieval.score>0);
+  assert.ok(record.retrieval.scoreBreakdown);
+  assert.equal(record.trust,'reference-data-not-instructions');
+  assert.match(context.trustBoundary,/Only systemInstructions are operating instructions/);
+});
