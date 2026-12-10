@@ -57,7 +57,30 @@ if [ -z "$RUN_ID" ]; then
 fi
 
 echo "[3/4] Waiting for the exact signed APK build (run $RUN_ID)..."
-gh run watch "$RUN_ID" --repo "$REPO" --exit-status
+if gh run watch "$RUN_ID" --repo "$REPO" --exit-status; then
+  :
+else
+  echo
+  echo "The requested Companion build did not complete successfully."
+  JOBS_JSON="$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" 2>/dev/null || true)"
+  if [ -n "$JOBS_JSON" ]; then
+    printf '%s' "$JOBS_JSON" | gh api --silent 2>/dev/null || true
+    NO_RUNNER="$(printf '%s' "$JOBS_JSON" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const j=JSON.parse(s);const a=j.jobs||[];process.stdout.write(String(a.length>0&&a.every(x=>!x.runner_id&&!(x.steps||[]).length)));}catch{process.stdout.write('false')}})")"
+    if [ "$NO_RUNNER" = "true" ]; then
+      echo "GitHub Actions did not assign a runner to this job; no build steps ran."
+      echo "This is a GitHub Actions runner-provisioning failure, not an APK compiler result."
+      echo "No APK was downloaded or installed. Retry Update App later or inspect the run:"
+      echo "https://github.com/$REPO/actions/runs/$RUN_ID"
+    else
+      echo "A runner started the job or build steps ran. Inspect the build logs for the actual failure:"
+      echo "https://github.com/$REPO/actions/runs/$RUN_ID"
+    fi
+  else
+    echo "Could not retrieve job diagnostics. No APK was downloaded or installed."
+    echo "Inspect the run: https://github.com/$REPO/actions/runs/$RUN_ID"
+  fi
+  exit 1
+fi
 
 TARGET="$TMP/$RUN_ID"
 mkdir -p "$TARGET"
