@@ -210,7 +210,7 @@ class CompanionUi(
         val processColor = if (fresh && verifiedState == "running") success else if (fresh && verifiedState == "stopped") warning else muted
         addStatusRow(card, "Aster process", processLabel, processColor)
         addStatusRow(card, "Discord gateway", "Not verified by process check", muted)
-        val apiCredential = AsterSecretStore.get(activity, "companion_api_token").orEmpty().matches(Regex("[a-f0-9]{64}"))
+        val apiCredential = try { AsterSecretStore.get(activity, "companion_api_token").orEmpty().matches(Regex("[a-f0-9]{64}")) } catch (_: Exception) { false }
         addStatusRow(card, "Companion API credential", if (apiCredential) "Saved securely" else "Not configured", if (apiCredential) success else muted)
         addStatusRow(card, "Termux", if (termuxInstalled) "Installed" else "Not detected", if (termuxInstalled) success else warning)
         addStatusRow(card, "Termux command permission", if (termuxPermission) "Granted" else "Not granted", if (termuxPermission) success else warning)
