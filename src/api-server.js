@@ -10,7 +10,7 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, agentRuntime = null, agentConversationStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, convenienceKit = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, agentRuntime = null, agentConversationStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, convenienceKit = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -525,6 +525,56 @@ function startApiServer({
       }
       const ownerCompanion = /^companion(?:Windows)?$/i.test(clientName)
         && /^\d{17,20}$/.test(identityOwnerId) && config.authorisedUserIds?.includes(identityOwnerId);
+      if (url.pathname === '/api/v1/memory/records' || url.pathname.startsWith('/api/v1/memory/records/')) {
+        if (!ownerCompanion) return send(res, 403, { error: 'Memory workspace operations require an authenticated owner in Aster Companion.' });
+        if (!memoryWorkspace) return send(res, 503, { error: 'Memory workspace is unavailable.' });
+        if (req.method === 'GET' && url.pathname === '/api/v1/memory/records') {
+          const scope = String(url.searchParams.get('scope') || 'misc');
+          const guildId = url.searchParams.get('guildId') || undefined;
+          const query = String(url.searchParams.get('query') || '').slice(0, 200);
+          return send(res, 200, memoryWorkspace.list({ scope, guildId, query, limit: Number(url.searchParams.get('limit') || 50), offset: Number(url.searchParams.get('offset') || 0), status: url.searchParams.get('status') || 'active' }, identityOwnerId));
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/memory/records/export') {
+          const body = await readBody(req);
+          if (!Array.isArray(body.ids) || body.ids.length < 1 || body.ids.length > 100) return send(res, 400, { error: 'Selective export requires 1–100 explicit Memory record IDs.' });
+          const records = body.ids.map(id => memoryWorkspace.get(String(id), identityOwnerId));
+          if (records.some(record => !record)) return send(res, 404, { error: 'Every exported record must exist in the owner-authorised scope.' });
+          return send(res, 200, { format: 'aster-memory-export-v1', exportedAt: new Date().toISOString(), count: records.length, records });
+        }
+        const recordMatch = url.pathname.match(/^\/api\/v1\/memory\/records\/([A-Za-z0-9_-]{1,100})(?:\/(history|copy))?$/);
+        if (!recordMatch) return send(res, 404, { error: 'Unknown Memory record route.' });
+        const recordId = recordMatch[1], action = recordMatch[2] || null;
+        if (req.method === 'GET' && action === null) {
+          const record = memoryWorkspace.get(recordId, identityOwnerId);
+          return record ? send(res, 200, { record }) : send(res, 404, { error: 'Memory record not found in your authorised scope.' });
+        }
+        if (req.method === 'GET' && action === 'history') {
+          return send(res, 200, { history: memoryWorkspace.history(recordId, identityOwnerId, 50) });
+        }
+        if (req.method === 'POST' && action === 'copy') {
+          const source = memoryWorkspace.get(recordId, identityOwnerId);
+          if (!source) return send(res, 404, { error: 'Memory record not found in your authorised scope.' });
+          const body = await readBody(req);
+          const copy = memoryWorkspace.create({
+            scope: source.scope,
+            guildId: source.guildId || undefined,
+            title: String(body.title || ('Copy of ' + source.title)).slice(0, 180),
+            type: source.type,
+            tags: source.tags,
+            confidence: source.confidence,
+            source: 'owner-memory-copy',
+            body: source.body
+          }, identityOwnerId);
+          return send(res, 201, { record: copy, copiedFrom: source.id });
+        }
+        if (req.method === 'PATCH' && action === null) {
+          const body = await readBody(req);
+          const allowed = {};
+          for (const key of ['title', 'type', 'tags', 'confidence', 'source', 'body']) if (Object.hasOwn(body, key)) allowed[key] = body[key];
+          return send(res, 200, { record: memoryWorkspace.update(recordId, allowed, identityOwnerId) });
+        }
+        return send(res, 405, { error: 'Unsupported Memory record method.' });
+      }
       if (url.pathname.startsWith('/api/v1/convenience/')) {
         if (!ownerCompanion) return send(res, 403, { error: 'Convenience settings require an authenticated owner in Aster Companion.' });
         if (!convenienceKit) return send(res, 503, { error: 'Convenience services are unavailable.' });
