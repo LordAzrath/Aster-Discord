@@ -577,7 +577,7 @@ class MainActivity : Activity() {
             }
         } catch (_: Exception) {}
         val mime = contentResolver.getType(uri) ?: "Unknown type"
-        return "Name: $name\nType: $mime\nSize: \${size?.let { "$it bytes" } ?: "Unavailable"}\nURI: $uri"
+        return "Name: $name\nType: $mime\nSize: ${size?.let { "$it bytes" } ?: "Unavailable"}\nURI: $uri"
     }
 
     private fun saveFolderIndex(uri: Uri) {
@@ -614,7 +614,7 @@ class MainActivity : Activity() {
                 .setMessage("Indexed $count immediate child item(s). Only names, types, sizes and timestamps were stored. File contents were not read. The index is limited to 200 items.")
                 .setPositiveButton("Close", null).show()
         } catch (error: Exception) {
-            Toast.makeText(this, "Could not index this folder: \${error.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Could not index this folder: ${error.message}", Toast.LENGTH_LONG).show()
         }
     }
 
