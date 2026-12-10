@@ -11,7 +11,12 @@ const ACTIVE = new Set(['queued', 'running', 'waiting-approval', 'paused']);
 const TERMINAL = new Set(['completed', 'failed', 'cancelled']);
 
 function text(value, limit = 1000) {
-  return String(value ?? '').replace(/\u0000/g, '').trim().slice(0, limit);
+  return String(value ?? '')
+    .replace(/\u0000/g, '')
+    .replace(/\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{20,}\b/g, '[REDACTED_DISCORD_TOKEN]')
+    .replace(/(Bearer\s+)[^\s]+/gi, '$1[REDACTED]')
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[REDACTED_PRIVATE_KEY]')
+    .trim().slice(0, limit);
 }
 
 function createAgentTaskStore({ root, now = () => new Date() } = {}) {
@@ -85,10 +90,17 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
       };
     });
     const key = text(idempotencyKey, 128);
+    if (key && !/^[A-Za-z0-9._:-]{8,128}$/.test(key)) throw new Error('Task idempotency keys must be 8–128 safe characters.');
+    if (new Set(cleanSteps.map(step => step.id)).size !== cleanSteps.length) throw new Error('Task step IDs must be unique.');
+    for (const step of cleanSteps) {
+      if (step.idempotencyKey && !/^[A-Za-z0-9._:-]{8,128}$/.test(step.idempotencyKey)) throw new Error('Step idempotency keys must be 8–128 safe characters.');
+    }
     if (key) {
       const existing = tasks.find(task => task.idempotencyKey === key);
       if (existing) {
-        const same = existing.title === cleanTitle && existing.goal === text(goal, 4000);
+        const existingSteps = (existing.steps || []).map(step => ({ title: step.title, replaySafe: Boolean(step.replaySafe), idempotencyKey: step.idempotencyKey || null }));
+        const requestedSteps = cleanSteps.map(step => ({ title: step.title, replaySafe: step.replaySafe, idempotencyKey: step.idempotencyKey }));
+        const same = existing.title === cleanTitle && existing.goal === text(goal, 4000) && JSON.stringify(existingSteps) === JSON.stringify(requestedSteps);
         if (!same) throw new Error('Idempotency key was already used for a different task.');
         return snapshot(existing);
       }
