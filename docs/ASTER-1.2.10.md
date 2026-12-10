@@ -89,6 +89,23 @@ These are implementation slices within 1.2.10, not separate user approvals:
 - Update README, architecture docs, command/help surfaces and release notes only for implemented, tested behaviour.
 - Do not mark 1.2.10 complete or publish a release while any accepted capability is merely a stub or while required CI is failing.
 
+## Implementation progress
+
+### Slice 1 — memory maintenance and record timelines
+
+Implemented on the release branch:
+
+- Added `src/services/memory-maintenance.js`.
+- Added owner-authenticated, read-only maintenance reports covering stale records, uncertain confidence levels, missing provenance, duplicate candidates and SQLite integrity.
+- Reports can include one explicitly selected allowlisted server; otherwise they review only the owner's private user records and general misc records.
+- Added a record timeline that combines preserved revision history with the current revision, in chronological order.
+- Added focused tests for report contents, read-only behaviour, owner gating and scope-safe timeline access.
+- No schema migration, database rewrite, record mutation, provider call or new dependency was introduced.
+
+Existing foundations confirmed during inspection (not counted as new implementation in this slice): SQLite FTS keyword retrieval with deterministic ranking, confidence/provenance fields, revision history, relationship links, context assembly with scope boundaries, owner-reviewed duplicate/merge proposals, durable task checkpoints and explicit resume safeguards. These foundations will be extended where needed rather than duplicated.
+
+Remaining scope: all other accepted capabilities, integration into user-facing command/API/Companion surfaces, broader integration tests and Android/Windows validation. The new maintenance service is implemented but is not yet wired into the dashboard or commands.
+
 ## Status
 
-Planning baseline only. The branch must implement and validate each slice before the PR is marked ready. No provider is enabled, no database migration is performed by this document, and no feature is claimed as shipped merely because it appears in this scope.
+The release remains in progress and the PR remains draft. The first memory-maintenance slice is committed with focused tests; it has not yet been validated by the repository's CI. No provider is enabled, no database migration is performed by this slice, and no feature is claimed as shipped merely because it appears in the scope.
