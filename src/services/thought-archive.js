@@ -197,11 +197,14 @@ function createThoughtArchive({ root, now = () => new Date(), checkpointMs = 150
 
 function createIdleThoughtScheduler({
   archive, generator = null, enabled = false, isBusy = () => false,
-  idleAfterMs = 5 * 60 * 1000, intervalMs = 30 * 1000, now = () => Date.now()
+  idleAfterMs = 5 * 60 * 1000, intervalMs = 30 * 1000, now = () => Date.now(), ownerUserIds = []
 } = {}) {
   if (!archive || typeof archive.recordIdleThought !== 'function') throw new TypeError('A thought archive is required.');
   const idleThreshold = Math.max(30000, Math.min(60 * 60 * 1000, Number(idleAfterMs) || 5 * 60 * 1000));
   const tickInterval = Math.max(5000, Math.min(5 * 60 * 1000, Number(intervalMs) || 30000));
+  const owners = new Set(ownerUserIds.map(String));
+  let generatorFn = typeof generator === 'function' ? generator : null;
+  let enabledFlag = Boolean(enabled);
   let active = false;
   let busy = false;
   let inFlight = false;
@@ -243,6 +246,19 @@ function createIdleThoughtScheduler({
     } finally {
       inFlight = false;
     }
+  }
+
+  function setGenerator(value) {
+    if (value !== null && typeof value !== 'function') throw new TypeError('Idle thought generator must be a function or null.');
+    generatorFn = value;
+    return getStatus();
+  }
+
+  function setEnabled(value, { actorId = null } = {}) {
+    if (value && (!actorId || !owners.has(String(actorId)))) throw new Error('Enabling idle thought generation requires an authenticated configured owner.');
+    if (value && typeof generatorFn !== 'function') throw new Error('No approved idle thought generator is configured.');
+    enabledFlag = Boolean(value);
+    return getStatus();
   }
 
   function start() {
