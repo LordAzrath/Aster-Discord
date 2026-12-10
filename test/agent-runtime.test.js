@@ -97,3 +97,18 @@ test('agent runtime exposes task templates and owner-approved retry delegation w
   assert.equal(created[0].source, 'template:memory-review');
   assert.equal(runtime.retryTaskStep('task-1', 'step-1', { approved: true }).options.approved, true);
 });
+
+
+test('task reflections require owner authority and terminal task status', () => {
+  const notes = [];
+  const taskStore = {
+    getTask() { return { id: 'task-1', title: 'Audit', status: 'completed' }; }
+  };
+  const thoughtArchive = { recordTaskNote(content, options) { notes.push({ content, options }); } };
+  const runtime = createAgentRuntime({ contextAssembler, ownerUserIds: [OWNER], taskStore, thoughtArchive });
+  assert.throws(() => runtime.recordTaskReflection('task-1', { outcome: 'Done' }), /authenticated configured owner/);
+  const result = runtime.recordTaskReflection('task-1', { outcome: 'Done', learned: 'Check permissions first.' }, { actorId: OWNER });
+  assert.equal(result.saved, true);
+  assert.match(notes[0].content, /Check permissions first/);
+  assert.throws(() => runtime.recordTaskReflection('task-1', { improvement: 'More checks' }, { actorId: '22345678901234567' }), /authenticated configured owner/);
+});
