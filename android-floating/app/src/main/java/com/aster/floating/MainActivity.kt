@@ -985,6 +985,9 @@ class MainActivity : Activity() {
         stopService(Intent(this, CompanionNotificationPollingService::class.java))
         status.text = "Aster alert polling stopped."
         Toast.makeText(this, "Aster alerts paused.", Toast.LENGTH_SHORT).show()
+        handler.postDelayed({
+            if (::companionUi.isInitialized) companionUi.refreshVisiblePage()
+        }, 350)
     }
 
     private fun startFloatingDashboard() {
