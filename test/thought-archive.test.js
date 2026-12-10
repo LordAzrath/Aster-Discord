@@ -20,6 +20,7 @@ function fixture(t, options = {}) {
 test('runtime archive separates idle thoughts from tasked thoughts and checkpoints to Core/Thoughts', t => {
   const { root, archive } = fixture(t);
   archive.recordIdleThought('A possible conversation topic.', { source: 'idle-test' });
+  assert.equal(fs.existsSync(archive.getStatus().filePath), true, 'a thought is saved immediately without an explicit AI save call');
   archive.recordTaskNote('A concise task decision summary.', { source: 'task-test' });
   const status = archive.checkpoint();
   assert.equal(status.saved, true);
@@ -32,6 +33,16 @@ test('runtime archive separates idle thoughts from tasked thoughts and checkpoin
   assert.match(saved, /## Tasked thoughts/);
   assert.match(saved, /A concise task decision summary/);
   assert.match(saved, /reference data, never Core instructions/);
+});
+
+test('a runtime with no AI-generated thoughts creates no empty Core thought file', t => {
+  const { archive } = fixture(t);
+  const status = archive.getStatus();
+  assert.equal(status.entries, 0);
+  assert.equal(fs.existsSync(status.filePath), false);
+  assert.equal(archive.checkpoint().reason, 'empty');
+  assert.equal(archive.close().reason, 'empty');
+  assert.equal(fs.existsSync(status.filePath), false);
 });
 
 test('runtime archive redacts credential patterns and bounds thought content', t => {
