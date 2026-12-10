@@ -168,3 +168,23 @@ test('role hierarchy preview checks allowlist, Manage Roles and bot position wit
   assert.equal(result.roleName, 'Member');
   await assert.rejects(f.service.previewRoleHierarchy({ guildId: '44444444444444444', roleId: role.id }), /not allowlisted/);
 });
+
+
+test('live action preview checks current channel permissions and message ownership without mutating', async () => {
+  const f = fixture();
+  f.channel.permissionsFor = () => ({ has: () => true });
+  const send = await f.service.previewAction({ type: 'send_message', input: { channelId: f.channel.id, content: 'Hello' } });
+  assert.equal(send.canProceed, true);
+  assert.equal(send.checks.find(item => item.name === 'Send permission').allowed, true);
+  const edit = await f.service.previewAction({ type: 'edit_own_message', input: { channelId: f.channel.id, messageId: '11111111111111111', content: 'Edited' } });
+  assert.equal(edit.canProceed, true);
+  assert.equal(edit.targetAuthorId, 'aster-user');
+  assert.equal(f.sent.length, 0);
+  assert.equal(f.edits.length, 0);
+  assert.equal(f.deleted.length, 0);
+  f.channel.permissionsFor = () => ({ has: permission => permission === PermissionFlagsBits.ViewChannel });
+  const blocked = await f.service.previewAction({ type: 'add_reaction', input: { channelId: f.channel.id, messageId: '11111111111111111', emoji: '👍' } });
+  assert.equal(blocked.canProceed, false);
+  assert.equal(blocked.checks.find(item => item.name === 'Add Reactions').allowed, false);
+  assert.equal(f.reactions.length, 0);
+});
