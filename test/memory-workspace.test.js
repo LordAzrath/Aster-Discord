@@ -1,0 +1,74 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createMemoryStore } = require('../src/services/memory-store');
+const { createMemoryWorkspace } = require('../src/services/memory-workspace');
+
+const OWNER = '45678901234567890';
+const GUILD_A = '12345678901234567';
+const GUILD_B = '12345678901234568';
+
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-memory-workspace-'));
+  const store = createMemoryStore({ root, ownerUserIds: [OWNER] });
+  const workspace = createMemoryWorkspace({ memoryStore: store, ownerUserIds: [OWNER], allowedGuildIds: [GUILD_A] });
+  t.after(() => { store.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  return { store, workspace };
+}
+
+test('Memory Workspace browses, searches and paginates within explicit scope', (t) => {
+  const { store, workspace } = fixture(t);
+  store.createRecord({ id: 'misc-a', scope: 'misc', title: 'Aster notes', body: 'General workspace knowledge.' }, OWNER);
+  store.createRecord({ id: 'misc-b', scope: 'misc', title: 'Second note', body: 'Another general entry.' }, OWNER);
+  store.createRecord({ id: 'guild-a', scope: 'server', guildId: GUILD_A, title: 'Guild A', body: 'Private server knowledge.' }, OWNER);
+  store.createRecord({ id: 'guild-b', scope: 'server', guildId: GUILD_B, title: 'Guild B', body: 'Must not appear.' }, OWNER);
+  const page = workspace.list({ scope: 'misc', limit: 1 }, OWNER);
+  assert.equal(page.total, 2);
+  assert.equal(page.records.length, 1);
+  assert.equal(page.hasMore, true);
+  assert.equal(workspace.list({ scope: 'server', guildId: GUILD_A }, OWNER).records[0].id, 'guild-a');
+  assert.throws(() => workspace.list({ scope: 'server', guildId: GUILD_B }, OWNER), /allowlisted server/);
+  assert.equal(workspace.get('guild-b', OWNER), null);
+});
+
+test('Memory Workspace creates, edits, links and preserves revision history', (t) => {
+  const { workspace } = fixture(t);
+  const first = workspace.create({ scope: 'misc', title: 'First', body: 'Original detail.', tags: ['one'] }, OWNER);
+  const second = workspace.create({ scope: 'misc', title: 'Second', body: 'Related detail.' }, OWNER);
+  workspace.update(first.id, { body: 'Revised detail.', title: 'First revised' }, OWNER);
+  workspace.link(first.id, [second.id], OWNER);
+  const detail = workspace.get(first.id, OWNER);
+  assert.equal(detail.body, 'Revised detail.');
+  assert.equal(detail.related[0].id, second.id);
+  assert.equal(workspace.history(first.id, OWNER)[0].body, 'Original detail.');
+});
+
+test('Memory Workspace archives and restores records without losing their scope', (t) => {
+  const { workspace } = fixture(t);
+  const record = workspace.create({ scope: 'server', guildId: GUILD_A, title: 'Server note', body: 'Keep this.' }, OWNER);
+  workspace.archive(record.id, OWNER);
+  assert.equal(workspace.list({ scope: 'server', guildId: GUILD_A }, OWNER).total, 0);
+  assert.equal(workspace.list({ scope: 'server', guildId: GUILD_A, status: 'archived' }, OWNER).records[0].id, record.id);
+  workspace.restore(record.id, OWNER);
+  assert.equal(workspace.list({ scope: 'server', guildId: GUILD_A }, OWNER).records[0].id, record.id);
+});
+
+test('Memory review queue is owner-only, bounded and applies approved proposals', (t) => {
+  const { workspace } = fixture(t);
+  const proposal = workspace.propose({ action: 'create', payload: { scope: 'misc', title: 'Reviewed note', body: 'Approved content.' } }, OWNER);
+  assert.equal(workspace.getQueue(OWNER)[0].status, 'pending');
+  const result = workspace.review(proposal.id, 'approve', OWNER);
+  assert.equal(result.proposal.status, 'approved');
+  assert.equal(result.result.title, 'Reviewed note');
+  assert.equal(workspace.get(result.result.id, OWNER).body, 'Approved content.');
+  assert.throws(() => workspace.getQueue('99999999999999999'), /authenticated Aster owner/);
+});
+
+test('Memory review queue rejects cross-scope proposals and unsafe targets', (t) => {
+  const { workspace } = fixture(t);
+  assert.throws(() => workspace.propose({ action: 'create', payload: { scope: 'server', guildId: GUILD_B, title: 'No', body: 'No' } }, OWNER), /allowlisted server/);
+  assert.throws(() => workspace.propose({ action: 'archive', recordId: 'unknown' }, OWNER), /authorised scope/);
+});
