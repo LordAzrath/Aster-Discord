@@ -103,6 +103,15 @@ The original 80 are tracked in the 1.2.11 planning record from the preceding rel
 - Run Android and Windows Companion workflows for the final release commit.
 - Update public help and docs only for implemented functionality.
 
+### Slice 4 — dashboard controls and completion of recorded convenience items
+
+- Connected the existing dashboard to owner-only aliases, favourites, reaction presets, bounded command history, repeat preview, parse-only command chains and recent action audit summaries. Controls use the same in-memory/settings-backed convenience service as the local terminal; no parallel store was created.
+- Added explicit manual application of a selected reaction preset to one explicitly selected message. The owner must choose the preset, channel and message and confirm before the dashboard applies reactions. Automatic reactions to incoming messages remain disabled; no unsolicited message reaction policy was invented.
+- Added a live action preview that validates the action payload and reads the current allowlisted channel, target message where required, bot ownership where relevant, and effective permissions. It creates no proposal and executes nothing. Approval/execution still rechecks state.
+- Added Memory Workspace copy, revision comparison, exact-ID opening, scope shortcuts and selective export controls. Copies remain separate records in the same privacy scope and retain source provenance. Exports require 1–100 explicitly entered IDs and do not delete or move records.
+- Added tests for Memory copy/comparison, dashboard convenience controls and live Discord previews. Tests remain unrun until the implementation phase is declared complete.
+- The original 80 accepted ideas are still not individually reconciled in the planning record; the current repository documentation only records their broad categories. They cannot be marked complete until the original numbered scope is recovered and checked against the implementation.
+
 ### Slice 3 — final implementation pass
 
 - Exposed the existing effective channel-permission preview through a read-only API endpoint scoped to an allowlisted guild and a channel that actually belongs to that guild. Supported previews are view, send, react, manageMessages, createThreads and manageChannels; every result is explicitly a snapshot and real writes still recheck permissions.
