@@ -40,7 +40,7 @@
         android:layout_marginTop="12dp"
         android:orientation="horizontal">
         <Button android:id="@+id/widget_start" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:text="Start" android:textAllCaps="false" android:backgroundTint="@color/aster_accent" android:textColor="#0C1E27" />
-        <Button android:id="@+id/widget_stop" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="Stop" android:textAllCaps="false" android:backgroundTint="@color/aster_surface_alt" android:textColor="@color/aster_text_primary" />
-        <Button android:id="@+id/widget_dashboard" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="Dashboard" android:textAllCaps="false" android:backgroundTint="@color/aster_surface_alt" android:textColor="@color/aster_text_primary" />
+        <Button android:id="@+id/widget_stop" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="Stop" android:textAllCaps="false" android:backgroundTint="@color/aster_surface_alt" android:textColor="@color/aster_text_primary" />
+        <Button android:id="@+id/widget_dashboard" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="Dashboard" android:textAllCaps="false" android:backgroundTint="@color/aster_surface_alt" android:textColor="@color/aster_text_primary" />
     </LinearLayout>
 </LinearLayout>

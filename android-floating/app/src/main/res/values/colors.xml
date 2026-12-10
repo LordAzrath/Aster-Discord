@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <corners android:radius="20dp" />
-    <gradient android:angle="135" android:startColor="#132B52" android:centerColor="#0A1730" android:endColor="#050B19" />
-    <stroke android:width="1dp" android:color="#31558B" />
-</shape>
+<resources>
+    <color name="aster_icon_background">#050B19</color>
+    <color name="aster_surface">#111B27</color>
+    <color name="aster_surface_alt">#203746</color>
+    <color name="aster_accent">#80C8D1</color>
+    <color name="aster_text_primary">#EDF3F7</color>
+    <color name="aster_text_secondary">#A9BAC8</color>
+</resources>
