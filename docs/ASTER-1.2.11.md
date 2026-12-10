@@ -10,7 +10,118 @@ No AI provider, model call, paid service, cloud dependency or autonomous source 
 
 ### Original 80 accepted ideas
 
-The original 80 are tracked in the 1.2.11 planning record from the preceding release discussion and grouped into Memory/knowledge, identity, tasks, Discord interaction, server intelligence, events/scheduling, Android Companion and AI preparation. The release will reuse existing foundations rather than duplicate them.
+The complete original numbered list is restored here from the accepted planning discussion. Status notes below describe the current source-level state, not a test-validated release claim.
+
+#### Memory and knowledge
+
+1. **Memory bookmarks** — mark important records so they're easier to retrieve.
+2. **Memory categories** — custom categories beyond the existing scope and tags.
+3. **Memory aliases** — associate alternative names with the same person, place, project or concept.
+4. **Memory pinning** — keep selected records prominent in context assembly.
+5. **Memory expiration rules** — optionally give temporary information an expiry date.
+6. **Memory reminders** — associate a reminder date with a record.
+7. **Memory source references** — link a record to the original message, event or task that produced it.
+8. **Memory collections** — group related records into named collections.
+9. **Memory annotations** — add owner-written notes to an existing record without replacing its contents.
+10. **Memory access labels** — explicitly label records as private, personal, server-shared or generally available.
+
+#### Identity
+
+11. **Custom display name** — allow the owner to configure Aster's preferred name.
+12. **Pronunciation dictionary** — store pronunciations for names and unusual terms.
+13. **Vocabulary preferences** — configure preferred terminology and phrases.
+14. **Response length preferences** — define default short, normal and detailed response styles.
+15. **Language preferences** — configure a default language and supported alternatives.
+16. **Time-zone awareness** — store the owner's preferred timezone.
+17. **Date and time formats** — configurable date, time and calendar formatting.
+18. **Per-server identity overrides** — allow Aster's name and behaviour settings to differ between servers.
+19. **Interaction preferences** — store preferences for mentions, replies, reactions and notifications.
+20. **Identity change history** — record previous identity settings and when they changed.
+
+#### Tasks and workflows
+
+21. **Task labels** — add custom labels to tasks.
+22. **Task categories** — group tasks by purpose, such as Discord, Memory or Companion.
+23. **Task deadlines** — give tasks optional due dates.
+24. **Task milestones** — divide a task into larger named checkpoints.
+25. **Task attachments** — associate files and references with tasks.
+26. **Task comments** — attach owner-written notes to a task.
+27. **Task ownership** — identify whether a task belongs to Aster, the owner or another authorised actor.
+28. **Task progress percentages** — calculate progress from completed steps.
+29. **Task result packages** — collect outputs, references and completion details into one result.
+30. **Task handover** — transfer an unfinished task to another authorised runtime or operator without replaying completed work.
+
+#### Discord interaction
+
+31. **Message bookmarking** — save selected Discord messages into a reference collection.
+32. **Message annotations** — attach private notes to saved messages.
+33. **Message pin management** — inspect and manage pinned messages with permission checks.
+34. **Reaction management** — add and remove reactions through authorised actions.
+35. **Message quoting** — construct properly attributed quotes from existing messages.
+36. **Message forwarding** — forward selected messages to authorised destinations.
+37. **Message scheduling queue** — prepare messages for later delivery, with explicit approval.
+38. **Channel topic management** — inspect and change channel topics.
+39. **Channel slowmode control** — configure slowmode where permissions allow.
+40. **Role assignment presets** — define reusable, owner-approved role assignment combinations.
+
+#### Server intelligence
+
+41. **Server directory** — maintain a structured record of accessible servers and their configurations.
+42. **Channel directory** — maintain searchable channel metadata.
+43. **Role directory** — store role descriptions, hierarchy and permission summaries.
+44. **Member notes** — owner-authored notes about members, scoped to the appropriate server.
+45. **Member activity summaries** — aggregate permitted activity information over a selected period.
+46. **Server event bookmarks** — save important server events for later reference.
+47. **Channel activity statistics** — calculate basic message and activity trends.
+48. **Welcome configuration profiles** — store reusable welcome-message and onboarding settings.
+49. **Community resource index** — maintain an index of useful channels, links and server resources.
+50. **Server configuration snapshots** — save a restorable record of selected server settings before authorised changes.
+
+#### Events, triggers and scheduling
+
+51. **Custom event definitions** — allow the owner to define named events.
+52. **Event conditions** — support simple conditions such as channel, role, author or message type.
+53. **Event action chains** — execute several approved actions when an event matches.
+54. **Event cooldowns** — prevent repeated triggers from firing too frequently.
+55. **Event priorities** — determine which event handler takes precedence.
+56. **Event history references** — associate a triggered event with its resulting task or action.
+57. **Calendar event records** — store events independently of recurring tasks.
+58. **Countdown events** — track time remaining until a selected event.
+59. **Quiet-hour schedules** — restrict non-essential notifications and scheduled activity during specified periods.
+60. **One-time scheduled actions** — schedule a single approved action without creating a recurring task.
+
+#### Android and Companion
+
+61. **Clipboard access** — read clipboard content only after explicit permission and user initiation.
+62. **Clipboard write actions** — copy selected Aster-generated results to the device clipboard.
+63. **File picker integration** — let the owner select files for Aster to process.
+64. **File metadata inspection** — retrieve permitted file names, sizes, types and timestamps.
+65. **Share-sheet integration** — send selected Android content to Aster through the system share menu.
+66. **Notification history references** — retain permitted notification metadata for owner-requested reference.
+67. **Device battery information** — retrieve battery level and charging state.
+68. **Network state information** — identify whether the device is connected through Wi-Fi or mobile data.
+69. **Local file indexing** — index explicitly selected folders rather than scanning the entire device.
+70. **Device action confirmations** — require an explicit confirmation before Companion executes sensitive Android actions.
+
+#### Extensibility and AI preparation
+
+71. **Tool capability registry** — give every available tool a structured description of what it can and cannot do.
+72. **Tool usage examples** — store examples of valid tool inputs and outputs.
+73. **Tool result references** — let later tasks refer to previous tool results without copying everything.
+74. **Tool grouping** — organise capabilities into categories such as Discord, Memory, Files and Android.
+75. **Tool availability checks** — determine whether a capability is currently available before attempting to use it.
+76. **Provider-independent conversation format** — standardise conversation messages so providers can be exchanged without rewriting Aster's core.
+77. **Structured response support** — support validated JSON and other structured outputs from future providers.
+78. **AI context budgets** — define limits for how much Memory, history and task information can be supplied to a provider.
+79. **AI action proposals** — allow a future provider to propose actions separately from actually executing them.
+80. **Provider capability profiles** — record which models support tool calling, structured outputs, image input and other capabilities.
+
+#### Current reconciliation notes
+
+- Existing foundations already cover parts of the list: task labels/categories/deadlines/milestones/comments/references/progress/result packages; server/channel/role directories; notification categories and event history; tool registry and grouping; provider-neutral runtime foundations; context budgeting; and approval-gated action proposals.
+- The 1.2.11 work now adds dashboard convenience controls, Memory copy/comparison/selective export controls, live read-only action previews, and explicit manual reaction-preset application.
+- The following areas remain incomplete or require dedicated implementation/review before the 110-item programme can be called complete: Memory bookmarks/categories/aliases/pinning/expiry/reminders/collections/annotations/access labels; most identity preferences and change history; task ownership/handover; message bookmarks/annotations/pins/quotes/forwarding/scheduling; channel topic/slowmode changes and role presets; member notes/activity summaries/event bookmarks/channel statistics/welcome profiles/resource index/config snapshots; custom event definitions/conditions/action chains/priorities/calendar/countdown/quiet hours/one-time scheduling; Android clipboard/file/share/device metadata capabilities; and provider capability profiles/tool result references.
+- Existing foundations must be checked against each exact acceptance criterion; a similarly named feature is not automatically considered complete.
 
 ### 30 convenience additions (items 81–110)
 
