@@ -301,7 +301,7 @@ if($('identityMode')){
   });
   get('ckApplyPresetButton').onclick=async()=>{
     const name=get('ckApplyPreset').value,channelId=get('ckApplyChannel').value,messageId=get('ckApplyMessage').value.trim();
-    if(!name||!channelId||!/^\\d{17,20}$/.test(messageId)){set('ckPresetStatus','Choose a preset and channel, then enter a valid message ID.');return;}
+    if(!name||!channelId||!/^\d{17,20}$/.test(messageId)){set('ckPresetStatus','Choose a preset and channel, then enter a valid message ID.');return;}
     if(!confirm('Apply every emoji in preset "'+name+'" to this Discord message? This will add reactions.'))return;
     const button=get('ckApplyPresetButton');button.disabled=true;
     try{const result=await api('/api/convenience/reaction-presets/apply',{method:'POST',body:JSON.stringify({name,channelId,messageId})});set('ckPresetStatus','Applied '+result.count+' reactions.');}
