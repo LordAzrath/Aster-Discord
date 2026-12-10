@@ -42,6 +42,7 @@ class CompanionUi(
     private var accentSecondary = Color.rgb(190, 151, 220)
     private var text = Color.rgb(237, 243, 247)
     private var muted = Color.rgb(169, 186, 200)
+    private var outline = Color.rgb(48, 69, 84)
     private val success = Color.rgb(112, 201, 154)
     private val warning = Color.rgb(232, 173, 115)
     private val error = Color.rgb(220, 119, 119)
@@ -78,14 +79,14 @@ class CompanionUi(
         // Each visual identity owns its full palette. Light/Dark selects only
         // the brightness variant and never overrides the theme's character.
         val palettes = when (style) {
-            "Celestial" -> if (light) intArrayOf(0xFFF0F4FC.toInt(), 0xFFFFFFFF.toInt(), 0xFFE0E9FA.toInt(), 0xFF4269B2.toInt(), 0xFF1E2D4B.toInt(), 0xFF657A9C.toInt(), 0xFF9A79D2.toInt()) else intArrayOf(0xFF202A3B.toInt(), 0xFF2A3850.toInt(), 0xFF354765.toInt(), 0xFF91B9FF.toInt(), 0xFFF1F5FC.toInt(), 0xFFB4C4DF.toInt(), 0xFFC1A4F2.toInt())
-            "Fantasy" -> if (light) intArrayOf(0xFFF5EFE5.toInt(), 0xFFFFFCF5.toInt(), 0xFFE8DCCB.toInt(), 0xFF79518E.toInt(), 0xFF30263A.toInt(), 0xFF82766D.toInt(), 0xFFB27A48.toInt()) else intArrayOf(0xFF2D2732.toInt(), 0xFF3A303F.toInt(), 0xFF4A3B50.toInt(), 0xFFD2A2E4.toInt(), 0xFFF5F0F7.toInt(), 0xFFC8B9CE.toInt(), 0xFFE0B77C.toInt())
-            "Aurora" -> if (light) intArrayOf(0xFFEDF6F1.toInt(), 0xFFFAFFFC.toInt(), 0xFFD9EBE2.toInt(), 0xFF267D6C.toInt(), 0xFF1D3932.toInt(), 0xFF66847A.toInt(), 0xFF4B9FA2.toInt()) else intArrayOf(0xFF202E2C.toInt(), 0xFF293B37.toInt(), 0xFF344B45.toInt(), 0xFF7EDCC2.toInt(), 0xFFEDF8F3.toInt(), 0xFFB0C9BE.toInt(), 0xFF8BC9E2.toInt())
-            "Ember" -> if (light) intArrayOf(0xFFF8F0E8.toInt(), 0xFFFFFBF6.toInt(), 0xFFEEDCCB.toInt(), 0xFFAD5838.toInt(), 0xFF38271F.toInt(), 0xFF897365.toInt(), 0xFFD18A42.toInt()) else intArrayOf(0xFF2E2926.toInt(), 0xFF3B332E.toInt(), 0xFF4B3D35.toInt(), 0xFFE49A65.toInt(), 0xFFF8F0E8.toInt(), 0xFFCBB9AA.toInt(), 0xFFE8C16E.toInt())
-            else -> if (light) intArrayOf(0xFFEAF0F5.toInt(), 0xFFF7FAFC.toInt(), 0xFFDCE6EE.toInt(), 0xFF267D91.toInt(), 0xFF1B2C3A.toInt(), 0xFF617789.toInt(), 0xFF527DA5.toInt()) else intArrayOf(0xFF111B27.toInt(), 0xFF1B2A38.toInt(), 0xFF203746.toInt(), 0xFF80C8D1.toInt(), 0xFFEDF3F7.toInt(), 0xFFA9BAC8.toInt(), 0xFFBE97DC.toInt())
+            "Celestial" -> if (light) intArrayOf(0xFFF0F4FC.toInt(), 0xFFFFFFFF.toInt(), 0xFFE0E9FA.toInt(), 0xFF4269B2.toInt(), 0xFF1E2D4B.toInt(), 0xFF657A9C.toInt(), 0xFF9A79D2.toInt(), 0xFFD0DAEB.toInt()) else intArrayOf(0xFF202A3B.toInt(), 0xFF2A3850.toInt(), 0xFF354765.toInt(), 0xFF91B9FF.toInt(), 0xFFF1F5FC.toInt(), 0xFFB4C4DF.toInt(), 0xFFC1A4F2.toInt(), 0xFF4A5B79.toInt())
+            "Fantasy" -> if (light) intArrayOf(0xFFF5EFE5.toInt(), 0xFFFFFCF5.toInt(), 0xFFE8DCCB.toInt(), 0xFF79518E.toInt(), 0xFF30263A.toInt(), 0xFF82766D.toInt(), 0xFFB27A48.toInt(), 0xFFDDCFC5.toInt()) else intArrayOf(0xFF2D2732.toInt(), 0xFF3A303F.toInt(), 0xFF4A3B50.toInt(), 0xFFD2A2E4.toInt(), 0xFFF5F0F7.toInt(), 0xFFC8B9CE.toInt(), 0xFFE0B77C.toInt(), 0xFF5A465F.toInt())
+            "Aurora" -> if (light) intArrayOf(0xFFEDF6F1.toInt(), 0xFFFAFFFC.toInt(), 0xFFD9EBE2.toInt(), 0xFF267D6C.toInt(), 0xFF1D3932.toInt(), 0xFF66847A.toInt(), 0xFF4B9FA2.toInt(), 0xFFC8DDD4.toInt()) else intArrayOf(0xFF202E2C.toInt(), 0xFF293B37.toInt(), 0xFF344B45.toInt(), 0xFF7EDCC2.toInt(), 0xFFEDF8F3.toInt(), 0xFFB0C9BE.toInt(), 0xFF8BC9E2.toInt(), 0xFF3E5D55.toInt())
+            "Ember" -> if (light) intArrayOf(0xFFF8F0E8.toInt(), 0xFFFFFBF6.toInt(), 0xFFEEDCCB.toInt(), 0xFFAD5838.toInt(), 0xFF38271F.toInt(), 0xFF897365.toInt(), 0xFFD18A42.toInt(), 0xFFE5D0C0.toInt()) else intArrayOf(0xFF2E2926.toInt(), 0xFF3B332E.toInt(), 0xFF4B3D35.toInt(), 0xFFE49A65.toInt(), 0xFFF8F0E8.toInt(), 0xFFCBB9AA.toInt(), 0xFFE8C16E.toInt(), 0xFF62473B.toInt())
+            else -> if (light) intArrayOf(0xFFEAF0F5.toInt(), 0xFFF7FAFC.toInt(), 0xFFDCE6EE.toInt(), 0xFF267D91.toInt(), 0xFF1B2C3A.toInt(), 0xFF617789.toInt(), 0xFF527DA5.toInt(), 0xFFC8D5DF.toInt()) else intArrayOf(0xFF111B27.toInt(), 0xFF1B2A38.toInt(), 0xFF203746.toInt(), 0xFF80C8D1.toInt(), 0xFFEDF3F7.toInt(), 0xFFA9BAC8.toInt(), 0xFF8CB6C2.toInt(), 0xFF344A5C.toInt())
         }
         bg = palettes[0]; surface = palettes[1]; surfaceAlt = palettes[2]
-        accent = palettes[3]; text = palettes[4]; muted = palettes[5]; accentSecondary = palettes[6]
+        accent = palettes[3]; text = palettes[4]; muted = palettes[5]; accentSecondary = palettes[6]; outline = palettes[7]
         activity.window.statusBarColor = bg
         activity.window.navigationBarColor = bg
         if (Build.VERSION.SDK_INT >= 29) activity.window.isNavigationBarContrastEnforced = false
@@ -215,7 +216,7 @@ class CompanionUi(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(3), dp(5), dp(3), dp(7))
-            background = rounded(surfaceAlt, accent, 16)
+            background = rounded(surfaceAlt, outline, 16)
         }
         tabNames.forEachIndexed { index, name ->
             val item = LinearLayout(activity).apply {
@@ -240,7 +241,7 @@ class CompanionUi(
 
     private fun refreshNavigation() {
         val bar = root.getChildAt(root.childCount - 1) as? LinearLayout ?: return
-        bar.background = rounded(surfaceAlt, accent, 16)
+        bar.background = rounded(surfaceAlt, outline, 16)
         for (i in 0 until bar.childCount) {
             val item = bar.getChildAt(i) as LinearLayout
             val active = i == selectedTab
@@ -358,7 +359,7 @@ class CompanionUi(
             textSize = 11f
             setTextColor(this@CompanionUi.text)
             setPadding(dp(10), dp(9), dp(10), dp(9))
-            background = rounded(surfaceAlt, accentSecondary, 10)
+            background = rounded(surfaceAlt, outline, 10)
         }
         // statusView is owned by MainActivity and reused across page refreshes.
         // The previous Home page may still own it inside its detached card, so
@@ -527,7 +528,7 @@ class CompanionUi(
         val composer = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = rounded(surface, accentSecondary, 18)
+            background = rounded(surface, outline, 18)
         }
         val input = EditText(activity).apply {
             hint = "Connect an AI provider to message Aster"
@@ -573,7 +574,7 @@ class CompanionUi(
             setTextColor(this@CompanionUi.text)
             textSize = 14f
             setSingleLine(true)
-            background = rounded(surface, accentSecondary, 12)
+            background = rounded(surface, outline, 12)
             setPadding(dp(13), dp(11), dp(13), dp(11))
         }
         content.addView(search, matchWrap(dp(48)).apply { bottomMargin = dp(8) })
@@ -697,7 +698,7 @@ class CompanionUi(
             setTextColor(this@CompanionUi.text)
             textSize = 14f
             setSingleLine(true)
-            background = rounded(surface, accentSecondary, 12)
+            background = rounded(surface, outline, 12)
             setPadding(dp(13), dp(11), dp(13), dp(11))
         }
         content.addView(search, matchWrap(dp(48)).apply { bottomMargin = dp(12) })
@@ -733,7 +734,7 @@ class CompanionUi(
                         val row = LinearLayout(activity).apply {
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(13), dp(11), dp(13), dp(11))
-                            background = rounded(surface, accentSecondary, 13)
+                            background = rounded(surface, outline, 13)
                             isClickable = true
                             isFocusable = true
                             setOnClickListener { runTool(item.second) }
@@ -1253,7 +1254,7 @@ class CompanionUi(
         val panel = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(verticalPadding), dp(14), dp(verticalPadding))
-            background = rounded(surface, accentSecondary, 17)
+            background = rounded(surface, outline, 17)
         }
         panel.addView(label(title, 15f, text, true))
         if (!subtitle.isNullOrBlank()) {
@@ -1287,7 +1288,7 @@ class CompanionUi(
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(if (primary) Color.rgb(12, 30, 39) else this@CompanionUi.text)
             backgroundTintList = null
-            background = rounded(if (primary) accent else surfaceAlt, if (primary) accent else accentSecondary, 12)
+            background = rounded(if (primary) accent else surfaceAlt, if (primary) accent else outline, 12)
             stateListAnimator = null
             minHeight = dp(48)
             minimumHeight = dp(48)
@@ -1346,7 +1347,7 @@ class CompanionUi(
         }
 
     private fun divider(): View = View(activity).apply {
-        setBackgroundColor(Color.argb(90, Color.red(accentSecondary), Color.green(accentSecondary), Color.blue(accentSecondary)))
+        setBackgroundColor(Color.argb(90, Color.red(outline), Color.green(outline), Color.blue(outline)))
         layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply {
             topMargin = dp(4)
             bottomMargin = dp(4)
