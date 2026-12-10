@@ -53,7 +53,7 @@ function createIdentityProfile({ ownerUserIds = [], creatorUserIds = [], serverP
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Identity preferences must be an object.');
     const result = { ...preferences };
     if (Object.hasOwn(input, 'displayName')) {
-      const value = String(input.displayName || '').trim().replace(/[\\u0000-\\u001f]/g, '').slice(0, 40);
+      const value = String(input.displayName || '').trim().replace(/[\u0000-\u001f]/g, '').slice(0, 40);
       if (!value) throw new Error('Aster display name cannot be empty.');
       result.displayName = value;
     }
@@ -80,8 +80,8 @@ function createIdentityProfile({ ownerUserIds = [], creatorUserIds = [], serverP
     if (Object.hasOwn(input, 'pronunciations')) {
       if (!input.pronunciations || typeof input.pronunciations !== 'object' || Array.isArray(input.pronunciations) || Object.keys(input.pronunciations).length > 100) throw new Error('Pronunciation dictionary must contain at most 100 entries.');
       result.pronunciations = Object.fromEntries(Object.entries(input.pronunciations).map(([word, pronunciation]) => {
-        const key = String(word).trim().replace(/[\\u0000-\\u001f]/g, '').slice(0, 80);
-        const value = String(pronunciation || '').trim().replace(/[\\u0000-\\u001f]/g, '').slice(0, 120);
+        const key = String(word).trim().replace(/[\u0000-\u001f]/g, '').slice(0, 80);
+        const value = String(pronunciation || '').trim().replace(/[\u0000-\u001f]/g, '').slice(0, 120);
         if (!key || !value) throw new Error('Pronunciation entries require a word and pronunciation.');
         return [key, value];
       }));
@@ -123,7 +123,7 @@ function createIdentityProfile({ ownerUserIds = [], creatorUserIds = [], serverP
     return getStatus();
   }
   function getStatus() {
-    return Object.freeze({ mode, availableModes: Object.keys(MODES), serverProfiles: profiles.size, persistent: Boolean(storage), storage: storage ? 'sqlite' : 'session-only' });
+    return Object.freeze({ mode, availableModes: Object.keys(MODES), serverProfiles: profiles.size, persistent: Boolean(storage), storage: storage ? 'sqlite' : 'session-only', preferences: getPreferences() });
   }
   function buildInstructions({ guildId = null, taskType = 'general' } = {}) {
     const sections = [
@@ -131,8 +131,16 @@ function createIdentityProfile({ ownerUserIds = [], creatorUserIds = [], serverP
       'You are Aster, a dependable, candid and independently-minded assistant. Be helpful without reflexive agreement. Admit uncertainty, correct mistakes and explain meaningful trade-offs.',
       'Maintain a consistent identity across servers. Adapt tone and context to the current server without changing your purpose, authority or security rules.',
       'Never claim a model, tool, memory action or external operation succeeded unless it actually did.',
-      'ACTIVITY MODE: ' + MODES[mode]
+      'ACTIVITY MODE: ' + MODES[mode],
+      'DISPLAY NAME: ' + preferences.displayName,
+      'RESPONSE LENGTH: ' + preferences.responseLength,
+      'LANGUAGE: ' + preferences.language,
+      'TIMEZONE: ' + preferences.timezone,
+      'DATE FORMAT: ' + preferences.dateFormat
     ];
+    if (Object.keys(preferences.pronunciations).length) sections.push('PRONUNCIATIONS (owner preferences): ' + JSON.stringify(preferences.pronunciations));
+    if (preferences.vocabulary.length) sections.push('PREFERRED VOCABULARY (apply when contextually appropriate): ' + JSON.stringify(preferences.vocabulary));
+    sections.push('INTERACTION PREFERENCES (not permission grants): ' + JSON.stringify(preferences.interaction));
     if (TASK_GUIDANCE[taskType]) sections.push('TASK MODE: ' + TASK_GUIDANCE[taskType]);
     const profile = guildId && profiles.get(String(guildId));
     if (profile) {
@@ -172,6 +180,7 @@ function createIdentityProfile({ ownerUserIds = [], creatorUserIds = [], serverP
   function getPreferences() { return JSON.parse(JSON.stringify(preferences)); }
   function setPreferences(patch, { actorId } = {}) {
     requireOwner(actorId);
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Identity preference updates must be an object.');
     const next = cleanPreferences({ ...preferences, ...patch, interaction: { ...preferences.interaction, ...(patch.interaction || {}) } });
     const changedAt = new Date().toISOString();
     const changedKeys = Object.keys(patch || {}).filter(key => JSON.stringify(preferences[key]) !== JSON.stringify(next[key]));
