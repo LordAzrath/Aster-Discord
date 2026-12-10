@@ -13,7 +13,7 @@
   nav.appendChild(button);
   const view = document.createElement('section');
   view.id = 'memoryWorkspace'; view.className = 'panel';
-  view.hidden = true;
+  view.hidden = true; view.style.display = 'none';
   view.style.cssText = 'margin:18px auto;max-width:1180px;padding:20px;border:1px solid var(--line,#334155);border-radius:16px;background:var(--panel,#101827);color:var(--text,#e5e7eb)';
   view.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
@@ -171,8 +171,8 @@
       }
     } catch (error) { $('mwEditStatus').textContent = error.message; }
   }
-  button.addEventListener('click', () => { layout.hidden = true; view.hidden = false; button.setAttribute('aria-pressed', 'true'); browse(); refreshQueue(); });
-  $('mwBack').addEventListener('click', () => { view.hidden = true; layout.hidden = false; button.setAttribute('aria-pressed', 'false'); });
+  button.addEventListener('click', () => { layout.hidden = true; layout.style.display = 'none'; view.hidden = false; view.style.display = 'block'; button.setAttribute('aria-pressed', 'true'); browse(); refreshQueue(); });
+  $('mwBack').addEventListener('click', () => { view.hidden = true; view.style.display = 'none'; layout.hidden = false; layout.style.display = ''; button.setAttribute('aria-pressed', 'false'); });
   $('mwRefresh').addEventListener('click', browse);
   $('mwNew').addEventListener('click', () => showEditor(null));
   $('mwCancel').addEventListener('click', () => { $('mwEditor').hidden = true; });
