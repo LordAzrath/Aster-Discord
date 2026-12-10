@@ -85,6 +85,11 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
     if (!taskStore) throw new Error('Durable agent task storage is unavailable.');
     return taskStore.listTasks(options);
   }
+  function snoozeTask(id, until, { actorId = null } = {}) {
+    if (!actorId || !owners.has(String(actorId))) throw new Error('Task snoozing requires an authenticated configured owner.');
+    if (!taskStore || typeof taskStore.snooze !== 'function') throw new Error('Task snoozing is unavailable.');
+    return taskStore.snooze(id, until);
+  }
   function checkpointTask(id, checkpoint) {
     if (!taskStore) throw new Error('Durable agent task storage is unavailable.');
     return taskStore.checkpoint(id, checkpoint);
@@ -181,7 +186,7 @@ function createAgentRuntime({ contextAssembler, router = null, ownerUserIds = []
     };
   }
 
-  return Object.freeze({ getStatus, setEnabled, prepare, respond, createTask, getTask, listTasks, checkpointTask, transitionTask, resumeTask, retryTaskStep, updateTaskDetails, addTaskComment, addTaskReference, listTaskTemplates, createTaskFromTemplate, listThoughtArchives, readThoughtArchive, recordTaskReflection });
+  return Object.freeze({ getStatus, setEnabled, prepare, respond, createTask, getTask, listTasks, snoozeTask, checkpointTask, transitionTask, resumeTask, retryTaskStep, updateTaskDetails, addTaskComment, addTaskReference, listTaskTemplates, createTaskFromTemplate, listThoughtArchives, readThoughtArchive, recordTaskReflection });
 }
 
 module.exports = { createAgentRuntime };
