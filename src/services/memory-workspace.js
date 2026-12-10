@@ -143,7 +143,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
       group.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
       const target = group[0];
       for (const source of group.slice(1)) {
-        const sameContent = String(target.body || '').replace(/\s+/g, ' ').trim() === String(source.body || '').replace(/\\s+/g, ' ').trim();
+        const sameContent = String(target.body || '').replace(/\s+/g, ' ').trim() === String(source.body || '').replace(/\s+/g, ' ').trim();
         candidates.push({
           title: target.title, targetId: target.id, sourceId: source.id,
           targetUpdatedAt: target.updatedAt, sourceUpdatedAt: source.updatedAt,
