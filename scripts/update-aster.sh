@@ -16,13 +16,14 @@ if ! mkdir "$LOCK_DIR" 2>/dev/null; then
   rmdir "$LOCK_DIR" 2>/dev/null || { echo "Could not safely recover the stale updater lock."; exit 1; }
   mkdir "$LOCK_DIR" || { echo "Could not acquire the updater lock."; exit 1; }
 fi
-printf "%s\\n" "$" > "$LOCK_DIR/pid"
+printf "%s\n" "$BASHPID" > "$LOCK_DIR/pid"
 cleanup_lock() {
-  if [ "$(cat "$LOCK_DIR/pid" 2>/dev/null || true)" = "$" ]; then
+  if [ "$(cat "$LOCK_DIR/pid" 2>/dev/null || true)" = "$BASHPID" ]; then
     rm -f "$LOCK_DIR/pid"
     rmdir "$LOCK_DIR" 2>/dev/null || true
   fi
 }
+trap cleanup_lock EXIT
 echo "=== Aster Update ==="
 command -v node >/dev/null 2>&1 || { echo "Node.js is not installed."; exit 1; }
 if ! node -e "const [major,minor]=process.versions.node.split('.').map(Number);process.exit(major>22||(major===22&&minor>=13)?0:1)"; then

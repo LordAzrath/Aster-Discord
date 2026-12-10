@@ -91,10 +91,6 @@ class CompanionNotificationPollingService : Service() {
                 val token = getSharedPreferences("aster_notification_bridge", MODE_PRIVATE)
                     .getString("token", "").orEmpty()
                 if (!token.matches(Regex("[a-f0-9]{64}"))) {
-                    getSharedPreferences("aster_companion_polling", MODE_PRIVATE).edit()
-                        .putString("last_error", "Notification token is not configured.")
-                        .putLong("last_error_at", System.currentTimeMillis())
-                        .apply()
                     delayMs = 10000L
                 } else {
                     val result = request("GET", "/api/companion/events", token)
