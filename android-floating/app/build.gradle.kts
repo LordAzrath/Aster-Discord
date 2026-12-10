@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.2.5: transactional SQLite Memory engine
+// 1.2.6: owner-scoped Memory Workspace
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 38
-        versionName = "1.2.5"
+        versionCode = 39
+        versionName = "1.2.6"
     }
 
     signingConfigs {

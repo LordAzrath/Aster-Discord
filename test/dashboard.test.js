@@ -480,3 +480,86 @@ test('dashboard exposes owner-only SQLite Memory status and maintenance controls
   const crossOrigin = await fetch(h.base + '/api/memory/optimize', { method: 'POST', headers: { ...headers, Origin: 'https://evil.example' }, body: '{}' });
   assert.equal(crossOrigin.status, 403);
 });
+
+
+test('Memory Workspace API browses, edits, archives and restores owner records', async (t) => {
+  const { base, token } = await setup(t);
+  const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base };
+  const created = await fetch(base + '/api/memory/records', {
+    method: 'POST', headers, body: JSON.stringify({ scope: 'misc', title: 'Workspace test', type: 'note', tags: ['test'], body: 'Initial Memory body.' })
+  });
+  assert.equal(created.status, 201);
+  const record = (await created.json()).record;
+  assert.ok(record.id);
+
+  const listed = await fetch(base + '/api/memory/records?scope=misc', { headers });
+  assert.equal(listed.status, 200);
+  assert.equal((await listed.json()).records[0].id, record.id);
+
+  const detail = await fetch(base + '/api/memory/records/' + record.id, { headers });
+  assert.equal((await detail.json()).record.body, 'Initial Memory body.');
+
+  const updated = await fetch(base + '/api/memory/records/' + record.id, {
+    method: 'PATCH', headers, body: JSON.stringify({ body: 'Updated Memory body.' })
+  });
+  assert.equal(updated.status, 200);
+  assert.equal((await updated.json()).record.revision, 2);
+
+  const history = await fetch(base + '/api/memory/records/' + record.id + '/history', { headers });
+  assert.equal((await history.json()).history[0].body, 'Initial Memory body.');
+
+  const archived = await fetch(base + '/api/memory/records/' + record.id + '/archive', { method: 'POST', headers, body: '{}' });
+  assert.equal(archived.status, 200);
+  const archivedList = await fetch(base + '/api/memory/records?scope=misc&status=archived', { headers });
+  assert.equal((await archivedList.json()).records[0].id, record.id);
+
+  const restored = await fetch(base + '/api/memory/records/' + record.id + '/restore', { method: 'POST', headers, body: '{}' });
+  assert.equal(restored.status, 200);
+  const activeList = await fetch(base + '/api/memory/records?scope=misc', { headers });
+  assert.equal((await activeList.json()).records[0].id, record.id);
+});
+
+test('Memory Workspace review proposals require owner-authorised same-origin requests', async (t) => {
+  const { base, token } = await setup(t);
+  const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base };
+  const proposalResponse = await fetch(base + '/api/memory/proposals', {
+    method: 'POST', headers, body: JSON.stringify({ action: 'create', payload: { scope: 'misc', title: 'Queued note', body: 'Review me.' } })
+  });
+  assert.equal(proposalResponse.status, 201);
+  const proposal = (await proposalResponse.json()).proposal;
+  const queue = await fetch(base + '/api/memory/review', { headers });
+  assert.equal((await queue.json()).proposals[0].id, proposal.id);
+  const reviewed = await fetch(base + '/api/memory/review/' + proposal.id, {
+    method: 'POST', headers, body: JSON.stringify({ decision: 'approve' })
+  });
+  assert.equal(reviewed.status, 200);
+  assert.equal((await reviewed.json()).proposal.status, 'approved');
+});
+
+
+test('Memory Workspace surfaces duplicate conflicts and queues reviewed merges', async (t) => {
+  const { base, token } = await setup(t);
+  const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base };
+  const created = [];
+  for (const body of ['First version.', 'Second version.']) {
+    const response = await fetch(base + '/api/memory/records', {
+      method: 'POST', headers, body: JSON.stringify({ scope: 'misc', title: 'Duplicate candidate', body })
+    });
+    created.push((await response.json()).record);
+  }
+  const matches = await fetch(base + '/api/memory/duplicates?scope=misc', { headers });
+  const candidates = (await matches.json()).candidates;
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].kind, 'possible-conflict');
+  const proposalResponse = await fetch(base + '/api/memory/proposals', {
+    method: 'POST', headers,
+    body: JSON.stringify({ action: 'merge', recordId: candidates[0].sourceId, payload: { targetId: candidates[0].targetId } })
+  });
+  const proposal = (await proposalResponse.json()).proposal;
+  const approved = await fetch(base + '/api/memory/review/' + proposal.id, {
+    method: 'POST', headers, body: JSON.stringify({ decision: 'approve' })
+  });
+  assert.equal(approved.status, 200);
+  const archived = await fetch(base + '/api/memory/records?scope=misc&status=archived', { headers });
+  assert.ok((await archived.json()).records.some((record) => record.id === candidates[0].sourceId));
+});

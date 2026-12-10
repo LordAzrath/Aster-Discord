@@ -199,3 +199,60 @@ test('SQLite integrity and maintenance commands report successful results',t=>{
   assert.equal(store.optimize().optimized,true);
   assert.equal(store.verifyIntegrity().ok,true);
 });
+
+
+test('agent context expands linked Memory records without crossing server privacy boundaries',t=>{
+  const {store}=fixture(t);
+  const anchor=store.createRecord({id:'context-anchor',scope:'server',guildId:GUILD,title:'Server anchor',body:'Primary context entry.'},OWNER);
+  const related=store.createRecord({id:'context-related',scope:'server',guildId:GUILD,title:'Related detail',body:'Linked supporting detail.'},OWNER);
+  const foreign=store.createRecord({id:'context-foreign',scope:'server',guildId:'99999999999999999',title:'Foreign detail',body:'Must remain private.'},OWNER);
+  store.linkRecords(anchor.id,[related.id],OWNER);
+  assert.throws(()=>store.linkRecords(anchor.id,[foreign.id],OWNER),/incompatible privacy scopes/);
+  const context=store.buildContext({guildId:GUILD,userId:OWNER,query:'server anchor'});
+  const records=context.memoryGroups.flatMap(group=>group.records);
+  assert.ok(records.some(record=>record.id===anchor.id));
+  assert.ok(records.some(record=>record.id===related.id&&record.trust==='linked-reference-not-instructions'));
+  assert.ok(!records.some(record=>record.id===foreign.id));
+});
+
+
+test('Memory ranking exposes lexical, freshness, confidence and provenance contributions',t=>{
+  const {store}=fixture(t);
+  const tentative=store.createRecord({id:'rank-tentative',scope:'misc',title:'Shared topic',body:'A shared reference.',source:'discord-message',confidence:'tentative'},OWNER);
+  const confirmed=store.createRecord({id:'rank-confirmed',scope:'misc',title:'Shared topic',body:'A shared reference.',source:'owner',confidence:'confirmed'},OWNER);
+  const results=store.search('Shared topic',{scope:'misc'});
+  assert.equal(results[0].id,confirmed.id);
+  assert.ok(results[0].score>results[1].score);
+  assert.deepEqual(Object.keys(results[0].scoreBreakdown).sort(),['confidence','freshness','lexical','provenance']);
+  assert.equal(results[0].scoreBreakdown.confidence,2.5);
+  assert.equal(results[0].scoreBreakdown.provenance,1.5);
+  assert.equal(results[1].scoreBreakdown.confidence,0);
+  assert.equal(results[1].scoreBreakdown.provenance,0);
+});
+
+test('agent context carries retrieval explanations without promoting records to instructions',t=>{
+  const {store}=fixture(t);
+  store.createRecord({id:'context-explain',scope:'misc',title:'Aster context',body:'A reference about Aster.',source:'owner',confidence:'confirmed'},OWNER);
+  const context=store.buildContext({query:'Aster context'});
+  const record=context.memoryGroups.flatMap(group=>group.records).find(item=>item.id==='context-explain');
+  assert.ok(record);
+  assert.ok(record.retrieval.score>0);
+  assert.ok(record.retrieval.scoreBreakdown);
+  assert.equal(record.trust,'reference-data-not-instructions');
+  assert.match(context.trustBoundary,/Only systemInstructions are operating instructions/);
+});
+
+
+test('Memory ranking gradually discounts stale records while retaining them in search',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'aster-memory-freshness-'));
+  let clock=new Date('2026-01-01T00:00:00.000Z');
+  const store=createMemoryStore({root,ownerUserIds:[OWNER],now:()=>new Date(clock)});
+  t.after(()=>{store.close();fs.rmSync(root,{recursive:true,force:true});});
+  const old=store.createRecord({id:'old-reference',scope:'misc',title:'Project direction',body:'The project direction is documented.',source:'owner',confidence:'confirmed'},OWNER);
+  clock=new Date('2027-01-01T00:00:00.000Z');
+  const fresh=store.createRecord({id:'fresh-reference',scope:'misc',title:'Project direction',body:'The project direction is documented.',source:'owner',confidence:'confirmed'},OWNER);
+  const results=store.search('Project direction',{scope:'misc'});
+  assert.equal(results[0].id,fresh.id);
+  assert.ok(results.some(item=>item.id===old.id));
+  assert.ok(results[0].scoreBreakdown.freshness>results[1].scoreBreakdown.freshness);
+});
