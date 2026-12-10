@@ -1,12 +1,22 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
 
-# Install a Termux-wide rish command. This is intentionally independent of
-# the current project so it works from every directory and every Aster project.
-LOCAL_BIN="$HOME/.local/bin"
-RISH_WRAPPER="$LOCAL_BIN/rish"
-BASHRC="$HOME/.bashrc"
-mkdir -p "$LOCAL_BIN"
+# Install directly into Termux's global executable directory. This makes
+# "rish" available immediately in every shell and working directory without
+# sourcing a profile or configuring each project.
+TERMUX_BIN="${PREFIX:-/data/data/com.termux/files/usr}/bin"
+RISH_WRAPPER="$TERMUX_BIN/rish"
+mkdir -p "$TERMUX_BIN"
+
+# Do not silently replace an unrelated rish command installed by the user.
+if command -v rish >/dev/null 2>&1; then
+  EXISTING_RISH="$(command -v rish)"
+  if [[ "$EXISTING_RISH" != "$RISH_WRAPPER" ]]; then
+    echo "A different rish command already exists at $EXISTING_RISH; leaving it untouched."
+    echo "The Aster Shizuku wrapper was not installed."
+    exit 0
+  fi
+fi
 
 cat > "$RISH_WRAPPER" <<'RISH'
 #!/data/data/com.termux/files/usr/bin/bash
@@ -45,26 +55,6 @@ exec "$RISH_BIN" -c "$RISH_COMMAND"
 RISH
 chmod 700 "$RISH_WRAPPER"
 
-# Keep the launcher available in every Termux shell, not just ~/Aster.
-TMP="$(mktemp)"
-if [[ -f "$BASHRC" ]]; then
-  awk '
-    $0 == "# >>> ASTER SHIZUKU RISH >>>" { skip=1; next }
-    $0 == "# <<< ASTER SHIZUKU RISH <<<" { skip=0; next }
-    !skip { print }
-  ' "$BASHRC" > "$TMP"
-fi
-cat >> "$TMP" <<'EOF'
-
-# >>> ASTER SHIZUKU RISH >>>
-case ":$PATH:" in
-  *":$HOME/.local/bin:"*) ;;
-  *) export PATH="$HOME/.local/bin:$PATH" ;;
-esac
-# <<< ASTER SHIZUKU RISH <<<
-EOF
-mv "$TMP" "$BASHRC"
-
 echo "Installed the Termux-wide rish command at $RISH_WRAPPER."
-echo "Run 'source ~/.bashrc' once in this shell, then use: rish logcat -c"
+echo "It is available immediately from every directory; no profile or project setup is needed."
 echo "The launcher supplies RISH_APPLICATION_ID=com.termux automatically."
