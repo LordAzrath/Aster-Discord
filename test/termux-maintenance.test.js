@@ -299,7 +299,8 @@ test('Update asks before proceeding and preserves local files while applying the
     git(source, ['config', 'user.name', 'Aster Test']);
     git(source, ['config', 'user.email', 'aster-test@example.invalid']);
     fs.writeFileSync(path.join(source, 'tracked.txt'), 'release base\n');
-    git(source, ['add', 'tracked.txt']);
+    fs.writeFileSync(path.join(source, 'deleted-local.txt'), 'release base deletion target\n');
+    git(source, ['add', '.']);
     git(source, ['commit', '-m', 'base']);
     git(source, ['remote', 'add', 'origin', bare]);
     git(source, ['push', '-u', 'origin', 'main']);
@@ -307,11 +308,13 @@ test('Update asks before proceeding and preserves local files while applying the
 
     fs.writeFileSync(path.join(source, 'release-file.txt'), 'new release file\n');
     fs.writeFileSync(path.join(source, 'tracked.txt'), 'upstream version\n');
+    fs.writeFileSync(path.join(source, 'deleted-local.txt'), 'upstream replacement\n');
     git(source, ['add', '.']);
     git(source, ['commit', '-m', 'release update']);
     git(source, ['push', 'origin', 'main']);
 
     fs.writeFileSync(path.join(project, 'tracked.txt'), 'my local version\n');
+    fs.unlinkSync(path.join(project, 'deleted-local.txt'));
     fs.writeFileSync(path.join(project, 'local-only.txt'), 'keep me\n');
     fs.writeFileSync(path.join(project, 'package-lock.json'), '{"local":true}\n');
 
@@ -334,6 +337,7 @@ test('Update asks before proceeding and preserves local files while applying the
     assert.match(accepted.stdout, /Continue updating while preserving these local files\? \(Y\/N\)/);
     assert.match(accepted.stdout, /Local files restored/);
     assert.equal(fs.readFileSync(path.join(project, 'tracked.txt'), 'utf8'), 'my local version\n');
+    assert.equal(fs.existsSync(path.join(project, 'deleted-local.txt')), false, 'a locally deleted tracked file must stay deleted');
     assert.equal(fs.readFileSync(path.join(project, 'local-only.txt'), 'utf8'), 'keep me\n');
     assert.equal(fs.readFileSync(path.join(project, 'package-lock.json'), 'utf8'), '{"local":true}\n');
     assert.equal(fs.readFileSync(path.join(project, 'release-file.txt'), 'utf8'), 'new release file\n');
