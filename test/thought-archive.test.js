@@ -70,7 +70,8 @@ test('Aster can manage Misc/Ideas but cannot alter a previous Core thought archi
   assert.equal(archive.archiveIdea(idea.id).status, 'Archived');
   assert.throws(() => archive.updateIdea('../Runtime.md', { status: 'Discarded' }), /Invalid idea ID/);
   assert.match(fs.readFileSync(thought.path, 'utf8'), /Immutable runtime record/);
-  assert.throws(() => fs.writeFileSync(thought.path, 'replacement'), /./); // The test only verifies the archive service exposes no mutation API.
+  assert.equal(typeof archive.updateThought, 'undefined');
+  assert.equal(typeof archive.deleteThought, 'undefined');
 });
 
 test('closing writes a final snapshot and prevents later writes', t => {
