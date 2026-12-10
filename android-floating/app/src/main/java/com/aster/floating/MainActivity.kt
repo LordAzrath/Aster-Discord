@@ -289,7 +289,7 @@ class MainActivity : Activity() {
                         commandQueue.addFirst("status" to false)
                     }
                     status.text = if (succeeded) "Termux completed: " + operation else "Termux failed: " + operation + " · exit " + exitCode
-                    if (operation == "status") companionUi.refreshVisiblePage()
+                    if (::companionUi.isInitialized) companionUi.refreshVisiblePage()
                     Toast.makeText(this@MainActivity, if (succeeded) "Aster " + operation + " completed." else "Aster " + operation + " failed. See Activity for details.", Toast.LENGTH_LONG).show()
                     output?.text = result
                     prefs.edit()
@@ -1019,9 +1019,15 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onBackPressed() {
+        if (::companionUi.isInitialized && companionUi.handleBack()) return
+        super.onBackPressed()
+    }
+
     override fun onResume() {
         super.onResume()
         if (::webView.isInitialized) webView.onResume()
+        if (::companionUi.isInitialized) companionUi.refreshVisiblePage()
     }
 
     override fun onPause() {
