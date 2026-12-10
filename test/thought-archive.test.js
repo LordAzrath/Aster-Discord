@@ -159,6 +159,7 @@ test('ideas support development stages, priority ranking and validated relations
   assert.equal(developed.status, 'Developing');
   assert.equal(developed.priority, 4);
   assert.deepEqual(developed.relatedIds, [second.id]);
+  assert.equal(developed.content, 'A first proposal.');
   assert.deepEqual(archive.listIdeas().map(item => item.id), [first.id, second.id]);
   assert.throws(() => archive.updateIdea(first.id, { relatedIds: ['missing-idea.md'] }), /ENOENT|no such file/i);
   assert.throws(() => archive.updateIdea(first.id, { relatedIds: [first.id] }), /itself/);
