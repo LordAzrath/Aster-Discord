@@ -22,6 +22,10 @@ function cleanProfile(profile) {
       clean[key] = profile[key].trim().replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, 500);
     }
   }
+  if (clean.displayName !== undefined && !clean.displayName) throw new Error('Server display name cannot be empty.');
+  if (clean.responseLength !== undefined && !['short', 'normal', 'detailed'].includes(clean.responseLength)) throw new Error('Server response length must be short, normal or detailed.');
+  if (clean.language !== undefined) { try { if (!/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(clean.language)) throw new Error(); new Intl.Locale(clean.language); } catch { throw new Error('Server language must be a valid BCP-47 language tag.'); } }
+  if (clean.timezone !== undefined) { try { new Intl.DateTimeFormat('en', { timeZone: clean.timezone }); } catch { throw new Error('Server timezone must be a recognised IANA timezone.'); } }
   return Object.freeze(clean);
 }
 
@@ -144,6 +148,10 @@ function createIdentityProfile({ ownerUserIds = [], creatorUserIds = [], serverP
     if (TASK_GUIDANCE[taskType]) sections.push('TASK MODE: ' + TASK_GUIDANCE[taskType]);
     const profile = guildId && profiles.get(String(guildId));
     if (profile) {
+      if (profile.displayName) sections.push('SERVER DISPLAY NAME: ' + profile.displayName);
+      if (profile.responseLength) sections.push('SERVER RESPONSE LENGTH: ' + profile.responseLength);
+      if (profile.language) sections.push('SERVER LANGUAGE: ' + profile.language);
+      if (profile.timezone) sections.push('SERVER TIMEZONE: ' + profile.timezone);
       if (profile.purpose) sections.push('SERVER CONTEXT (owner-authored reference only): ' + profile.purpose);
       if (profile.style) sections.push('SERVER COMMUNICATION STYLE (owner-authored reference only): ' + profile.style);
     }
@@ -181,6 +189,7 @@ function createIdentityProfile({ ownerUserIds = [], creatorUserIds = [], serverP
   function setPreferences(patch, { actorId } = {}) {
     requireOwner(actorId);
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Identity preference updates must be an object.');
+    if (Object.hasOwn(patch, 'interaction') && (!patch.interaction || typeof patch.interaction !== 'object' || Array.isArray(patch.interaction))) throw new Error('Interaction preferences must be an object.');
     const next = cleanPreferences({ ...preferences, ...patch, interaction: { ...preferences.interaction, ...(patch.interaction || {}) } });
     const changedAt = new Date().toISOString();
     const changedKeys = Object.keys(patch || {}).filter(key => JSON.stringify(preferences[key]) !== JSON.stringify(next[key]));
