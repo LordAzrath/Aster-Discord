@@ -259,7 +259,6 @@ function startDashboard({ client, config, discordService = createDiscordService(
         if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) { sendJson(res, 415, { error: 'Convenience changes must use application/json.' }); return; }
         if (!rateLimit(req, res)) return;
       }
-      readBodyIfNeeded: {
         if (req.method === 'POST' && url.pathname === '/api/convenience/aliases') {
           readBody(req).then(body => sendJson(res, 201, { alias: convenienceKit.addAlias(body.name, body.command, ownerId) }))
             .catch(error => sendJson(res, 400, { error: String(error?.message || 'Alias could not be saved.').slice(0, 200) }));
@@ -313,7 +312,6 @@ function startDashboard({ client, config, discordService = createDiscordService(
             .catch(error => sendJson(res, 400, { error: String(error?.message || 'Command chain could not be parsed.').slice(0, 200) }));
           return;
         }
-      }
       sendJson(res, 404, { error: 'Unknown convenience endpoint.' });
       return;
     }
