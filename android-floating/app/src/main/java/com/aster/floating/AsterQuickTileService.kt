@@ -22,11 +22,7 @@ class AsterQuickTileService : TileService() {
                 verified == "stopped" -> "Stopped · tap to start"
                 else -> "State unknown · tap to check"
             }
-            state = when {
-                !TermuxBridge.hasPermission(this@AsterQuickTileService) -> Tile.STATE_UNAVAILABLE
-                fresh && verified == "running" -> Tile.STATE_ACTIVE
-                else -> Tile.STATE_INACTIVE
-            }
+            state = if (fresh && verified == "running") Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             updateTile()
         }
     }
