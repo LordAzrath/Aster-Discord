@@ -65,6 +65,7 @@ The original 80 are tracked in the 1.2.11 planning record from the preceding rel
 - Added owner-only scoped Memory API operations for quick creation, exact-ID reads, tag/metadata edits, revision history, non-destructive same-scope copying and selective export of 1–100 explicitly selected records. Copies retain the source record ID and prior provenance in their source metadata.
 - Added owner-only task API operations for creation, detail edits, comments, safe references and bounded result packages. Task creation accepts explicit references; no Discord content is fetched automatically from a message URL.
 - Exposed the existing Discord role-hierarchy preview through the read-only local API and documented it in OpenAPI. It does not change role permissions or positions.
+- Added owner-controlled task snoozing. A future snooze timestamp hides the task from the default queue; it reappears automatically in listings once due, without a background scheduler. Owners can include snoozed tasks or clear a snooze explicitly.
 - Documented the new endpoints in the local OpenAPI description. These are authenticated API integrations, not yet Companion screen/UI controls. Reaction presets are managed but are not automatically applied, and command history is recorded only when a caller submits an outcome; it is not silently inferred from every command.
 
 ### Slice 2 — owner-authenticated Companion API exposure
