@@ -1,0 +1,91 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createAgentTaskStore } = require('../src/services/agent-task-store');
+
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-task-store-'));
+  const store = createAgentTaskStore({ root });
+  t.after(() => { try { store.close(); } catch {} fs.rmSync(root, { recursive: true, force: true }); });
+  return { root, store };
+}
+
+test('task journal persists task lifecycle, bounded steps and checkpoints', t => {
+  const { root, store } = fixture(t);
+  const task = store.createTask({
+    title: 'Prepare a release',
+    goal: 'Prepare a reviewed release plan.',
+    steps: [{ title: 'Inspect repository' }, { title: 'Run checks', replaySafe: true, idempotencyKey: 'release-check-001' }]
+  });
+  assert.equal(task.status, 'queued');
+  assert.equal(task.steps.length, 2);
+  store.transition(task.id, 'running');
+  const updated = store.checkpoint(task.id, { stepId: 'step-1', status: 'completed', summary: 'Repository inspection completed.' });
+  assert.equal(updated.steps[0].status, 'completed');
+  assert.equal(store.getStatus().active, 1);
+  store.close();
+  const reopened = createAgentTaskStore({ root });
+  t.after(() => reopened.close());
+  assert.equal(reopened.getTask(task.id).steps[0].checkpoint.summary, 'Repository inspection completed.');
+  assert.equal(fs.statSync(path.join(root, 'Tasks', 'tasks.json')).isFile(), true);
+  assert.equal(fs.statSync(path.join(root, 'Tasks')).isDirectory(), true);
+});
+
+test('running tasks are marked interrupted on restart and never replay automatically', t => {
+  const { root, store } = fixture(t);
+  const task = store.createTask({ title: 'Potentially unsafe task', steps: [{ title: 'Write to Discord' }] });
+  store.transition(task.id, 'running');
+  store.checkpoint(task.id, { stepId: 'step-1', status: 'running' });
+  store.close();
+  const reopened = createAgentTaskStore({ root });
+  t.after(() => reopened.close());
+  const recovered = reopened.getTask(task.id);
+  assert.equal(recovered.status, 'interrupted');
+  assert.equal(recovered.steps[0].status, 'interrupted');
+  assert.equal(recovered.recovery.status, 'review-required');
+  assert.throws(() => reopened.resume(task.id), /explicit owner approval/);
+  assert.throws(() => reopened.resume(task.id, { approved: true }), /uncertain step/);
+});
+
+test('explicitly approved recovery only requeues replay-safe idempotent steps', t => {
+  const { root, store } = fixture(t);
+  const task = store.createTask({ title: 'Safe check', steps: [{ title: 'Read-only check', replaySafe: true, idempotencyKey: 'read-check-001' }] });
+  store.transition(task.id, 'running');
+  store.checkpoint(task.id, { stepId: 'step-1', status: 'running' });
+  store.close();
+  const reopened = createAgentTaskStore({ root });
+  t.after(() => reopened.close());
+  assert.equal(reopened.resume(task.id, { approved: true }).status, 'queued');
+});
+
+test('idempotency keys prevent duplicate task creation and reject conflicting reuse', t => {
+  const { store } = fixture(t);
+  const first = store.createTask({ title: 'One task', goal: 'Do one thing', idempotencyKey: 'same-task-key' });
+  const repeated = store.createTask({ title: 'One task', goal: 'Do one thing', idempotencyKey: 'same-task-key' });
+  assert.equal(repeated.id, first.id);
+  assert.throws(() => store.createTask({ title: 'Different task', goal: 'Other thing', idempotencyKey: 'same-task-key' }), /different task/);
+});
+
+test('task store enforces bounded plans and valid state transitions', t => {
+  const { store } = fixture(t);
+  assert.throws(() => store.createTask({ title: 'Too many', steps: Array.from({ length: 26 }, (_, i) => 'Step ' + i) }), /at most 25/);
+  const task = store.createTask({ title: 'Simple' });
+  assert.throws(() => store.transition(task.id, 'completed'), /Invalid task transition/);
+  store.transition(task.id, 'running');
+  store.transition(task.id, 'completed', { resultSummary: 'Finished.' });
+  assert.throws(() => store.transition(task.id, 'running'), /Invalid task transition/);
+});
+
+test('corrupt task data is not overwritten during recovery', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-task-corrupt-'));
+  const directory = path.join(root, 'Tasks');
+  fs.mkdirSync(directory);
+  fs.writeFileSync(path.join(directory, 'tasks.json'), '{bad json');
+  assert.throws(() => createAgentTaskStore({ root }), /invalid JSON/);
+  assert.equal(fs.readFileSync(path.join(directory, 'tasks.json'), 'utf8'), '{bad json');
+  fs.rmSync(root, { recursive: true, force: true });
+});
