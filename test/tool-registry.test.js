@@ -27,7 +27,7 @@ function fixture() {
 test('registry exposes bounded schemas and metadata without handlers or secrets', () => {
   const { registry } = fixture();
   const tools = registry.list();
-  assert.deepEqual(tools.map(item => item.name), ['memory.search', 'memory.get', 'memory.status', 'memory.verify', 'memory.history', 'memory.events', 'memory.messages.search', 'memory.messages.list', 'memory.snapshot', 'discord.status']);
+  assert.deepEqual(tools.map(item => item.name), ['utility.discord_timestamp', 'utility.discord_mention', 'utility.discord_message_link', 'memory.search', 'memory.get', 'memory.status', 'memory.verify', 'memory.history', 'memory.events', 'memory.messages.search', 'memory.messages.list', 'memory.snapshot', 'discord.status']);
   assert.ok(tools.every(item => item.risk === 'read-only'));
   assert.equal(JSON.stringify(tools).includes('/private/path'), false);
 });
@@ -94,4 +94,15 @@ test('Memory integrity and revision history tools expose safe bounded results', 
   assert.equal(history.result.revisions.length, 1);
   assert.equal(history.result.revisions[0].body, 'prior version');
   await assert.rejects(() => registry.execute('memory.history', { guildId: OTHER, id: 'note' }, { scope: 'read' }), /not allowlisted/);
+});
+
+test('utility tools format timestamps and mentions without triggering Discord mentions', async () => {
+  const { registry } = fixture();
+  const timestamp = await registry.execute('utility.discord_timestamp', { value: '1970-01-01T00:00:00.000Z', style: 'R' }, { scope: 'read' });
+  assert.equal(timestamp.result.timestamp, '<t:0:R>');
+  const mention = await registry.execute('utility.discord_mention', { kind: 'user', id: GUILD }, { scope: 'read' });
+  assert.equal(mention.result.mention, '<@' + GUILD + '>');
+  assert.deepEqual(mention.result.allowedMentions, { parse: [] });
+  const link = await registry.execute('utility.discord_message_link', { url: 'https://discord.com/channels/' + GUILD + '/' + OTHER + '/32345678901234567' }, { scope: 'read' });
+  assert.equal(link.result.guildId, GUILD);
 });
