@@ -140,11 +140,14 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
       queued: ['running', 'cancelled'],
       running: ['waiting-approval', 'paused', 'completed', 'failed', 'cancelled'],
       'waiting-approval': ['queued', 'paused', 'cancelled'],
-      paused: ['queued', 'cancelled'],
+      paused: ['cancelled'],
       interrupted: [],
       completed: [], failed: [], cancelled: []
     };
     if (!allowed[task.status]?.includes(status)) throw new Error('Invalid task transition: ' + task.status + ' -> ' + status + '.');
+    if (status === 'completed' && task.steps.some(step => step.status !== 'completed')) throw new Error('A task cannot complete while planned steps remain unfinished.');
+    if (status === 'paused') for (const step of task.steps) if (step.status === 'running') step.status = 'interrupted';
+    if (status === 'failed') for (const step of task.steps) if (step.status === 'running') step.status = 'failed';
     task.status = status;
     task.updatedAt = now().toISOString();
     if (resultSummary !== null) task.resultSummary = text(resultSummary, 2000);
@@ -172,10 +175,10 @@ function createAgentTaskStore({ root, now = () => new Date() } = {}) {
   function resume(id, { approved = false } = {}) {
     ensureOpen();
     const task = find(id);
-    if (!task || task.status !== 'interrupted') throw new Error('Only an interrupted task can be resumed.');
+    if (!task || !['interrupted', 'paused'].includes(task.status)) throw new Error('Only an interrupted or paused task can be resumed.');
     if (approved !== true) throw new Error('Resuming an interrupted task requires explicit owner approval.');
     const interrupted = task.steps.filter(step => step.status === 'interrupted');
-    if (interrupted.some(step => !step.replaySafe || !step.idempotencyKey)) {
+    if (!interrupted.length || interrupted.some(step => !step.replaySafe || !step.idempotencyKey)) {
       throw new Error('This task contains an uncertain step. Review it manually and create a new task instead of replaying it.');
     }
     for (const step of interrupted) step.status = 'pending';
