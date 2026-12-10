@@ -750,6 +750,11 @@ function startApiServer({
         const roles = await guildRoles(rolesMatch[1]);
         return roles ? send(res, 200, { guildId: rolesMatch[1], roles }) : send(res, 404, { error: 'Guild is not allowlisted.' });
       }
+      const rolePreviewMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/roles\/([0-9]{17,20})\/preview$/);
+      if (req.method === 'GET' && rolePreviewMatch) {
+        const result = await discordService.previewRoleHierarchy({ guildId: rolePreviewMatch[1], roleId: rolePreviewMatch[2] });
+        return send(res, 200, result);
+      }
       const memberMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/members\/([0-9]{17,20})$/);
       if (req.method === 'GET' && memberMatch) {
         const member = await guildMember(memberMatch[1], memberMatch[2]);
