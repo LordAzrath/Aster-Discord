@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.2.14: Companion personalisation release
+// 1.2.15: Companion themes and Termux result handling
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 45
-        versionName = "1.2.14"
+        versionCode = 46
+        versionName = "1.2.15"
     }
 
     signingConfigs {

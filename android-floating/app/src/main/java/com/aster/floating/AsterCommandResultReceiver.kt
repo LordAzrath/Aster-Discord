@@ -1,5 +1,6 @@
 package com.aster.floating
 
+import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -15,7 +16,15 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
         val stderr = bundle?.getString("stderr").orEmpty()
         val exitCode = bundle?.getInt("exitCode", -1) ?: -1
         val error = bundle?.getString("errmsg").orEmpty()
-        val internalError = bundle?.getInt("err", 0) ?: 0
+        // Termux returns Activity.RESULT_OK (-1) in "err" when no internal error occurred.
+        // Normalise its documented success sentinel to zero for Companion state handling.
+        val termuxError = bundle?.getInt("err", Activity.RESULT_OK) ?: Activity.RESULT_CANCELED
+        val internalError = when {
+            bundle == null -> 1
+            termuxError == Activity.RESULT_OK -> 0
+            termuxError == 0 -> -2
+            else -> termuxError
+        }
         val operation = intent.getStringExtra("operation")
         val source = intent.getStringExtra("source") ?: "companion"
 
@@ -39,13 +48,14 @@ class AsterCommandResultReceiver : BroadcastReceiver() {
                 "Could not securely retrieve a one-time Companion API credential. If no bootstrap is waiting, tap Reset API, then Connect API."
             }
         } else buildString {
-            append(if (bundle != null && exitCode == 0 && internalError == 0 && error.isBlank()) "Completed successfully" else "Command failed")
-            append(" · exit code ").append(exitCode).append("\n")
+            append(if (bundle != null && exitCode == 0 && internalError == 0 && error.isBlank()) "✓ Completed successfully" else "⚠ Command failed")
+            append("\n")
             if (bundle == null) {
                 append("Termux returned no result bundle. Check that Termux is version 0.109 or newer.")
-            } else if (stdout.isBlank() && stderr.isBlank() && error.isBlank()) {
+            } else if (stdout.isBlank() && stderr.isBlank() && error.isBlank() && internalError == 0) {
                 append("(Command completed with no output.)")
             }
+            if (internalError != 0) append("Termux internal error: ").append(internalError).append("\n")
             if (stdout.isNotBlank()) append(stdout)
             if (stderr.isNotBlank()) append("\n--- STDERR ---\n").append(stderr)
             if (error.isNotBlank()) append("\n--- TERMUX ERROR ---\n").append(error)

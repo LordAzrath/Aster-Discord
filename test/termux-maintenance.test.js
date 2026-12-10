@@ -396,13 +396,13 @@ test('Companion updater distinguishes runner allocation failures from build fail
   assert.match(updater, /No APK was downloaded or installed/);
 });
 
-test('Android Companion 1.2.14 release metadata advances independently of Node and Windows', () => {
+test('Android Companion 1.2.15 release metadata advances independently of Node and Windows', () => {
   const packageInfo = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const gradle = fs.readFileSync(path.join(root, 'android-floating/app/build.gradle.kts'), 'utf8');
   const windows = fs.readFileSync(path.join(root, 'windows/Companion.csproj'), 'utf8');
   assert.equal(packageInfo.version, '1.2.12');
-  assert.match(gradle, /versionCode = 45/);
-  assert.match(gradle, /versionName = "1.2.14"/);
+  assert.match(gradle, /versionCode = 46/);
+  assert.match(gradle, /versionName = "1.2.15"/);
   assert.match(windows, /<Version>1.2.9<\/Version>/);
 });
 
