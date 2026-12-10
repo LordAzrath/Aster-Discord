@@ -92,6 +92,8 @@ class CompanionUi(
         activity.window.decorView.systemUiVisibility = if (light) {
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         } else 0
+        if (::root.isInitialized) root.setBackgroundColor(bg)
+        if (::headerTitle.isInitialized) headerTitle.setTextColor(text)
         if (::headerSubtitle.isInitialized) headerSubtitle.setTextColor(accentSecondary)
     }
 
@@ -238,6 +240,7 @@ class CompanionUi(
 
     private fun refreshNavigation() {
         val bar = root.getChildAt(root.childCount - 1) as? LinearLayout ?: return
+        bar.background = rounded(surfaceAlt, accent, 16)
         for (i in 0 until bar.childCount) {
             val item = bar.getChildAt(i) as LinearLayout
             val active = i == selectedTab
