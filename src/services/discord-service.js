@@ -31,8 +31,9 @@ function createDiscordService({ client, config } = {}) {
     };
   }
 
-  async function previewChannelPermission({ channelId, action }) {
+  async function previewChannelPermission({ channelId, action, guildId = null }) {
     const channel = await allowedChannel(channelId);
+    if (guildId && String(channel.guildId) !== String(guildId)) throw new Error('Channel does not belong to the requested server.');
     const required = {
       view: PermissionFlagsBits.ViewChannel,
       send: channel.isThread?.() ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages,
