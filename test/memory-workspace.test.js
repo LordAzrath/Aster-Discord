@@ -108,8 +108,8 @@ test('Memory Workspace redacts credential-shaped content before persisting recor
   const { workspace } = fixture(t);
   const secret = 'Bearer super-secret-value';
   const record = workspace.create({ scope: 'misc', title: 'Safe note', body: secret }, OWNER);
-  assert.match(record.body, /Bearer \\[REDACTED\\]/);
+  assert.match(record.body, /Bearer \[REDACTED\]/);
   const proposal = workspace.propose({ action: 'create', payload: { scope: 'misc', title: 'Queued safe note', body: secret } }, OWNER);
-  assert.match(proposal.payload.body, /Bearer \\[REDACTED\\]/);
+  assert.match(proposal.payload.body, /Bearer \[REDACTED\]/);
   assert.doesNotMatch(proposal.payload.body, /super-secret-value/);
 });
