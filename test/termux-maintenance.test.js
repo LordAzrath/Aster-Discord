@@ -355,3 +355,38 @@ test('Update asks before proceeding and preserves local files while applying the
     fs.rmSync(temp, { recursive: true, force: true });
   }
 });
+
+
+test('maintenance syntax checks discover nested source, service and test modules', () => {
+  const checker = fs.readFileSync(path.join(root, 'scripts/check.js'), 'utf8');
+  assert.match(checker, /function collectFiles/);
+  assert.match(checker, /\['src', 'public', 'scripts', 'test'\]/);
+  assert.match(checker, /flatMap\(collectFiles\)/);
+  for (const file of ['src/services/identity-profile.js', 'src/services/memory-workspace.js', 'src/services/tool-registry.js']) {
+    assert.ok(fs.existsSync(path.join(root, file)), 'expected maintenance-covered source file: ' + file);
+  }
+});
+
+test('fatal unhandled rejections trigger orderly shutdown with a failing exit status', () => {
+  const source = fs.readFileSync(path.join(root, 'src/index.js'), 'utf8');
+  assert.match(source, /process\.on\('unhandledRejection'[\s\S]*?shutdownAster\('unhandledRejection', 1\)/);
+  assert.match(source, /async function shutdownAster\(signal, exitCode = 0\)/);
+  assert.match(source, /memoryStore\.close\(\)/);
+  assert.doesNotMatch(source, /process\.exit\(0\)/);
+});
+
+test('Companion updater distinguishes runner allocation failures from build failures', () => {
+  const updater = fs.readFileSync(path.join(root, 'scripts/update-aster-app.sh'), 'utf8');
+  assert.match(updater, /actions\/runs\/\$RUN_ID\/jobs/);
+  assert.match(updater, /runner-provisioning failure/);
+  assert.match(updater, /runner started the job or build steps ran/);
+  assert.match(updater, /No APK was downloaded or installed/);
+});
+
+test('Aster 1.2.7 release metadata stays aligned across Node and Android', () => {
+  const packageInfo = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const gradle = fs.readFileSync(path.join(root, 'android-floating/app/build.gradle.kts'), 'utf8');
+  assert.equal(packageInfo.version, '1.2.7');
+  assert.match(gradle, /versionCode = 40/);
+  assert.match(gradle, /versionName = "1.2.7"/);
+});
