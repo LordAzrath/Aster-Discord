@@ -232,7 +232,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
   // table. It never changes a record's actual privacy scope or grants access.
   const META_KEY = 'memory-workspace-metadata-v1';
   let metadata = memoryStore.getSetting(META_KEY) || { version: 1, records: {}, collections: [] };
-  if (!metadata || metadata.version !== 1 || !metadata.records || typeof metadata.records !== 'object' || !Array.isArray(metadata.collections)) {
+  if (!metadata || metadata.version !== 1 || !metadata.records || typeof metadata.records !== 'object' || Array.isArray(metadata.records) || !Array.isArray(metadata.collections)) {
     metadata = { version: 1, records: {}, collections: [] };
   }
   function persistMetadata(actorId) {
@@ -249,7 +249,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     const meta = metadata.records[record.id] || {};
     return { recordId: record.id, bookmarked: Boolean(meta.bookmarked), pinned: Boolean(meta.pinned),
       category: meta.category || null, aliases: [...(meta.aliases || [])],
-      annotations: [...(meta.annotations || [])], accessLabel: meta.accessLabel || 'private',
+      annotations: JSON.parse(JSON.stringify(meta.annotations || [])), accessLabel: meta.accessLabel || 'private',
       expiresAt: meta.expiresAt || null, reminderAt: meta.reminderAt || null,
       sourceReferences: [...(meta.sourceReferences || [])],
       expired: Boolean(meta.expiresAt && Date.parse(meta.expiresAt) <= Date.now()) };
