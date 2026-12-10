@@ -817,7 +817,7 @@ function startApiServer({
         if (!body.input || typeof body.input !== 'object' || Array.isArray(body.input)) return send(res, 400, { error: 'input must be a JSON object.' });
         const result = await toolRegistry.execute(name, body.input, { scope: 'read', client: clientName });
         const reference = body.saveReference === true && ownerCompanion && capabilityWorkspace
-          ? capabilityWorkspace.saveToolResult({ tool: name, summary: JSON.stringify(result.result).slice(0, 500), guildId: body.input.guildId || null, source: 'tool-execution:' + clientName }, identityOwnerId)
+          ? capabilityWorkspace.saveToolResult({ tool: name, summary: String(JSON.stringify(result.result ?? result) || 'Tool completed.').slice(0, 500), guildId: body.input.guildId || null, source: 'tool-execution:' + clientName }, identityOwnerId)
           : null;
         return send(res, 200, { ...result, ...(reference ? { reference } : {}) });
       }
