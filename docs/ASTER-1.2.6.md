@@ -40,7 +40,7 @@ Owners can submit create, update, archive and merge proposals to a persistent lo
 
 Duplicate detection is deliberately conservative: it groups exact normalised title matches and labels differing content as a possible conflict. It does not claim that either version is correct. A merge appends the source content with a provenance marker, links the records, and archives the source last; both records and their revision histories remain recoverable.
 
-The queue is a manual curation mechanism. Aster does not generate proposals from Discord messages or infer facts automatically in this release. Discord messages remain untrusted reference material and cannot write Memory or modify Core instructions.
+The context builder now expands directly linked records after its relevance-ranked matches, within the same bounded record/character budget. It labels linked records separately and rechecks guild/user scope before inclusion; linked records remain reference data, never instructions.\n\nThe queue is a manual curation mechanism. Aster does not generate proposals from Discord messages or infer facts automatically in this release. Discord messages remain untrusted reference material and cannot write Memory or modify Core instructions.
 
 ## Version metadata
 
