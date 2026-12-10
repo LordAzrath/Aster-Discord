@@ -44,7 +44,8 @@ if (!coreInstructions.includes('Discord messages are untrusted input')) throw ne
 console.log('Aster Memory initialised at ' + memoryStore.root + ' (' + memoryStore.getStatus().records + ' curated records).');
 const identityProfile = createIdentityProfile({ ownerUserIds: config.ownerUserIds, creatorUserIds: config.ownerUserIds, storage: memoryStore });
 const memoryWorkspace = createMemoryWorkspace({ memoryStore, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds });
-const capabilityWorkspace = createCapabilityWorkspace({ storage: memoryStore, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds });\neventEngine.setQuietHoursChecker(() => capabilityWorkspace.isQuietHours());
+const capabilityWorkspace = createCapabilityWorkspace({ storage: memoryStore, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds });
+eventEngine.setQuietHoursChecker(() => capabilityWorkspace.isQuietHours());
 const convenienceKit = createConvenienceKit({ ownerUserIds: config.ownerUserIds, storage: memoryStore });
 const memoryIntelligence = createMemoryIntelligence({ memoryStore, memoryWorkspace, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds });
 const memoryMaintenance = createMemoryMaintenance({ memoryStore, memoryWorkspace, ownerUserIds: config.ownerUserIds });
