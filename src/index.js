@@ -354,6 +354,20 @@ client.on(Events.MessageCreate, async (message) => {
     authorId: message.author.id, guildId: message.guild?.id || '',
     authorisedUserIds: config.authorisedUserIds, allowedGuildIds: config.allowedGuildIds
   };
+  if (message.guild && config.allowedGuildIds.includes(message.guild.id) && !message.author.bot) {
+    try {
+      const matches = capabilityWorkspace.matchEvent({
+        source: 'discord', category: 'message', guildId: message.guild.id, channelId: message.channel.id,
+        authorId: message.author.id, roleIds: [...(message.member?.roles?.cache?.keys?.() || [])], content: message.content || ''
+      });
+      if (matches.length) eventEngine.publish({
+        source: 'event-rules', category: 'diagnostic', severity: 'info',
+        title: 'Aster custom event rule matched',
+        body: matches.length + ' enabled rule(s) matched: ' + matches.map(item => item.name).join(', ') + '. Action descriptions were not executed.',
+        dedupeKey: 'event-rule-match:' + message.id
+      });
+    } catch (error) { console.warn('Custom event rule evaluation failed safely:', String(error?.message || error).slice(0, 160)); }
+  }
   const initialDecision = classifyIncomingMessage(messageContext);
   if (!initialDecision.accepted) { eventEngine.filtered(initialDecision.reason); return; }
 
