@@ -150,6 +150,10 @@ function createConvenienceKit({ ownerUserIds = [], storage = null, now = () => n
     state = { ...state, history: [...state.history, entry].slice(-limit) };
     return { ...entry };
   }
+  function previewRepeatLastCommand() {
+    const latest = state.history[state.history.length - 1];
+    return latest ? { command: latest.command, recordedAt: latest.at, previewOnly: true, note: 'Nothing was executed. Review and enter the command again if you still want it.' } : null;
+  }
   function listHistory({ limit: requested = 20 } = {}) {
     const count = Math.max(1, Math.min(50, Number(requested) || 20));
     return state.history.slice(-count).reverse().map(item => ({ ...item }));
@@ -198,7 +202,7 @@ function createConvenienceKit({ ownerUserIds = [], storage = null, now = () => n
     addAlias, removeAlias, resolveAlias, listAliases,
     addFavourite, removeFavourite, listFavourites,
     addReactionPreset, removeReactionPreset, listReactionPresets, getCommandExample, resolveArgumentShortcut,
-    recordCommand, listHistory, parseCommandChain,
+    recordCommand, listHistory, previewRepeatLastCommand, parseCommandChain,
     taskProgress, createTaskResultPackage, quickStatus
   });
 }
