@@ -298,12 +298,16 @@ function startDashboard({ client, config, discordService = createDiscordService(
             if (!preset) return sendJson(res, 404, { error: 'Reaction preset not found.' });
             if (!isSnowflake(body.channelId) || !isSnowflake(body.messageId)) return sendJson(res, 400, { error: 'Valid channel and message IDs are required.' });
             await discordService.allowedChannel(body.channelId);
-            const applied = [];
+            const applied = [], failures = [];
             for (const emoji of preset.emojis) {
-              await discordService.addReaction({ channelId: body.channelId, messageId: body.messageId, emoji });
-              applied.push(emoji);
+              try {
+                await discordService.addReaction({ channelId: body.channelId, messageId: body.messageId, emoji });
+                applied.push(emoji);
+              } catch (error) {
+                failures.push({ emoji, error: String(error?.message || 'Reaction failed.').slice(0, 160) });
+              }
             }
-            sendJson(res, 200, { applied, count: applied.length, note: 'Applied manually by explicit owner request; no automatic message reactions are enabled.' });
+            sendJson(res, 200, { applied, failures, count: applied.length, complete: failures.length === 0, note: 'Applied manually by explicit owner request; no automatic message reactions are enabled.' });
           }).catch(error => sendJson(res, 400, { error: String(error?.message || 'Preset could not be applied.').slice(0, 200) }));
           return;
         }
