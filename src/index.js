@@ -764,7 +764,7 @@ process.on('SIGINT', () => { shutdownAster('SIGINT').catch((error) => { console.
 process.on('SIGTERM', () => { shutdownAster('SIGTERM').catch((error) => { console.error('Aster shutdown failed:', error); process.exitCode = 1; }); });
 
 const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter(item => !item.alert)].slice(0, 100);
-const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, agentRuntime, agentConversationStore, identityProfile, convenienceKit, approvalBroker });
+const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, agentRuntime, agentConversationStore, identityProfile, convenienceKit, approvalBroker });
 let apiServer = { close() {} };
 try {
   apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, capabilityWorkspace, historian, memoryIntelligence, memoryMaintenance, agentRuntime, agentConversationStore, toolRegistry, identityProfile, thoughtArchive, convenienceKit, approvalBroker });
