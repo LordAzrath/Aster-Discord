@@ -2,10 +2,31 @@
 set -Eeuo pipefail
 ROOT="${ASTER_ROOT:-$HOME/Aster}"
 cd "$ROOT" || { echo "Aster folder not found at $ROOT"; exit 1; }
+
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/aster"
+mkdir -p "$STATE_DIR"
+LOCK_DIR="$STATE_DIR/update.lock"
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+  OWNER="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
+  if [[ "$OWNER" =~ ^[0-9]+$ ]] && kill -0 "$OWNER" 2>/dev/null; then
+    echo "Another Aster update is already running (PID $OWNER)."
+    exit 1
+  fi
+  rm -f "$LOCK_DIR/pid"
+  rmdir "$LOCK_DIR" 2>/dev/null || { echo "Could not safely recover the stale updater lock."; exit 1; }
+  mkdir "$LOCK_DIR" || { echo "Could not acquire the updater lock."; exit 1; }
+fi
+printf "%s\\n" "$" > "$LOCK_DIR/pid"
+cleanup_lock() {
+  if [ "$(cat "$LOCK_DIR/pid" 2>/dev/null || true)" = "$" ]; then
+    rm -f "$LOCK_DIR/pid"
+    rmdir "$LOCK_DIR" 2>/dev/null || true
+  fi
+}
 echo "=== Aster Update ==="
 command -v node >/dev/null 2>&1 || { echo "Node.js is not installed."; exit 1; }
 if ! node -e "const [major,minor]=process.versions.node.split('.').map(Number);process.exit(major>22||(major===22&&minor>=13)?0:1)"; then
-  echo "Aster 1.2.5 requires Node.js 22.13 or newer for its built-in SQLite engine. Update Node.js, then retry."
+  echo "Aster 1.2.12 requires Node.js 22.13 or newer for its built-in SQLite engine. Update Node.js, then retry."
   exit 1
 fi
 
@@ -36,7 +57,13 @@ restore_local_changes() {
       git restore --source="$STASH_REF^3" --worktree -- "$path"
     done
   fi
-  git stash drop stash@{0} >/dev/null
+  local stash_selector
+  stash_selector="$(git stash list --format="%gd %H" | while read -r selector sha; do if [ "$sha" = "$STASH_REF" ]; then echo "$selector"; break; fi; done)"
+  if [ -n "$stash_selector" ]; then
+    git stash drop "$stash_selector" >/dev/null
+  else
+    echo "WARNING: restored updater stash $STASH_REF could not be safely identified for cleanup; it has been left untouched."
+  fi
   STASH_REF=""
   RESTORE_PENDING=0
   echo "Local files restored. Any file that conflicts with the release remains local and is reported below."
@@ -48,7 +75,7 @@ cleanup_restore() {
     restore_local_changes || echo "Recovery needed: run 'git stash list' and do not drop the Aster updater stash."
   fi
 }
-trap cleanup_restore EXIT
+trap 'cleanup_restore; cleanup_lock' EXIT
 
 if [ "${#TRACKED_PATHS[@]}" -gt 0 ] || [ "${#UNTRACKED_PATHS[@]}" -gt 0 ]; then
   echo
