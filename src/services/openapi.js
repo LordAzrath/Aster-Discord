@@ -149,7 +149,7 @@ const openApiDocument = {
     },
     '/api/v1/tools/execute': {
       post: { tags: ['Tools'], summary: 'Execute one registered read-only local tool', description: 'Requires a read-scoped credential. Only explicitly registered read-only tools are executable; unknown tools, unexpected input fields and cross-guild Memory access fail closed. Discord mutations remain separate approval proposals.', 'x-required-scope': 'read',
-        requestBody: json({ type: 'object', required: ['name', 'input'], additionalProperties: false, properties: { name: { type: 'string', minLength: 2, maxLength: 80 }, input: { type: 'object', additionalProperties: true } } }),
+        requestBody: json({ type: 'object', required: ['name', 'input'], additionalProperties: false, properties: { name: { type: 'string', minLength: 2, maxLength: 80 }, input: { type: 'object', additionalProperties: true }, saveReference: { type: 'boolean', description: 'When true, save a bounded metadata-only reference to the result for the authenticated owner.' } } }),
         responses: { '200': ok('Tool result'), '400': ok('Invalid tool or input', { '$ref': '#/components/schemas/Error' }), '403': ok('Insufficient scope', { '$ref': '#/components/schemas/Error' }), '404': ok('Guild or record unavailable', { '$ref': '#/components/schemas/Error' }) } }
     },
     '/api/v1/tools/audit': {
@@ -404,7 +404,7 @@ module.exports = { openApiDocument };
     },
     '/api/v1/tools/execute': {
       post: { tags: ['Tools'], summary: 'Execute one registered read-only local tool', description: 'Requires a read-scoped credential. Only explicitly registered read-only tools are executable; unknown tools, unexpected input fields and cross-guild Memory access fail closed. Discord mutations remain separate approval proposals.', 'x-required-scope': 'read',
-        requestBody: json({ type: 'object', required: ['name', 'input'], additionalProperties: false, properties: { name: { type: 'string', minLength: 2, maxLength: 80 }, input: { type: 'object', additionalProperties: true } } }),
+        requestBody: json({ type: 'object', required: ['name', 'input'], additionalProperties: false, properties: { name: { type: 'string', minLength: 2, maxLength: 80 }, input: { type: 'object', additionalProperties: true }, saveReference: { type: 'boolean', description: 'When true, save a bounded metadata-only reference to the result for the authenticated owner.' } } }),
         responses: { '200': ok('Tool result'), '400': ok('Invalid tool or input', { '$ref': '#/components/schemas/Error' }), '403': ok('Insufficient scope', { '$ref': '#/components/schemas/Error' }), '404': ok('Guild or record unavailable', { '$ref': '#/components/schemas/Error' }) } }
     },
     '/api/v1/tools/audit': {
