@@ -228,7 +228,7 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
     const id = guildId(input.guildId), name = cleanText(input.name, 80);
     if (!name || !Array.isArray(input.roleIds) || input.roleIds.length < 1 || input.roleIds.length > 20) throw new Error('A role preset needs a name and 1–20 role IDs.');
     const roleIds = [...new Set(input.roleIds.map(String))];
-    if (roleIds.some(value => !/^\\d{17,20}$/.test(value))) throw new Error('Every preset role must have a valid Discord ID.');
+    if (roleIds.some(value => !/^\d{17,20}$/.test(value))) throw new Error('Every preset role must have a valid Discord ID.');
     const preset = { id: randomUUID(), guildId: id, name, roleIds, note: cleanText(input.note, 300),
       createdAt: now().toISOString(), mode: 'proposal-template-only',
       warning: 'This preset does not assign roles. Role existence, bot permissions and hierarchy must be rechecked before a separate approved action.' };
@@ -238,7 +238,7 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
   function setWelcomeProfile(input = {}, actorId) {
     requireOwner(actorId);
     const id = guildId(input.guildId), channel = String(input.channelId || '');
-    if (!/^\\d{17,20}$/.test(channel)) throw new Error('Welcome profile requires a valid channel ID.');
+    if (!/^\d{17,20}$/.test(channel)) throw new Error('Welcome profile requires a valid channel ID.');
     const message = cleanText(input.message, 1800);
     if (!message) throw new Error('Welcome profile message cannot be empty.');
     const profile = { id: randomUUID(), guildId: id, channelId: channel, message, updatedAt: now().toISOString(),
@@ -264,7 +264,7 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
   function getChannelActivity(guild, channel, actorId, limit = 500) {
     requireOwner(actorId);
     const id = guildId(guild), channelId = String(channel || '');
-    if (!/^\\d{17,20}$/.test(channelId)) throw new Error('Channel ID must be a valid Discord ID.');
+    if (!/^\d{17,20}$/.test(channelId)) throw new Error('Channel ID must be a valid Discord ID.');
     const messages = storage.getMessageHistory({ guildId: id, channelId, limit: Math.max(1, Math.min(500, Number(limit) || 500)) });
     const authors = new Map();
     for (const item of messages) { const author = item.author?.id || item.author?.username || 'unknown'; authors.set(author, (authors.get(author) || 0) + 1); }
@@ -274,7 +274,7 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
   function getMemberActivity(guild, userId, actorId, limit = 500) {
     requireOwner(actorId);
     const id = guildId(guild), member = String(userId || '');
-    if (!/^\\d{17,20}$/.test(member)) throw new Error('Member ID must be a valid Discord ID.');
+    if (!/^\d{17,20}$/.test(member)) throw new Error('Member ID must be a valid Discord ID.');
     const messages = storage.getMessageHistory({ guildId: id, limit: Math.max(1, Math.min(500, Number(limit) || 500)) }).filter(item => String(item.author?.id || '') === member);
     return { guildId: id, userId: member, capturedMessages: messages.length, channels: [...new Set(messages.map(item => item.channelId))],
       latestCapturedAt: messages[0]?.recordedAt || null, coverage: 'Captured message history only; not a complete live member activity report.' };
