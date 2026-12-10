@@ -344,7 +344,19 @@ function startDashboard({ client, config, discordService = createDiscordService(
         sendJson(res, 200, result);
         return;
       }
-      const memoryRecordMatch = url.pathname.match(/^\/api\/memory\/records\/([A-Za-z0-9][A-Za-z0-9._-]{0,127})(?:\/(history|archive|restore|links))?$/);
+      if (url.pathname === '/api/memory/records/export' && req.method === 'POST') {
+        if (!validOrigin(req)) return sendJson(res, 403, { error: 'Cross-origin Memory exports are not allowed.' });
+        if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) return sendJson(res, 415, { error: 'Memory exports must use application/json.' });
+        if (!rateLimit(req, res)) return;
+        readBody(req).then(body => {
+          if (!Array.isArray(body.ids) || body.ids.length < 1 || body.ids.length > 100) return sendJson(res, 400, { error: 'Selective export requires 1–100 explicit record IDs.' });
+          const records = body.ids.map(id => memoryWorkspace.get(String(id), ownerId));
+          if (records.some(record => !record)) return sendJson(res, 404, { error: 'Every exported record must be visible in the authorised scope.' });
+          sendJson(res, 200, { format: 'aster-memory-export-v1', exportedAt: new Date().toISOString(), count: records.length, records });
+        }).catch(error => sendJson(res, 400, { error: String(error?.message || 'Memory export failed.').slice(0, 200) }));
+        return;
+      }
+      const memoryRecordMatch = url.pathname.match(/^\/api\/memory\/records\/([A-Za-z0-9][A-Za-z0-9._-]{0,127})(?:\/(history|archive|restore|links|copy|compare))?$/);
       if (memoryRecordMatch && req.method === 'GET' && !memoryRecordMatch[2]) {
         const record = memoryWorkspace?.get(memoryRecordMatch[1], ownerId);
         sendJson(res, record ? 200 : 404, record ? { record } : { error: 'Memory record not found.' });
@@ -353,6 +365,19 @@ function startDashboard({ client, config, discordService = createDiscordService(
       if (memoryRecordMatch && req.method === 'GET' && memoryRecordMatch[2] === 'history') {
         sendJson(res, 200, { history: memoryWorkspace.history(memoryRecordMatch[1], ownerId) });
         return;
+      if (memoryRecordMatch && req.method === 'GET' && memoryRecordMatch[2] === 'compare') {
+        try { sendJson(res, 200, { comparison: memoryWorkspace.compare(memoryRecordMatch[1], url.searchParams.get('revision'), ownerId) }); }
+        catch (error) { sendJson(res, 400, { error: String(error?.message || 'Revision comparison failed.').slice(0, 200) }); }
+        return;
+      }
+      if (memoryRecordMatch && req.method === 'POST' && memoryRecordMatch[2] === 'copy') {
+        if (!validOrigin(req)) return sendJson(res, 403, { error: 'Cross-origin Memory copies are not allowed.' });
+        if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) return sendJson(res, 415, { error: 'Memory copies must use application/json.' });
+        if (!rateLimit(req, res)) return;
+        readBody(req).then(body => sendJson(res, 201, memoryWorkspace.copy(memoryRecordMatch[1], body.title, ownerId)))
+          .catch(error => sendJson(res, 400, { error: String(error?.message || 'Memory copy failed.').slice(0, 200) }));
+        return;
+      }
       }
       if (url.pathname === '/api/memory/duplicates' && req.method === 'GET') {
         const candidates = memoryWorkspace?.findDuplicates({
