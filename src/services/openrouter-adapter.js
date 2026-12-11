@@ -125,6 +125,12 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
       return {
         text: text.slice(0, 50000),
         toolCalls,
+        actualModel: typeof payload?.model === 'string' && payload.model.trim() ? payload.model.trim().slice(0, 160) : null,
+        actualProvider: typeof payload?.provider === 'string' && payload.provider.trim()
+          ? payload.provider.trim().slice(0, 120)
+          : typeof payload?.provider_name === 'string' && payload.provider_name.trim()
+            ? payload.provider_name.trim().slice(0, 120)
+            : null,
         usage: payload?.usage && typeof payload.usage === 'object' ? {
           promptTokens: Number(payload.usage.prompt_tokens) || 0,
           completionTokens: Number(payload.usage.completion_tokens) || 0,
