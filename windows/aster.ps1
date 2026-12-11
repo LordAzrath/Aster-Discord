@@ -117,13 +117,16 @@ function Backup-Aster {
 function Show-Help {
   Write-Host "Aster Windows commands:"
   Write-Host "  Aster.cmd setup | update | run | start | stop | restart | status"
-  Write-Host "  Aster.cmd deploy | api-docs | dashboard | logs | backup | memory | doctor | mcp | companion"
+  Write-Host "  Aster.cmd deploy | api-docs | dashboard | memory-workspace | logs | backup | memory | doctor | check | shortcuts | mcp | companion | install"
   Write-Host "PowerShell: .\windows\aster.ps1 <command>"
 }
 try {
   switch($Command.ToLowerInvariant()) {
     {$_ -in @("help","-h","--help")} {Show-Help}
     "setup" {Setup-Aster}
+    "install" { & (Join-Path $Root "scripts\install-windows.ps1") }
+    "check" { Assert-Node; Push-Location $Root; try { & $Node "scripts/check.js"; if($LASTEXITCODE -ne 0){throw "Syntax checks failed."}; & $Node "--test"; if($LASTEXITCODE -ne 0){throw "Automated tests failed."} } finally { Pop-Location } }
+    "shortcuts" { Show-Help; Write-Host "  Ctrl+1 Dashboard | Ctrl+2 Memory Workspace | Ctrl+3 Status | Ctrl+4 Logs | Ctrl+5 Pending approvals" }
     "update" {Update-Aster}
     "deploy" {Assert-Node;Push-Location $Root;try{& $Node "src/deploy-commands.js";if($LASTEXITCODE -ne 0){throw "Discord slash-command deployment failed."}}finally{Pop-Location}}
     "api-docs" {Start-Process "http://127.0.0.1:8788/docs"}
@@ -133,10 +136,11 @@ try {
     "restart" {Stop-Aster;Start-Aster}
     "status" {$p=Get-AsterProcess;if($p){Write-Host "Aster running (PID $($p.ProcessId))." -ForegroundColor Green}else{Write-Host "Aster stopped."};Write-Host "Dashboard http://127.0.0.1:8787 | REST API http://127.0.0.1:8788"}
     "dashboard" {Start-Process "http://127.0.0.1:8787"}
+    "memory-workspace" {Start-Process "http://127.0.0.1:8787/#memory"}
     "logs" {if(Test-Path $OutLog){Get-Content $OutLog -Wait}else{Write-Host "No logs yet."}}
     "backup" {Backup-Aster}
     "memory" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-memory.js" @args;if($LASTEXITCODE -ne 0){throw "Memory command failed."}}finally{Pop-Location}}
-    "doctor" {try{Assert-Node;Write-Host "Node OK ($(& $Node --version))"}catch{Write-Warning $_};Write-Host "Project: $Root";Write-Host ".env: $(if(Test-Path (Join-Path $Root '.env')){'present'}else{'missing'})";Write-Host "Dependencies: $(if(Test-Path (Join-Path $Root 'node_modules')){'present'}else{'missing'})";Write-Host "API/dashboard are loopback-only."}
+    {$_ -in @("doctor","diagnose")} {try{Assert-Node;Write-Host "Node OK ($(& $Node --version))"}catch{Write-Warning $_};Write-Host "Project: $Root";Write-Host ".env: $(if(Test-Path (Join-Path $Root '.env')){'present'}else{'missing'})";Write-Host "Dependencies: $(if(Test-Path (Join-Path $Root 'node_modules')){'present'}else{'missing'})";Write-Host "API/dashboard are loopback-only."}
     "mcp" {Assert-Node;if(!(Test-Path (Join-Path $Data "api-credentials.json"))){throw "Start Aster once to initialise MCP credentials."};Push-Location $Root;try{& $Node "src/mcp-server.js"}finally{Pop-Location}}
     "companion" {$exe=Join-Path $Root "Aster.exe";if(Test-Path $exe){Start-Process $exe}else{Start-Process "http://127.0.0.1:8787"}}
     default {throw "Unknown command '$Command'. Run Aster.cmd help."}
