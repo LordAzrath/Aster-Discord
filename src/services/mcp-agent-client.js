@@ -22,6 +22,11 @@ function createMcpAgentClient({
   let toolsCache = null;
   let toolsCachedAt = 0;
   let initialized = false;
+  let serverInfo = null;
+  let lastError = null;
+  let lastToolsAt = null;
+  let toolCount = 0;
+  let lastCall = null;
   const pending = new Map();
 
   function rejectPending(error) {
@@ -90,7 +95,7 @@ function createMcpAgentClient({
         if (!entry) return;
         pending.delete(message.id);
         clearTimeout(entry.timer);
-        if (message.error) entry.reject(new Error(String(message.error.message || 'MCP request failed.').slice(0, 500)));
+        if (message.error) { const error = new Error(String(message.error.message || 'MCP request failed.').slice(0, 500)); lastError = error.message; entry.reject(error); }
         else entry.resolve(message.result || {});
       });
       const initialised = await request('initialize', {
@@ -99,6 +104,8 @@ function createMcpAgentClient({
         clientInfo: { name: 'aster-agent', version: '1.0.0' }
       });
       if (!initialised || !initialised.serverInfo) throw new Error('Aster MCP server returned an invalid initialise response.');
+      serverInfo = initialised.serverInfo;
+      lastError = null;
       child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
       initialized = true;
     })();
@@ -128,14 +135,19 @@ function createMcpAgentClient({
       annotations: tool.annotations || {}
     }));
     toolsCachedAt = Date.now();
+    lastToolsAt = new Date(toolsCachedAt).toISOString();
+    toolCount = toolsCache.length;
+    lastError = null;
     return toolsCache.map((tool) => ({ ...tool }));
   }
 
   async function callTool(name, args = {}) {
     const tools = await listTools();
     if (!tools.some((tool) => tool.name === String(name))) throw new Error('The requested MCP tool is not registered.');
+    lastCall = { name: String(name), startedAt: new Date().toISOString(), status: 'running' };
     const result = await request('tools/call', { name: String(name), arguments: args });
     if (result.isError) {
+      lastCall = { ...lastCall, status: 'failed', finishedAt: new Date().toISOString() };
       const detail = Array.isArray(result.content)
         ? result.content.filter((item) => item.type === 'text').map((item) => item.text).join('\n')
         : 'MCP tool execution failed.';
@@ -144,9 +156,11 @@ function createMcpAgentClient({
     const text = Array.isArray(result.content)
       ? result.content.filter((item) => item.type === 'text').map((item) => item.text).join('\n')
       : '';
-    if (!text) return result.structuredContent || { ok: true };
-    try { return JSON.parse(text); } catch { return { text: text.slice(0, 12000) }; }
+    if (!text) { lastCall = { ...lastCall, status: 'completed', finishedAt: new Date().toISOString() }; return result.structuredContent || { ok: true }; }
+    try { const parsed = JSON.parse(text); lastCall = { ...lastCall, status: 'completed', finishedAt: new Date().toISOString() }; return parsed; } catch { lastCall = { ...lastCall, status: 'completed', finishedAt: new Date().toISOString() }; return { text: text.slice(0, 12000) }; }
   }
+
+  function getStatus() { return { connected: Boolean(child && child.exitCode === null && initialized), processRunning: Boolean(child && child.exitCode === null), initialized, serverInfo, toolCount, lastToolsAt, lastError, lastCall, pendingRequests: pending.size, requestTimeoutMs }; }
 
   function close() {
     rejectPending(new Error('Aster MCP client is closing.'));
@@ -178,7 +192,7 @@ function createMcpAgentClient({
     });
   }
 
-  return Object.freeze({ listTools, callTool, close });
+  return Object.freeze({ listTools, callTool, getStatus, close });
 }
 
 module.exports = { createMcpAgentClient };
