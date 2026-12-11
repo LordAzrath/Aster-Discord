@@ -31,7 +31,7 @@ test('Windows Companion supports opt-in tray residency and private pending-actio
   assert.match(ui,/Exit Aster Companion/);
   assert.match(ui,/System\.Windows\.Forms\.Timer/);
   assert.match(ui,/Interval=60_000/);
-  assert.match(ui,/Height=320/);
+  assert.match(ui,/BuildHomeTab/);
   assert.match(ui,/ShowBalloonTip/);
   assert.match(ui,/newCount/);
   assert.match(ui,/CloseReason\.UserClosing/);
@@ -41,7 +41,7 @@ test('Windows Companion supports opt-in tray residency and private pending-actio
 test('Windows Companion includes private chat and owner activity mode controls',()=>{
   const ui=read('windows/Program.cs');
   const api=read('windows/companion-api.ps1');
-  assert.match(ui,/Send private chat/);
+  assert.match(ui,/SendChat/);
   assert.match(ui,/Save mode/);
   assert.match(ui,/RefreshIdentity/);
   assert.match(ui,/agent-chat/);
@@ -83,4 +83,41 @@ test('Windows Companion exposes Dashboard and Memory Workspace and ships an inst
  assert.match(workflow,/softprops\/action-gh-release/);
  assert.match(workflow,/tags: \["v\*"\]/);
  assert.match(readme,/releases\/latest/);
+});
+
+
+test('Windows Companion mirrors Android navigation and has persistent appearance settings',()=>{
+  const ui=read('windows/Program.cs'),project=read('windows/Companion.csproj'),readme=read('README.md'),doc=read('docs/WINDOWS.md');
+  for(const tab of ['Home','Chat','Activity','Tools','Devices','Settings'])assert.ok(ui.includes('NewFlowPage("'+tab+'")')||ui.includes('new TabPage("'+tab+'")'),'missing tab '+tab);
+  for(const theme of ['Minimal','Celestial','Fantasy','Aurora','Ember'])assert.ok(ui.includes('"'+theme+'"'));
+  assert.match(ui,/Light/);assert.match(ui,/Ash Dark/);
+  assert.match(ui,/Display density/);assert.match(ui,/defaultTab/);
+  assert.match(ui,/companion-settings\.json/);
+  assert.match(ui,/ApplySelectedTheme/);assert.match(ui,/SavePreferences/);
+  assert.match(project,/<Version>1\.2\.18<\/Version>/);
+  assert.match(readme,/Coordinated release: \*\*1\.2\.18\*\*/);
+  assert.match(doc,/Aster on Windows — 1\.2\.18/);
+});
+
+test('Windows Tools tab dispatches Windows equivalents for Android local utilities',()=>{
+  const ui=read('windows/Program.cs');
+  for(const command of ['terminal','files','index','browse-index','clipboard','inbox','test-alerts','stop-alerts','app-update','memory-status','memory-verify','memory-optimize']){
+    assert.ok(ui.includes('"'+command+'"'),'missing Windows tool '+command);
+  }
+  assert.match(ui,/OpenFileDialog/);assert.match(ui,/FolderBrowserDialog/);
+  assert.match(ui,/Clipboard\.GetText/);assert.match(ui,/ShowBalloonTip/);
+  assert.match(ui,/OpenPath\(folder\)/);
+});
+
+test('Windows release workflow publishes the coordinated 1.2.18 release',()=>{
+  const workflow=read('.github/workflows/windows-companion.yml');
+  assert.match(workflow,/contains\(github\.event\.head_commit\.message, '1\.2\.18'\)/);
+  assert.match(workflow,/tag_name: v1\.2\.18/);
+  assert.match(workflow,/name: Aster 1\.2\.18/);
+});
+
+test('Windows Home exposes Android-style Open, Run, Update and Update App shortcuts',()=>{
+ const ui=read('windows/Program.cs');
+ for(const label of ['"Open"','"Run"','"Update"','"Update App"','"Start"','"Stop"','"Restart"','"Status"','"Logs"','"Dashboard"','"Shortcuts"'])assert.ok(ui.includes(label),'missing Home shortcut '+label);
+ assert.match(ui,/command=="app-update"/);
 });

@@ -304,3 +304,53 @@ select:focus,input:focus,textarea:focus{border-color:#8bc5d0;box-shadow:0 0 0 3p
 .identity-card .actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 #identityModeStatus,#identityProfileStatus{display:block;margin-top:10px;font-size:11px;line-height:1.5}
 @media(max-width:760px){.identity-controls{grid-template-columns:1fr}.identity-card{padding:13px}}
+
+
+/* 1.2.18: final responsive polish for Android WebView and Windows browsers. */
+:root{--focus-ring:0 0 0 3px rgba(142,205,224,.24)}
+:focus-visible{outline:2px solid #a6dce5;outline-offset:3px}
+button:disabled{opacity:.58;cursor:wait;filter:saturate(.65)}
+img,svg,video,canvas{max-width:100%}
+.panel,.stat,.item,.field,.actions{min-width:0}
+.panel{overflow-wrap:anywhere}
+.field input,.field select,.field textarea,.agent-chat-form textarea{width:100%;max-width:100%;min-width:0}
+.tabs{flex-wrap:wrap;overflow:visible}
+.tabs .tab,.tabs .btn{flex:0 0 auto}
+.activity,.item,.server,.actions{overflow-wrap:anywhere}
+pre{max-width:100%;overflow:auto;overscroll-behavior:contain}
+#serviceLogs{white-space:pre-wrap;overflow-wrap:anywhere}
+#discordMessages,#agentChatLog,.activity{overscroll-behavior:contain}
+@media(min-width:901px){
+ .wrap{padding-top:28px}
+ .layout main,.layout aside{gap:18px}
+ .layout .panel{padding:22px}
+}
+@media(max-width:900px){
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .grid .stat:last-child{grid-column:span 2}
+ .tabs{gap:6px}
+ .tabs .btn{min-height:40px}
+}
+@media(max-width:600px){
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .grid .stat:last-child{grid-column:span 2}
+ .stat{padding:12px;min-height:92px}
+ .stat .value{font-size:clamp(18px,6vw,23px)}
+ .top{align-items:flex-start;flex-wrap:wrap}
+ #connection{margin-left:auto}
+ .tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;padding:2px 1px 8px}
+ .tabs .tab,.tabs .btn{flex:0 0 auto}
+ .panel{padding:14px}
+ .actions{align-items:stretch}
+ .actions .btn{max-width:100%;white-space:normal}
+ .identity-controls{grid-template-columns:minmax(0,1fr)}
+ .agent-chat-form .actions{display:flex;flex-wrap:wrap}
+}
+@media(max-width:360px){
+ .wrap{padding-left:8px;padding-right:8px}
+ .brand{gap:9px}
+ .logo{width:44px;height:44px;flex-basis:44px}
+ .brand h1{font-size:21px}
+ .stat{padding:10px}
+ .aster-nav-button{padding:0 10px}
+}

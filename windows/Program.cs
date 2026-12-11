@@ -33,56 +33,372 @@ internal sealed class CompanionForm : Form
     private bool isRefreshing;
     private bool exiting;
     private bool trayCloseNoticeShown;
+    private readonly TabControl navigation = new() { Dock = DockStyle.Fill };
+    private readonly TextBox chatTranscript = new() { Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical };
+    private readonly ComboBox themeSelect = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 190 };
+    private readonly ComboBox modeSelect = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 190 };
+    private readonly ComboBox densitySelect = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 190 };
+    private readonly ComboBox defaultTabSelect = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 190 };
+    private readonly Label deviceSummary = new() { AutoSize = false, Dock = DockStyle.Top, Height = 180, Padding = new Padding(14) };
+    private readonly string preferencesPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Aster", "companion-settings.json");
+    private Dictionary<string,string> preferences = LoadPreferences();
 
     public CompanionForm()
     {
-        Text="Aster Companion";MinimumSize=new Size(780,580);Size=new Size(1020,720);BackColor=Color.FromArgb(11,16,26);ForeColor=Color.White;StartPosition=FormStartPosition.CenterScreen;
-        var header=new Label{Text="ASTER  /  WINDOWS COMPANION",Dock=DockStyle.Top,Height=58,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(18,0,0,0),Font=new Font("Segoe UI Semibold",15),ForeColor=Color.White,BackColor=Color.FromArgb(22,31,47)};
-        var buttons=new FlowLayoutPanel{Dock=DockStyle.Top,Height=320,Padding=new Padding(10),BackColor=Color.FromArgb(15,22,35),WrapContents=true};
-        AddButton(buttons,"Run",async()=>await Execute("run"));
-        AddButton(buttons,"Start",async()=>await Execute("start"));
-        AddButton(buttons,"Stop",async()=>await Execute("stop"));
-        AddButton(buttons,"Restart",async()=>await Execute("restart"));
-        AddButton(buttons,"Status",async()=>await Execute("status"));
-        AddButton(buttons,"Update",async()=>await Execute("update"));
-        AddButton(buttons,"Deploy commands",async()=>await Execute("deploy"));
-        AddButton(buttons,"Backup",async()=>await Execute("backup"));
-        AddButton(buttons,"Doctor",async()=>await Execute("doctor"));
-        AddButton(buttons,"Check",async()=>await Execute("check"));
-        AddButton(buttons,"Shortcuts",async()=>await Execute("shortcuts"));
-        AddButton(buttons,"Logs",async()=>await Execute("logs"));
-        AddButton(buttons,"Dashboard",async()=>await Execute("dashboard"));
-        AddButton(buttons,"Memory Workspace",async()=>await Execute("memory-workspace"));
-        AddButton(buttons,"API docs",async()=>await Execute("api-docs"));
-        AddButton(buttons,"Setup",OpenSetup);
-        activityMode.Items.AddRange(new object[]{"balanced","focused","creative","quiet"});activityMode.SelectedItem="balanced";
-        buttons.Controls.Add(activityMode);
-        AddButton(buttons,"Save mode",SaveActivityMode);
-        buttons.Controls.Add(chatInput);
-        AddButton(buttons,"Send private chat",SendChat);
-        AddButton(buttons,"Refresh identity",RefreshIdentity);
-        AddButton(buttons,"Memory status",()=>MemoryCommand("memory-status"));
-        AddButton(buttons,"Verify Memory",()=>MemoryCommand("memory-verify"));
-        AddButton(buttons,"Optimize Memory",()=>MemoryCommand("memory-optimize"));
-        AddButton(buttons,"Connect / Actions",async()=>await RefreshActions());
-        AddButton(buttons,"Approve selected",()=>ResolveSelected(true));
-        AddButton(buttons,"Reject selected",()=>ResolveSelected(false));
-        buttons.Controls.Add(keepInTray);
-        buttons.Controls.Add(notifyNewActions);
-        actions.Columns.Add("Type",130);actions.Columns.Add("Proposal",190);actions.Columns.Add("Target",160);actions.Columns.Add("Preview",430);
-        Controls.Add(output);Controls.Add(actions);Controls.Add(buttons);Controls.Add(header);
+        Text = "Aster Companion";
+        MinimumSize = new Size(820, 600);
+        Size = new Size(1120, 780);
+        BackColor = Color.FromArgb(11,16,26);
+        ForeColor = Color.White;
+        StartPosition = FormStartPosition.CenterScreen;
 
-        var trayMenu=new ContextMenuStrip();
+        var header = new Label {
+            Text = "✦  ASTER  /  WINDOWS COMPANION",
+            Dock = DockStyle.Top,
+            Height = 62,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(22,0,0,0),
+            Font = new Font("Segoe UI Semibold", 16),
+            ForeColor = Color.White,
+            BackColor = Color.FromArgb(22,31,47)
+        };
+
+        BuildHomeTab();
+        BuildChatTab();
+        BuildActivityTab();
+        BuildToolsTab();
+        BuildDevicesTab();
+        BuildSettingsTab();
+        Controls.Add(navigation);
+        Controls.Add(header);
+
+        var trayMenu = new ContextMenuStrip();
         trayMenu.Items.Add("Open Aster Companion",null,(_,_)=>ShowFromTray());
         trayMenu.Items.Add("Refresh pending actions",null,async(_,_)=>await RefreshActions());
         trayMenu.Items.Add(new ToolStripSeparator());
         trayMenu.Items.Add("Exit Aster Companion",null,(_,_)=>ExitFromTray());
-        trayIcon.ContextMenuStrip=trayMenu;
-        trayIcon.DoubleClick+=(_,_)=>ShowFromTray();
-        trayIcon.BalloonTipClicked+=(_,_)=>ShowFromTray();
-        pollTimer.Tick+=async(_,_)=>await RefreshActions(true);
-        FormClosing+=HandleFormClosing;
-        Shown+=async(_,_)=>{await Execute("status");await RefreshIdentity();await RefreshActions();};
+        trayIcon.ContextMenuStrip = trayMenu;
+        trayIcon.DoubleClick += (_,_)=>ShowFromTray();
+        trayIcon.BalloonTipClicked += (_,_)=>ShowFromTray();
+        pollTimer.Tick += async(_,_)=>await RefreshActions(true);
+        FormClosing += HandleFormClosing;
+        Shown += async(_,_) => {
+            ApplySelectedTheme();
+            RestoreSelectedTab();
+            await Execute("status");
+            await RefreshIdentity();
+            await RefreshActions();
+            RefreshDeviceSummary();
+        };
+        ApplySelectedTheme();
+        RestoreSelectedTab();
+    }
+
+    private static Dictionary<string,string> LoadPreferences()
+    {
+        try {
+            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Aster", "companion-settings.json");
+            if (File.Exists(path)) return JsonSerializer.Deserialize<Dictionary<string,string>>(File.ReadAllText(path)) ?? new();
+        } catch { }
+        return new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private string Preference(string key, string fallback) =>
+        preferences.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : fallback;
+
+    private void SavePreferences()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(preferencesPath)!);
+        preferences["theme"] = themeSelect.SelectedItem?.ToString() ?? "Minimal";
+        preferences["mode"] = modeSelect.SelectedItem?.ToString() ?? "Ash Dark";
+        preferences["density"] = densitySelect.SelectedItem?.ToString() ?? "Comfortable";
+        preferences["defaultTab"] = defaultTabSelect.SelectedItem?.ToString() ?? "Home";
+        preferences["keepInTray"] = keepInTray.Checked.ToString();
+        preferences["notifyNewActions"] = notifyNewActions.Checked.ToString();
+        File.WriteAllText(preferencesPath, JsonSerializer.Serialize(preferences, new JsonSerializerOptions { WriteIndented = true }));
+        ApplySelectedTheme();
+        Append("Companion settings saved.");
+    }
+
+    private void RestoreSelectedTab()
+    {
+        var name = Preference("defaultTab", "Home");
+        var page = navigation.TabPages.Cast<TabPage>().FirstOrDefault(x => x.Text == name);
+        if (page != null) navigation.SelectedTab = page;
+    }
+
+    private FlowLayoutPanel NewFlowPage(string name)
+    {
+        var page = new TabPage(name);
+        var flow = new FlowLayoutPanel {
+            Dock = DockStyle.Fill,
+            AutoScroll = true,
+            WrapContents = true,
+            FlowDirection = FlowDirection.LeftToRight,
+            Padding = new Padding(16),
+            Margin = new Padding(0)
+        };
+        page.Controls.Add(flow);
+        navigation.TabPages.Add(page);
+        return flow;
+    }
+
+    private void BuildHomeTab()
+    {
+        var flow = NewFlowPage("Home");
+        var intro = new Label {
+            Text = "Your Aster control centre  ·  Run, monitor and manage your local bot.",
+            AutoSize = false, Width = 950, Height = 48, TextAlign = ContentAlignment.MiddleLeft,
+            Font = new Font("Segoe UI Semibold", 12), Margin = new Padding(8,4,8,12)
+        };
+        flow.Controls.Add(intro);
+        AddButton(flow,"Run",async()=>await Execute("run"));
+        AddButton(flow,"Start",async()=>await Execute("start"));
+        AddButton(flow,"Stop",async()=>await Execute("stop"));
+        AddButton(flow,"Restart",async()=>await Execute("restart"));
+        AddButton(flow,"Status",async()=>await Execute("status"));
+        AddButton(flow,"Update",async()=>await Execute("update"));
+        AddButton(flow,"Update App",async()=>await Execute("app-update"));
+        AddButton(flow,"Deploy commands",async()=>await Execute("deploy"));
+        AddButton(flow,"Backup",async()=>await Execute("backup"));
+        AddButton(flow,"Doctor",async()=>await Execute("doctor"));
+        AddButton(flow,"Check",async()=>await Execute("check"));
+        AddButton(flow,"Shortcuts",async()=>await Execute("shortcuts"));
+        AddButton(flow,"Logs",async()=>await Execute("logs"));
+        AddButton(flow,"Dashboard",async()=>await Execute("dashboard"));
+        AddButton(flow,"Memory Workspace",async()=>await Execute("memory-workspace"));
+        AddButton(flow,"API docs",async()=>await Execute("api-docs"));
+        AddButton(flow,"Setup",OpenSetup);
+        AddButton(flow,"Open",()=>{OpenPath(root);return Task.CompletedTask;});
+        AddButton(flow,"Open Aster folder",()=>{OpenPath(root);return Task.CompletedTask;});
+        AddButton(flow,"Open logs folder",()=>{OpenPath(Path.Combine(root,"logs"));return Task.CompletedTask;});
+        AddButton(flow,"Pending actions",async()=>await RefreshActions());
+    }
+
+    private void BuildChatTab()
+    {
+        var page = new TabPage("Chat");
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(14) };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 96));
+        var heading = new Label { Text = "Private Aster chat  ·  Provider status is reported honestly; no model is called when AI is disabled.", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+        chatTranscript.BackColor = Color.FromArgb(17,23,34);
+        chatTranscript.ForeColor = Color.Gainsboro;
+        chatTranscript.Font = new Font("Segoe UI", 10);
+        var composer = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Padding = new Padding(0,8,0,0) };
+        chatInput.Width = 540;
+        composer.Controls.Add(chatInput);
+        activityMode.Items.Clear();
+        activityMode.Items.AddRange(new object[]{"balanced","focused","creative","quiet"});
+        activityMode.SelectedItem = "balanced";
+        composer.Controls.Add(activityMode);
+        AddButton(composer,"Save mode",SaveActivityMode);
+        AddButton(composer,"Send",SendChat);
+        layout.Controls.Add(heading,0,0);
+        layout.Controls.Add(chatTranscript,0,1);
+        layout.Controls.Add(composer,0,2);
+        page.Controls.Add(layout);
+        navigation.TabPages.Add(page);
+    }
+
+    private void BuildActivityTab()
+    {
+        var page = new TabPage("Activity");
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(12) };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var actionsBar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true };
+        AddButton(actionsBar,"Connect / Refresh actions",async()=>await RefreshActions());
+        AddButton(actionsBar,"Approve selected",()=>ResolveSelected(true));
+        AddButton(actionsBar,"Reject selected",()=>ResolveSelected(false));
+        actions.Columns.Clear();
+        actions.Columns.Add("Type",110);
+        actions.Columns.Add("Proposal",180);
+        actions.Columns.Add("Target",150);
+        actions.Columns.Add("Preview",500);
+        actions.Dock = DockStyle.Fill;
+        var logHeading = new Label { Text = "Companion operation output", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold",10) };
+        output.Dock = DockStyle.None;
+        layout.Controls.Add(actionsBar,0,0);
+        layout.Controls.Add(actions,0,1);
+        var logPanel = new Panel { Dock = DockStyle.Fill };
+        logPanel.Controls.Add(output);
+        logPanel.Controls.Add(logHeading);
+        logHeading.Height = 28;
+        logHeading.BringToFront();
+        output.Top = 28;
+        output.Height = Math.Max(100,logPanel.Height-28);
+        output.Anchor = AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
+        logPanel.Resize += (_,_) => { output.Width = logPanel.ClientSize.Width; output.Height = Math.Max(100,logPanel.Height-28); };
+        layout.Controls.Add(logPanel,0,2);
+        page.Controls.Add(layout);
+        navigation.TabPages.Add(page);
+    }
+
+    private void BuildToolsTab()
+    {
+        var flow = NewFlowPage("Tools");
+        var search = new TextBox { Width = 360, PlaceholderText = "Search commands and tools…", Margin = new Padding(5,8,12,8) };
+        flow.Controls.Add(search);
+        var tools = new FlowLayoutPanel { Width = 740, AutoSize = true, WrapContents = true, FlowDirection = FlowDirection.LeftToRight };
+        flow.Controls.Add(tools);
+        var entries = new (string Label,string Command)[] {
+            ("Run","run"),("Start","start"),("Stop","stop"),("Restart","restart"),("Status","status"),
+            ("Update","update"),("Update Companion","app-update"),("Deploy commands","deploy"),("Backup","backup"),("Doctor","doctor"),
+            ("Check","check"),("Shortcuts","shortcuts"),("Logs","logs"),("Dashboard","dashboard"),
+            ("Memory Workspace","memory-workspace"),("API docs","api-docs"),("Memory status","memory-status"),
+            ("Verify Memory","memory-verify"),("Optimize Memory","memory-optimize"),("Refresh identity","identity-status"),
+            ("Connect / Actions","actions"),("Open terminal","terminal"),("Choose files","files"),
+            ("Index folder","index"),("Browse indexed folder","browse-index"),("Clipboard","clipboard"),
+            ("Notification inbox","inbox"),("Test tray alert","test-alerts")
+        };
+        foreach(var entry in entries) AddButton(tools,entry.Label,async()=>await Execute(entry.Command));
+        search.TextChanged += (_,_) => {
+            foreach(Control control in tools.Controls) control.Visible = string.IsNullOrWhiteSpace(search.Text) || control.Text.Contains(search.Text.Trim(),StringComparison.OrdinalIgnoreCase);
+        };
+    }
+
+    private void BuildDevicesTab()
+    {
+        var flow = NewFlowPage("Devices");
+        deviceSummary.Width = 740;
+        deviceSummary.Font = new Font("Consolas",10);
+        deviceSummary.Text = "Loading Windows device and Aster connection details…";
+        flow.Controls.Add(deviceSummary);
+        AddButton(flow,"Refresh device status",()=>{RefreshDeviceSummary();return Task.CompletedTask;});
+        AddButton(flow,"Refresh Aster identity",RefreshIdentity);
+        AddButton(flow,"Open Aster folder",()=>{OpenPath(root);return Task.CompletedTask;});
+        AddButton(flow,"Open data folder",()=>{OpenPath(Path.Combine(root,"data"));return Task.CompletedTask;});
+        AddButton(flow,"Open logs folder",()=>{OpenPath(Path.Combine(root,"logs"));return Task.CompletedTask;});
+        AddButton(flow,"Dashboard",async()=>await Execute("dashboard"));
+        AddButton(flow,"Memory Workspace",async()=>await Execute("memory-workspace"));
+    }
+
+    private void BuildSettingsTab()
+    {
+        var flow = NewFlowPage("Settings");
+        flow.Controls.Add(new Label { Text = "Appearance", AutoSize = true, Font = new Font("Segoe UI Semibold",13), Margin = new Padding(8,8,8,2) });
+        themeSelect.Items.AddRange(new object[]{"Minimal","Celestial","Fantasy","Aurora","Ember"});
+        modeSelect.Items.AddRange(new object[]{"Light","Ash Dark"});
+        densitySelect.Items.AddRange(new object[]{"Compact","Comfortable","Spacious"});
+        defaultTabSelect.Items.AddRange(new object[]{"Home","Chat","Activity","Tools","Devices","Settings"});
+        themeSelect.SelectedItem = Preference("theme","Minimal");
+        modeSelect.SelectedItem = Preference("mode","Ash Dark");
+        densitySelect.SelectedItem = Preference("density","Comfortable");
+        defaultTabSelect.SelectedItem = Preference("defaultTab","Home");
+        flow.Controls.Add(Labeled("Visual theme",themeSelect));
+        flow.Controls.Add(Labeled("Display mode",modeSelect));
+        flow.Controls.Add(Labeled("Display density",densitySelect));
+        flow.Controls.Add(Labeled("Default opening tab",defaultTabSelect));
+        flow.Controls.Add(new Label { Text = "Windows integration", AutoSize = true, Font = new Font("Segoe UI Semibold",13), Margin = new Padding(8,18,8,2) });
+        keepInTray.Checked = bool.TryParse(Preference("keepInTray","false"),out var tray) && tray;
+        notifyNewActions.Checked = !bool.TryParse(Preference("notifyNewActions","true"),out var notify) || notify;
+        flow.Controls.Add(keepInTray);
+        flow.Controls.Add(notifyNewActions);
+        AddButton(flow,"Save settings",()=>{SavePreferences();return Task.CompletedTask;});
+        AddButton(flow,"Preview theme",()=>{ApplySelectedTheme();Append("Theme preview applied. Save settings to keep it.");return Task.CompletedTask;});
+        AddButton(flow,"Restore defaults",()=>{
+            themeSelect.SelectedItem="Minimal";modeSelect.SelectedItem="Ash Dark";densitySelect.SelectedItem="Comfortable";defaultTabSelect.SelectedItem="Home";
+            keepInTray.Checked=false;notifyNewActions.Checked=true;SavePreferences();return Task.CompletedTask;
+        });
+        AddButton(flow,"Check Companion version",()=>{Append("Aster Windows Companion 1.2.17");return Task.CompletedTask;});
+    }
+
+    private static Control Labeled(string title, Control control)
+    {
+        var panel = new FlowLayoutPanel { AutoSize = true, WrapContents = false, FlowDirection = FlowDirection.TopDown, Margin = new Padding(8,4,14,8) };
+        panel.Controls.Add(new Label { Text = title, AutoSize = true, Margin = new Padding(2,2,2,5) });
+        panel.Controls.Add(control);
+        return panel;
+    }
+
+    private void ApplySelectedTheme()
+    {
+        var theme = themeSelect.SelectedItem?.ToString() ?? Preference("theme","Minimal");
+        var light = (modeSelect.SelectedItem?.ToString() ?? Preference("mode","Ash Dark")) == "Light";
+        var palette = (theme,light) switch {
+            ("Celestial",true) => (Color.FromArgb(240,243,255),Color.White,Color.FromArgb(54,94,219),Color.FromArgb(24,38,79),Color.FromArgb(83,107,155)),
+            ("Celestial",false) => (Color.FromArgb(16,21,47),Color.FromArgb(25,31,66),Color.FromArgb(156,199,255),Color.FromArgb(241,244,255),Color.FromArgb(182,196,232)),
+            ("Fantasy",true) => (Color.FromArgb(248,240,255),Color.White,Color.FromArgb(138,67,184),Color.FromArgb(48,32,61),Color.FromArgb(128,106,141)),
+            ("Fantasy",false) => (Color.FromArgb(33,20,47),Color.FromArgb(45,28,64),Color.FromArgb(224,167,255),Color.FromArgb(255,243,255),Color.FromArgb(203,181,216)),
+            ("Aurora",true) => (Color.FromArgb(233,251,247),Color.White,Color.FromArgb(8,127,114),Color.FromArgb(20,58,55),Color.FromArgb(92,130,122)),
+            ("Aurora",false) => (Color.FromArgb(8,31,37),Color.FromArgb(16,45,50),Color.FromArgb(105,240,197),Color.FromArgb(233,255,248),Color.FromArgb(165,206,194)),
+            ("Ember",true) => (Color.FromArgb(255,242,233),Color.White,Color.FromArgb(195,78,45),Color.FromArgb(60,33,27),Color.FromArgb(140,106,92)),
+            ("Ember",false) => (Color.FromArgb(36,20,15),Color.FromArgb(50,28,21),Color.FromArgb(255,149,102),Color.FromArgb(255,241,232),Color.FromArgb(216,183,165)),
+            (_,true) => (Color.FromArgb(234,242,250),Color.White,Color.FromArgb(23,111,145),Color.FromArgb(23,43,64),Color.FromArgb(91,116,139)),
+            _ => (Color.FromArgb(7,19,38),Color.FromArgb(13,28,51),Color.FromArgb(123,203,255),Color.FromArgb(234,245,255),Color.FromArgb(166,190,213))
+        };
+        BackColor = palette.Item1;
+        ForeColor = palette.Item4;
+        ApplyThemeToControls(this,palette.Item1,palette.Item2,palette.Item3,palette.Item4,palette.Item5);
+        trayIcon.Text = "Aster Companion · " + theme;
+    }
+
+    private static void ApplyThemeToControls(Control parent,Color background,Color surface,Color accent,Color foreground,Color muted)
+    {
+        foreach(Control control in parent.Controls) {
+            control.BackColor = control is TabControl ? background : surface;
+            control.ForeColor = foreground;
+            if(control is Button button) {
+                button.BackColor = Color.FromArgb((background.R+accent.R)/2,(background.G+accent.G)/2,(background.B+accent.B)/2);
+                button.ForeColor = foreground;
+                button.FlatStyle = FlatStyle.Flat;
+                button.FlatAppearance.BorderColor = accent;
+                button.UseVisualStyleBackColor = false;
+            } else if(control is TextBox box) {
+                box.BackColor = background;
+                box.ForeColor = foreground;
+            } else if(control is ListView list) {
+                list.BackColor = background;
+                list.ForeColor = foreground;
+            } else if(control is Label label) {
+                label.BackColor = Color.Transparent;
+                label.ForeColor = foreground;
+            } else if(control is CheckBox check) {
+                check.BackColor = Color.Transparent;
+                check.ForeColor = foreground;
+            } else if(control is ComboBox combo) {
+                combo.BackColor = surface;
+                combo.ForeColor = foreground;
+            } else if(control is TabPage) {
+                control.BackColor = background;
+            } else if(control is FlowLayoutPanel || control is TableLayoutPanel || control is Panel) {
+                control.BackColor = background;
+            }
+            if(control.HasChildren) ApplyThemeToControls(control,background,surface,accent,foreground,muted);
+        }
+    }
+
+    private void RefreshDeviceSummary()
+    {
+        var node = "Not detected";
+        try { var psi = new ProcessStartInfo("node.exe","--version") { UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true }; using var p=Process.Start(psi); if(p!=null){node=p.StandardOutput.ReadToEnd().Trim();p.WaitForExit();} } catch { }
+        var process = Process.GetProcessesByName("node").Length > 0 ? "Node process detected" : "No Node process detected";
+        deviceSummary.Text = "WINDOWS DEVICE\r\n" +
+            "OS: " + Environment.OSVersion + "\r\n" +
+            "Architecture: " + (Environment.Is64BitOperatingSystem ? "x64" : "x86") + "\r\n" +
+            "Machine: " + Environment.MachineName + "\r\n" +
+            "User: " + Environment.UserName + "\r\n" +
+            "Node.js: " + node + "\r\n" +
+            "Aster: " + process + "\r\n" +
+            "Dashboard: http://127.0.0.1:8787\r\n" +
+            "Local API: http://127.0.0.1:8788";
+    }
+
+    private static void OpenPath(string path)
+    {
+        Directory.CreateDirectory(path);
+        Process.Start(new ProcessStartInfo("explorer.exe", "\"" + path + "\"") { UseShellExecute = true });
+    }
+
+    private void AddButton(FlowLayoutPanel panel,string label,Func<Task> action)
+    {
+        var button = new Button { Text=label,AutoSize=true,MinimumSize=new Size(138,42),Height=42,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(37,55,78),ForeColor=Color.White,Margin=new Padding(5),Padding=new Padding(12,4,12,4),UseVisualStyleBackColor=false };
+        button.FlatAppearance.BorderColor=Color.FromArgb(68,94,126);
+        button.Click+=async(_,_)=>{button.Enabled=false;try{await action();}catch(Exception ex){Append("Action failed: "+ex.Message);}finally{button.Enabled=true;}};
+        panel.Controls.Add(button);
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -99,14 +415,6 @@ internal sealed class CompanionForm : Form
         return base.ProcessCmdKey(ref msg, keyData);
     }
 
-    private static void AddButton(FlowLayoutPanel panel,string label,Func<Task> action)
-    {
-        var button=new Button{Text=label,AutoSize=true,Height=36,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(37,55,78),ForeColor=Color.White,Margin=new Padding(5)};
-        button.FlatAppearance.BorderColor=Color.FromArgb(68,94,126);
-        button.Click+=async(_,_)=>await action();
-        panel.Controls.Add(button);
-    }
-
     private Task OpenSetup()
     {
         var cmd=Path.Combine(root,"Aster.cmd");
@@ -119,10 +427,35 @@ internal sealed class CompanionForm : Form
     {
         if(command=="dashboard"){Process.Start(new ProcessStartInfo("http://127.0.0.1:8787"){UseShellExecute=true});return;}
         if(command=="memory-workspace"){Process.Start(new ProcessStartInfo("http://127.0.0.1:8787/#memory"){UseShellExecute=true});return;}
+        if(command=="app-update"){Process.Start(new ProcessStartInfo("https://github.com/LordAzrath/Aster-Discord/releases/latest"){UseShellExecute=true});return;}
         if(command=="logs"){var log=Path.Combine(root,"logs","aster.out.log");Append(File.Exists(log)?await File.ReadAllTextAsync(log):"No logs yet.");return;}
+        if(command=="terminal"){Process.Start(new ProcessStartInfo("powershell.exe","-NoLogo -NoExit -Command Set-Location -LiteralPath '"+root.Replace("'","''")+"'"){UseShellExecute=true});return;}
+        if(command=="files"){
+            using var picker=new OpenFileDialog{Title="Choose a file to inspect",CheckFileExists=true};
+            if(picker.ShowDialog(this)==DialogResult.OK){var info=new FileInfo(picker.FileName);Append("Selected file: "+info.FullName+"\r\nSize: "+info.Length+" bytes\r\nModified: "+info.LastWriteTime);}
+            return;
+        }
+        if(command=="index"){
+            using var picker=new FolderBrowserDialog{Description="Choose a folder to remember in Aster Companion"};
+            if(picker.ShowDialog(this)==DialogResult.OK){preferences["indexedFolder"]=picker.SelectedPath;Directory.CreateDirectory(Path.GetDirectoryName(preferencesPath)!);File.WriteAllText(preferencesPath,JsonSerializer.Serialize(preferences,new JsonSerializerOptions{WriteIndented=true}));Append("Folder saved for quick access: "+picker.SelectedPath);}
+            return;
+        }
+        if(command=="browse-index"){
+            var folder=Preference("indexedFolder","");
+            if(string.IsNullOrWhiteSpace(folder)||!Directory.Exists(folder)){Append("No saved folder is available. Use Index folder first.");return;}
+            OpenPath(folder);return;
+        }
+        if(command=="clipboard"){var value=Clipboard.ContainsText()?Clipboard.GetText():"The Windows clipboard does not currently contain text.";Append(value);return;}
+        if(command=="inbox"||command=="actions"||command=="connect-alerts"){await RefreshActions();return;}
+        if(command=="identity-status"){await RefreshIdentity();return;}
+        if(command=="memory-status"||command=="memory-verify"||command=="memory-optimize"){await MemoryCommand(command);return;}
+        if(command=="test-alerts"){trayIcon.ShowBalloonTip(4000,"Aster Companion","This is a local Windows tray notification test.",ToolTipIcon.Info);Append("Windows tray notification test sent.");return;}
+        if(command=="stop-alerts"){pollTimer.Stop();Append("Pending-action polling paused.");return;}
+        if(command=="health")command="doctor";
+        if(command=="memory")command="memory-workspace";
         var script=Path.Combine(root,"windows","aster.ps1");
         if(!File.Exists(script)){Append("Aster scripts are missing. Extract the complete Windows package.");return;}
-        if(command=="setup"){Append("Run Aster.cmd setup in Command Prompt or PowerShell for hidden token input.");return;}
+        if(command=="setup"){await OpenSetup();return;}
         var result=await RunPowerShell(script,command);
         Append("> Aster "+command+"\r\n"+result.Output+"\r\n"+result.Error+"\r\nExit code: "+result.Code);
     }
@@ -163,11 +496,11 @@ internal sealed class CompanionForm : Form
             if(result.Code!=0){Append("Private chat failed: "+result.Error);return;}
             using var json=JsonDocument.Parse(result.Output);
             string Get(string key)=>json.RootElement.TryGetProperty(key,out var value)&&value.ValueKind!=JsonValueKind.Null?value.ToString():"";
-            Append("YOU: "+message);
+            AppendChat("YOU: "+message);
             var reply=Get("reply");
             var statusMessage=Get("message");
-            Append(reply.Length>0?"ASTER: "+reply:"ASTER: "+(statusMessage.Length>0?statusMessage:"Message received; no model response is configured."));
-            if(Get("status")=="disabled")Append("No model request was made. AI remains disabled.");
+            AppendChat(reply.Length>0?"ASTER: "+reply:"ASTER: "+(statusMessage.Length>0?statusMessage:"Message received; no model response is configured."));
+            if(Get("status")=="disabled")AppendChat("No model request was made. AI remains disabled.");
             chatInput.Clear();
         }catch(Exception ex){Append("Could not read Aster's chat response: "+ex.Message);}
         finally{chatInput.Enabled=true;chatInput.Focus();}
@@ -264,6 +597,13 @@ internal sealed class CompanionForm : Form
             return;
         }
         pollTimer.Stop();pollTimer.Dispose();trayIcon.Visible=false;trayIcon.Dispose();
+    }
+
+    private void AppendChat(string text)
+    {
+        if(chatTranscript.IsDisposed)return;
+        if(chatTranscript.InvokeRequired)chatTranscript.BeginInvoke(new Action(()=>chatTranscript.AppendText(text+Environment.NewLine+Environment.NewLine)));
+        else chatTranscript.AppendText(text+Environment.NewLine+Environment.NewLine);
     }
 
     private void Append(string text)
