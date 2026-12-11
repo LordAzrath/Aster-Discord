@@ -989,7 +989,7 @@ class MainActivity : Activity() {
                             val detail = item.optString("detail")
                             model + ": " + reason + if (detail.isNotBlank()) " — " + detail else ""
                         }.joinToString("\n") else ""
-                        null to if (details.isNotBlank()) base + "\n\nDiagnostics:\n" + details.take(1200) else base
+                        Triple(null, if (details.isNotBlank()) base + "\n\nDiagnostics:\n" + details.take(1200) else base, null)
                     }
                 }
             } catch (error: Exception) {
