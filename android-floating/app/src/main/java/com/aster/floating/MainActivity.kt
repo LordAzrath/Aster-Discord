@@ -997,7 +997,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (result.first != 200) {
                     AlertDialog.Builder(this).setTitle("Access control unavailable")
-                        .setMessage("Owner access is required. HTTP " + result.first + "\\n" + result.second.take(300))
+                        .setMessage("Owner access is required. HTTP " + result.first + "\n" + result.second.take(300))
                         .setPositiveButton("Close", null).show()
                     return@runOnUiThread
                 }
@@ -1021,7 +1021,7 @@ class MainActivity : Activity() {
                     AlertDialog.Builder(this).setTitle("Aster Access Control").setView(form)
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Save") { _, _ ->
-                            fun parse(input: String) = input.split(',', '\\n', '\\r', ' ', '\\t').map { it.trim() }.filter { it.isNotEmpty() }
+                            fun parse(input: String) = input.split(',', '\n', '\\r', ' ', '\\t').map { it.trim() }.filter { it.isNotEmpty() }
                             val body = JSONObject().put("authorisedUserIds", JSONArray(parse(users.text.toString())))
                                 .put("allowedGuildIds", JSONArray(parse(guilds.text.toString())))
                             Thread {
@@ -1032,7 +1032,7 @@ class MainActivity : Activity() {
                                         Toast.makeText(this, "Allowed Users and Servers updated.", Toast.LENGTH_LONG).show()
                                     } else {
                                         AlertDialog.Builder(this).setTitle("Access settings not saved")
-                                            .setMessage("Aster rejected the change. HTTP " + saved.first + "\\n" + saved.second.take(500))
+                                            .setMessage("Aster rejected the change. HTTP " + saved.first + "\n" + saved.second.take(500))
                                             .setPositiveButton("Close", null).show()
                                     }
                                 }
