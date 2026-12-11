@@ -423,14 +423,18 @@ test('Aster 1.3.3.1 coordinated release metadata preserves independent platform 
 
 test('AI diagnostics report missing opt-ins without displaying the OpenRouter secret', () => {
   const script = path.join(root, 'scripts/aster-ai-diagnostics.js');
-  const result = require('node:child_process').spawnSync(process.execPath, [script, path.join(root, '.env')], {
-    encoding: 'utf8',
-    env: process.env
-  });
-  assert.equal(result.status, 0);
-  assert.match(result.stdout, /AI_ENABLED=false/);
-  assert.match(result.stdout, /AI_EXTERNAL_PROCESSING_ENABLED=false/);
-  assert.doesNotMatch(result.stdout, /private-openrouter-key/);
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-ai-diagnostics-'));
+  const envFile = path.join(temp, '.env');
+  fs.writeFileSync(envFile, 'AI_PROVIDER=openrouter\\nOPENROUTER_API_KEY=private-openrouter-key\\nAI_ENABLED=false\\nAI_EXTERNAL_PROCESSING_ENABLED=false\\n');
+  try {
+    const result = spawnSync(process.execPath, [script, envFile], { encoding: 'utf8', env: process.env });
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, /AI_ENABLED: false/);
+    assert.match(result.stdout, /AI_EXTERNAL_PROCESSING_ENABLED: false/);
+    assert.doesNotMatch(result.stdout, /private-openrouter-key/);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
 });
 
 test('Publicity is a read-only repository exposure audit with secret-safe reporting', () => {
