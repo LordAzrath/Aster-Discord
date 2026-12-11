@@ -488,7 +488,7 @@ internal sealed class CompanionForm : Form
     {
         var message=chatInput.Text.Trim();
         if(string.IsNullOrWhiteSpace(message)){Append("Enter a message for Aster first.");return;}
-        if(message.Length>12000){Append("Private chat messages are limited to 12,000 characters.");return;}
+        if(message.Length>48000){Append("Private chat messages are limited to 48,000 characters.");return;}
         chatInput.Enabled=false;
         try{
             var script=Path.Combine(root,"windows","companion-api.ps1");
