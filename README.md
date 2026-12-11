@@ -2,6 +2,18 @@
 
 Aster is an independent Discord bot and local control centre for Android and Windows. The same Node.js bot, REST API, MCP stdio server, dashboard and approval broker run on both platforms. Android uses Termux and Aster Companion; Windows includes Command Prompt and PowerShell commands plus a desktop Companion executable.
 
+## Download Aster for Windows
+
+**[Download the latest Windows Companion](https://github.com/LordAzrath/Aster-Discord/releases/latest)** · [Windows installation guide](docs/WINDOWS.md)
+
+One-command install from PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/LordAzrath/Aster-Discord/main/scripts/install-windows.ps1 | iex
+```
+
+After installation, open a new terminal and run `Aster.cmd setup`; launch **Aster Companion** from the Start Menu or desktop shortcut.
+
 ## Current status
 
 - Discord Gateway bot with `/aster ping` and `/aster about`
@@ -9,16 +21,16 @@ Aster is an independent Discord bot and local control centre for Android and Win
 - Browse the latest 30 messages from readable channels in allowlisted servers
 - Send messages and reply to selected Discord messages
 - Manage authorised Discord user IDs and allowed servers from the local dashboard
-- Android app named **Aster Companion App**, with six native tabs (Home, Chat, Activity, Tools, Devices and Settings), configurable Home cards and an optional dashboard/overlay
+- Android app named **Aster Companion App**, with six native tabs (Home, Chat, Activity, Tools, Devices and Settings), configurable Home cards and the full dashboard (floating overlay removed)
 - Windows desktop **Aster.exe** Companion with service controls and authenticated proposal review; Command Prompt and PowerShell command runners
 - Provider-neutral agent runtime and Companion chat; live AI remains disabled and no paid model calls are made
 - SQLite-backed local Memory with FTS5 search (when available), record revisions, event/message history, integrity checks and owner-only maintenance
-- Current Node package release: **1.2.12**. Android Companion: **1.2.15** (version code **46**), including Termux result handling, five complete visual themes, Light/Ash Dark variants, ten matching launcher icons and repaired Settings entry points. Windows Companion: **1.2.11** (latest recorded cross-platform release); the Android-only 1.2.12–1.2.15 changes do not imply a Windows version bump.
+- Coordinated release: **1.2.16** — Node package **1.2.16**, Android Companion **1.2.16** (version code **47**) and Windows Companion **1.2.16**. Windows has a one-command installer, Start Menu/desktop shortcuts, direct Dashboard and Memory Workspace entry points, and a first-class GitHub Release asset.
 - Discord token remains in a platform-local `.env`; Windows setup restricts its ACL to the current account
 
 ## Aster 1.2.12 — Android Companion redesign
 
-- Replaces the dashboard-first Android app with six persistent native tabs: Home, Chat, Activity, Tools, Devices and Settings. Windows Companion is unchanged in this release and is scheduled to catch up in 1.2.13.
+- Replaces the dashboard-first Android app with six persistent native tabs: Home, Chat, Activity, Tools, Devices and Settings. Windows Companion now provides direct access to the shared Dashboard and Memory Workspace, in addition to native controls, chat, tray and approvals.
 - Home is a configurable control centre with persistent card visibility, ordering, per-card sizing, quick-action selection, display density and a configurable opening tab. Aster Status remains visible and distinguishes fresh process state from unknown/stale information.
 - Chat has its own chatbot-style screen and explicitly reports that no AI provider is connected. It does not fabricate responses; AI provider integration remains in 1.3.x.
 - Activity provides bounded local operation history, search, outcome/type filters and source metadata. It remains separate from security audit records.
@@ -159,9 +171,9 @@ Logs are stored at `~/Aster/logs/aster.log`. The process manager uses a Termux w
 
 ## Android app
 
-The Android Companion app is version 1.2.12 (version code 43). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
+The Android Companion app is version 1.2.16 (version code 47). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
 
-The Android companion is named **Aster Companion App**. Opening the app no longer starts or restarts Aster automatically; use **Run** when you want to start the bot. The app opens to its native six-tab interface: Home, Chat, Activity, Tools, Devices and Settings. Home is configurable, Chat is a dedicated provider-not-connected interface until the 1.3.x AI integration, and the existing Discord dashboard remains available from Tools. Browser and Floating are optional.
+The Android companion is named **Aster Companion App**. Opening the app no longer starts or restarts Aster automatically; use **Run** when you want to start the bot. The app opens to its native six-tab interface: Home, Chat, Activity, Tools, Devices and Settings. Home is configurable, Chat is a dedicated provider-not-connected interface until the 1.3.x AI integration, and the existing Discord dashboard remains available from Tools. The floating overlay was removed in 1.2.16; use the full browser dashboard instead.
 
 One-time setup is required because Termux blocks external app command execution by default:
 
@@ -175,14 +187,14 @@ One-time setup is required because Termux blocks external app command execution 
    ```
 
 2. In Android Settings → Apps → Aster Companion App → Permissions → Additional permissions, grant **Run commands in Termux environment**.
-3. Grant Aster Companion App **Display over other apps** when asked to use the floating panel.
+3. No overlay permission is required. The floating overlay was removed in 1.2.16.
 4. Aster must already be installed in `~/Aster` and have a valid local `.env`.
 
 The RUN_COMMAND integration requires both the Android **Run commands in Termux environment** permission and `allow-external-apps=true` in Termux's `~/.termux/termux.properties`. Run `bash scripts/configure-termux-companion.sh` inside Termux to set the property and reload settings. The Companion now waits for Termux's result callback and displays the actual exit code/output instead of treating Android accepting an intent as proof the command ran. Termux 0.109 or newer is required for result callbacks.
 
 The RUN_COMMAND permission is powerful: it allows Aster to execute commands inside Termux with Termux's access rights. Only grant it to this app if you trust the installed APK. The companion app does not contain the Discord bot token.
 
-The Companion's Start/Stop/Restart, Status, Logs, Update, Check, Diagnose, Setup, Shortcuts and APK update controls use one result-aware Termux command bridge. The Terminal remains available for owner-entered commands. The Companion displays Termux stdout/stderr and exit status, rather than treating an accepted Android service start as proof of execution. The service manager reconciles stale PID files against live Node processes and waits for the actual Aster process to exit before reporting a successful stop.\n\nSee [Android companion instructions](android-floating/README.md). The signed APK is a personal install, not a Play Store release. The floating dashboard uses an Android foreground service while its overlay is open. Android/HyperOS displays an ongoing-service indicator/notification for that service; this is expected system behaviour and disappears when the floating panel is closed. It is not an Aster bot-running indicator.
+The Companion's Start/Stop/Restart, Status, Logs, Update, Check, Diagnose, Setup, Shortcuts and APK update controls use one result-aware Termux command bridge. The Terminal remains available for owner-entered commands. The Companion displays Termux stdout/stderr and exit status, rather than treating an accepted Android service start as proof of execution. The service manager reconciles stale PID files against live Node processes and waits for the actual Aster process to exit before reporting a successful stop.\n\nSee [Android companion instructions](android-floating/README.md). The signed APK is a personal install, not a Play Store release. The floating overlay service and its special overlay permission have been removed in 1.2.16.
 
 ## Dashboard and Companion features
 
@@ -195,7 +207,7 @@ The Companion's Start/Stop/Restart, Status, Logs, Update, Check, Diagnose, Setup
 - Member lookup by Discord ID: username, display name, nickname, avatar/banner, dates, roles, and effective permissions where Discord exposes them
 - Add/remove authorised user IDs and allow/block joined servers; changes are stored locally in `data/access-control.json`
 - Export a privacy-safe diagnostics JSON report without message bodies, Discord IDs, or credentials
-- Normal Android Companion app opens the six-tab native Companion interface. The existing Discord dashboard remains available from Tools; Browser and Floating are optional
+- Normal Android Companion app opens the six-tab native Companion interface. The existing Discord dashboard remains available from Tools; the full dashboard opens in the browser; no floating overlay is provided
 - Mobile page-level scrolling avoids nested message/log scroll panes
 - Native **Test alerts** checks the authenticated Companion polling path through the local dashboard API
 

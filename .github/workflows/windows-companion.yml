@@ -3,9 +3,10 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   windows-checks:
     runs-on: windows-latest
@@ -24,7 +25,7 @@ jobs:
       - name: Check PowerShell syntax
         shell: pwsh
         run: |
-          foreach ($file in @("windows/aster.ps1","windows/run-aster-mcp.ps1","windows/companion-api.ps1")) {
+          foreach ($file in @("windows/aster.ps1","windows/run-aster-mcp.ps1","windows/companion-api.ps1","scripts/install-windows.ps1")) {
             $tokens=$null; $errors=$null
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file),[ref]$tokens,[ref]$errors) | Out-Null
             if($errors.Count){$errors | ForEach-Object {Write-Error $_};exit 1}
@@ -49,6 +50,16 @@ jobs:
           Copy-Item (Join-Path $nodeHome "*") -Destination (Join-Path $root "runtime") -Recurse -Force
           if(!(Test-Path (Join-Path $root "runtime/npm.cmd"))){throw "The packaged Node.js runtime is missing npm.cmd."}
           Compress-Archive -Path (Join-Path $root "*") -DestinationPath artifacts/Aster-Windows-x64.zip -CompressionLevel Optimal
+      - name: Publish Windows release asset
+        if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '1.2.16')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.2.16
+          target_commitish: ${{ github.sha }}
+          name: Aster 1.2.16
+          make_latest: true
+          generate_release_notes: true
+          files: artifacts/Aster-Windows-x64.zip
       - uses: actions/upload-artifact@v6
         with:
           name: Aster-Windows-x64

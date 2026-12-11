@@ -38,7 +38,8 @@ internal sealed class CompanionForm : Form
     {
         Text="Aster Companion";MinimumSize=new Size(780,580);Size=new Size(1020,720);BackColor=Color.FromArgb(11,16,26);ForeColor=Color.White;StartPosition=FormStartPosition.CenterScreen;
         var header=new Label{Text="ASTER  /  WINDOWS COMPANION",Dock=DockStyle.Top,Height=58,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(18,0,0,0),Font=new Font("Segoe UI Semibold",15),ForeColor=Color.White,BackColor=Color.FromArgb(22,31,47)};
-        var buttons=new FlowLayoutPanel{Dock=DockStyle.Top,Height=275,Padding=new Padding(10),BackColor=Color.FromArgb(15,22,35),WrapContents=true};
+        var buttons=new FlowLayoutPanel{Dock=DockStyle.Top,Height=320,Padding=new Padding(10),BackColor=Color.FromArgb(15,22,35),WrapContents=true};
+        AddButton(buttons,"Run",async()=>await Execute("run"));
         AddButton(buttons,"Start",async()=>await Execute("start"));
         AddButton(buttons,"Stop",async()=>await Execute("stop"));
         AddButton(buttons,"Restart",async()=>await Execute("restart"));
@@ -47,8 +48,11 @@ internal sealed class CompanionForm : Form
         AddButton(buttons,"Deploy commands",async()=>await Execute("deploy"));
         AddButton(buttons,"Backup",async()=>await Execute("backup"));
         AddButton(buttons,"Doctor",async()=>await Execute("doctor"));
+        AddButton(buttons,"Check",async()=>await Execute("check"));
+        AddButton(buttons,"Shortcuts",async()=>await Execute("shortcuts"));
         AddButton(buttons,"Logs",async()=>await Execute("logs"));
         AddButton(buttons,"Dashboard",async()=>await Execute("dashboard"));
+        AddButton(buttons,"Memory Workspace",async()=>await Execute("memory-workspace"));
         AddButton(buttons,"API docs",async()=>await Execute("api-docs"));
         AddButton(buttons,"Setup",OpenSetup);
         activityMode.Items.AddRange(new object[]{"balanced","focused","creative","quiet"});activityMode.SelectedItem="balanced";
@@ -81,6 +85,20 @@ internal sealed class CompanionForm : Form
         Shown+=async(_,_)=>{await Execute("status");await RefreshIdentity();await RefreshActions();};
     }
 
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if ((keyData & Keys.Control) == Keys.Control)
+        {
+            var key = keyData & Keys.KeyCode;
+            if (key == Keys.D1) { _ = Execute("dashboard"); return true; }
+            if (key == Keys.D2) { _ = Execute("memory-workspace"); return true; }
+            if (key == Keys.D3) { _ = Execute("status"); return true; }
+            if (key == Keys.D4) { _ = Execute("logs"); return true; }
+            if (key == Keys.D5) { _ = RefreshActions(); return true; }
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
     private static void AddButton(FlowLayoutPanel panel,string label,Func<Task> action)
     {
         var button=new Button{Text=label,AutoSize=true,Height=36,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(37,55,78),ForeColor=Color.White,Margin=new Padding(5)};
@@ -100,6 +118,7 @@ internal sealed class CompanionForm : Form
     private async Task Execute(string command)
     {
         if(command=="dashboard"){Process.Start(new ProcessStartInfo("http://127.0.0.1:8787"){UseShellExecute=true});return;}
+        if(command=="memory-workspace"){Process.Start(new ProcessStartInfo("http://127.0.0.1:8787/#memory"){UseShellExecute=true});return;}
         if(command=="logs"){var log=Path.Combine(root,"logs","aster.out.log");Append(File.Exists(log)?await File.ReadAllTextAsync(log):"No logs yet.");return;}
         var script=Path.Combine(root,"windows","aster.ps1");
         if(!File.Exists(script)){Append("Aster scripts are missing. Extract the complete Windows package.");return;}

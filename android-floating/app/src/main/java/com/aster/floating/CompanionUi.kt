@@ -772,7 +772,6 @@ class CompanionUi(
         })
         val dashboard = card(content, "Dashboard", "The existing full Discord dashboard remains available.")
         dashboard.addView(actionButton("Open dashboard in browser", false) { actions["browser"]?.invoke() }, matchWrap(dp(48)))
-        dashboard.addView(actionButton("Open floating dashboard", false) { actions["floating"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         content.addView(dashboard, matchWrap().apply { topMargin = dp(12) })
         return scroll
     }
@@ -888,12 +887,8 @@ class CompanionUi(
         addStatusRow(androidTools, "Shizuku", if (activity.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api") != null) "Installed" else "Not detected", muted)
         val termuxGuiInstalled = try { activity.packageManager.getPackageInfo("com.termux.gui", 0); true } catch (_: Exception) { false }
         addStatusRow(androidTools, "Termux:GUI", if (termuxGuiInstalled) "Installed · optional" else "Not detected · optional", muted)
-        addStatusRow(androidTools, "Overlay permission", if (Settings.canDrawOverlays(activity)) "Granted" else "Not granted", if (Settings.canDrawOverlays(activity)) success else warning)
         androidTools.addView(label("Termux:GUI is optional. Native Android and Termux controls remain available when it is absent.", 11f, muted, false))
         androidTools.addView(actionButton("Device and permission details", false) { actions["device"]?.invoke() }, matchWrap(dp(48)))
-        androidTools.addView(actionButton("Open overlay settings", false) {
-            activity.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + activity.packageName)))
-        }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         content.addView(androidTools, matchWrap())
         val widget = card(content, "Widgets and Shortcuts", "Android home-screen and Quick Settings integrations.")
         val widgetInstances = try {
