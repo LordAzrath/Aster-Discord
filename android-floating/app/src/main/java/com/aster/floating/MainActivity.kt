@@ -1021,7 +1021,7 @@ class MainActivity : Activity() {
                     AlertDialog.Builder(this).setTitle("Aster Access Control").setView(form)
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Save") { _, _ ->
-                            fun parse(input: String) = input.split(',', '\n', '\\r', ' ', '\\t').map { it.trim() }.filter { it.isNotEmpty() }
+                            fun parse(input: String) = input.split(',', '\n', '\r', ' ', '\t').map { it.trim() }.filter { it.isNotEmpty() }
                             val body = JSONObject().put("authorisedUserIds", JSONArray(parse(users.text.toString())))
                                 .put("allowedGuildIds", JSONArray(parse(guilds.text.toString())))
                             Thread {
@@ -1128,7 +1128,15 @@ class MainActivity : Activity() {
         val message = buildString {
             append("Requested by: ").append(action.optString("client")).append("\n")
             append("Destination: ").append(action.optString("targetName", action.optString("targetId"))).append("\n")
-            append("Channel ID: ").append(action.optString("targetId")).append("\n")
+            if (isModeration) {
+                append("Server ID: ").append(action.optString("guildId")).append("\n")
+                append("Member ID: ").append(action.optString("memberId", action.optString("targetId"))).append("\n")
+            } else if (action.optString("type") == "structure_change") {
+                append("Server ID: ").append(action.optString("guildId")).append("\n")
+                if (action.optString("channelId").isNotBlank()) append("Channel ID: ").append(action.optString("channelId")).append("\n")
+                if (action.optString("roleId").isNotBlank()) append("Role ID: ").append(action.optString("roleId")).append("\n")
+                append("Operation: ").append(action.optString("operation")).append("\n")
+            } else append("Channel ID: ").append(action.optString("targetId")).append("\n")
             if (action.optString("messageId").isNotBlank()) append("Message: ").append(action.optString("messageId")).append("\n")
             append("Expires: ").append(action.optString("expiresAt")).append("\n\n")
             append(action.optString("preview", "(No preview)"))
