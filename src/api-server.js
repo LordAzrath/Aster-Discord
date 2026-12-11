@@ -446,6 +446,7 @@ function startApiServer({
       const identityOwnerId = String(config.ownerUserIds?.[0] || '');
       const identityCompanion = /^companion(?:Windows)?$/i.test(clientName);
       const identityOwnerReady = /^\d{17,20}$/.test(identityOwnerId) && config.authorisedUserIds?.includes(identityOwnerId);
+      const ownerCompanion = identityCompanion && identityOwnerReady;
       if (url.pathname.startsWith('/api/v1/identity/')) {
         if (!identityProfile) return send(res, 503, { error: 'Identity controls are unavailable.' });
         if (!identityCompanion || !identityOwnerReady) return send(res, 403, { error: 'Identity controls require an authenticated owner in Aster Companion.' });
@@ -549,7 +550,7 @@ function startApiServer({
         if (!runtimeStatus.chatReady) {
           return send(res, 503, {
             status: 'unavailable',
-            error: !config.aiEnabled ? 'AI is disabled because AI_ENABLED is not true in the local .env file.' : !config.aiExternalProcessingEnabled ? 'AI is disabled because AI_EXTERNAL_PROCESSING_ENABLED is not true.' : !config.openRouterApiKey ? 'OpenRouter is not configured: OPENROUTER_API_KEY is missing.' : runtimeStatus.chatUnavailableReason || 'Aster has no available free model right now.',
+            error: !config.aiEnabled ? 'AI is disabled because AI_ENABLED is not true in the local .env file.' : !config.aiExternalProcessingEnabled ? 'AI is disabled because AI_EXTERNAL_PROCESSING_ENABLED is not true.' : !config.openRouterApiKey ? 'OpenRouter is not configured: OPENROUTER_API_KEY is missing.' : providerRuntime?.getStatus?.().reason === 'unsupported-provider' ? 'The configured AI provider is not supported. Set AI_PROVIDER=openrouter.' : runtimeStatus.chatUnavailableReason || 'Aster has no available free model right now.',
             retryAfterSeconds: runtimeStatus.lastProviderFailure ? 30 : null
           });
         }
@@ -600,8 +601,6 @@ function startApiServer({
           } : null
         });
       }
-      const ownerCompanion = /^companion(?:Windows)?$/i.test(clientName)
-        && /^\d{17,20}$/.test(identityOwnerId) && config.authorisedUserIds?.includes(identityOwnerId);
       if (url.pathname === '/api/v1/access-control') {
         if (!ownerCompanion) return send(res, 403, { error: 'Access-control settings require the authenticated configured owner in Aster Companion.' });
         if (!accessControlStore) return send(res, 503, { error: 'Access-control settings are unavailable.' });
