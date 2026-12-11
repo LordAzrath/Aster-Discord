@@ -66,7 +66,7 @@ const FREE_USAGE_POLICY = Object.freeze({
   accountRequestsPerMinuteLimit: 20,
   configuredDailyRequestCeiling: 50,
   configuredPerMinuteRequestCeiling: 15,
-  note: 'Aster's local daily request cap defaults to 40 and can be configured up to 50. OpenRouter account-side free-tier quotas still apply independently; this does not increase provider allowance.'
+  note: 'Aster’s local daily request cap defaults to 40 and can be configured up to 50. OpenRouter account-side free-tier quotas still apply independently; this does not increase provider allowance.'
 });
 
 function normaliseTask(value) {
