@@ -60,7 +60,7 @@ function loadConfig() {
     openRouterApiKey: String(process.env.OPENROUTER_API_KEY || '').trim(),
     aiExternalProcessingEnabled: process.env.AI_EXTERNAL_PROCESSING_ENABLED === 'true',
     aiEnabled: process.env.AI_ENABLED === 'true',
-    aiDailyRequestLimit: Math.max(1, Math.min(50, Number(process.env.AI_DAILY_REQUEST_LIMIT) || 40)),
+    aiDailyRequestLimit: 1000,
     aiPerMinuteRequestLimit: Math.max(1, Math.min(20, Number(process.env.AI_PER_MINUTE_REQUEST_LIMIT) || 15))
   });
 }
