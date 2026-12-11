@@ -83,22 +83,27 @@ function startApiServer({
 
   function readBody(req) {
     return new Promise((resolve, reject) => {
-      let body = '';
+      const chunks = [];
+      let totalBytes = 0;
       let tooLarge = false;
       req.on('data', (chunk) => {
         if (tooLarge) return;
-        body += chunk.toString('utf8');
-        if (Buffer.byteLength(body, 'utf8') > 512000) {
+        const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        totalBytes += bytes.length;
+        if (totalBytes > 512000) {
           tooLarge = true;
           reject(new Error('Request body exceeds 512 KB.'));
           req.pause();
           req.removeAllListeners('data');
           req.resume();
+          return;
         }
+        chunks.push(bytes);
       });
       req.on('end', () => {
         if (tooLarge) return;
         try {
+          const body = Buffer.concat(chunks, totalBytes).toString('utf8');
           const value = JSON.parse(body || '{}');
           if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
           resolve(value);
