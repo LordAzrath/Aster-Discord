@@ -396,14 +396,14 @@ test('Companion updater distinguishes runner allocation failures from build fail
   assert.match(updater, /No APK was downloaded or installed/);
 });
 
-test('Aster 1.2.16 release metadata is coordinated across Node, Android and Windows', () => {
+test('Aster 1.2.17 release metadata is coordinated across Node, Android and Windows', () => {
   const packageInfo = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const gradle = fs.readFileSync(path.join(root, 'android-floating/app/build.gradle.kts'), 'utf8');
   const windows = fs.readFileSync(path.join(root, 'windows/Companion.csproj'), 'utf8');
-  assert.equal(packageInfo.version, '1.2.16');
-  assert.match(gradle, /versionCode = 47/);
-  assert.match(gradle, /versionName = "1.2.16"/);
-  assert.match(windows, /<Version>1.2.16<\/Version>/);
+  assert.equal(packageInfo.version, '1.2.17');
+  assert.match(gradle, /versionCode = 48/);
+  assert.match(gradle, /versionName = "1.2.17"/);
+  assert.match(windows, /<Version>1.2.17<\/Version>/);
 });
 
 
