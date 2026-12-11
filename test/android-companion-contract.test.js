@@ -105,7 +105,7 @@ test('Android Companion Chat uses the authenticated local agent API instead of a
   assert.doesNotMatch(ui, /planned 1\.3\.x release|Provider connection required|isFocusable = false/);
   assert.match(activity, /api\/v1\/agent\/chat/);
   assert.match(activity, /modelInfo/);
-  assert.match(activity, /provider-confirmed/);
+  assert.match(activity, /model-confirmed/);
   assert.match(activity, /api\/v1\/agent\/conversations/);
   assert.match(activity, /listAgentConversations/);
   assert.match(ui, /chat_session_id/);
