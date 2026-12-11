@@ -597,7 +597,7 @@ function startApiServer({
         if (!memoryStore || typeof memoryStore.readerFolders !== 'function') return send(res, 503, { error: 'The SQLite Memory Reader is unavailable.' });
         if (req.method !== 'GET') return send(res, 405, { error: 'Memory Reader is read-only; use GET requests.' });
         if (url.pathname === '/api/v1/memory/reader/catalogue') {
-          return send(res, 200, { catalogue: memoryStore.readerFolders(identityOwnerId), tables: memoryStore.readerTables(identityOwnerId) });
+          return send(res, 200, { catalogue: memoryStore.readerFolders(identityOwnerId), databases: memoryStore.readerDatabases(identityOwnerId) });
         }
         if (url.pathname === '/api/v1/memory/reader/folder') {
           const folder = String(url.searchParams.get('path') || '');
@@ -609,7 +609,8 @@ function startApiServer({
         if (tableMatch) {
           const limit = Number(url.searchParams.get('limit') || 50);
           const offset = Number(url.searchParams.get('offset') || 0);
-          return send(res, 200, memoryStore.readerTableRows(tableMatch[1], { limit, offset }, identityOwnerId));
+          const database = String(url.searchParams.get('database') || 'aster-memory.sqlite');
+          return send(res, 200, memoryStore.readerTableRows(tableMatch[1], { limit, offset, database }, identityOwnerId));
         }
         return send(res, 404, { error: 'Unknown Memory Reader endpoint.' });
       }
