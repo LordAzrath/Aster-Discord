@@ -1105,7 +1105,9 @@ class MainActivity : Activity() {
         val choices = arrayOf(
             "Hide Instructions", "Show Instructions", "Hide Core", "Show Core",
             "Hide Memory", "Show Memory", "Hide History", "Show History",
-            "Hide Conversation", "Show Conversation", "Hide All", "Show All"
+            "Hide Conversation", "Show Conversation", "Hide Servers", "Show Servers",
+            "Hide Users", "Show Users", "Hide Misc", "Show Misc", "Hide Archive", "Show Archive",
+            "Hide All", "Show All"
         )
         AlertDialog.Builder(this).setTitle("AI Context Visibility")
             .setItems(choices) { _, which ->
