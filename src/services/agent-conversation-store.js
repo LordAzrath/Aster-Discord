@@ -4,10 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 function createAgentConversationStore({
-  maxMessages = 40, maxSessions = 100, ttlMs = 0,
+  maxMessages = 200, maxSessions = 100, ttlMs = 0,
   storagePath = null, now = () => Date.now()
 } = {}) {
-  const messagesPerSession = Math.max(2, Math.min(100, Number(maxMessages) || 40));
+  const messagesPerSession = Math.max(2, Math.min(500, Number(maxMessages) || 200));
   const sessionLimit = Math.max(1, Math.min(500, Number(maxSessions) || 100));
   const lifetime = Number(ttlMs) > 0 ? Math.max(60000, Math.min(365 * 24 * 60 * 60 * 1000, Number(ttlMs))) : 0;
   const filePath = storagePath ? path.resolve(storagePath) : null;
