@@ -122,3 +122,25 @@ test('OpenRouter key connection test validates credentials without consuming an 
   assert.equal(result.limitRemaining, 9.75);
   assert.equal(ledger.getStatus().dailyUsed, 0);
 });
+
+
+test('OpenRouter adapter preserves a full 48,000-character Companion message', async (t) => {
+  const ledger = makeLedger(t);
+  let body = null;
+  const adapter = createOpenRouterAdapter({
+    apiKey: 'test-secret-key',
+    usageLedger: ledger,
+    fetchImpl: async (_url, options) => {
+      body = JSON.parse(options.body);
+      return {
+        ok: true, status: 200,
+        headers: { get: () => null },
+        json: async () => ({ choices: [{ message: { content: 'Received.' } }] })
+      };
+    }
+  });
+  const message = 'x'.repeat(48000);
+  const result = await adapter.generate({ model: AGENT_ROLES.companion.model.id, messages: [{ role: 'user', content: message }] });
+  assert.equal(result.text, 'Received.');
+  assert.equal(body.messages[0].content.length, 48000);
+});
