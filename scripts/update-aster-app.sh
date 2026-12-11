@@ -69,8 +69,10 @@ if [ -n "$RUN_ID" ] && [ "$RUN_STATUS" = "completed" ] && [ "$RUN_CONCLUSION" = 
 elif [ -n "$RUN_ID" ] && { [ "$RUN_STATUS" = "queued" ] || [ "$RUN_STATUS" = "in_progress" ]; }; then
   echo "[2/4] A build for this exact Android source is already running (run $RUN_ID); waiting for it."
 elif [ -n "$RUN_ID" ] && [ "$RUN_STATUS" = "completed" ] && [ "$RUN_CONCLUSION" != "success" ]; then
-  echo "[2/4] The latest build for this Android source failed; requesting one fresh retry."
-  RUN_ID=""
+  echo "[2/4] The latest build for this exact Android source failed."
+  echo "Not starting another identical APK build automatically; fix the reported build error or explicitly rerun the workflow."
+  echo "Build details: https://github.com/$REPO/actions/runs/$RUN_ID"
+  exit 1
 else
   echo "[2/4] Android source changed since the last build; requesting a fresh signed APK."
 fi
