@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.2.15: Companion themes and Termux result handling
+// 1.2.16: cross-platform parity and overlay removal
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 46
-        versionName = "1.2.15"
+        versionCode = 47
+        versionName = "1.2.16"
     }
 
     signingConfigs {
