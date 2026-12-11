@@ -1049,7 +1049,7 @@ function startApiServer({
           memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
           writes: ['direct-message-send', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message', 'timeout-up-to-5-minutes'],\n          ownerApproval: ['ban-member', 'timeout-over-5-minutes', 'create-delete-edit-channel', 'create-delete-edit-role', 'permission-overwrites', 'server-settings'],
           writeMode: 'routine-actions-execute-after-live-permission-checks; structural-changes-bans-and-timeouts-over-5-minutes-require-owner-approval', approvalSurface: 'Aster Companion → Approvals',
-          deferred: ['channel-structure-management', 'role-management-writes', 'permission-modification', 'server-management', 'bulk-member-listing', 'arbitrary-shell', 'filesystem']
+          deferred: ['create-delete-discord-guilds (not supported by Discord bots)', 'bulk-member-listing', 'arbitrary-shell', 'filesystem']
         });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/actions/pending') return send(res, 200, { actions: broker.listPending() });
