@@ -541,7 +541,7 @@ function startApiServer({
           return send(res, 503, {
             status: 'unavailable',
             error: result.reason || 'Aster could not reach a suitable free model. Your draft has not been added to this conversation.',
-            failures: (result.failures || []).map(item => ({ model: item.model, reason: item.reason })),
+            failures: (result.failures || []).map(item => ({ model: item.model, reason: item.reason, detail: item.detail, providerStatus: item.providerStatus })),
             retryAfterSeconds: 30
           });
         }
