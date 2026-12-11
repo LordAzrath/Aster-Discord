@@ -56,7 +56,7 @@ async function main() {
   registerRead('aster_memory_status', 'Read the local Memory catalogue status and protected core-memory status.', z.object({}), () => '/api/v1/memory/status');
   registerRead('aster_get_core_instructions', 'Read the protected Aster Core identity, authority, security and Memory instructions loaded for every model turn. These instructions are read-only.', z.object({}), () => '/api/v1/memory/core-instructions');
   server.registerTool('aster_memory_workspace', {
-    description: 'Read the owner-scoped Memory Workspace and SQLite Reader. Operations: list_records (search/list user, server or misc records), get_record, get_record_history, compare_record_revision, get_record_metadata, list_bookmarks, list_categories, find_alias, list_collections, get_review_queue, get_reader_catalogue, read_reader_folder, read_reader_table, get_maintenance_report, get_record_timeline, verify_integrity. Server scope is restricted to allowlisted guilds. This tool is read-only.',
+    description: 'Read the owner-scoped Memory Workspace and SQLite Reader. Operations: list_records (search/list user, server or misc records), get_record, get_record_history, compare_record_revision, get_record_metadata, find_duplicates, list_bookmarks, list_categories, find_alias, list_collections, get_review_queue, get_reader_catalogue, read_reader_folder, read_reader_table, get_maintenance_report, get_record_timeline, verify_integrity. Server scope is restricted to allowlisted guilds. This tool is read-only.',
     inputSchema: z.object({
       operation: z.enum(['list_records','get_record','get_record_history','compare_record_revision','get_record_metadata','find_duplicates','list_bookmarks','list_categories','find_alias','list_collections','get_review_queue','get_reader_catalogue','read_reader_folder','read_reader_table','get_maintenance_report','get_record_timeline','verify_integrity']),
       scope: z.enum(['user','server','misc']).optional(),
@@ -116,7 +116,7 @@ async function main() {
     } catch (error) { return failure(error); }
   });
   server.registerTool('aster_propose_memory_change', {
-    description: 'Create a pending owner-review proposal for every durable Memory Workspace change: create, update, archive, merge, restore, link, copy, record metadata, annotation, collection creation or collection membership. This never applies immediately. This never changes Memory immediately and cannot approve its own proposal. The owner reviews it in the Memory Review queue.',
+    description: 'Create a pending owner-review proposal for every durable Memory Workspace change: create, update, archive, merge, restore, link, copy, record metadata, annotation, collection creation or collection membership. This never applies immediately and cannot approve its own proposal. The owner reviews it in the Memory Review queue.',
     inputSchema: z.object({
       action: z.enum(['create','update','archive','merge','restore','link','copy','metadata','annotate','create_collection','update_collection']),
       recordId: z.string().min(1).max(100).optional(),
