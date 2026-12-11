@@ -335,8 +335,8 @@ function createMemoryStore({root=process.env.ASTER_MEMORY_DIR||path.join(__dirna
   }
   function readerFolders(actorId){
     ensureInitialized();requireReaderOwner(actorId);
-    const servers=all("SELECT guild_id,MAX(CASE WHEN type='server' THEN title ELSE NULL END) AS title,MAX(updated_at) AS updated_at FROM memory_records WHERE scope='server' AND status='active' GROUP BY guild_id ORDER BY title,guild_id").map(row=>({path:'Servers/'+row.guild_id,name:row.title||('Server '+row.guild_id),id:row.guild_id,updatedAt:row.updated_at}));
-    const users=all("SELECT user_id,MAX(CASE WHEN type='user-profile' THEN title ELSE NULL END) AS title,MAX(updated_at) AS updated_at FROM memory_records WHERE scope='user' AND status='active' GROUP BY user_id ORDER BY title,user_id").map(row=>({path:'Users/'+row.user_id,name:row.title||('User '+row.user_id),id:row.user_id,updatedAt:row.updated_at}));
+    const servers=all("SELECT guild_id,MAX(CASE WHEN type='server' THEN title ELSE NULL END) AS title,MAX(updated_at) AS updated_at FROM memory_records WHERE scope='server' AND status='active' GROUP BY guild_id ORDER BY title,guild_id").map(row=>({path:'Servers/'+row.guild_id,name:row.title||('Server '+row.guild_id),id:row.guild_id,kind:'folder',updatedAt:row.updated_at}));
+    const users=all("SELECT user_id,MAX(CASE WHEN type='user-profile' THEN title ELSE NULL END) AS title,MAX(updated_at) AS updated_at FROM memory_records WHERE scope='user' AND status='active' GROUP BY user_id ORDER BY title,user_id").map(row=>({path:'Users/'+row.user_id,name:row.title||('User '+row.user_id),id:row.user_id,kind:'folder',updatedAt:row.updated_at}));
     const counts={
       core:Number(get('SELECT COUNT(*) AS count FROM core_documents')?.count||0),
       servers:Number(get("SELECT COUNT(*) AS count FROM memory_records WHERE scope='server' AND status='active'")?.count||0),
@@ -355,10 +355,10 @@ function createMemoryStore({root=process.env.ASTER_MEMORY_DIR||path.join(__dirna
         {path:'Users',name:'Users',kind:'folder',count:counts.users,children:users},
         {path:'Misc',name:'Misc',kind:'folder',count:counts.misc},
         {path:'Archive',name:'Archive',kind:'folder',count:counts.events+counts.messages+counts.snapshots+counts.revisions,children:[
-          {path:'Archive/Events',name:'Events',count:counts.events},
-          {path:'Archive/Messages',name:'Messages',count:counts.messages},
-          {path:'Archive/Snapshots',name:'Snapshots',count:counts.snapshots},
-          {path:'Archive/Revisions',name:'Revisions',count:counts.revisions}
+          {path:'Archive/Events',name:'Events',kind:'folder',count:counts.events},
+          {path:'Archive/Messages',name:'Messages',kind:'folder',count:counts.messages},
+          {path:'Archive/Snapshots',name:'Snapshots',kind:'folder',count:counts.snapshots},
+          {path:'Archive/Revisions',name:'Revisions',kind:'folder',count:counts.revisions}
         ]}
       ],
       counts
