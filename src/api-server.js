@@ -543,6 +543,7 @@ function startApiServer({
 
         const priorConversation = existing.filter(item => item.messageId !== messageId && item.messageId !== assistantMessageId);
         agentConversationStore.append({ ...scope, role: 'user', content: message, messageId, deliveryStatus: 'pending', source: 'companion' });
+        agentConversationStore.setMessageStatus(scope, messageId, 'pending');
         let result;
         try {
           result = await agentRuntime.respond({ ...scope, message, conversation: priorConversation });
@@ -551,7 +552,7 @@ function startApiServer({
           return send(res, 503, {
             status: 'unavailable', messageId,
             error: 'Aster could not complete this message. It has been saved in the conversation and can be retried.',
-            detail: String(error?.message || 'runtime-error').slice(0, 240)
+            detail: String(error?.message || 'runtime-error').replace(/Bearer\\s+[^\\s]+/gi, 'Bearer [REDACTED]').replace(/(key|token|secret)[=: ]+[^\\s,;]+/gi, '$1=[REDACTED]').slice(0, 240)
           });
         }
         if (result.status !== 'complete' || !result.text) {
