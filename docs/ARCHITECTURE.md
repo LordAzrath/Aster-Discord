@@ -137,7 +137,7 @@ The autonomy policy classifies low-impact reversible operations, owner-approval 
 Aster 1.2.5 replaces the Markdown/JSONL runtime store with a single local SQLite database at Memory/aster-memory.sqlite. FTS5 indexes are rebuildable derived structures; if FTS5 is unavailable, the store falls back to bounded indexed SQL scans. Legacy Markdown and JSONL files are intentionally not imported and remain untouched as inactive files. SQLite uses full synchronous commits and rollback-journal mode so a normal local backup contains a single committed database file. Schema changes are versioned with PRAGMA user_version.
 
 
-## Aster 1.3.0 four-agent intelligence architecture
+## Aster 1.3.0–1.3.1 intelligence architecture
 
 The provider-neutral runtime now includes four distinct task roles: Flash (everyday replies), Specialist (deep reasoning, research, Discord and MCP), Companion (roleplay, creative dialogue, emotional conversation, philosophy and Memory assistance), and Fallback (bounded backup). These are task roles, not separate identities.
 
@@ -145,4 +145,4 @@ A deterministic role router selects one primary role. All roles receive the same
 
 The proposed model catalogue uses four exact OpenRouter free variants. Every candidate must remain explicitly free; provider adapters must reject paid variants, billing requirements and paid fallback. OpenRouter's free tier is quota-limited, so a persistent local usage ledger, conservative daily/minute ceilings and fail-closed quota handling are required before activation. The model catalogue is provisional and must be revalidated immediately before connection.
 
-**1.3.0 does not register a live provider adapter or enable model calls.** Provider connection, external-data minimisation/consent, persistent quota enforcement, synthetic live smoke tests and explicit owner activation are deferred to 1.3.1.0. Do not send secrets, private DMs, confidential server records or unrestricted Memory to external free endpoints.
+**1.3.0 established the four-role architecture; 1.3.1 adds the optional OpenRouter adapter, persistent quota enforcement, owner-controlled activation and bounded read-only MCP tool use.** Live requests remain disabled unless an API key is configured, external-processing consent is enabled and the owner explicitly activates AI. Do not send secrets, private DMs, confidential server records or unrestricted Memory to external free endpoints.
