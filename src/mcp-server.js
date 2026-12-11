@@ -58,7 +58,7 @@ async function main() {
   server.registerTool('aster_memory_workspace', {
     description: 'Read the owner-scoped Memory Workspace and SQLite Reader. Operations: list_records (search/list user, server or misc records), get_record, get_record_history, compare_record_revision, get_record_metadata, list_bookmarks, list_categories, find_alias, list_collections, get_review_queue, get_reader_catalogue, read_reader_folder, read_reader_table, get_maintenance_report, get_record_timeline, verify_integrity. Server scope is restricted to allowlisted guilds. This tool is read-only.',
     inputSchema: z.object({
-      operation: z.enum(['list_records','get_record','get_record_history','compare_record_revision','get_record_metadata','list_bookmarks','list_categories','find_alias','list_collections','get_review_queue','get_reader_catalogue','read_reader_folder','read_reader_table','get_maintenance_report','get_record_timeline','verify_integrity']),
+      operation: z.enum(['list_records','get_record','get_record_history','compare_record_revision','get_record_metadata','find_duplicates','list_bookmarks','list_categories','find_alias','list_collections','get_review_queue','get_reader_catalogue','read_reader_folder','read_reader_table','get_maintenance_report','get_record_timeline','verify_integrity']),
       scope: z.enum(['user','server','misc']).optional(),
       guildId: id.optional(),
       query: z.string().max(200).optional(),
@@ -91,6 +91,7 @@ async function main() {
           if (!args.revision) throw new Error('revision is required for compare_record_revision.');
           route = '/api/v1/memory/records/' + encodeURIComponent(args.recordId || '') + '/compare?revision=' + args.revision; break;
         case 'get_record_metadata': route = '/api/v1/memory/records/' + encodeURIComponent(args.recordId || '') + '/metadata'; break;
+        case 'find_duplicates': route = '/api/v1/memory/duplicates?' + query.toString(); break;
         case 'list_bookmarks': route = '/api/v1/memory/bookmarks?' + query.toString(); break;
         case 'list_categories': route = '/api/v1/memory/categories?' + query.toString(); break;
         case 'find_alias': route = '/api/v1/memory/aliases?q=' + encodeURIComponent(args.alias || ''); break;
@@ -115,17 +116,17 @@ async function main() {
     } catch (error) { return failure(error); }
   });
   server.registerTool('aster_propose_memory_change', {
-    description: 'Create a pending owner-review proposal to create, update, archive or merge a curated Memory record. This never changes Memory immediately and cannot approve its own proposal. The owner reviews it in the Memory Review queue.',
+    description: 'Create a pending owner-review proposal for every durable Memory Workspace change: create, update, archive, merge, restore, link, copy, record metadata, annotation, collection creation or collection membership. This never applies immediately. This never changes Memory immediately and cannot approve its own proposal. The owner reviews it in the Memory Review queue.',
     inputSchema: z.object({
-      action: z.enum(['create','update','archive','merge']),
+      action: z.enum(['create','update','archive','merge','restore','link','copy','metadata','annotate','create_collection','update_collection']),
       recordId: z.string().min(1).max(100).optional(),
       payload: z.record(z.string(), z.unknown()).optional()
     }),
     annotations: proposalAnnotations
   }, async (args) => {
     try {
-      if (args.action !== 'create' && !args.recordId) throw new Error('recordId is required for update, archive and merge proposals.');
-      if (args.action === 'create' && !args.payload) throw new Error('payload is required for create proposals.');
+      if (!['create','create_collection','update_collection'].includes(args.action) && !args.recordId) throw new Error('recordId is required for this Memory proposal.');
+      if (args.action !== 'archive' && !args.payload) throw new Error('payload is required for this Memory proposal.');
       return output(await api('POST', '/api/v1/memory/proposals', args));
     } catch (error) { return failure(error); }
   });
