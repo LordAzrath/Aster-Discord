@@ -64,9 +64,9 @@ const FREE_USAGE_POLICY = Object.freeze({
   freeModelSuffixRequired: ':free',
   accountDailyRequestLimit: 50,
   accountRequestsPerMinuteLimit: 20,
-  configuredDailyRequestCeiling: 1000,
+  configuredDailyRequestCeiling: 50,
   configuredPerMinuteRequestCeiling: 15,
-  note: 'Aster local test ceiling is 1,000 model requests per UTC day. OpenRouter account-side free-tier quotas still apply; this does not increase provider allowance.'
+  note: 'Aster's local daily request cap defaults to 40 and can be configured up to 50. OpenRouter account-side free-tier quotas still apply independently; this does not increase provider allowance.'
 });
 
 function normaliseTask(value) {
