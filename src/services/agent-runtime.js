@@ -173,7 +173,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
       const section = visibilityCommand[2].toLowerCase();
       const isFolder = /^(?:servers?|users?|misc|archive)(?:\/|$)/i.test(section);
       const state = action === 'hide' ? (isFolder ? visibilityStore.hideFolder(section) : visibilityStore.hide(section)) : (isFolder ? visibilityStore.showFolder(section) : visibilityStore.show(section));
-      const name = section === 'all' ? 'all Aster-provided context' : section;
+      const name = section === 'all' ? 'all hideable reference context' : section;
       return {
         status: 'complete',
         agentRole: 'specialist',
