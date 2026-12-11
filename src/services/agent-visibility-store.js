@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const SECTIONS = Object.freeze(['instructions', 'core', 'memory', 'history', 'conversation']);
 const MEMORY_ROOTS = Object.freeze(['Core', 'Servers', 'Users', 'Misc', 'Archive']);
+const HIDEABLE_SECTIONS = Object.freeze(['memory', 'history', 'conversation']);
 
 function normaliseFolder(value) {
   const parts = String(value || '').replace(/\\/g, '/').split('/').map(part => part.trim()).filter(Boolean);
@@ -37,10 +38,10 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
     try {
       const value = JSON.parse(fs.readFileSync(file, 'utf8'));
       if (![1, 2].includes(value?.version) || !Array.isArray(value.hidden)) throw new Error('Unsupported visibility settings format.');
-      for (const section of value.hidden) if (SECTIONS.includes(section)) hidden.add(section);
+      for (const section of value.hidden) if (HIDEABLE_SECTIONS.includes(section)) hidden.add(section);
       if (Array.isArray(value.hiddenFolders)) {
         for (const folder of value.hiddenFolders) {
-          try { hiddenFolders.add(normaliseFolder(folder)); } catch {}
+          try { const normalised = normaliseFolder(folder); if (!normalised.startsWith('Core')) hiddenFolders.add(normalised); } catch {}
         }
       }
     } catch (error) {
@@ -67,8 +68,8 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
     const key = String(section || '').trim().toLowerCase();
     if (key === 'all') {
       if (isHidden) {
-        SECTIONS.forEach(item => hidden.add(item));
-        MEMORY_ROOTS.forEach(item => hiddenFolders.add(item));
+        HIDEABLE_SECTIONS.forEach(item => hidden.add(item));
+        MEMORY_ROOTS.filter(item => item !== 'Core').forEach(item => hiddenFolders.add(item));
       } else {
         hidden.clear();
         hiddenFolders.clear();
@@ -77,6 +78,7 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
       setFolder(MEMORY_ROOTS.find(item => item.toLowerCase() === key), isHidden);
     } else {
       if (!SECTIONS.includes(key)) throw new Error('Unknown AI context section or Memory folder. Use Instructions, Core, Memory, History, Conversation, All, Servers, Users, Misc or Archive.');
+      if (key === 'instructions' || key === 'core') throw new Error('Aster Core instructions are protected and are always supplied to every new message.');
       if (isHidden) hidden.add(key); else hidden.delete(key);
       if (!isHidden && key === 'core') clearFolderTree('Core');
       if (!isHidden && key === 'memory') MEMORY_ROOTS.forEach(clearFolderTree);
@@ -89,6 +91,7 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
 
   function setFolder(folder, isHidden, save = true) {
     const key = normaliseFolder(folder);
+    if (key === 'Core' || key.startsWith('Core/')) throw new Error('Aster Core instructions are protected and cannot be hidden.');
     if (isHidden) hiddenFolders.add(key); else hiddenFolders.delete(key);
     if (key === 'Core') {
       if (isHidden) hidden.add('core'); else hidden.delete('core');
@@ -103,22 +106,22 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
   function getStatus() {
     return {
       hidden: [...hidden].sort(),
-      visible: SECTIONS.filter(item => !hidden.has(item)),
+      visible: [...SECTIONS.filter(item => item === 'instructions' || item === 'core' || !hidden.has(item))],
       hiddenFolders: [...hiddenFolders].sort(),
-      allHidden: hidden.size === SECTIONS.length
+      protected: ['instructions', 'core'],
+      allHidden: HIDEABLE_SECTIONS.every(item => hidden.has(item))
     };
   }
 
   function apply(context) {
     const value = { ...context };
-    const coreHidden = hidden.has('core') || isFolderHidden('Core');
-    const supplemental = hidden.has('instructions') ? '' : String(value.identityInstructions || '');
-    const core = coreHidden ? '' : String(value.coreInstructions || '');
+    // Core identity, authority, security and Memory policy are protected. Visibility
+    // controls may hide reference context, never the instructions that govern it.
+    const supplemental = String(value.identityInstructions || '');
+    const core = String(value.coreInstructions || '');
     if (value.coreInstructions !== undefined || value.identityInstructions !== undefined) {
       value.systemInstructions = [core, supplemental].filter(Boolean).join('\n\n');
-    } else if (hidden.has('instructions') || coreHidden) {
-      value.systemInstructions = '';
-    }
+
     if (hidden.has('memory')) {
       value.memoryGroups = [];
     } else {
@@ -149,4 +152,4 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
   });
 }
 
-module.exports = { createAgentVisibilityStore, SECTIONS, MEMORY_ROOTS, normaliseFolder };
+module.exports = { createAgentVisibilityStore, SECTIONS, MEMORY_ROOTS, HIDEABLE_SECTIONS, normaliseFolder };
