@@ -1,6 +1,6 @@
 'use strict';
 
-const DEFAULT_TIMEOUT_MS = 10000;
+const DEFAULT_TIMEOUT_MS = 120000;
 const DEFAULT_MAX_RESPONSE_BYTES = 1024 * 1024;
 
 function validateLocalApiUrl(value) {
