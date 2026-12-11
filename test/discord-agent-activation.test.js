@@ -59,5 +59,5 @@ test('long Companion tasks have aligned provider and MCP request timeouts', () =
   assert.match(read('src/services/mcp-agent-client.js'), /requestTimeoutMs = 120000/);
   assert.match(read('src/services/mcp-api-client.js'), /DEFAULT_TIMEOUT_MS = 120000/);
   assert.match(read('src/services/openrouter-adapter.js'), /item\.content\.slice\(0, 48000\)/);
-  assert.match(read('src/services/openrouter-adapter.js'), /totalChars > 100000/);
+  assert.match(read('src/services/openrouter-adapter.js'), /totalChars > 180000/);
 });
