@@ -1,10 +1,10 @@
-# Aster 1.3.3.4
+# Aster 1.3.3.7
 
 ## Coordinated versions
 
-- Node package: 1.3.3.4
-- Android Companion: 1.3.3.4 (version code 59)
-- Windows Companion: 1.3.3.4
+- Node package: 1.3.3.7
+- Android Companion: 1.3.3.7 (version code 59)
+- Windows Companion: 1.3.3.7
 
 ## Autonomous activity
 
