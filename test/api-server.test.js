@@ -697,7 +697,7 @@ test('Memory Reader is owner-only and can browse folders and SQLite tables', asy
   assert.equal(catalogue.status, 200);
   const payload = await catalogue.json();
   assert.ok(payload.catalogue.folders.some(folder => folder.path === 'Core'));
-  assert.ok(payload.tables.some(table => table.name === 'memory_records'));
+  assert.ok(payload.databases.some(database => database.name === 'aster-memory.sqlite' && database.tables.some(table => table.name === 'memory_records')));
 
   const folder = await fetch(h.base + '/api/v1/memory/reader/folder?path=Servers%2F' + GUILD_ID, { headers: h.companion });
   assert.equal(folder.status, 200);
