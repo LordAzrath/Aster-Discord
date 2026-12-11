@@ -124,7 +124,7 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
         })
       })).filter(group => group.records.length);
     }
-    if (hidden.has('history') || isFolderHidden('Archive')) value.relevantHistory = [];
+    if (hidden.has('history') || isFolderHidden('Archive') || isFolderHidden('Archive/Messages')) value.relevantHistory = [];
     if (hidden.has('conversation')) value.conversation = [];
     return value;
   }
