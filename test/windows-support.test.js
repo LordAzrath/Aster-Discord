@@ -81,6 +81,8 @@ test('Windows Companion exposes Dashboard and Memory Workspace and ships an inst
  assert.match(installer,/CreateShortcut/);
  assert.match(installer,/SetEnvironmentVariable\("Path",.*"User"\)/);
  assert.match(workflow,/softprops\/action-gh-release/);
+ assert.match(workflow,/continue-on-error: true/);
+ assert.ok(workflow.indexOf('uses: actions/upload-artifact@v6') < workflow.indexOf('uses: softprops/action-gh-release@v2'));
  assert.match(workflow,/tags: \["v\*"\]/);
   assert.match(readme,/Coordinated release: \*\*1\.3\.3\.1\*\*/);
 });
