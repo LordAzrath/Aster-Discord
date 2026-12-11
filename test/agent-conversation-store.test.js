@@ -2,6 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { createAgentConversationStore } = require('../src/services/agent-conversation-store');
 
 const USER = '12345678901234567';
@@ -44,4 +47,26 @@ test('conversation store rejects invalid identities and session names', () => {
   const store = createAgentConversationStore();
   assert.throws(() => store.append({ userId: 'not-an-id', content: 'hello' }), /valid user ID/);
   assert.throws(() => store.append({ userId: USER, channelId: '../escape', content: 'hello' }), /Invalid conversation session/);
+});
+
+
+test('Companion conversations persist across store recreation and can be browsed by the owner', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-conversation-archive-'));
+  const storagePath = path.join(root, 'agent-conversations.json');
+  try {
+    const scope = { userId: USER, channelId: 'companion-stable-session' };
+    const first = createAgentConversationStore({ storagePath, maxSessions: 10, maxMessages: 10 });
+    first.append({ ...scope, role: 'user', content: 'Keep this conversation.' });
+    first.append({ ...scope, role: 'assistant', content: 'I will keep it locally.' });
+    first.append({ userId: USER, channelId: 'second-session', role: 'user', content: 'Another conversation.' });
+
+    const reopened = createAgentConversationStore({ storagePath, maxSessions: 10, maxMessages: 10 });
+    assert.deepEqual(reopened.get(scope).map(item => item.content), ['Keep this conversation.', 'I will keep it locally.']);
+    assert.equal(reopened.listSessions({ userId: USER, guildId: null }).length, 2);
+    assert.equal(reopened.getSession(scope).title, 'Keep this conversation.');
+    assert.match(reopened.getStatus().persistence, /retained across Aster restarts/);
+    assert.throws(() => reopened.listSessions({ userId: 'not-an-id' }), /valid user ID/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

@@ -1,12 +1,16 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
+
 function createAgentConversationStore({
-  maxMessages = 16, maxSessions = 100, ttlMs = 6 * 60 * 60 * 1000,
-  now = () => Date.now()
+  maxMessages = 40, maxSessions = 100, ttlMs = 0,
+  storagePath = null, now = () => Date.now()
 } = {}) {
-  const messagesPerSession = Math.max(2, Math.min(40, Number(maxMessages) || 16));
+  const messagesPerSession = Math.max(2, Math.min(100, Number(maxMessages) || 40));
   const sessionLimit = Math.max(1, Math.min(500, Number(maxSessions) || 100));
-  const lifetime = Math.max(60000, Math.min(7 * 24 * 60 * 60 * 1000, Number(ttlMs) || 6 * 60 * 60 * 1000));
+  const lifetime = Number(ttlMs) > 0 ? Math.max(60000, Math.min(365 * 24 * 60 * 60 * 1000, Number(ttlMs))) : 0;
+  const filePath = storagePath ? path.resolve(storagePath) : null;
   const sessions = new Map();
 
   function scope(input = {}) {
@@ -19,9 +23,63 @@ function createAgentConversationStore({
     return { userId, guildId, channelId, key: [guildId || 'direct', channelId, userId].join(':') };
   }
 
+  function persist() {
+    if (!filePath) return;
+    const directory = path.dirname(filePath);
+    fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+    try { fs.chmodSync(directory, 0o700); } catch {}
+    const payload = JSON.stringify({ version: 1, savedAt: new Date(now()).toISOString(), sessions: [...sessions.values()] });
+    const temporary = filePath + '.tmp-' + process.pid;
+    fs.writeFileSync(temporary, payload, { encoding: 'utf8', mode: 0o600 });
+    try { fs.chmodSync(temporary, 0o600); } catch {}
+    fs.renameSync(temporary, filePath);
+    try { fs.chmodSync(filePath, 0o600); } catch {}
+  }
+
+  function load() {
+    if (!filePath || !fs.existsSync(filePath)) return;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      if (parsed?.version !== 1 || !Array.isArray(parsed.sessions)) throw new Error('Unsupported conversation archive format.');
+      for (const raw of parsed.sessions.slice(-sessionLimit)) {
+        try {
+          const target = scope(raw);
+          const messages = (Array.isArray(raw.messages) ? raw.messages : []).slice(-messagesPerSession)
+            .filter(item => item && ['user', 'assistant'].includes(item.role) && typeof item.content === 'string' && item.content.trim())
+            .map(item => ({
+              role: item.role,
+              content: item.content.replace(/\u0000/g, '').slice(0, 4000),
+              messageId: item.messageId ? String(item.messageId).slice(0, 80) : null,
+              createdAt: item.createdAt ? new Date(item.createdAt).toISOString() : new Date(now()).toISOString(),
+              source: String(item.source || 'companion').slice(0, 40)
+            }));
+          if (!messages.length) continue;
+          const updatedAt = Number(raw.updatedAt) || now();
+          sessions.set(target.key, {
+            ...target, messages,
+            createdAt: Number(raw.createdAt) || updatedAt,
+            updatedAt,
+            expiresAt: lifetime ? updatedAt + lifetime : null
+          });
+        } catch {}
+      }
+      expire();
+    } catch (error) {
+      process.emitWarning('Aster could not load its private Companion conversation archive: ' + String(error?.message || error));
+    }
+  }
+
   function expire() {
+    if (!lifetime) return;
     const current = now();
-    for (const [key, session] of sessions) if (session.expiresAt <= current) sessions.delete(key);
+    let changed = false;
+    for (const [key, session] of sessions) {
+      if (session.expiresAt && session.expiresAt <= current) {
+        sessions.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) persist();
   }
 
   function append(input = {}) {
@@ -38,7 +96,7 @@ function createAgentConversationStore({
         const oldest = [...sessions.entries()].sort((a, b) => a[1].updatedAt - b[1].updatedAt)[0];
         if (oldest) sessions.delete(oldest[0]);
       }
-      session = { ...target, messages: [], createdAt: now(), updatedAt: now(), expiresAt: now() + lifetime };
+      session = { ...target, messages: [], createdAt: now(), updatedAt: now(), expiresAt: lifetime ? now() + lifetime : null };
       sessions.set(target.key, session);
     }
     if (messageId && session.messages.some(item => item.messageId === messageId)) return get(input);
@@ -49,7 +107,8 @@ function createAgentConversationStore({
     });
     if (session.messages.length > messagesPerSession) session.messages.splice(0, session.messages.length - messagesPerSession);
     session.updatedAt = now();
-    session.expiresAt = now() + lifetime;
+    session.expiresAt = lifetime ? now() + lifetime : null;
+    persist();
     return get(input);
   }
 
@@ -60,17 +119,56 @@ function createAgentConversationStore({
     return session ? session.messages.map(item => ({ ...item, guildId: session.guildId, channelId: session.channelId })) : [];
   }
 
+  function getSession(input = {}) {
+    const target = scope(input);
+    const session = sessions.get(target.key);
+    if (!session) return null;
+    return {
+      sessionId: session.channelId,
+      guildId: session.guildId,
+      createdAt: new Date(session.createdAt).toISOString(),
+      updatedAt: new Date(session.updatedAt).toISOString(),
+      messageCount: session.messages.length,
+      title: (session.messages.find(item => item.role === 'user')?.content || 'New conversation').slice(0, 100),
+      messages: get(input)
+    };
+  }
+
+  function listSessions(input = {}) {
+    expire();
+    const userId = String(input.userId || '');
+    const guildId = input.guildId == null || input.guildId === '' ? null : String(input.guildId);
+    if (!/^\d{17,20}$/.test(userId)) throw new Error('A valid user ID is required to list agent conversations.');
+    return [...sessions.values()]
+      .filter(session => session.userId === userId && session.guildId === guildId)
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .map(session => ({
+        sessionId: session.channelId,
+        guildId: session.guildId,
+        createdAt: new Date(session.createdAt).toISOString(),
+        updatedAt: new Date(session.updatedAt).toISOString(),
+        messageCount: session.messages.length,
+        title: (session.messages.find(item => item.role === 'user')?.content || 'New conversation').slice(0, 100)
+      }));
+  }
+
   function clear(input = {}) {
     const target = scope(input);
-    return sessions.delete(target.key);
+    const removed = sessions.delete(target.key);
+    if (removed) persist();
+    return removed;
   }
 
   function getStatus() {
     expire();
-    return { sessions: sessions.size, maxSessions: sessionLimit, messagesPerSession, ttlMs: lifetime, persistence: 'session-only; cleared when Aster stops' };
+    return {
+      sessions: sessions.size, maxSessions: sessionLimit, messagesPerSession,
+      ttlMs: lifetime, persistence: filePath ? 'local private file; retained across Aster restarts' : 'session-only'
+    };
   }
 
-  return Object.freeze({ append, get, clear, getStatus });
+  load();
+  return Object.freeze({ append, get, getSession, listSessions, clear, getStatus });
 }
 
 module.exports = { createAgentConversationStore };

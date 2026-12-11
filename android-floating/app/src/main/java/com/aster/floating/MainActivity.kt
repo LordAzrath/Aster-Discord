@@ -104,7 +104,9 @@ class MainActivity : Activity() {
             runOperation = { operation, showOutput -> runControl(operation, showOutput) },
             actions = actions,
             chatConnected = { companionApiToken().matches(Regex("[a-f0-9]{64}")) },
-            sendChat = { message, sessionId, callback -> sendAgentChat(message, sessionId, callback) }
+            sendChat = { message, sessionId, callback -> sendAgentChat(message, sessionId, callback) },
+            listChatSessions = { callback -> listAgentConversations(callback) },
+            loadChatSession = { sessionId, callback -> loadAgentConversation(sessionId, callback) }
         )
         companionUi = ui
         setContentView(ui.build())
@@ -887,6 +889,34 @@ class MainActivity : Activity() {
             val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(16000) }.orEmpty()
             code to response
         } finally { connection.disconnect() }
+    }
+
+    private fun listAgentConversations(callback: (String?, String?) -> Unit) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { callback(null, "Connect the Companion API first."); return }
+        Thread {
+            val result = try { apiRequest("GET", "/api/v1/agent/conversations", token) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first == 200) callback(result.second, null)
+                else callback(null, "Could not load saved conversations (HTTP " + result.first + ").")
+            }
+        }.start()
+    }
+
+    private fun loadAgentConversation(sessionId: String, callback: (String?, String?) -> Unit) {
+        if (!sessionId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { callback(null, "Invalid conversation identifier."); return }
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { callback(null, "Connect the Companion API first."); return }
+        Thread {
+            val result = try { apiRequest("GET", "/api/v1/agent/conversations/" + sessionId, token) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first == 200) callback(result.second, null)
+                else if (result.first == 404) callback("{\"messages\":[]}", null)
+                else callback(null, "Could not load this conversation (HTTP " + result.first + ").")
+            }
+        }.start()
     }
 
     private fun sendAgentChat(message: String, sessionId: String, callback: (String?, String?) -> Unit) {

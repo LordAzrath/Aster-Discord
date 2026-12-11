@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 54
-        versionName = "1.3.1.2"
+        versionCode = 55
+        versionName = "1.3.2"
     }
 
     signingConfigs {

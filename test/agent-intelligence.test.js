@@ -26,6 +26,8 @@ test('routes ordinary, specialist and companion work to their intended roles', (
   assert.equal(routeAgentTask({ message: 'Hello, how are you?' }), 'flash');
   assert.equal(routeAgentTask({ taskType: 'mcp' }), 'specialist');
   assert.equal(routeAgentTask({ message: 'Research how Discord MCP integrations work' }), 'specialist');
+  assert.equal(routeAgentTask({ taskType: 'general', message: 'Check the server roles and permissions.' }), 'specialist');
+  assert.equal(routeAgentTask({ taskType: 'chat', message: 'Look at the server channels.' }), 'specialist');
   assert.equal(routeAgentTask({ message: 'Let us continue our roleplay' }), 'companion');
   assert.equal(routeAgentTask({ taskType: 'philosophy' }), 'companion');
 });
@@ -60,7 +62,7 @@ test('architecture status makes clear that live model calls remain disabled', ()
   assert.equal(status.identityPolicy, 'strict');
   assert.equal(status.modelCallsEnabled, false);
   assert.equal(status.providerAdaptersRegistered, true);
-  assert.equal(status.liveActivationRelease, '1.3.1.0');
+  assert.equal(status.liveActivationRelease, '1.3.2.0');
   assert.equal(architecture.getRole('specialist').model.id, AGENT_ROLES.specialist.model.id);
   assert.equal(architecture.getRole('missing'), null);
 });
