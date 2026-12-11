@@ -196,13 +196,36 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
         : {},
       createdAt: new Date().toISOString(), status: 'pending'
     };
-    if (!['create', 'update', 'archive', 'merge'].includes(proposal.action)) throw new Error('Unsupported Memory review action.');
-    if (proposal.action !== 'create' && !get(proposal.recordId, actorId)) throw new Error('Target record is outside your authorised scope.');
+    const supportedActions = ['create', 'update', 'archive', 'merge', 'restore', 'link', 'copy', 'metadata', 'annotate', 'create_collection', 'update_collection'];
+    if (!supportedActions.includes(proposal.action)) throw new Error('Unsupported Memory review action.');
+    if (!['create', 'create_collection', 'update_collection'].includes(proposal.action)) {
+      if (proposal.action === 'restore') {
+        const archived = memoryStore.getRecord(proposal.recordId, { includeArchived: true });
+        if (!archived || !canSee(archived, actorId)) throw new Error('Archived record is outside your authorised scope.');
+      } else if (!get(proposal.recordId, actorId)) throw new Error('Target record is outside your authorised scope.');
+    }
     if (proposal.action === 'merge') {
       const source = get(proposal.recordId, actorId), target = get(String(proposal.payload.targetId || ''), actorId);
       if (!source || !target || !sameScope(source, target)) throw new Error('Merge candidates must be visible and share the same privacy scope.');
     }
     if (proposal.action === 'create') scopeFilter(String(proposal.payload.scope || 'misc'), actorId, proposal.payload.guildId);
+    if (proposal.action === 'create_collection') scopeFilter(String(proposal.payload.scope || 'misc'), actorId, proposal.payload.guildId);
+    if (proposal.action === 'link') {
+      if (!Array.isArray(proposal.payload.relatedIds) || !proposal.payload.relatedIds.length || proposal.payload.relatedIds.length > 50) throw new Error('Link proposals require 1–50 related record IDs.');
+      const source = get(proposal.recordId, actorId);
+      for (const relatedId of proposal.payload.relatedIds) {
+        const related = get(relatedId, actorId);
+        if (!related || !sameScope(source, related)) throw new Error('Linked records must be visible in the same privacy scope.');
+      }
+    }
+    if (proposal.action === 'update_collection') {
+      const collection = metadata.collections.find(item => item.id === String(proposal.payload.collectionId || ''));
+      if (!collection) throw new Error('Memory collection not found.');
+      if (!['add', 'remove'].includes(proposal.payload.action)) throw new Error('Collection action must be add or remove.');
+      if (!proposal.payload.recordId) throw new Error('A recordId is required for collection updates.');
+      const record = get(proposal.payload.recordId, actorId);
+      if (!record || record.scope !== collection.scope || (record.scope === 'server' && record.guildId !== collection.guildId) || (record.scope === 'user' && record.userId !== collection.userId)) throw new Error('Collection records must be visible in the same privacy scope.');
+    }
     const next = [proposal, ...queue].slice(0, 100);
     memoryStore.setSetting('workspace-review-queue', next, actorId);
     return proposal;
@@ -218,6 +241,13 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
       else if (proposal.action === 'update') result = update(proposal.recordId, proposal.payload, actorId);
       else if (proposal.action === 'archive') result = archive(proposal.recordId, actorId);
       else if (proposal.action === 'merge') result = merge(proposal.recordId, String(proposal.payload.targetId || ''), actorId);
+      else if (proposal.action === 'restore') result = restore(proposal.recordId, actorId);
+      else if (proposal.action === 'link') result = link(proposal.recordId, proposal.payload.relatedIds, actorId);
+      else if (proposal.action === 'copy') result = copy(proposal.recordId, proposal.payload.title, actorId);
+      else if (proposal.action === 'metadata') result = updateMetadata(proposal.recordId, proposal.payload, actorId);
+      else if (proposal.action === 'annotate') result = addAnnotation(proposal.recordId, proposal.payload.note, actorId);
+      else if (proposal.action === 'create_collection') result = createCollection(proposal.payload, actorId);
+      else if (proposal.action === 'update_collection') result = updateCollection(proposal.payload.collectionId, proposal.payload.action, proposal.payload.recordId, actorId);
     } else if (decision !== 'reject') throw new Error('Decision must be approve or reject.');
     const updated = queue.map((item) => item.id === proposalId ? { ...item, status: decision === 'approve' ? 'approved' : 'rejected', reviewedAt: new Date().toISOString() } : item);
     memoryStore.setSetting('workspace-review-queue', updated.slice(0, 100), actorId);
