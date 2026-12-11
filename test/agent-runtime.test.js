@@ -288,7 +288,7 @@ test('Specialist receives the complete MCP catalogue and calls tools through the
         assert.equal(input.tools.length, 2);
         assert.ok(input.tools.some(item => item.function.name === 'aster_get_server_explorer'));
         assert.ok(input.tools.some(item => item.function.name === 'aster_send_message'));
-        assert.match(input.messages[0].content, /AVAILABLE ASTER MCP TOOLS/);
+        assert.match(input.messages[0].content, /ASTER TOOL CATALOGUE — COMPLETE LIVE REFERENCE/);
         assert.match(input.messages[0].content, /Companion → Approvals/);
         return { text: '', toolCalls: [{ id: 'mcp-call-1', name: 'aster_get_server_explorer', arguments: JSON.stringify({ guildId: '12345678901234567' }) }] };
       }
