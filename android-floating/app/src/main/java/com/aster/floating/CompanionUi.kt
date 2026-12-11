@@ -37,7 +37,7 @@ class CompanionUi(
     private val runOperation: (String, Boolean) -> Unit,
     private val actions: Map<String, () -> Unit>,
     private val chatConnected: () -> Boolean,
-    private val sendChat: (String, String, String, (String?, String?) -> Unit) -> Unit,
+    private val sendChat: (String, String, String, (String?, String?, String?) -> Unit) -> Unit,
     private val listChatSessions: ((String?, String?) -> Unit) -> Unit,
     private val loadChatSession: (String, (String?, String?) -> Unit) -> Unit,
     private val checkChatStatus: ((String?, String?) -> Unit) -> Unit
@@ -797,7 +797,7 @@ class CompanionUi(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(4), dp(8), dp(4), dp(12))
         }
-        fun addMessage(who: String, message: String, mine: Boolean, deliveryStatus: String = "sent"): TextView? {
+        fun addMessage(who: String, message: String, mine: Boolean, deliveryStatus: String = "sent", modelInfo: String? = null): TextView? {
             val bubble = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(9), dp(12), dp(9))
@@ -805,6 +805,9 @@ class CompanionUi(
             }
             bubble.addView(label(who, 10f, accent, true))
             bubble.addView(label(message, 13f, text, false).apply { setPadding(0, dp(4), 0, 0) })
+            if (!mine && !modelInfo.isNullOrBlank()) {
+                bubble.addView(label("Model · " + modelInfo, 9f, muted, false).apply { setPadding(0, dp(7), 0, 0) })
+            }
             val delivery = if (mine && deliveryStatus in setOf("pending", "failed", "interrupted")) label(
                 when (deliveryStatus) { "pending" -> "Sending…"; "failed" -> "Not sent · retry below"; else -> "Interrupted · retry below" },
                 9f, if (deliveryStatus == "pending") warning else error, false
@@ -912,13 +915,13 @@ class CompanionUi(
             }
             transcript.addView(thinking)
             conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
-            sendChat(message, sessionId, messageId) { reply, failure ->
+            sendChat(message, sessionId, messageId) { reply, failure, modelInfo ->
                 transcript.removeView(thinking)
                 sending = false
                 if (reply != null) {
                     deliveryLabel?.text = "Sent"
                     deliveryLabel?.setTextColor(success)
-                    addMessage("ASTER", reply, false)
+                    addMessage("ASTER", reply, false, modelInfo = modelInfo)
                     if (input.text?.toString()?.trim() == message) {
                         input.setText("")
                         prefs.edit().remove(draftKey).remove(messageIdKey).apply()
