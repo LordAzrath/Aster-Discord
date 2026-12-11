@@ -38,7 +38,8 @@ internal sealed class CompanionForm : Form
     {
         Text="Aster Companion";MinimumSize=new Size(780,580);Size=new Size(1020,720);BackColor=Color.FromArgb(11,16,26);ForeColor=Color.White;StartPosition=FormStartPosition.CenterScreen;
         var header=new Label{Text="ASTER  /  WINDOWS COMPANION",Dock=DockStyle.Top,Height=58,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(18,0,0,0),Font=new Font("Segoe UI Semibold",15),ForeColor=Color.White,BackColor=Color.FromArgb(22,31,47)};
-        var buttons=new FlowLayoutPanel{Dock=DockStyle.Top,Height=275,Padding=new Padding(10),BackColor=Color.FromArgb(15,22,35),WrapContents=true};
+        var buttons=new FlowLayoutPanel{Dock=DockStyle.Top,Height=320,Padding=new Padding(10),BackColor=Color.FromArgb(15,22,35),WrapContents=true};
+        AddButton(buttons,"Run",async()=>await Execute("run"));
         AddButton(buttons,"Start",async()=>await Execute("start"));
         AddButton(buttons,"Stop",async()=>await Execute("stop"));
         AddButton(buttons,"Restart",async()=>await Execute("restart"));
@@ -47,9 +48,10 @@ internal sealed class CompanionForm : Form
         AddButton(buttons,"Deploy commands",async()=>await Execute("deploy"));
         AddButton(buttons,"Backup",async()=>await Execute("backup"));
         AddButton(buttons,"Doctor",async()=>await Execute("doctor"));
+        AddButton(buttons,"Check",async()=>await Execute("check"));
+        AddButton(buttons,"Shortcuts",async()=>await Execute("shortcuts"));
         AddButton(buttons,"Logs",async()=>await Execute("logs"));
         AddButton(buttons,"Dashboard",async()=>await Execute("dashboard"));
-        AddButton(buttons,"Memory Workspace",async()=>await Execute("memory-workspace"));
         AddButton(buttons,"Memory Workspace",async()=>await Execute("memory-workspace"));
         AddButton(buttons,"API docs",async()=>await Execute("api-docs"));
         AddButton(buttons,"Setup",OpenSetup);
@@ -81,6 +83,20 @@ internal sealed class CompanionForm : Form
         pollTimer.Tick+=async(_,_)=>await RefreshActions(true);
         FormClosing+=HandleFormClosing;
         Shown+=async(_,_)=>{await Execute("status");await RefreshIdentity();await RefreshActions();};
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if ((keyData & Keys.Control) == Keys.Control)
+        {
+            var key = keyData & Keys.KeyCode;
+            if (key == Keys.D1) { _ = Execute("dashboard"); return true; }
+            if (key == Keys.D2) { _ = Execute("memory-workspace"); return true; }
+            if (key == Keys.D3) { _ = Execute("status"); return true; }
+            if (key == Keys.D4) { _ = Execute("logs"); return true; }
+            if (key == Keys.D5) { _ = RefreshActions(); return true; }
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
     }
 
     private static void AddButton(FlowLayoutPanel panel,string label,Func<Task> action)
