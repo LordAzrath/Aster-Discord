@@ -109,10 +109,10 @@ test('Windows Tools tab dispatches Windows equivalents for Android local utiliti
   assert.match(ui,/OpenPath\(folder\)/);
 });
 
-test('Windows release workflow publishes the coordinated 1.3.1.1 release',()=>{
+test('Windows release workflow publishes the coordinated 1.3.1.2 release',()=>{
   const workflow=read('.github/workflows/windows-companion.yml');
   assert.match(workflow,/contains\(github\.event\.head_commit\.message, '1\.3\.1\.2'\)/);
-  assert.ok(workflow.includes('tag_name: v1.3.1.1'));
+  assert.ok(workflow.includes('tag_name: v1.3.1.2'));
   assert.match(workflow,/name: Aster 1\.3\.1\.2/);
 });
 
