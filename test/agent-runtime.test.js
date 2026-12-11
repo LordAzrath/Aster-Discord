@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createAgentRuntime } = require('../src/services/agent-runtime');
+const { createAgentVisibilityStore } = require('../src/services/agent-visibility-store');
 
 const OWNER = '12345678901234567';
 const contextAssembler = { assemble: () => ({ systemInstructions: 'core', memoryGroups: [], conversation: [], relevantHistory: [], scope: {}, query: 'hello', trustBoundary: 'untrusted' }) };
@@ -238,4 +239,44 @@ test('Specialist receives the complete MCP catalogue and calls tools through the
   assert.equal(calls[0].name, 'aster_get_server_explorer');
   assert.equal(calls[0].args.guildId, '12345678901234567');
   assert.ok(firstRequest);
+});
+
+
+test('owner Hide All and Show commands alter only model context and preserve saved data', async () => {
+  const root = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'aster-runtime-visibility-'));
+  const visibilityStore = createAgentVisibilityStore({ storagePath: require('node:path').join(root, 'visibility.json') });
+  let request = null;
+  const runtime = createAgentRuntime({
+    contextAssembler: { assemble: () => ({
+      systemInstructions: 'PROTECTED SYSTEM INSTRUCTIONS',
+      memoryGroups: [{ kind: 'owner', records: [{ id: 'saved', body: 'PRIVATE SAVED MEMORY' }] }],
+      conversation: [{ role: 'user', content: 'PRIVATE ACTIVE CHAT' }],
+      relevantHistory: [{ content: 'PRIVATE ARCHIVED HISTORY' }],
+      scope: {}, query: 'hello', trustBoundary: 'untrusted'
+    }) },
+    visibilityStore,
+    ownerUserIds: [OWNER],
+    router: { select: () => ({
+      providerId: 'free', modelId: 'flash', model: { id: 'flash', capabilities: ['tool-calling'] },
+      adapter: { async generate(input) { request = input; return { text: 'Still here.', toolCalls: [] }; }
+    }) }
+  });
+  try {
+    runtime.setEnabled(true, { actorId: OWNER });
+    const hidden = await runtime.respond({ userId: OWNER, message: 'Aster Hide All' });
+    assert.equal(hidden.status, 'complete');
+    assert.equal(visibilityStore.getStatus().allHidden, true);
+    const result = await runtime.respond({ userId: OWNER, message: 'Say hello' });
+    assert.equal(result.status, 'complete');
+    assert.doesNotMatch(request.messages[0].content, /PROTECTED SYSTEM INSTRUCTIONS|ASTER CORE IDENTITY|Handle everyday requests/);
+    assert.doesNotMatch(request.messages[1].content, /PRIVATE SAVED MEMORY|PRIVATE ACTIVE CHAT|PRIVATE ARCHIVED HISTORY/);
+    assert.match(request.messages[1].content, /"memoryGroups":\[\]/);
+    assert.match(request.messages[1].content, /"conversation":\[\]/);
+    const shown = await runtime.respond({ userId: OWNER, message: 'Aster Show All' });
+    assert.equal(shown.status, 'complete');
+    assert.equal(visibilityStore.getStatus().allHidden, false);
+    assert.equal(visibilityStore.getStatus().hidden.length, 0);
+  } finally {
+    require('node:fs').rmSync(root, { recursive: true, force: true });
+  }
 });
