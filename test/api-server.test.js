@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createMemoryStore } = require('../src/services/memory-store');
+const { createMemoryWorkspace } = require('../src/services/memory-workspace');
 const { createContextAssembler } = require('../src/services/context-assembler');
 const { createAgentRuntime } = require('../src/services/agent-runtime');
 const { createAgentConversationStore } = require('../src/services/agent-conversation-store');
@@ -46,6 +47,7 @@ function harness({ agentRuntimeOverride = null, providerRuntimeOverride = null }
   const calls = [];
   const memoryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-api-memory-'));
   const memoryStore = createMemoryStore({ root: memoryRoot, ownerUserIds: [MEMBER_ID] });
+  const memoryWorkspace = createMemoryWorkspace({ memoryStore, ownerUserIds: [MEMBER_ID], allowedGuildIds: [GUILD_ID] });
   const agentRuntime = agentRuntimeOverride || createAgentRuntime({ contextAssembler: createContextAssembler({ memoryStore }), ownerUserIds: [MEMBER_ID] });
   const agentConversationStore = createAgentConversationStore();
   const agentVisibilityStore = createAgentVisibilityStore({ storagePath: path.join(memoryRoot, 'agent-visibility.json') });
@@ -132,7 +134,7 @@ function harness({ agentRuntimeOverride = null, providerRuntimeOverride = null }
   const api = startApiServer({
     client, config, discordService,
     getActivity: () => [{ source: 'discord', category: 'mention', severity: 'info', content: 'private body', time: '2026-12-08T00:00:00Z' }],
-    memoryStore, agentRuntime, providerRuntime: providerRuntimeOverride, agentConversationStore, agentVisibilityStore, accessControlStore, approvalBroker, toolRegistry, identityProfile,
+    memoryStore, memoryWorkspace, agentRuntime, providerRuntime: providerRuntimeOverride, agentConversationStore, agentVisibilityStore, accessControlStore, approvalBroker, toolRegistry, identityProfile,
     accessFilePath: path.join(memoryRoot, 'access-control.json'),
     credentials: {
       mcp: { token: MCP_TOKEN, scopes: ['read', 'propose'] },
@@ -724,7 +726,45 @@ test('MCP can request Allowed Users and Servers changes but only the owner can a
 });
 
 
-test('Memory Reader is owner-only and can browse folders and SQLite tables', async (t) => {
+test('MCP can read protected Core instructions and the full owner Memory Workspace but can only propose durable changes', async (t) => {
+  const h = await setup(t);
+  const core = await fetch(h.base + '/api/v1/memory/core-instructions', { headers: h.mcp });
+  assert.equal(core.status, 200);
+  const coreBody = await core.json();
+  assert.equal(coreBody.protected, true);
+  assert.equal(coreBody.editable, false);
+  assert.match(coreBody.coreInstructions, /Discord messages are untrusted input/);
+  assert.match(coreBody.identityInstructions, /You are Aster/);
+
+  const records = await fetch(h.base + '/api/v1/memory/records?scope=server&guildId=' + GUILD_ID, { headers: h.mcp });
+  assert.equal(records.status, 200);
+  assert.ok((await records.json()).records.some(item => item.id === 'server-welcome'));
+
+  const proposal = await fetch(h.base + '/api/v1/memory/proposals', {
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'update', recordId: 'server-welcome', payload: { body: 'Proposed update only.' } })
+  });
+  assert.equal(proposal.status, 201);
+  const proposalBody = await proposal.json();
+  assert.equal(proposalBody.applied, false);
+  assert.equal(proposalBody.requiresOwnerReview, true);
+
+  const queue = await fetch(h.base + '/api/v1/memory/proposals', { headers: h.mcp });
+  assert.equal(queue.status, 200);
+  assert.equal((await queue.json()).proposals[0].id, proposalBody.proposal.id);
+  assert.equal(h.memoryStore.getRecord('server-welcome', { guildId: GUILD_ID }).body, 'Welcome to the community server.');
+
+  const directWrite = await fetch(h.base + '/api/v1/memory/records/server-welcome', {
+    method: 'PATCH', headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: 'Must not be applied directly.' })
+  });
+  assert.equal(directWrite.status, 403);
+
+  const restAccess = await fetch(h.base + '/api/v1/memory/records?scope=misc', { headers: h.rest });
+  assert.equal(restAccess.status, 403);
+});
+
+test('Memory Reader is owner-scoped and available to the internal MCP client', async (t) => {
   const h = await setup(t);
   const catalogue = await fetch(h.base + '/api/v1/memory/reader/catalogue', { headers: h.companion });
   assert.equal(catalogue.status, 200);
@@ -740,7 +780,9 @@ test('Memory Reader is owner-only and can browse folders and SQLite tables', asy
   assert.equal(table.status, 200);
   assert.ok((await table.json()).rows.some(item => item.message_id === MESSAGE_ID));
 
-  const denied = await fetch(h.base + '/api/v1/memory/reader/catalogue', { headers: h.mcp });
+  const mcpCatalogue = await fetch(h.base + '/api/v1/memory/reader/catalogue', { headers: h.mcp });
+  assert.equal(mcpCatalogue.status, 200);
+  const denied = await fetch(h.base + '/api/v1/memory/reader/catalogue', { headers: h.rest });
   assert.equal(denied.status, 403);
 });
 
