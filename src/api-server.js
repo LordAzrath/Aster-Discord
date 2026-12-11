@@ -453,6 +453,26 @@ function startApiServer({
       const identityCompanion = /^companion(?:Windows)?$/i.test(clientName);
       const identityOwnerReady = /^\d{17,20}$/.test(identityOwnerId) && config.authorisedUserIds?.includes(identityOwnerId);
       const ownerCompanion = identityCompanion && identityOwnerReady;
+      const ownerMemoryClient = ownerCompanion || (clientName === 'mcp' && identityOwnerReady);
+      if (req.method === 'GET' && url.pathname === '/api/v1/memory/core-instructions') {
+        if (!ownerMemoryClient) return send(res, 403, { error: 'Protected Core instructions require the configured owner identity.' });
+        if (!memoryStore) return send(res, 503, { error: 'Protected Memory instructions are unavailable.' });
+        return send(res, 200, {
+          protected: true, editable: false,
+          coreInstructions: memoryStore.getCoreInstructions(),
+          identityInstructions: identityProfile?.buildInstructions?.({ taskType: 'general' }) || ''
+        });
+      }
+      if (url.pathname === '/api/v1/memory/proposals') {
+        if (!ownerMemoryClient) return send(res, 403, { error: 'Memory proposals require the configured owner identity.' });
+        if (!memoryWorkspace) return send(res, 503, { error: 'Memory Workspace is unavailable.' });
+        if (req.method === 'GET') return send(res, 200, { proposals: memoryWorkspace.getQueue(identityOwnerId) });
+        if (req.method === 'POST') {
+          const proposal = memoryWorkspace.propose(await readBody(req), identityOwnerId);
+          return send(res, 201, { proposal, requiresOwnerReview: true, applied: false });
+        }
+        return send(res, 405, { error: 'Use GET or POST for Memory proposals.' });
+      }
       if (url.pathname.startsWith('/api/v1/identity/')) {
         if (!identityProfile) return send(res, 503, { error: 'Identity controls are unavailable.' });
         if (!identityCompanion || !identityOwnerReady) return send(res, 403, { error: 'Identity controls require an authenticated owner in Aster Companion.' });
@@ -650,7 +670,7 @@ function startApiServer({
         return send(res, 405, { error: 'Use GET or POST for AI visibility settings.' });
       }
       if (url.pathname.startsWith('/api/v1/memory/reader')) {
-        if (!ownerCompanion) return send(res, 403, { error: 'Memory Reader requires the authenticated configured owner in Aster Companion.' });
+        if (!ownerMemoryClient) return send(res, 403, { error: 'Memory Reader requires the configured owner identity.' });
         if (!memoryStore || typeof memoryStore.readerFolders !== 'function') return send(res, 503, { error: 'The SQLite Memory Reader is unavailable.' });
         if (req.method !== 'GET') return send(res, 405, { error: 'Memory Reader is read-only; use GET requests.' });
         if (url.pathname === '/api/v1/memory/reader/catalogue') {
@@ -773,8 +793,9 @@ function startApiServer({
         return send(res, 404, { error: 'Unknown capability workspace route.' });
       }
       if (['/api/v1/memory/bookmarks', '/api/v1/memory/categories', '/api/v1/memory/aliases', '/api/v1/memory/collections'].includes(url.pathname) || /^\/api\/v1\/memory\/collections\/[a-f0-9-]{36}\/(?:add|remove)$/i.test(url.pathname)) {
-        if (!ownerCompanion) return send(res, 403, { error: 'Memory workspace operations require an authenticated owner in Aster Companion.' });
+        if (!ownerMemoryClient) return send(res, 403, { error: 'Memory Workspace operations require the configured owner identity.' });
         if (!memoryWorkspace) return send(res, 503, { error: 'Memory workspace is unavailable.' });
+        if (clientName === 'mcp' && req.method !== 'GET') return send(res, 403, { error: 'MCP can read Memory organisation metadata; changes must be proposed for owner review.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/memory/bookmarks') return send(res, 200, { bookmarks: memoryWorkspace.listBookmarks({ scope: url.searchParams.get('scope') || 'misc', guildId: url.searchParams.get('guildId') || undefined }, identityOwnerId) });
         if (req.method === 'GET' && url.pathname === '/api/v1/memory/categories') return send(res, 200, { categories: memoryWorkspace.listCategories({ scope: url.searchParams.get('scope') || 'misc', guildId: url.searchParams.get('guildId') || undefined }, identityOwnerId) });
         if (req.method === 'GET' && url.pathname === '/api/v1/memory/aliases') return send(res, 200, { matches: memoryWorkspace.findByAlias(url.searchParams.get('q') || '', identityOwnerId) });
@@ -788,6 +809,7 @@ function startApiServer({
       if (url.pathname === '/api/v1/memory/records' || url.pathname.startsWith('/api/v1/memory/records/')) {
         if (!ownerCompanion) return send(res, 403, { error: 'Memory workspace operations require an authenticated owner in Aster Companion.' });
         if (!memoryWorkspace) return send(res, 503, { error: 'Memory workspace is unavailable.' });
+        if (clientName === 'mcp' && req.method !== 'GET' && url.pathname !== '/api/v1/memory/records/export') return send(res, 403, { error: 'MCP cannot directly modify Memory records; create a proposal for owner review.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/memory/records') {
           const scope = String(url.searchParams.get('scope') || 'misc');
           const guildId = url.searchParams.get('guildId') || undefined;
@@ -1047,7 +1069,7 @@ function startApiServer({
         return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested allowlisted guild.' });
       }
       if (url.pathname === '/api/v1/memory/maintenance' || url.pathname === '/api/v1/memory/timeline') {
-        if (!ownerCompanion) return send(res, 403, { error: 'Memory maintenance requires an authenticated owner in Aster Companion.' });
+        if (!ownerMemoryClient) return send(res, 403, { error: 'Memory maintenance requires the configured owner identity.' });
         if (!memoryMaintenance) return send(res, 503, { error: 'Memory maintenance is unavailable.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/memory/maintenance') {
           const guildId = url.searchParams.get('guildId') || null;
@@ -1064,6 +1086,7 @@ function startApiServer({
       if (req.method === 'GET' && url.pathname === '/api/v1/memory/status') return send(res, 200, memoryStore?.getStatus?.() || { enabled: false });
       if (req.method === 'GET' && url.pathname === '/api/v1/memory/intelligence/status') return send(res, 200, memoryIntelligence?.getStatus?.() || { enabled: false });
       if (req.method === 'GET' && url.pathname === '/api/v1/memory/verify') {
+        if (!ownerMemoryClient) return send(res, 403, { error: 'Memory integrity reports require the configured owner identity.' });
         if (!memoryStore?.verifyIntegrity) return send(res, 503, { error: 'Memory integrity verification is unavailable.' });
         return send(res, 200, memoryStore.verifyIntegrity());
       }
