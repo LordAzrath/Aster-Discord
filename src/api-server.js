@@ -591,6 +591,27 @@ function startApiServer({
         }
         return send(res, 405, { error: 'Use GET or POST for AI visibility settings.' });
       }
+      if (url.pathname.startsWith('/api/v1/memory/reader')) {
+        if (!ownerCompanion) return send(res, 403, { error: 'Memory Reader requires the authenticated configured owner in Aster Companion.' });
+        if (!memoryStore || typeof memoryStore.readerFolders !== 'function') return send(res, 503, { error: 'The SQLite Memory Reader is unavailable.' });
+        if (req.method !== 'GET') return send(res, 405, { error: 'Memory Reader is read-only; use GET requests.' });
+        if (url.pathname === '/api/v1/memory/reader/catalogue') {
+          return send(res, 200, { catalogue: memoryStore.readerFolders(identityOwnerId), tables: memoryStore.readerTables(identityOwnerId) });
+        }
+        if (url.pathname === '/api/v1/memory/reader/folder') {
+          const folder = String(url.searchParams.get('path') || '');
+          const limit = Number(url.searchParams.get('limit') || 50);
+          const offset = Number(url.searchParams.get('offset') || 0);
+          return send(res, 200, memoryStore.readerFolder(folder, { limit, offset }, identityOwnerId));
+        }
+        const tableMatch = url.pathname.match(/^\/api\/v1\/memory\/reader\/table\/([A-Za-z0-9_]+)$/);
+        if (tableMatch) {
+          const limit = Number(url.searchParams.get('limit') || 50);
+          const offset = Number(url.searchParams.get('offset') || 0);
+          return send(res, 200, memoryStore.readerTableRows(tableMatch[1], { limit, offset }, identityOwnerId));
+        }
+        return send(res, 404, { error: 'Unknown Memory Reader endpoint.' });
+      }
       if (isActionPreview) {
         if (!ownerCompanion) return send(res, 403, { error: 'Action previews require an authenticated owner in Aster Companion.' });
         const body = await readBody(req);
