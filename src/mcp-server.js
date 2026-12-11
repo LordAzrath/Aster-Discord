@@ -140,6 +140,17 @@ async function main() {
   registerProposal('aster_add_reaction', 'Propose adding a Unicode or custom Discord emoji reaction to a message. Companion approval is required.', z.object({ channelId: id, messageId: id, emoji: z.string().min(1).max(100) }), () => '/api/v1/actions/reactions', (a) => a);
   registerProposal('aster_delete_own_message', 'Propose deleting a message authored by Aster. Companion requires a second destructive-action confirmation.', z.object({ channelId: id, messageId: id }), (a) => '/api/v1/actions/messages/' + a.messageId, (a) => ({ channelId: a.channelId }), 'DELETE');
 
+  server.registerTool('aster_request_access_control_change', {
+    description: 'Request an owner-approved change to Aster Allowed Users and Allowed Servers. This never changes access immediately; it creates an expiring request for the configured owner to review in Companion → Approvals. The configured owner IDs must remain in Allowed Users.',
+    inputSchema: z.object({
+      authorisedUserIds: z.array(id).max(100),
+      allowedGuildIds: z.array(id).max(100)
+    }),
+    annotations: proposalAnnotations
+  }, async (args) => {
+    try { return output(await api('POST', '/api/v1/actions/access-control', { input: args })); }
+    catch (error) { return failure(error); }
+  });
   server.registerTool('aster_request_structure_change', {
     description: 'Request an owner-approved change to a server, channel, role or permission overwrite. Supported operations: create_channel, delete_channel, create_role, delete_role, edit_role, set_channel_permission, edit_server. This creates a pending approval and does not change Discord until the owner approves it. Discord bots cannot create or delete guilds.',
     inputSchema: z.object({
