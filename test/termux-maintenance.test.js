@@ -403,7 +403,7 @@ test('Aster 1.3.1 release metadata is coordinated across Node, Android and Windo
   assert.equal(packageInfo.version, '1.3.1');
   assert.match(gradle, /versionCode = 53/);
   assert.match(gradle, /versionName = "1.3.1.1"/);
-  assert.match(windows, /<Version>1.3.1<\/Version>/);
+  assert.match(windows, /<Version>1.3.1.1<\\/Version>/);
 });
 
 
