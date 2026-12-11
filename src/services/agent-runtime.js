@@ -272,8 +272,8 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         const messagesForModel = [...messages];
         let result = null;
         let toolCallsUsed = 0;
-        const maxToolCalls = 16;
-        const maxToolRounds = 8;
+        const maxToolCalls = 32;
+        const maxToolRounds = 12;
         for (let round = 0; round < maxToolRounds; round++) {
           result = await selection.adapter.generate({
             model: selection.model.id,
