@@ -88,9 +88,9 @@ function startApiServer({
       req.on('data', (chunk) => {
         if (tooLarge) return;
         body += chunk.toString('utf8');
-        if (Buffer.byteLength(body, 'utf8') > 16000) {
+        if (Buffer.byteLength(body, 'utf8') > 128000) {
           tooLarge = true;
-          reject(new Error('Request body exceeds 16 KB.'));
+          reject(new Error('Request body exceeds 128 KB.'));
           req.pause();
           req.removeAllListeners('data');
           req.resume();
@@ -537,7 +537,7 @@ function startApiServer({
           return send(res, 403, { error: 'A configured, authorised Aster owner is required for Companion chat.' });
         }
         const body = await readBody(req);
-        const message = String(body.message || '').trim().slice(0, 12000);
+        const message = String(body.message || '').trim().slice(0, 48000);
         if (!message) return send(res, 400, { error: 'message is required.' });
         const guildId = body.guildId == null || body.guildId === '' ? null : String(body.guildId);
         if (guildId && (!/^\d{17,20}$/.test(guildId) || !config.allowedGuildIds.includes(guildId))) {
