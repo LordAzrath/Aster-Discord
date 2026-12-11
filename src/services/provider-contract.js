@@ -97,6 +97,7 @@ function createModelRouter({ registry, routes = {}, fallbacks = {} } = {}) {
         ? adapter.models.find((item) => item.id === requestedModel && item.pricingTier === 'free')
         : adapter.models.find((item) => item.pricingTier === 'free');
       if (!model) continue;
+      if (requireToolCalling && !model.capabilities.some(capability => ['tool-calling', 'tool-orchestration'].includes(capability))) continue;
       const key = providerId + ':' + model.id;
       if (seen.has(key)) continue;
       seen.add(key);
