@@ -90,6 +90,7 @@ class MainActivity : Activity() {
             "resetApi" to { rotateApiConnection() },
             "pendingActions" to { showPendingActions() },
             "tasks" to { showAgentTasks() },
+            "memoryReader" to { showMemoryReader() },
             "accessControl" to { showAccessControl() },
             "visibility" to { showAgentVisibility() },
             "hideAll" to { setAgentVisibility("hide", "all") },
@@ -984,6 +985,142 @@ class MainActivity : Activity() {
                 null to ("Could not reach Aster. Confirm the bot is running. (" + error.javaClass.simpleName + ")")
             }
             runOnUiThread { callback(result.first, result.second) }
+        }.start()
+    }
+
+    private fun showMemoryReader() {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { connectApi(); return }
+        Thread {
+            val result = try { apiRequest("GET", "/api/v1/memory/reader/catalogue", token) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first != 200) {
+                    AlertDialog.Builder(this).setTitle("Memory Reader unavailable")
+                        .setMessage("The owner-only SQLite reader could not open Memory. HTTP " + result.first + "\n" + result.second.take(400))
+                        .setPositiveButton("Retry") { _, _ -> showMemoryReader() }.setNegativeButton("Close", null).show()
+                    return@runOnUiThread
+                }
+                try {
+                    val root = JSONObject(result.second)
+                    val catalogue = root.optJSONObject("catalogue") ?: JSONObject()
+                    val folders = catalogue.optJSONArray("folders") ?: JSONArray()
+                    val tables = root.optJSONArray("tables") ?: JSONArray()
+                    val labels = ArrayList<String>()
+                    val targets = ArrayList<Pair<String, String>>()
+                    for (index in 0 until folders.length()) {
+                        val item = folders.getJSONObject(index)
+                        labels.add("📁 " + item.optString("name") + " · " + item.optInt("count") + " items")
+                        targets.add("folder" to item.optString("path"))
+                    }
+                    for (index in 0 until tables.length()) {
+                        val item = tables.getJSONObject(index)
+                        labels.add("▤ " + item.optString("name") + " · " + item.optInt("rowCount") + " rows")
+                        targets.add("table" to item.optString("name"))
+                    }
+                    val database = catalogue.optJSONObject("database")
+                    val title = "Memory Reader · " + (database?.optString("name") ?: "SQLite")
+                    AlertDialog.Builder(this).setTitle(title)
+                        .setItems(labels.toTypedArray()) { _, which ->
+                            val target = targets[which]
+                            if (target.first == "folder") readMemoryFolder(target.second)
+                            else readMemoryTable(target.second)
+                        }
+                        .setNegativeButton("Close", null)
+                        .setNeutralButton("Refresh") { _, _ -> showMemoryReader() }
+                        .show()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Aster returned an unreadable Memory catalogue.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun readMemoryFolder(folder: String, offset: Int = 0) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { connectApi(); return }
+        val encoded = java.net.URLEncoder.encode(folder, "UTF-8")
+        Thread {
+            val result = try { apiRequest("GET", "/api/v1/memory/reader/folder?path=" + encoded + "&limit=50&offset=" + offset, token) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first != 200) {
+                    AlertDialog.Builder(this).setTitle(folder).setMessage("Could not open this folder. HTTP " + result.first + "\n" + result.second.take(300))
+                        .setPositiveButton("Close", null).show()
+                    return@runOnUiThread
+                }
+                try {
+                    val data = JSONObject(result.second)
+                    val entries = data.optJSONArray("entries") ?: JSONArray()
+                    val labels = Array(entries.length()) { index ->
+                        val item = entries.getJSONObject(index)
+                        when (item.optString("kind")) {
+                            "folder" -> "📁 " + item.optString("name", item.optString("path"))
+                            "document" -> "📄 " + item.optString("name", item.optString("title"))
+                            "memory-record" -> "▤ " + item.optString("title", item.optString("id"))
+                            else -> "▤ " + item.optString("title", item.optString("name", item.optString("id", "Record")))
+                        }
+                    }
+                    val dialog = AlertDialog.Builder(this).setTitle(folder + " · " + data.optInt("total") + " items")
+                        .setItems(labels) { _, which ->
+                            val item = entries.getJSONObject(which)
+                            val path = item.optString("path")
+                            if (item.optString("kind") == "folder" && path.isNotBlank()) readMemoryFolder(path)
+                            else {
+                                val details = item.toString(2).take(12000)
+                                AlertDialog.Builder(this).setTitle(item.optString("title", item.optString("name", item.optString("id", "Memory item"))))
+                                    .setMessage(details).setPositiveButton("Close", null)
+                                    .setNeutralButton("Copy") { _, _ -> copyText(details) }.show()
+                            }
+                        }.setNegativeButton("Back") { _, _ -> showMemoryReader() }
+                        .setNeutralButton(if (data.optBoolean("hasMore")) "Next page" else "Refresh") { _, _ ->
+                            if (data.optBoolean("hasMore")) readMemoryFolder(folder, offset + data.optInt("limit", 50))
+                            else readMemoryFolder(folder, offset)
+                        }
+                    dialog.show()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Aster returned an unreadable folder listing.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun readMemoryTable(table: String, offset: Int = 0) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { connectApi(); return }
+        Thread {
+            val result = try { apiRequest("GET", "/api/v1/memory/reader/table/" + table + "?limit=50&offset=" + offset, token) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first != 200) {
+                    AlertDialog.Builder(this).setTitle(table).setMessage("Could not read this SQLite table. HTTP " + result.first + "\n" + result.second.take(300))
+                        .setPositiveButton("Close", null).show()
+                    return@runOnUiThread
+                }
+                try {
+                    val data = JSONObject(result.second)
+                    val rows = data.optJSONArray("rows") ?: JSONArray()
+                    val labels = Array(rows.length()) { index ->
+                        val row = rows.getJSONObject(index)
+                        val title = row.optString("title", row.optString("name", row.optString("id", row.optString("message_id", row.optString("record_id", "Row " + (offset + index + 1)))))
+                        title.take(76)
+                    }
+                    AlertDialog.Builder(this).setTitle(table + " · " + data.optInt("total") + " rows")
+                        .setItems(labels) { _, which ->
+                            val details = rows.getJSONObject(which).toString(2).take(12000)
+                            AlertDialog.Builder(this).setTitle(table + " row " + (offset + which + 1))
+                                .setMessage(details).setPositiveButton("Close", null)
+                                .setNeutralButton("Copy") { _, _ -> copyText(details) }.show()
+                        }
+                        .setNegativeButton("Back") { _, _ -> showMemoryReader() }
+                        .setNeutralButton(if (data.optBoolean("hasMore")) "Next page" else "Refresh") { _, _ ->
+                            if (data.optBoolean("hasMore")) readMemoryTable(table, offset + data.optInt("limit", 50))
+                            else readMemoryTable(table, offset)
+                        }.show()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Aster returned an unreadable SQLite table.", Toast.LENGTH_LONG).show()
+                }
+            }
         }.start()
     }
 
