@@ -86,6 +86,7 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
   assert.ok(names.includes('aster_optimize_memory'));
   assert.ok(names.includes('aster_memory_workspace'));
   assert.ok(names.includes('aster_propose_memory_change'));
+  assert.ok(names.includes('aster_manage_memory'));
   assert.ok(names.length <= 50, 'the complete MCP catalogue must fit the provider tool limit');
   assert.ok(names.includes('aster_send_message'));
   assert.ok(names.includes('aster_delete_own_message'));
@@ -193,6 +194,11 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
     arguments: { action: 'create', payload: { scope: 'misc', title: 'Test proposal', body: 'Pending only.' } }
   });
   assert.equal(memoryProposal.error, undefined);
+  const directMemory = await rpc(25, 'tools/call', {
+    name: 'aster_manage_memory',
+    arguments: { action: 'create', payload: { scope: 'misc', title: 'Direct memory', body: 'Applied immediately.' } }
+  });
+  assert.equal(directMemory.error, undefined);
   const optimizedMemory = await rpc(24, 'tools/call', { name: 'aster_optimize_memory', arguments: {} });
   assert.equal(optimizedMemory.error, undefined);
   assert.ok(requests.some(item => item.url === '/api/v1/memory/core-instructions'));
@@ -200,6 +206,7 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
   assert.ok(requests.some(item => item.url === '/api/v1/memory/reader/catalogue'));
   assert.ok(requests.some(item => item.url === '/api/v1/memory/duplicates?scope=misc'));
   assert.ok(requests.some(item => item.url === '/api/v1/memory/proposals' && JSON.parse(item.body).action === 'create'));
+  assert.ok(requests.some(item => item.url === '/api/v1/memory/manage' && JSON.parse(item.body).action === 'create'));
   assert.ok(requests.some(item => item.url === '/api/v1/memory/optimize'));
   const archiveSearch = await rpc(13, 'tools/call', { name: 'aster_search_server_messages', arguments: { guildId: '12345678901234567', query: 'hello' } });
   assert.equal(archiveSearch.error, undefined);
