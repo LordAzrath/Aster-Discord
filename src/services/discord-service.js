@@ -175,6 +175,36 @@ function createDiscordService({ client, config } = {}) {
     return { threadId: thread.id, name: thread.name };
   }
 
+  async function timeoutMember({ guildId, memberId, durationSeconds, reason = 'Aster moderation action' }) {
+    const id = String(guildId || ''), targetId = String(memberId || ''), duration = Number(durationSeconds);
+    if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
+    if (!config.allowedGuildIds.includes(id)) throw new Error('This server is not allowlisted.');
+    if (!/^\\d{17,20}$/.test(targetId)) throw new Error('A valid Discord member ID is required.');
+    if (!Number.isInteger(duration) || duration < 1 || duration > 300) throw new Error('Independent timeouts are limited to 300 seconds. Longer timeouts require owner approval.');
+    const guild = await client.guilds.fetch(id);
+    const [actor, member] = await Promise.all([guild.members.fetch(client.user.id), guild.members.fetch(targetId)]);
+    if (!actor.permissions.has(PermissionFlagsBits.ModerateMembers)) throw new Error('Aster needs Moderate Members permission.');
+    if (!member.moderatable) throw new Error('Discord role hierarchy or member status prevents Aster from timing out this user.');
+    await member.timeout(duration * 1000, String(reason || 'Aster moderation action').slice(0, 500));
+    return { guildId: id, memberId: targetId, durationSeconds: duration, timeoutUntil: member.communicationDisabledUntil?.toISOString?.() || null };
+  }
+
+  async function banMember({ guildId, memberId, reason = 'Aster moderation action', deleteMessageSeconds = 0 }) {
+    const id = String(guildId || ''), targetId = String(memberId || '');
+    if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
+    if (!config.allowedGuildIds.includes(id)) throw new Error('This server is not allowlisted.');
+    if (!/^\\d{17,20}$/.test(targetId)) throw new Error('A valid Discord member ID is required.');
+    const guild = await client.guilds.fetch(id);
+    const actor = await guild.members.fetch(client.user.id);
+    if (!actor.permissions.has(PermissionFlagsBits.BanMembers)) throw new Error('Aster needs Ban Members permission.');
+    const member = await guild.members.fetch(targetId).catch(() => null);
+    if (member && !member.bannable) throw new Error('Discord role hierarchy or member status prevents Aster from banning this user.');
+    const seconds = Number(deleteMessageSeconds);
+    if (!Number.isInteger(seconds) || seconds < 0 || seconds > 604800) throw new Error('deleteMessageSeconds must be between 0 and 604800.');
+    await guild.members.ban(targetId, { reason: String(reason || 'Aster moderation action').slice(0, 500), deleteMessageSeconds: seconds });
+    return { guildId: id, memberId: targetId, banned: true };
+  }
+
   async function createForumPost({ channelId, name, content }) {
     const channel = await allowedChannel(channelId);
     if (channel.type !== ChannelType.GuildForum) throw new Error('Choose a Forum channel.');
@@ -193,7 +223,7 @@ function createDiscordService({ client, config } = {}) {
 
   return Object.freeze({
     allowedChannel, getChannelInfo, previewChannelPermission, previewAction, previewRoleHierarchy, sendMessage, addReaction, editOwnMessage, deleteOwnMessage,
-    createThread, createForumPost
+    createThread, createForumPost, timeoutMember, banMember
   });
 }
 
