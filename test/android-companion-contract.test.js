@@ -35,8 +35,8 @@ test('Android Companion exposes five complete visual themes and a separate brigh
   assert.doesNotMatch(ui, /private fun chooseAccent/);
   assert.doesNotMatch(ui, /private fun chooseAppIcon/);
   assert.match(ui, /fun styleCommandOutput/);
-  assert.match(gradle, /versionCode = 46/);
-  assert.match(gradle, /versionName = "1.2.15"/);
+  assert.match(gradle, /versionCode = 47/);
+  assert.match(gradle, /versionName = "1.2.16"/);
 });
 
 test('Android Companion settings rows expose explicit Open buttons as well as row taps', () => {
@@ -68,4 +68,14 @@ test('Android Companion provides distinct artwork for every theme and brightness
   assert.ok(ui.includes('private fun applyLauncherIcon(preset: String, mode: String)'));
   assert.ok(ui.includes('applyLauncherIcon(style, if (light) "Light" else "Dark")'));
   assert.ok(manifest.includes('android:name=".LauncherMinimalDark" android:targetActivity=".MainActivity" android:enabled="true"'));
+});
+
+test('Android Companion has no floating overlay feature or permission', () => {
+  const manifest = read('android-floating/app/src/main/AndroidManifest.xml');
+  const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
+  const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
+  assert.doesNotMatch(manifest, /SYSTEM_ALERT_WINDOW|FloatingDashboardService/);
+  assert.doesNotMatch(ui, /Open floating dashboard|Overlay permission|Open overlay settings/);
+  assert.doesNotMatch(activity, /startFloatingDashboard|Floating overlay|Overlay settings/);
+  assert.equal(fs.existsSync(path.join(root, 'android-floating/app/src/main/java/com/aster/floating/FloatingDashboardService.kt')), false);
 });
