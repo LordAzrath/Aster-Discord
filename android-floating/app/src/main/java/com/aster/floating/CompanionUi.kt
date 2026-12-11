@@ -32,7 +32,9 @@ class CompanionUi(
     private val activity: Activity,
     private val statusView: TextView,
     private val runOperation: (String, Boolean) -> Unit,
-    private val actions: Map<String, () -> Unit>
+    private val actions: Map<String, () -> Unit>,
+    private val chatConnected: () -> Boolean,
+    private val sendChat: (String, String, (String?, String?) -> Unit) -> Unit
 ) {
     private val prefs = activity.getSharedPreferences("aster_companion_ui", Context.MODE_PRIVATE)
     private var bg = Color.rgb(17, 27, 39)
@@ -547,40 +549,46 @@ class CompanionUi(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(2), dp(16), dp(8))
         }
+        val sessionId = "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")
         val chatHeader = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(8)) }
         val titleBlock = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
         titleBlock.addView(label("Aster", 17f, text, true))
-        titleBlock.addView(label("AI provider not connected", 10f, muted, false))
+        titleBlock.addView(label(if (chatConnected()) "Local API credential saved" else "Connect Aster API from Settings", 10f, muted, false))
         chatHeader.addView(titleBlock)
-        chatHeader.addView(smallAction("☷", "Conversation history") {
-            AlertDialog.Builder(activity).setTitle("Conversation history")
-                .setMessage("There are no saved conversations yet. Conversation storage will be enabled with the AI chat integration.")
-                .setPositiveButton("Close", null).show()
-        })
         chatHeader.addView(smallAction("＋", "New conversation") {
             AlertDialog.Builder(activity).setTitle("New conversation")
-                .setMessage("A conversation can be started after an AI provider is configured in the 1.3.x update.")
+                .setMessage("A new conversation starts when you reopen the Chat tab.")
                 .setPositiveButton("Understood", null).show()
         })
         page.addView(chatHeader, LinearLayout.LayoutParams(-1, dp(54)))
 
         val conversationScroll = ScrollView(activity).apply { isFillViewport = true; clipToPadding = false }
-        val empty = LinearLayout(activity).apply {
+        val transcript = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(24), dp(12), dp(24))
+            setPadding(dp(4), dp(8), dp(4), dp(12))
         }
-        val emblem = label("✦", 42f, accent, true).apply { gravity = Gravity.CENTER }
-        empty.addView(emblem, matchWrap(dp(58)))
-        empty.addView(label("What would you like to work on?", 19f, text, true).apply { gravity = Gravity.CENTER })
-        empty.addView(label("Aster's conversation interface is ready. Connect an AI provider in the planned 1.3.x release to start sending messages.", 12f, muted, false).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(8), dp(12), dp(14))
-        })
-        empty.addView(actionButton("Check Aster status", false) { showTab(0) }, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(7) })
-        empty.addView(actionButton("Browse tools", false) { showTab(3) }, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(7) })
-        empty.addView(actionButton("Manage devices", false) { showTab(4) }, LinearLayout.LayoutParams(-1, dp(48)))
-        conversationScroll.addView(empty, FrameLayout.LayoutParams(-1, -1))
+        fun addMessage(who: String, message: String, mine: Boolean) {
+            val bubble = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+                background = rounded(if (mine) surfaceAlt else surface, outline, 14)
+            }
+            bubble.addView(label(who, 10f, accent, true))
+            bubble.addView(label(message, 13f, text, false).apply { setPadding(0, dp(4), 0, 0) })
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = if (mine) Gravity.END else Gravity.START
+                setPadding(dp(2), dp(4), dp(2), dp(4))
+            }
+            row.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply { width = (activity.resources.displayMetrics.widthPixels * 0.78f).toInt() })
+            transcript.addView(row)
+        }
+        if (!chatConnected()) {
+            addMessage("ASTER", "Connect the Companion API in Settings, then start Aster in Termux. Your OpenRouter key stays in Termux; it is not stored in this app.", false)
+        } else {
+            addMessage("ASTER", "I'm connected to the local Companion API. Send a message whenever you're ready.", false)
+        }
+        conversationScroll.addView(transcript, FrameLayout.LayoutParams(-1, -2))
         page.addView(conversationScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val composer = LinearLayout(activity).apply {
@@ -589,26 +597,42 @@ class CompanionUi(
             background = rounded(surface, outline, 18)
         }
         val input = EditText(activity).apply {
-            hint = "Connect an AI provider to message Aster"
+            hint = if (chatConnected()) "Message Aster…" else "Connect the Companion API first"
             setHintTextColor(muted)
             setTextColor(this@CompanionUi.text)
             textSize = 14f
-            isEnabled = false
-            isFocusable = false
+            isEnabled = chatConnected()
             background = null
             minLines = 2
             maxLines = 5
+            setPadding(dp(4), dp(4), dp(4), dp(4))
         }
         composer.addView(input, matchWrap())
         val composerRow = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
-        val attach = smallAction("＋", "Attachments unavailable until chat is connected") { }
-        attach.isEnabled = false
-        attach.alpha = 0.45f
-        composerRow.addView(attach)
-        composerRow.addView(label("Provider connection required", 10f, muted, false), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(7) })
-        val send = actionButton("↑", true) { }
-        send.isEnabled = false
-        send.alpha = 0.45f
+        composerRow.addView(label("Private local connection · free-only provider policy", 9f, muted, false), LinearLayout.LayoutParams(0, -2, 1f))
+        val send = actionButton("↑", true) {
+            val message = input.text?.toString()?.trim().orEmpty()
+            if (message.isEmpty()) return@actionButton
+            if (!chatConnected()) {
+                Toast.makeText(activity, "Connect the Companion API in Settings first.", Toast.LENGTH_LONG).show()
+                return@actionButton
+            }
+            input.setText("")
+            input.isEnabled = false
+            send.isEnabled = false
+            addMessage("YOU", message, true)
+            addMessage("ASTER", "Thinking…", false)
+            sendChat(message, sessionId) { reply, failure ->
+                val last = transcript.getChildAt(transcript.childCount - 1) as? ViewGroup
+                if (last != null) transcript.removeView(last)
+                if (reply != null) addMessage("ASTER", reply, false)
+                else addMessage("ASTER", failure ?: "Aster could not complete that request.", false)
+                input.isEnabled = true
+                send.isEnabled = true
+                conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
+            }
+        }
+        send.isEnabled = chatConnected()
         composerRow.addView(send, LinearLayout.LayoutParams(dp(48), dp(48)))
         composer.addView(composerRow)
         page.addView(composer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(4) })
@@ -1014,7 +1038,7 @@ class CompanionUi(
         privacy.addView(settingRow("Clipboard", "Foreground only", "Read clipboard only when explicitly opened") { actions["clipboard"]?.invoke() })
         content.addView(privacy, matchWrap())
         val app = card(content, "Application", "Aster Companion Android release.")
-        addStatusRow(app, "Companion version", "1.2.17", text)
+        addStatusRow(app, "Companion version", "1.3.1.2", text)
         addStatusRow(app, "Android API", Build.VERSION.SDK_INT.toString(), muted)
         app.addView(actionButton("Check for Companion update", false) { actions["confirmAppUpdate"]?.invoke() }, matchWrap(dp(48)))
         app.addView(actionButton("Open project dashboard", false) { actions["browser"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
