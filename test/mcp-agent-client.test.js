@@ -31,6 +31,10 @@ test('internal MCP client discovers the server catalogue and calls only register
     const tools = await client.listTools();
     assert.deepEqual(tools.map(item => item.name), ['aster_health']);
     assert.deepEqual(await client.callTool('aster_health', {}), { ok: true });
+    const status = client.getStatus();
+    assert.equal(status.connected, true);
+    assert.equal(status.toolCount, 1);
+    assert.equal(status.lastCall.status, 'completed');
     await assert.rejects(() => client.callTool('aster_unknown', {}), /not registered/);
   } finally {
     await client.close();
