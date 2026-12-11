@@ -1,4 +1,4 @@
-# Companion chat requests may wait up to 10 minutes; message payloads are limited to 48,000 characters.
+# Aster 1.3.3.4: chat waits up to 10 minutes, messages up to 48,000 characters, and passive tasks are serialized.
 param(
   [Parameter(Position=0)]
   [ValidateSet("actions","approve","reject","agent-status","agent-chat","identity-status","identity-mode","server-profile-get","server-profile","server-profile-clear","memory-status","memory-verify","memory-optimize")]
