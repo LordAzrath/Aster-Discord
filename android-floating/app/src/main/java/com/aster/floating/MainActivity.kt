@@ -109,7 +109,8 @@ class MainActivity : Activity() {
             chatConnected = { companionApiToken().matches(Regex("[a-f0-9]{64}")) },
             sendChat = { message, sessionId, callback -> sendAgentChat(message, sessionId, callback) },
             listChatSessions = { callback -> listAgentConversations(callback) },
-            loadChatSession = { sessionId, callback -> loadAgentConversation(sessionId, callback) }
+            loadChatSession = { sessionId, callback -> loadAgentConversation(sessionId, callback) },
+            checkChatStatus = { callback -> checkAgentChatStatus(callback) }
         )
         companionUi = ui
         setContentView(ui.build())
@@ -903,6 +904,19 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (result.first == 200) callback(result.second, null)
                 else callback(null, "Could not load saved conversations (HTTP " + result.first + ").")
+            }
+        }.start()
+    }
+
+    private fun checkAgentChatStatus(callback: (String?, String?) -> Unit) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { callback(null, "Connect the Companion API first."); return }
+        Thread {
+            val result = try { apiRequest("GET", "/api/v1/agent/status", token) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first == 200) callback(result.second, null)
+                else callback(null, "AI status check failed (HTTP " + result.first + ").")
             }
         }.start()
     }
