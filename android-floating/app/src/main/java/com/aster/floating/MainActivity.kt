@@ -904,7 +904,7 @@ class MainActivity : Activity() {
             if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(16000) }.orEmpty()
+            val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(100000) }.orEmpty()
             code to response
         } finally { connection.disconnect() }
     }
@@ -961,7 +961,7 @@ class MainActivity : Activity() {
                 val (code, response) = apiRequest(
                     "POST", "/api/v1/agent/chat", token,
                     JSONObject().put("message", message).put("sessionId", sessionId).put("messageId", messageId),
-                    90000
+                    300000
                 )
                 if (code !in 200..299) {
                     val detail = try { JSONObject(response).optString("error", JSONObject(response).optString("message", "HTTP " + code)) } catch (_: Exception) { "HTTP " + code }
