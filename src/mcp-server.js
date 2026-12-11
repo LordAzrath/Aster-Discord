@@ -55,6 +55,14 @@ async function main() {
   });
   registerRead('aster_memory_status', 'Read the local Memory catalogue status and protected core-memory status.', z.object({}), () => '/api/v1/memory/status');
   registerRead('aster_get_core_instructions', 'Read the protected Aster Core identity, authority, security and Memory instructions loaded for every model turn. These instructions are read-only.', z.object({}), () => '/api/v1/memory/core-instructions');
+  server.registerTool('aster_optimize_memory', {
+    description: 'Run the non-destructive local Memory maintenance operation: SQLite PRAGMA optimize, refresh the full-text search indexes and write a maintenance log entry. This does not create, edit, archive or delete curated Memory records. Use only when the owner explicitly asks to optimize Memory.',
+    inputSchema: z.object({}),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  }, async () => {
+    try { return output(await api('POST', '/api/v1/memory/optimize', {})); }
+    catch (error) { return failure(error); }
+  });
   server.registerTool('aster_memory_workspace', {
     description: 'Read the owner-scoped Memory Workspace and SQLite Reader. Operations: list_records (search/list user, server or misc records), get_record, get_record_history, compare_record_revision, get_record_metadata, find_duplicates, list_bookmarks, list_categories, find_alias, list_collections, get_review_queue, get_reader_catalogue, read_reader_folder, read_reader_table, get_maintenance_report, get_record_timeline, verify_integrity. Server scope is restricted to allowlisted guilds. This tool is read-only.',
     inputSchema: z.object({
