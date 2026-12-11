@@ -12,6 +12,7 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.provider.Settings
 import android.text.Editable
+import android.text.InputFilter
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
@@ -872,6 +873,7 @@ class CompanionUi(
             background = null
             minLines = 2
             maxLines = 5
+            filters = arrayOf(InputFilter.LengthFilter(48000))
             setPadding(dp(4), dp(4), dp(4), dp(4))
             setText(prefs.getString(draftKey, "").orEmpty())
             setSelection(text?.length ?: 0)
@@ -890,7 +892,7 @@ class CompanionUi(
         composer.addView(input, matchWrap())
 
         val composerRow = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
-        composerRow.addView(label("Drafts save automatically · free-only model routing", 9f, muted, false), LinearLayout.LayoutParams(0, -2, 1f))
+        composerRow.addView(label("Drafts save automatically · 48,000 character limit", 9f, muted, false), LinearLayout.LayoutParams(0, -2, 1f))
         val send = actionButton("↑", true) {
             val message = input.text?.toString()?.trim().orEmpty()
             if (message.isEmpty() || sending) return@actionButton
