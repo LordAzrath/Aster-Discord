@@ -1,0 +1,29 @@
+# Aster 1.3.3.6
+
+## Per-message instructions and MCP discovery
+
+- Every new chat message now forces a fresh local MCP `tools/list` discovery before model inference, rather than waiting for a request classifier to decide whether tools should be attached.
+- The system message is rebuilt for every turn with Aster Core identity, the selected role instructions, the selected model route, and the complete currently visible MCP catalogue.
+- Each catalogue entry includes its exact tool name, full description and JSON input schema. The same discovered tools are attached as callable function definitions (up to the provider's 50-tool request limit).
+- Ordinary conversation still receives the catalogue, but instructions tell the model not to call tools unless they materially help. When MCP is unavailable, ordinary conversation can continue with an explicit no-tools instruction; requests requiring live data or writes fail closed instead of inventing results.
+- Hide All now hides personal Memory, conversation and archive context without removing protected Aster identity, safety rules, model-routing information or MCP instructions. Hide Memory and Hide History continue to hide their corresponding data and tools.
+
+## Model identity and reporting
+
+- Every model request receives the selected agent role, provider and exact selected model ID/label in its system instructions.
+- The OpenRouter adapter now captures the model and inference-provider identifiers returned by the provider response when available.
+- The runtime records the last successful model selection and reports whether the model/provider were provider-confirmed or only known from the selected route.
+- The authenticated Companion chat API returns structured `modelInfo`; Android and Windows Companion display the model label, agent role and whether the identity was provider-confirmed or selected-route metadata.
+- Aster does not guess when OpenRouter omits actual routing metadata. In that case the UI explicitly labels the information as the selected route rather than claiming it is the confirmed upstream model.
+
+## Request sizing and reliability
+
+- The OpenRouter request character ceiling is raised to 160,000 so a maximum-length 48,000-character user message can coexist with the full MCP catalogue and bounded context.
+- Existing 48,000-character per-message limits, ten-minute Companion request timeout, free-only model policy, local quotas, allowlists and owner-approval boundaries remain in force.
+
+## Coordinated release
+
+- Node package: **1.3.3.6**
+- Android Companion: **1.3.3.6**, version code **63**
+- Windows Companion: **1.3.3.6**
+- Direct-to-main release; no pull request or merge is required.
