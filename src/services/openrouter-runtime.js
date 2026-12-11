@@ -60,7 +60,7 @@ function createOpenRouterRuntime({
       quota: ledger ? ledger.getStatus() : {
         dailyLimit: Math.max(1, Math.min(50, Number(dailyLimit) || 40)),
         dailyUsed: 0,
-        dailyRemaining: Math.max(0, Math.min(1000, Number(dailyLimit) || 1000)),
+        dailyRemaining: Math.max(0, Math.min(50, Number(dailyLimit) || 40)),
         perMinuteLimit: Math.max(1, Math.min(20, Number(perMinuteLimit) || 15)),
         minuteUsed: 0,
         minuteRemaining: Math.max(1, Math.min(20, Number(perMinuteLimit) || 15)),
