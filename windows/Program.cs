@@ -229,7 +229,7 @@ internal sealed class CompanionForm : Form
         output.Top = 28;
         output.Height = Math.Max(100,logPanel.Height-28);
         output.Anchor = AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
-        logPanel.Resize += (_,_) => output.Height = Math.Max(100,logPanel.Height-28);
+        logPanel.Resize += (_,_) => { output.Width = logPanel.ClientSize.Width; output.Height = Math.Max(100,logPanel.Height-28); };
         layout.Controls.Add(logPanel,0,2);
         page.Controls.Add(layout);
         navigation.TabPages.Add(page);
@@ -240,11 +240,11 @@ internal sealed class CompanionForm : Form
         var flow = NewFlowPage("Tools");
         var search = new TextBox { Width = 360, PlaceholderText = "Search commands and tools…", Margin = new Padding(5,8,12,8) };
         flow.Controls.Add(search);
-        var tools = new FlowLayoutPanel { Width = 940, AutoSize = true, WrapContents = true, FlowDirection = FlowDirection.LeftToRight };
+        var tools = new FlowLayoutPanel { Width = 740, AutoSize = true, WrapContents = true, FlowDirection = FlowDirection.LeftToRight };
         flow.Controls.Add(tools);
         var entries = new (string Label,string Command)[] {
             ("Run","run"),("Start","start"),("Stop","stop"),("Restart","restart"),("Status","status"),
-            ("Update","update"),("Deploy commands","deploy"),("Backup","backup"),("Doctor","doctor"),
+            ("Update","update"),("Update Companion","app-update"),("Deploy commands","deploy"),("Backup","backup"),("Doctor","doctor"),
             ("Check","check"),("Shortcuts","shortcuts"),("Logs","logs"),("Dashboard","dashboard"),
             ("Memory Workspace","memory-workspace"),("API docs","api-docs"),("Memory status","memory-status"),
             ("Verify Memory","memory-verify"),("Optimize Memory","memory-optimize"),("Refresh identity","identity-status"),
@@ -261,7 +261,7 @@ internal sealed class CompanionForm : Form
     private void BuildDevicesTab()
     {
         var flow = NewFlowPage("Devices");
-        deviceSummary.Width = 940;
+        deviceSummary.Width = 740;
         deviceSummary.Font = new Font("Consolas",10);
         deviceSummary.Text = "Loading Windows device and Aster connection details…";
         flow.Controls.Add(deviceSummary);
@@ -452,7 +452,7 @@ internal sealed class CompanionForm : Form
             OpenPath(folder);return;
         }
         if(command=="clipboard"){var value=Clipboard.ContainsText()?Clipboard.GetText():"The Windows clipboard does not currently contain text.";Append(value);return;}
-        if(command=="inbox"||command=="actions"||command=="connect-alerts"){await RefreshActions();return;}
+        if(command=="inbox"||command=="actions"||command=="connect-alerts"){await RefreshActions();return;}\n        if(command=="identity-status"){await RefreshIdentity();return;}\n        if(command=="memory-status"||command=="memory-verify"||command=="memory-optimize"){await MemoryCommand(command);return;}
         if(command=="test-alerts"){trayIcon.ShowBalloonTip(4000,"Aster Companion","This is a local Windows tray notification test.",ToolTipIcon.Info);Append("Windows tray notification test sent.");return;}
         if(command=="stop-alerts"){pollTimer.Stop();Append("Pending-action polling paused.");return;}
         if(command=="health")command="doctor";
