@@ -33,7 +33,7 @@ function createContextAssembler({ memoryStore, identityProfile = null, limits = 
     const budget = Math.max(2000, Math.min(config.maxTotalChars, Number(maxTotalChars) || config.maxTotalChars));
     const memory = memoryStore.buildContext({
       guildId: safeGuildId, userId: safeUserId, query: cleanText(query, 1200),
-      maxRecords: 40, maxChars: Math.min(36000, budget)
+      maxRecords: 30, maxChars: Math.min(32000, budget)
     });
     const identityInstructions = identityProfile && typeof identityProfile.buildInstructions === 'function'
       ? identityProfile.buildInstructions({ guildId: safeGuildId, taskType }) : '';
