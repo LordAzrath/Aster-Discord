@@ -82,7 +82,7 @@ test('Windows Companion exposes Dashboard and Memory Workspace and ships an inst
  assert.match(installer,/SetEnvironmentVariable\("Path",.*"User"\)/);
  assert.match(workflow,/softprops\/action-gh-release/);
  assert.match(workflow,/tags: \["v\*"\]/);
- assert.match(readme,/releases\/latest/);
+  assert.match(readme,/Coordinated release: \*\*1\.3\.1\.2\*\*/);
 });
 
 
