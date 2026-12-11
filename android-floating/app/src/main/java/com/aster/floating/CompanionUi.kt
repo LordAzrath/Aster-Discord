@@ -35,7 +35,7 @@ class CompanionUi(
     private val actions: Map<String, () -> Unit>,
     private val chatConnected: () -> Boolean,
     private val sendChat: (String, String, (String?, String?) -> Unit) -> Unit,
-    private val listChatSessions: (((String?, String?) -> Unit) -> Unit),
+    private val listChatSessions: ((String?, String?) -> Unit) -> Unit,
     private val loadChatSession: (String, (String?, String?) -> Unit) -> Unit
 ) {
     private val prefs = activity.getSharedPreferences("aster_companion_ui", Context.MODE_PRIVATE)
