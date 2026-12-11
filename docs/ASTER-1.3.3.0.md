@@ -30,7 +30,7 @@ Every direct write still requires the target server to be allowlisted and the bo
 
 ## Owner access control
 
-The Android Companion Settings page includes Access Control. The configured owner can edit Allowed Users and Allowed Servers. Changes apply immediately and persist in `data/access-control.json`. The configured owner IDs cannot be removed from Allowed Users, preventing accidental owner lockout. These endpoints are unavailable to MCP credentials and non-owner Companion sessions.
+The Android Companion Settings page includes Access Control. The configured owner can edit Allowed Users and Allowed Servers directly in Settings, or approve an Aster-generated access-control proposal in the Approvals tab. Changes persist in `data/access-control.json`. The configured owner IDs cannot be removed from Allowed Users, preventing accidental owner lockout. These endpoints are unavailable to MCP credentials and non-owner Companion sessions.
 
 ## AI context visibility shortcuts
 
