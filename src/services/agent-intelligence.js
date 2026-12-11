@@ -96,14 +96,14 @@ function createAgentIntelligenceArchitecture() {
   }
   function getStatus() {
     return Object.freeze({
-      version: '1.3.3.3',
+      version: '1.3.3.4',
       roles: Object.keys(AGENT_ROLES),
       roleCount: Object.keys(AGENT_ROLES).length,
       identityPolicy: 'strict',
       providerCount: 1,
       modelCallsEnabled: false,
       providerAdaptersRegistered: true,
-      liveActivationRelease: '1.3.3.3',
+      liveActivationRelease: '1.3.3.4',
       costPolicy: { ...FREE_USAGE_POLICY },
       note: 'The free OpenRouter adapter is available. Live requests still require an API key, explicit external-processing consent and owner activation.'
     });
