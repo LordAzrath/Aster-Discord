@@ -401,8 +401,8 @@ test('Aster 1.3.1 release metadata is coordinated across Node, Android and Windo
   const gradle = fs.readFileSync(path.join(root, 'android-floating/app/build.gradle.kts'), 'utf8');
   const windows = fs.readFileSync(path.join(root, 'windows/Companion.csproj'), 'utf8');
   assert.equal(packageInfo.version, '1.3.1');
-  assert.match(gradle, /versionCode = 52/);
-  assert.match(gradle, /versionName = "1.3.1"/);
+  assert.match(gradle, /versionCode = 53/);
+  assert.match(gradle, /versionName = "1.3.1.1"/);
   assert.match(windows, /<Version>1.3.1<\/Version>/);
 });
 
