@@ -137,3 +137,13 @@ test('Android Companion has separate Tasks and owner Approvals tabs with native 
   assert.match(activity, /\/api\/v1\/actions\/pending/);
   assert.match(activity, /Confirm permanent ban/);
 });
+
+
+test('Android Chats navigation uses a full-height theme-aware history drawer', () => {
+  const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
+  assert.match(ui, /setTitle\("Chats"\)/);
+  assert.match(ui, /hint = "Search chats"/);
+  assert.match(ui, /minimumHeight = activity\.resources\.displayMetrics\.heightPixels - dp\(128\)/);
+  assert.match(ui, /LinearLayout\.LayoutParams\(-1, 0, 1f\)/);
+  assert.match(ui, /background = rounded\(surface, outline, 18\)/);
+});
