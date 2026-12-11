@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.3.3.5: MCP diagnostics, event-driven agent, memory recall and continuous health checks [build-apk]
+// 1.3.3.6: always-on MCP catalogue, model identity reporting and protected per-turn instructions [build-apk]
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 62
-        versionName = "1.3.3.5"
+        versionCode = 63
+        versionName = "1.3.3.6"
     }
 
     signingConfigs {
