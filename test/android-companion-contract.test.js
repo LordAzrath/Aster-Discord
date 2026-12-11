@@ -35,8 +35,8 @@ test('Android Companion exposes five complete visual themes and a separate brigh
   assert.doesNotMatch(ui, /private fun chooseAccent/);
   assert.doesNotMatch(ui, /private fun chooseAppIcon/);
   assert.match(ui, /fun styleCommandOutput/);
-  assert.match(gradle, /versionCode = 58/);
-  assert.match(gradle, /versionName = "1.3.3.3"/);
+  assert.match(gradle, /versionCode = 59/);
+  assert.match(gradle, /versionName = "1.3.3.4"/);
 });
 
 test('Android Companion theme and mode choices render real selectable buttons', () => {
@@ -108,7 +108,7 @@ test('Android Companion Chat uses the authenticated local agent API instead of a
   assert.match(ui, /Conversation history/);
   assert.match(ui, /New conversation/);
   assert.match(ui, /loadChatSession\(sessionId\)/);
-  assert.match(activity, /90000/);
+  assert.match(activity, /300000/);
   assert.match(activity, /checkAgentChatStatus/);
   assert.ok(ui.includes("getPackageInfo(activity.packageName, 0)"));
   assert.doesNotMatch(ui, /Companion version: 1\\.2\\.15/);
