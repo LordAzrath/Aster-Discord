@@ -52,7 +52,7 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
     const core = hidden.has('core') ? '' : String(value.coreInstructions || '');
     const supplemental = hidden.has('instructions') ? '' : String(value.identityInstructions || '');
     if (value.coreInstructions !== undefined || value.identityInstructions !== undefined) {
-      value.systemInstructions = [core, supplemental].filter(Boolean).join('\\n\\n');
+      value.systemInstructions = [core, supplemental].filter(Boolean).join('\n\n');
     } else if (hidden.has('instructions') || hidden.has('core')) {
       value.systemInstructions = '';
     }
