@@ -636,6 +636,7 @@ test('Companion can list and reopen persistent direct-chat sessions while MCP cr
   const body = await detail.json();
   assert.equal(body.sessionId, 'saved-companion-session');
   assert.equal(body.messages[0].content, 'A conversation that should be easy to find again.');
+  assert.equal(body.messages[1].modelInfo.model, 'test/model:free');
   const denied = await fetch(h.base + '/api/v1/agent/conversations', { headers: h.mcp });
   assert.equal(denied.status, 403);
 });
