@@ -399,7 +399,11 @@ async function runPassiveActivity(triggerMessage = null) {
     return { queued: Boolean(triggerMessage) };
   }
   if (!client.isReady() || !agentRuntime?.getStatus?.().chatReady || !config.aiExternalProcessingEnabled || !config.ownerUserIds[0]) return { skipped: true };
-  if (agentTaskStore.getStatus().active > 0 || idleThoughtScheduler.getStatus().inFlight) return { skipped: true };
+  if (agentTaskStore.getStatus().active > 0 || idleThoughtScheduler.getStatus().inFlight) {
+    if (triggerMessage && passiveActivityQueue.length < 200) passiveActivityQueue.push(triggerMessage);
+    setTimeout(() => { if (passiveActivityQueue.length) void runPassiveActivity(); }, 30000).unref?.();
+    return { queued: Boolean(triggerMessage) };
+  }
   passiveActivityInFlight = true;
   lastPassiveActivityAt = now;
   const eventBatch = [triggerMessage, ...passiveActivityQueue.splice(0, 24)].filter(Boolean);
