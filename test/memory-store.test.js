@@ -271,6 +271,7 @@ test('Memory Reader exposes owner-only folder navigation and paginated SQLite ro
   assert.equal(catalogue.database.name,'aster-memory.sqlite');
   assert.ok(catalogue.folders.some(folder=>folder.path==='Core'));
   assert.ok(catalogue.folders.find(folder=>folder.path==='Servers').children.some(folder=>folder.path==='Servers/'+GUILD));
+  assert.ok(store.readerDatabases(OWNER).some(database=>database.name==='aster-memory.sqlite'&&database.tables.some(table=>table.name==='messages')));
   assert.ok(store.readerTables(OWNER).some(table=>table.name==='messages'));
   assert.ok(store.readerTables(OWNER).some(table=>table.name==='memory_records'));
   assert.ok(store.readerFolder('Core',{},OWNER).entries.some(entry=>entry.name==='IDENTITY.md'));
