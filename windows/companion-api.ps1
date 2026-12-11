@@ -55,10 +55,10 @@ $base = "http://127.0.0.1:8788/api/v1"
 
 function Invoke-AsterApi([string]$Method, [string]$Path, [object]$Body = $null) {
   if ($null -eq $Body) {
-    return Invoke-RestMethod -Uri ($base + $Path) -Headers $headers -Method $Method -TimeoutSec 300
+    return Invoke-RestMethod -Uri ($base + $Path) -Headers $headers -Method $Method -TimeoutSec 600
   }
   $json = ConvertTo-Json -InputObject $Body -Depth 12 -Compress
-  return Invoke-RestMethod -Uri ($base + $Path) -Headers $headers -Method $Method -ContentType "application/json" -Body $json -TimeoutSec 300
+  return Invoke-RestMethod -Uri ($base + $Path) -Headers $headers -Method $Method -ContentType "application/json" -Body $json -TimeoutSec 600
 }
 
 switch ($Command) {
