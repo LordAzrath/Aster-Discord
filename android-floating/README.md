@@ -1,13 +1,13 @@
 # Aster Companion App 1.2.12
 
-The Android app is named **Aster Companion App**. Version 1.2.12 introduces a native six-tab interface: Home, Chat, Activity, Tools, Devices and Settings. Home cards can be reordered, shown or hidden, and individually resized; quick actions, display density and the default opening tab are configurable. The Chat page is an honest provider-not-connected shell until the planned 1.3.x AI integration. The existing local dashboard remains available from Tools.
+The Android app is named **Aster Companion App**. Version 1.2.16 includes a native six-tab interface: Home, Chat, Activity, Tools, Devices and Settings. Home cards can be reordered, shown or hidden, and individually resized; quick actions, display density and the default opening tab are configurable. The Chat page is an honest provider-not-connected shell until the planned 1.3.x AI integration. The existing local dashboard remains available from Tools.
 
 ## Requirements
 
 - Android 8.0 (API 26) or newer. The current build targets Android 15 (API 35); newer Android/HyperOS versions still need device testing.
 - Termux installed from a supported source, with the Aster repository cloned to `~/Aster`, dependencies installed, and `.env` configured locally.
 - For command execution and result callbacks, Termux 0.109+ with its RUN_COMMAND service.
-- For the floating panel, Android's "Display over other apps" permission.
+
 
 ## One-time Termux setup for app launch
 
@@ -32,9 +32,9 @@ This is a powerful Android permission: it lets this app execute commands inside 
 
 1. Open **Aster Companion App**. The native Home screen is the default opening page. Use the six-tab navigation to access Chat, Activity, Tools, Devices and Settings. Opening the app does not start or restart the bot.
 2. Tap **Start** when you want to start Aster, or **Status** to check its actual process state. The app waits for Termux's result callback and shows stdout/stderr, exit code and internal error state.
-3. Tap **Floating** only when you want the draggable overlay. Android displays an ongoing foreground-service notification/indicator while that floating panel is active. This is required by modern Android for this type of long-running overlay service; close the floating panel to remove the indicator.
+3. The floating overlay was removed in 1.2.16. No Display over other apps permission is required.
 4. The dashboard connects to the local service at `http://127.0.0.1:8787`. Aster must be running for Discord data to appear.
-5. Use **Browser** for the full dashboard in your browser. Browser and Floating are optional; the normal installed app is the primary interface.
+5. Use **Open dashboard in browser** for the full dashboard. The normal installed app remains the primary interface.
 
 The dashboard can show server membership, accessible channels, the latest 30 messages from a readable channel, live incoming activity, and send/reply controls. The owner access panel can authorise Discord user IDs and allow or block servers. Access changes are stored locally in `~/Aster/data/access-control.json` and apply immediately.
 
@@ -71,7 +71,7 @@ The signed release workflow is manually dispatched by `Aster App Update` after o
 
 For normal updates, use `Aster App Update` from Termux rather than building a debug APK locally.
 
-The app's RUN_COMMAND integration requires the Android permission `com.termux.permission.RUN_COMMAND` and Termux's `allow-external-apps=true` setting. If either is missing, the app shows an error rather than pretending Aster started. Device-specific Termux and overlay behaviour still needs testing on the phone.
+Device-specific Termux behaviour still needs testing on the phone.
 
 
 ## Permanent signing and updates
