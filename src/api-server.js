@@ -580,9 +580,13 @@ function startApiServer({
         if (req.method === 'POST') {
           const body = await readBody(req);
           const section = String(body.section || '').toLowerCase();
+          const folder = String(body.folder || '').trim();
           const action = String(body.action || '').toLowerCase();
           if (!['hide', 'show'].includes(action)) return send(res, 400, { error: 'action must be hide or show.' });
-          const result = action === 'hide' ? agentVisibilityStore.hide(section) : agentVisibilityStore.show(section);
+          const folderPath = folder || (/^(?:servers?|users?|misc|archive)(?:\\/|$)/i.test(section) ? section : '');
+          const result = folderPath
+            ? (action === 'hide' ? agentVisibilityStore.hideFolder(folderPath) : agentVisibilityStore.showFolder(folderPath))
+            : (action === 'hide' ? agentVisibilityStore.hide(section) : agentVisibilityStore.show(section));
           return send(res, 200, { updated: true, ...result, note: 'Visibility changes affect AI context only; saved content is not deleted.' });
         }
         return send(res, 405, { error: 'Use GET or POST for AI visibility settings.' });
