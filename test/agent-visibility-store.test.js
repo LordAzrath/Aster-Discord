@@ -7,21 +7,18 @@ const os = require('node:os');
 const path = require('node:path');
 const { createAgentVisibilityStore } = require('../src/services/agent-visibility-store');
 
-test('Hide Core and Hide Instructions control separate instruction layers', () => {
+test('protected Core and identity instructions cannot be hidden', () => {
   const store = createAgentVisibilityStore();
   const source = {
-    systemInstructions: 'CORE LAYER\n\nSUPPLEMENTAL LAYER',
     coreInstructions: 'CORE LAYER',
     identityInstructions: 'SUPPLEMENTAL LAYER',
     memoryGroups: [], conversation: [], relevantHistory: []
   };
-  store.hide('core');
-  assert.equal(store.apply(source).systemInstructions, 'SUPPLEMENTAL LAYER');
-  store.show('core');
-  store.hide('instructions');
-  assert.equal(store.apply(source).systemInstructions, 'CORE LAYER');
-  store.show('instructions');
+  assert.throws(() => store.hide('core'), /protected/);
+  assert.throws(() => store.hide('instructions'), /protected/);
+  assert.throws(() => store.hideFolder('Core'), /protected/);
   assert.equal(store.apply(source).systemInstructions, 'CORE LAYER\n\nSUPPLEMENTAL LAYER');
+  assert.deepEqual(store.getStatus().protected, ['instructions', 'core']);
 });
 
 test('Hide and Show settings persist and never delete the hidden content', () => {
@@ -29,8 +26,6 @@ test('Hide and Show settings persist and never delete the hidden content', () =>
   const storagePath = path.join(root, 'agent-visibility.json');
   try {
     const store = createAgentVisibilityStore({ storagePath });
-    store.hide('instructions');
-    store.hide('core');
     store.hide('memory');
     store.hide('history');
     store.hide('conversation');
@@ -41,13 +36,14 @@ test('Hide and Show settings persist and never delete the hidden content', () =>
       relevantHistory: [{ content: 'archived message' }],
       conversation: [{ content: 'active conversation' }]
     });
-    assert.equal(context.systemInstructions, '');
+    assert.equal(context.systemInstructions, 'Protected instructions');
     assert.deepEqual(context.memoryGroups, []);
     assert.deepEqual(context.relevantHistory, []);
     assert.deepEqual(context.conversation, []);
 
     const reopened = createAgentVisibilityStore({ storagePath });
     assert.equal(reopened.getStatus().allHidden, true);
+    assert.deepEqual(reopened.getStatus().protected, ['instructions', 'core']);
     reopened.show('memory');
     reopened.show('all');
     assert.equal(reopened.getStatus().allHidden, false);
@@ -111,5 +107,7 @@ test('Show Memory and Show History restore their complete folder trees after Hid
   store.show('history');
   assert.equal(store.getStatus().hidden.includes('history'), false);
   assert.ok(!store.getStatus().hiddenFolders.some(folder => folder === 'Archive' || folder.startsWith('Archive/')));
-  assert.equal(store.getStatus().hidden.includes('instructions'), true);
+  assert.equal(store.getStatus().hidden.includes('instructions'), false);
+  assert.ok(store.getStatus().visible.includes('instructions'));
+  assert.ok(!store.getStatus().hiddenFolders.includes('Core'));
 });
