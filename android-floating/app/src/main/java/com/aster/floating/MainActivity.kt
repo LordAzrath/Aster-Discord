@@ -1019,6 +1019,7 @@ class MainActivity : Activity() {
                         val tables = database.optJSONArray("tables") ?: JSONArray()
                         if (tables.length() == 0) {
                             labels.add("▣ " + databaseName + " · " + database.optString("error", "No readable tables"))
+                            targets.add("database-error" to databaseName)
                         }
                         for (tableIndex in 0 until tables.length()) {
                             val item = tables.getJSONObject(tableIndex)
@@ -1031,6 +1032,7 @@ class MainActivity : Activity() {
                         .setItems(labels.toTypedArray()) { _, which ->
                             val target = targets.getOrNull(which) ?: return@setItems
                             if (target.first == "folder") readMemoryFolder(target.second)
+                            else if (target.first == "database-error") Toast.makeText(this, "No readable tables were found in " + target.second, Toast.LENGTH_LONG).show()
                             else {
                                 val parts = target.second.split("|", limit = 2)
                                 if (parts.size == 2) readMemoryTable(parts[1], parts[0])
