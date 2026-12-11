@@ -56,3 +56,41 @@ test('Hide and Show settings persist and never delete the hidden content', () =>
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test('folder-level Hide and Show filters only the selected Memory subtree and persists', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-memory-folder-visibility-'));
+  const storagePath = path.join(root, 'visibility.json');
+  try {
+    const store = createAgentVisibilityStore({ storagePath });
+    const context = {
+      coreInstructions: 'CORE FILE CONTENT',
+      identityInstructions: 'SUPPLEMENTAL INSTRUCTIONS',
+      memoryGroups: [
+        { kind: 'server', records: [{ id: 's1', scope: 'server', guildId: '12345678901234567', body: 'server one' }, { id: 's2', scope: 'server', guildId: '22345678901234567', body: 'server two' }] },
+        { kind: 'global-user', records: [{ id: 'u1', scope: 'user', userId: '32345678901234567', body: 'user memory' }] },
+        { kind: 'general', records: [{ id: 'm1', scope: 'misc', body: 'misc memory' }] }
+      ],
+      relevantHistory: [{ content: 'archived event' }],
+      conversation: []
+    };
+    store.hideFolder('Servers/12345678901234567');
+    let filtered = store.apply(context);
+    assert.deepEqual(filtered.memoryGroups.find(group => group.kind === 'server').records.map(item => item.id), ['s2']);
+    assert.equal(filtered.memoryGroups.find(group => group.kind === 'general').records[0].id, 'm1');
+
+    store.hideFolder('Misc');
+    store.hideFolder('Archive');
+    filtered = store.apply(context);
+    assert.ok(!filtered.memoryGroups.some(group => group.kind === 'general'));
+    assert.deepEqual(filtered.relevantHistory, []);
+
+    const reopened = createAgentVisibilityStore({ storagePath });
+    assert.deepEqual(reopened.getStatus().hiddenFolders, ['Archive', 'Misc', 'Servers/12345678901234567']);
+    reopened.showFolder('Misc');
+    assert.ok(reopened.apply(context).memoryGroups.some(group => group.kind === 'general'));
+    assert.equal(fs.existsSync(storagePath), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
