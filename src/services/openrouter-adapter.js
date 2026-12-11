@@ -28,16 +28,47 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
   let requests = 0;
   let failures = 0;
 
-  async function generate({ model, messages } = {}) {
+  async function generate({ model, messages, tools = [] } = {}) {
     const modelId = String(model || '');
     if (!allowed.has(modelId) || !modelId.endsWith(':free')) throw safeError('The requested model is not in Aster’s approved free-model catalogue.', 'PAID_MODEL_BLOCKED');
     if (!Array.isArray(messages) || messages.length < 1 || messages.length > 32) throw safeError('The model request contains an invalid message list.', 'INVALID_REQUEST');
     const cleanMessages = messages.map((item) => {
-      if (!item || !['system', 'user', 'assistant'].includes(item.role) || typeof item.content !== 'string') {
+      if (!item || !['system', 'user', 'assistant', 'tool'].includes(item.role)) {
         throw safeError('The model request contains an unsupported message format.', 'INVALID_REQUEST');
       }
-      return { role: item.role, content: item.content.slice(0, 30000) };
+      const clean = { role: item.role, content: typeof item.content === 'string' ? item.content.slice(0, 30000) : null };
+      if (item.role !== 'assistant' && item.role !== 'tool' && typeof clean.content !== 'string') {
+        throw safeError('The model request contains an unsupported message format.', 'INVALID_REQUEST');
+      }
+      if (item.role === 'tool') {
+        if (typeof item.tool_call_id !== 'string' || !item.tool_call_id || typeof clean.content !== 'string') {
+          throw safeError('The model tool result is malformed.', 'INVALID_REQUEST');
+        }
+        clean.tool_call_id = item.tool_call_id.slice(0, 128);
+        if (typeof item.name === 'string') clean.name = item.name.slice(0, 64);
+      }
+      if (item.role === 'assistant' && Array.isArray(item.tool_calls)) {
+        clean.tool_calls = item.tool_calls.slice(0, 5).map((call) => {
+          const name = String(call?.function?.name || '');
+          const args = String(call?.function?.arguments || '{}');
+          if (!/^[A-Za-z0-9_-]{1,64}$/.test(name) || typeof call?.id !== 'string' || args.length > 12000) {
+            throw safeError('The assistant tool-call message is malformed.', 'INVALID_REQUEST');
+          }
+          return { id: call.id.slice(0, 128), type: 'function', function: { name, arguments: args } };
+        });
+      }
+      return clean;
     });
+    if (!Array.isArray(tools) || tools.length > 20) throw safeError('The model tool catalogue is invalid.', 'INVALID_REQUEST');
+    const cleanTools = tools.map((item) => {
+      const fn = item?.function;
+      if (item?.type !== 'function' || !/^[A-Za-z0-9_-]{1,64}$/.test(String(fn?.name || '')) || !fn?.parameters || typeof fn.parameters !== 'object') {
+        throw safeError('The model tool catalogue contains an invalid definition.', 'INVALID_REQUEST');
+      }
+      return { type: 'function', function: { name: fn.name, description: String(fn.description || '').slice(0, 500), parameters: fn.parameters } };
+    });
+    const totalChars = cleanMessages.reduce((sum, item) => sum + String(item.content || '').length + String(item.tool_calls || '').length, 0);
+    if (totalChars > 50000) throw safeError('The model context exceeds Aster’s external request size limit.', 'CONTEXT_LIMIT');
     const reservation = usageLedger.reserveRequest(modelId);
     requests++;
     try {
@@ -48,7 +79,7 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
           'Content-Type': 'application/json',
           'X-Title': 'Aster'
         },
-        body: JSON.stringify({ model: modelId, messages: cleanMessages, stream: false }),
+        body: JSON.stringify({ model: modelId, messages: cleanMessages, ...(cleanTools.length ? { tools: cleanTools, tool_choice: 'auto' } : {}), provider: { allow_fallbacks: false }, max_tokens: 1024, stream: false }),
         signal: AbortSignal.timeout(Math.max(1000, Math.min(120000, Number(timeoutMs) || 45000)))
       });
       let payload = null;
@@ -69,17 +100,24 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
           Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfterSeconds: Math.min(3600, retryAfter) } : {}
         );
       }
-      const choice = payload?.choices?.[0]?.message?.content;
+      const message = payload?.choices?.[0]?.message;
+      const choice = message?.content;
       const text = typeof choice === 'string' ? choice
         : Array.isArray(choice) ? choice.filter((part) => typeof part?.text === 'string').map((part) => part.text).join('')
           : '';
-      if (!text.trim()) {
+      const toolCalls = Array.isArray(message?.tool_calls) ? message.tool_calls.slice(0, 5).map((call) => ({
+        id: String(call?.id || '').slice(0, 128),
+        name: String(call?.function?.name || '').slice(0, 64),
+        arguments: String(call?.function?.arguments || '{}').slice(0, 12000)
+      })) : [];
+      if (!text.trim() && !toolCalls.length) {
         failures++;
         throw safeError('OpenRouter returned an empty or unsupported response.', 'INVALID_PROVIDER_RESPONSE');
       }
       usageLedger.recordOutcome(reservation.id, 'success');
       return {
         text: text.slice(0, 50000),
+        toolCalls,
         usage: payload?.usage && typeof payload.usage === 'object' ? {
           promptTokens: Number(payload.usage.prompt_tokens) || 0,
           completionTokens: Number(payload.usage.completion_tokens) || 0,
