@@ -89,6 +89,9 @@ class MainActivity : Activity() {
             "connectApi" to { connectApi() },
             "resetApi" to { rotateApiConnection() },
             "pendingActions" to { showPendingActions() },
+            "tasks" to { showAgentTasks() },
+            "accessControl" to { showAccessControl() },
+            "visibility" to { showAgentVisibility() },
             "connectAlerts" to { connectNativeAlerts() },
             "stopAlerts" to { stopCompanionNotificationPolling() },
             "testAlerts" to { runControl("notifications-test") },
@@ -945,6 +948,127 @@ class MainActivity : Activity() {
             }
             runOnUiThread { callback(result.first, result.second) }
         }.start()
+    }
+
+    private fun showAgentTasks() {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { connectApi(); return }
+        Thread {
+            val result = try { apiRequest("GET", "/api/v1/agent/tasks?limit=50&includeSnoozed=true", token) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first != 200) {
+                    AlertDialog.Builder(this).setTitle("Tasks unavailable").setMessage("Could not load Aster tasks. HTTP " + result.first)
+                        .setPositiveButton("Retry") { _, _ -> showAgentTasks() }.setNegativeButton("Close", null).show()
+                    return@runOnUiThread
+                }
+                try {
+                    val tasks = JSONObject(result.second).optJSONArray("tasks") ?: JSONArray()
+                    if (tasks.length() == 0) {
+                        AlertDialog.Builder(this).setTitle("Aster Tasks").setMessage("There are no saved tasks yet.")
+                            .setPositiveButton("Close", null).show()
+                        return@runOnUiThread
+                    }
+                    val items = Array(tasks.length()) { tasks.getJSONObject(it) }
+                    val labels = Array(items.size) { index ->
+                        val item = items[index]
+                        item.optString("title", item.optString("name", "Untitled task")) + " · " + item.optString("status", "unknown")
+                    }
+                    AlertDialog.Builder(this).setTitle("Aster Tasks")
+                        .setItems(labels) { _, which ->
+                            val item = items[which]
+                            val detail = item.toString(2).take(5000)
+                            AlertDialog.Builder(this).setTitle(item.optString("title", "Task"))
+                                .setMessage(detail).setPositiveButton("Close", null).show()
+                        }.setNegativeButton("Close", null).setNeutralButton("Refresh") { _, _ -> showAgentTasks() }.show()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Aster returned an unreadable task list.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun showAccessControl() {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { connectApi(); return }
+        Thread {
+            val result = try { apiRequest("GET", "/api/v1/access-control", token) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first != 200) {
+                    AlertDialog.Builder(this).setTitle("Access control unavailable")
+                        .setMessage("Owner access is required. HTTP " + result.first + "\\n" + result.second.take(300))
+                        .setPositiveButton("Close", null).show()
+                    return@runOnUiThread
+                }
+                try {
+                    val data = JSONObject(result.second)
+                    val users = EditText(this).apply {
+                        hint = "Discord user IDs, comma or newline separated"
+                        setText((data.optJSONArray("authorisedUserIds") ?: JSONArray()).let { array -> (0 until array.length()).joinToString(", ") { array.optString(it) } })
+                        minLines = 2; maxLines = 5; setTextColor(Color.WHITE)
+                    }
+                    val guilds = EditText(this).apply {
+                        hint = "Discord server IDs, comma or newline separated"
+                        setText((data.optJSONArray("allowedGuildIds") ?: JSONArray()).let { array -> (0 until array.length()).joinToString(", ") { array.optString(it) } })
+                        minLines = 2; maxLines = 5; setTextColor(Color.WHITE)
+                    }
+                    val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 4) }
+                    form.addView(android.widget.TextView(this).apply { text = "Allowed Users"; setTextColor(Color.WHITE) })
+                    form.addView(users)
+                    form.addView(android.widget.TextView(this).apply { text = "Allowed Servers"; setTextColor(Color.WHITE); setPadding(0, 12, 0, 0) })
+                    form.addView(guilds)
+                    AlertDialog.Builder(this).setTitle("Aster Access Control").setView(form)
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Save") { _, _ ->
+                            fun parse(input: String) = input.split(',', '\\n', '\\r', ' ', '\\t').map { it.trim() }.filter { it.isNotEmpty() }
+                            val body = JSONObject().put("authorisedUserIds", JSONArray(parse(users.text.toString())))
+                                .put("allowedGuildIds", JSONArray(parse(guilds.text.toString())))
+                            Thread {
+                                val saved = try { apiRequest("PUT", "/api/v1/access-control", token, body) }
+                                    catch (error: Exception) { 0 to error.javaClass.simpleName }
+                                runOnUiThread {
+                                    if (saved.first in 200..299) {
+                                        Toast.makeText(this, "Allowed Users and Servers updated.", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        AlertDialog.Builder(this).setTitle("Access settings not saved")
+                                            .setMessage("Aster rejected the change. HTTP " + saved.first + "\\n" + saved.second.take(500))
+                                            .setPositiveButton("Close", null).show()
+                                    }
+                                }
+                            }.start()
+                        }.show()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Aster returned unreadable access settings.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun showAgentVisibility() {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { connectApi(); return }
+        val choices = arrayOf(
+            "Hide Instructions", "Show Instructions", "Hide Core", "Show Core",
+            "Hide Memory", "Show Memory", "Hide History", "Show History",
+            "Hide Conversation", "Show Conversation", "Hide All", "Show All"
+        )
+        AlertDialog.Builder(this).setTitle("AI Context Visibility")
+            .setItems(choices) { _, which ->
+                val parts = choices[which].split(" ", limit = 2)
+                val body = JSONObject().put("action", parts[0].lowercase()).put("section", parts[1].lowercase())
+                Thread {
+                    val result = try { apiRequest("POST", "/api/v1/agent/visibility", token, body) }
+                        catch (error: Exception) { 0 to error.javaClass.simpleName }
+                    runOnUiThread {
+                        if (result.first in 200..299) {
+                            Toast.makeText(this, choices[which] + " applied. Saved content was not deleted.", Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(this, "Could not change AI visibility (HTTP " + result.first + ").", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }.start()
+            }.setNegativeButton("Close", null).show()
     }
 
     private fun showPendingActions() {
