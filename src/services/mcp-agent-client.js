@@ -100,11 +100,13 @@ function createMcpAgentClient({
       });
       if (!initialised || !initialised.serverInfo) throw new Error('Aster MCP server returned an invalid initialise response.');
       child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+      initialized = true;
     })();
     try { await startPromise; }
     catch (error) {
       try { child?.kill(); } catch {}
       child = null;
+      initialized = false;
       throw error;
     } finally {
       startPromise = null;
