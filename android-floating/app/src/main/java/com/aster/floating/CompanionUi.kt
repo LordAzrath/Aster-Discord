@@ -567,12 +567,70 @@ class CompanionUi(
             setPadding(dp(16), dp(2), dp(16), dp(8))
         }
         val sessionId = currentChatSessionId()
-        val chatHeader = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(8)) }
-        val titleBlock = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        val draftKey = "chat_draft_" + sessionId
+        var modelReady = false
+        var sending = false
+        var composerInput: EditText? = null
+        var sendButton: Button? = null
+
+        val chatHeader = LinearLayout(activity).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        val titleBlock = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
         titleBlock.addView(label("Aster", 17f, text, true))
-        titleBlock.addView(label(if (chatConnected()) "Private local conversation · saved on this device" else "Connect Aster API from Settings", 10f, muted, false))
+        val statusRow = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
+        val statusDot = label("●", 10f, warning, true)
+        val statusText = label(if (chatConnected()) "Checking AI availability…" else "Companion API not connected", 10f, muted, false)
+        statusRow.addView(statusDot)
+        statusRow.addView(statusText.apply { setPadding(dp(5), 0, 0, 0) })
+        titleBlock.addView(statusRow)
         chatHeader.addView(titleBlock)
-        chatHeader.addView(smallAction("☷", "Conversation history") {
+
+        fun setChatAvailability(ready: Boolean, reason: String = "") {
+            modelReady = ready
+            statusDot.text = if (ready) "●" else "!"
+            statusDot.setTextColor(if (ready) success else error)
+            statusText.text = if (ready) "Ready · free models" else reason.ifBlank { "AI unavailable" }
+            statusText.setTextColor(if (ready) success else error)
+            composerInput?.isEnabled = chatConnected() && !sending
+            sendButton?.isEnabled = ready && !sending
+        }
+        fun refreshChatStatus() {
+            if (!chatConnected()) {
+                setChatAvailability(false, "Companion API not connected")
+                return
+            }
+            statusText.text = "Checking AI availability…"
+            statusText.setTextColor(muted)
+            statusDot.text = "◌"
+            statusDot.setTextColor(warning)
+            checkChatStatus { response, failure ->
+                activity.runOnUiThread {
+                    if (response == null) {
+                        setChatAvailability(false, failure ?: "AI status unavailable")
+                    } else {
+                        try {
+                            val root = JSONObject(response)
+                            val runtime = root.optJSONObject("runtime")
+                            val ready = root.optBoolean("chatReady", runtime?.optBoolean("chatReady", false) ?: false)
+                            val reason = root.optString(
+                                "chatUnavailableReason",
+                                runtime?.optString("chatUnavailableReason", "No suitable free model is ready.") ?: "No suitable free model is ready."
+                            )
+                            setChatAvailability(ready, reason)
+                        } catch (_: Exception) {
+                            setChatAvailability(false, "AI status could not be read")
+                        }
+                    }
+                }
+            }
+        }
+        chatHeader.addView(smallAction("↻", "Check AI availability") { refreshChatStatus() })
+        chatHeader.addView(smallAction("☷", "Your conversations") {
             if (!chatConnected()) {
                 Toast.makeText(activity, "Connect the Companion API first.", Toast.LENGTH_LONG).show()
                 return@smallAction
@@ -585,29 +643,86 @@ class CompanionUi(
                     }
                     try {
                         val conversations = JSONObject(response).optJSONArray("conversations") ?: JSONArray()
-                        if (conversations.length() == 0) {
-                            AlertDialog.Builder(activity).setTitle("Conversation history")
-                                .setMessage("No saved conversations yet. Your chats will appear here automatically.")
-                                .setPositiveButton("Close", null).show()
-                            return@runOnUiThread
+                        val items = ArrayList<JSONObject>()
+                        for (index in 0 until conversations.length()) items.add(conversations.getJSONObject(index))
+
+                        val panel = LinearLayout(activity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(16), dp(8), dp(16), dp(8))
                         }
-                        val items = Array(conversations.length()) { index -> conversations.getJSONObject(index) }
-                        val labels = Array(items.size) { index ->
-                            val item = items[index]
-                            val title = item.optString("title", "Conversation").replace("\n", " ").take(56)
-                            val count = item.optInt("messageCount", 0)
-                            title + "  ·  " + count + " messages"
+                        val newChat = actionButton("＋  New chat", true) {
+                            prefs.edit().putString("chat_session_id", "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")).apply()
+                            dialogHolder?.dismiss()
+                            refreshVisiblePage()
                         }
-                        AlertDialog.Builder(activity).setTitle("Conversation history")
-                            .setItems(labels) { _, which ->
-                                prefs.edit().putString("chat_session_id", items[which].optString("sessionId")).apply()
-                                refreshVisiblePage()
+                        panel.addView(newChat, matchWrap(dp(48)).apply { bottomMargin = dp(10) })
+                        val search = EditText(activity).apply {
+                            hint = "Search conversations"
+                            setSingleLine(true)
+                            textSize = 14f
+                            setTextColor(this@CompanionUi.text)
+                            setHintTextColor(muted)
+                            background = rounded(surface, outline, 12)
+                            setPadding(dp(12), dp(8), dp(12), dp(8))
+                        }
+                        panel.addView(search, matchWrap(dp(46)).apply { bottomMargin = dp(8) })
+                        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+                        val scroll = ScrollView(activity).apply {
+                            isFillViewport = true
+                            addView(list, ViewGroup.LayoutParams(-1, -2))
+                        }
+                        panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(390)))
+                        var dialogHolder: AlertDialog? = null
+                        fun renderConversations(query: String = "") {
+                            list.removeAllViews()
+                            val needle = query.trim().lowercase()
+                            val matches = items.filter { item ->
+                                val title = item.optString("title", "New conversation")
+                                needle.isEmpty() || title.lowercase().contains(needle)
                             }
+                            if (matches.isEmpty()) {
+                                list.addView(label(if (items.isEmpty()) "No saved conversations yet. Start a new chat above." else "No conversations match that search.", 12f, muted, false).apply {
+                                    setPadding(dp(8), dp(16), dp(8), dp(16))
+                                })
+                            }
+                            for (item in matches) {
+                                val id = item.optString("sessionId")
+                                val selected = id == sessionId
+                                val row = LinearLayout(activity).apply {
+                                    orientation = LinearLayout.VERTICAL
+                                    setPadding(dp(13), dp(11), dp(13), dp(11))
+                                    background = rounded(if (selected) surfaceAlt else surface, outline, 12)
+                                    isClickable = true
+                                    isFocusable = true
+                                }
+                                row.addView(label(item.optString("title", "New conversation").replace("\n", " ").take(90), 13f, text, true))
+                                val date = item.optString("updatedAt").replace("T", " ").take(16)
+                                val current = if (selected) " · Current" else ""
+                                row.addView(label(item.optInt("messageCount", 0).toString() + " messages · " + date + current, 10f, muted, false).apply {
+                                    setPadding(0, dp(4), 0, 0)
+                                })
+                                row.setOnClickListener {
+                                    prefs.edit().putString("chat_session_id", id).apply()
+                                    dialogHolder?.dismiss()
+                                    refreshVisiblePage()
+                                }
+                                list.addView(row, matchWrap().apply { bottomMargin = dp(6) })
+                            }
+                        }
+                        renderConversations()
+                        search.addTextChangedListener(object : TextWatcher {
+                            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                                renderConversations(s?.toString().orEmpty())
+                            }
+                            override fun afterTextChanged(s: Editable?) {}
+                        })
+                        dialogHolder = AlertDialog.Builder(activity)
+                            .setTitle("Your conversations")
+                            .setView(panel)
                             .setNegativeButton("Close", null)
-                            .setNeutralButton("New chat") { _, _ ->
-                                prefs.edit().putString("chat_session_id", "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")).apply()
-                                refreshVisiblePage()
-                            }.show()
+                            .create()
+                        dialogHolder?.show()
                     } catch (_: Exception) {
                         Toast.makeText(activity, "Aster returned an unreadable conversation list.", Toast.LENGTH_LONG).show()
                     }
@@ -618,7 +733,7 @@ class CompanionUi(
             prefs.edit().putString("chat_session_id", "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")).apply()
             refreshVisiblePage()
         })
-        page.addView(chatHeader, LinearLayout.LayoutParams(-1, dp(54)))
+        page.addView(chatHeader, LinearLayout.LayoutParams(-1, dp(58)))
 
         val conversationScroll = ScrollView(activity).apply {
             isFillViewport = true
@@ -642,15 +757,13 @@ class CompanionUi(
                 gravity = if (mine) Gravity.END else Gravity.START
                 setPadding(dp(2), dp(4), dp(2), dp(4))
             }
-            row.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply { width = (activity.resources.displayMetrics.widthPixels * 0.78f).toInt() })
+            row.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply {
+                width = (activity.resources.displayMetrics.widthPixels * 0.78f).toInt()
+            })
             transcript.addView(row)
         }
-        if (!chatConnected()) {
-            addMessage("ASTER", "The Companion has not been linked to Aster yet. Connect the local Companion API below, then make sure Aster is running in Termux. Your OpenRouter key stays in Termux; it is never stored in this app.", false)
-            page.addView(actionButton("Connect Companion API", true) {
-                actions["connectApi"]?.invoke()
-            }, matchWrap(dp(48)).apply { bottomMargin = dp(8) })
-        } else {
+
+        if (chatConnected()) {
             loadChatSession(sessionId) { response, failure ->
                 activity.runOnUiThread {
                     if (response != null) {
@@ -662,16 +775,29 @@ class CompanionUi(
                                 val mine = item.optString("role") == "user"
                                 addMessage(if (mine) "YOU" else "ASTER", item.optString("content"), mine)
                             }
-                            if (messages.length() == 0) addMessage("ASTER", "I'm connected and ready. This conversation will be saved locally so you can return to it later.", false)
-                            conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
+                            val savedDraft = prefs.getString(draftKey, "").orEmpty()
+                            if (messages.length() >= 2 && savedDraft.isNotBlank()) {
+                                val last = messages.getJSONObject(messages.length() - 1)
+                                val previous = messages.getJSONObject(messages.length() - 2)
+                                if (last.optString("role") == "assistant" && previous.optString("role") == "user" && previous.optString("content") == savedDraft) {
+                                    prefs.edit().remove(draftKey).apply()
+                                }
+                            }
+                            if (messages.length() > 0) conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
                         } catch (_: Exception) {
-                            addMessage("ASTER", "I couldn't read this saved conversation. Your other conversations remain untouched.", false)
+                            setChatAvailability(false, "Saved conversation could not be read")
                         }
                     } else {
-                        addMessage("ASTER", failure ?: "Conversation history could not be loaded.", false)
+                        setChatAvailability(false, failure ?: "Conversation history unavailable")
                     }
                 }
             }
+            refreshChatStatus()
+        } else {
+            page.addView(actionButton("Connect Companion API", true) {
+                actions["connectApi"]?.invoke()
+            }, matchWrap(dp(48)).apply { bottomMargin = dp(8) })
+            setChatAvailability(false, "Companion API not connected")
         }
         conversationScroll.addView(transcript, FrameLayout.LayoutParams(-1, -2))
         page.addView(conversationScroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -682,47 +808,75 @@ class CompanionUi(
             background = rounded(surface, outline, 18)
         }
         val input = EditText(activity).apply {
-            hint = if (chatConnected()) "Message Aster…" else "Connect the Companion API first"
+            hint = "Message Aster…"
             setHintTextColor(muted)
             setTextColor(this@CompanionUi.text)
             textSize = 14f
-            isEnabled = chatConnected()
+            isEnabled = false
             background = null
             minLines = 2
             maxLines = 5
             setPadding(dp(4), dp(4), dp(4), dp(4))
+            setText(prefs.getString(draftKey, "").orEmpty())
+            setSelection(text?.length ?: 0)
         }
+        composerInput = input
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val draft = s?.toString().orEmpty()
+                if (draft.isBlank()) prefs.edit().remove(draftKey).apply()
+                else prefs.edit().putString(draftKey, draft).apply()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
         composer.addView(input, matchWrap())
+
         val composerRow = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
-        composerRow.addView(label("Private local connection · free-only provider policy", 9f, muted, false), LinearLayout.LayoutParams(0, -2, 1f))
-        var sendButton: Button? = null
+        composerRow.addView(label("Drafts save automatically · free-only model routing", 9f, muted, false), LinearLayout.LayoutParams(0, -2, 1f))
         val send = actionButton("↑", true) {
             val message = input.text?.toString()?.trim().orEmpty()
-            if (message.isEmpty()) return@actionButton
-            if (!chatConnected()) {
-                Toast.makeText(activity, "Connect the Companion API in Settings first.", Toast.LENGTH_LONG).show()
+            if (message.isEmpty() || sending) return@actionButton
+            if (!modelReady) {
+                refreshChatStatus()
                 return@actionButton
             }
-            input.setText("")
+            sending = true
             input.isEnabled = false
             sendButton?.isEnabled = false
-            addMessage("YOU", message, true)
-            addMessage("ASTER", "Thinking…", false)
+            val thinking = label("Aster is thinking…", 11f, muted, false).apply {
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+            }
+            transcript.addView(thinking)
+            conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
             sendChat(message, sessionId) { reply, failure ->
-                val last = transcript.getChildAt(transcript.childCount - 1) as? ViewGroup
-                if (last != null) transcript.removeView(last)
-                if (reply != null) addMessage("ASTER", reply, false)
-                else addMessage("ASTER", failure ?: "Aster could not complete that request.", false)
-                input.isEnabled = true
-                sendButton?.isEnabled = true
-                conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
+                transcript.removeView(thinking)
+                sending = false
+                if (reply != null) {
+                    addMessage("YOU", message, true)
+                    addMessage("ASTER", reply, false)
+                    if (input.text?.toString()?.trim() == message) {
+                        input.setText("")
+                        prefs.edit().remove(draftKey).apply()
+                    }
+                    setChatAvailability(true)
+                    conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
+                } else {
+                    setChatAvailability(false, (failure ?: "Free model unavailable") + " · draft kept")
+                    input.isEnabled = chatConnected()
+                    sendButton?.isEnabled = false
+                }
             }
         }
         sendButton = send
-        send.isEnabled = chatConnected()
+        send.isEnabled = false
         composerRow.addView(send, LinearLayout.LayoutParams(dp(48), dp(48)))
         composer.addView(composerRow)
-        page.addView(composer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(4) })
+        page.addView(composer, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(8)
+            bottomMargin = dp(4)
+        })
+        if (chatConnected()) refreshChatStatus()
         return page
     }
 
