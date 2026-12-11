@@ -163,9 +163,8 @@ function createMcpAgentClient({
       current.once('close', finish);
       timer = setTimeout(() => {
         try { if (current.exitCode === null) current.kill('SIGKILL'); } catch {}
-        if (current.exitCode !== null) finish();
+        timer = setTimeout(finish, 1000);
       }, 2000);
-      timer.unref?.();
       try { current.stdin?.end(); } catch {
         try { current.kill('SIGKILL'); } catch {}
       }
