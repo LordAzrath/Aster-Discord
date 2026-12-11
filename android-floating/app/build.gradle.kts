@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.3.3.7: MCP diagnostics, event-driven agent, memory recall and continuous health checks
+// 1.3.3.7: MCP diagnostics, event-driven agent, memory recall and continuous health checks [build-apk]
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
