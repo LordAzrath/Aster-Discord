@@ -3,6 +3,18 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+function normaliseModelInfo(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const output = {};
+  for (const key of ['provider', 'model', 'modelLabel', 'requestedModel', 'agentRole', 'source']) {
+    if (typeof value[key] === 'string' && value[key].trim()) output[key] = value[key].trim().slice(0, 160);
+  }
+  for (const key of ['providerVerified', 'modelVerified', 'fallbackUsed']) {
+    if (typeof value[key] === 'boolean') output[key] = value[key];
+  }
+  return Object.keys(output).length ? output : null;
+}
+
 function createAgentConversationStore({
   maxMessages = 1000, maxSessions = 100, ttlMs = 0,
   storagePath = null, now = () => Date.now()
@@ -52,7 +64,8 @@ function createAgentConversationStore({
               messageId: item.messageId ? String(item.messageId).slice(0, 80) : null,
               deliveryStatus: item.deliveryStatus === 'pending' ? 'interrupted' : ['sent', 'failed', 'interrupted'].includes(item.deliveryStatus) ? item.deliveryStatus : 'sent',
               createdAt: item.createdAt ? new Date(item.createdAt).toISOString() : new Date(now()).toISOString(),
-              source: String(item.source || 'companion').slice(0, 40)
+              source: String(item.source || 'companion').slice(0, 40),
+              modelInfo: normaliseModelInfo(item.modelInfo)
             }));
           if (!messages.length) continue;
           const updatedAt = Number(raw.updatedAt) || now();
@@ -105,7 +118,8 @@ function createAgentConversationStore({
       role, content, messageId,
       deliveryStatus: ['pending', 'sent', 'failed', 'interrupted'].includes(input.deliveryStatus) ? input.deliveryStatus : 'sent',
       createdAt: input.createdAt ? new Date(input.createdAt).toISOString() : new Date(now()).toISOString(),
-      source: String(input.source || 'companion').slice(0, 40)
+      source: String(input.source || 'companion').slice(0, 40),
+      modelInfo: normaliseModelInfo(input.modelInfo)
     });
     if (session.messages.length > messagesPerSession) session.messages.splice(0, session.messages.length - messagesPerSession);
     session.updatedAt = now();
