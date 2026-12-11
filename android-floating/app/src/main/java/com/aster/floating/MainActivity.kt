@@ -92,6 +92,18 @@ class MainActivity : Activity() {
             "tasks" to { showAgentTasks() },
             "accessControl" to { showAccessControl() },
             "visibility" to { showAgentVisibility() },
+            "hideAll" to { setAgentVisibility("hide", "all") },
+            "showAll" to { setAgentVisibility("show", "all") },
+            "hideCore" to { setAgentVisibility("hide", "core") },
+            "showCore" to { setAgentVisibility("show", "core") },
+            "hideInstructions" to { setAgentVisibility("hide", "instructions") },
+            "showInstructions" to { setAgentVisibility("show", "instructions") },
+            "hideMemory" to { setAgentVisibility("hide", "memory") },
+            "showMemory" to { setAgentVisibility("show", "memory") },
+            "hideHistory" to { setAgentVisibility("hide", "history") },
+            "showHistory" to { setAgentVisibility("show", "history") },
+            "hideConversation" to { setAgentVisibility("hide", "conversation") },
+            "showConversation" to { setAgentVisibility("show", "conversation") },
             "connectAlerts" to { connectNativeAlerts() },
             "stopAlerts" to { stopCompanionNotificationPolling() },
             "testAlerts" to { runControl("notifications-test") },
@@ -1054,6 +1066,23 @@ class MainActivity : Activity() {
                         }.show()
                 } catch (_: Exception) {
                     Toast.makeText(this, "Aster returned unreadable access settings.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun setAgentVisibility(action: String, section: String) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { connectApi(); return }
+        val body = JSONObject().put("action", action).put("section", section)
+        Thread {
+            val result = try { apiRequest("POST", "/api/v1/agent/visibility", token, body) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first in 200..299) {
+                    Toast.makeText(this, action.replaceFirstChar { it.uppercase() } + " " + section.replaceFirstChar { it.uppercase() } + " applied. Saved data was not deleted.", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(this, "Could not change AI visibility (HTTP " + result.first + ").", Toast.LENGTH_LONG).show()
                 }
             }
         }.start()
