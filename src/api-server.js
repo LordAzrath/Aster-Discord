@@ -490,7 +490,7 @@ function startApiServer({
         if (!agentConversationStore) return send(res, 503, { error: 'The local conversation archive is unavailable.' });
         if (!/^companion(?:Windows)?$/i.test(clientName)) return send(res, 403, { error: 'Conversation history is available only to an authenticated Aster Companion.' });
         const ownerId = String(config.ownerUserIds?.[0] || '');
-        if (!/^\\d{17,20}$/.test(ownerId) || !config.authorisedUserIds?.includes(ownerId)) {
+        if (!/^\d{17,20}$/.test(ownerId) || !config.authorisedUserIds?.includes(ownerId)) {
           return send(res, 403, { error: 'A configured, authorised Aster owner is required for Companion conversation history.' });
         }
         if (url.pathname === conversationListPath) {
