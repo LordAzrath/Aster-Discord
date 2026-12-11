@@ -766,6 +766,39 @@ test('MCP can read protected Core instructions and the full owner Memory Workspa
   });
   assert.equal(directWrite.status, 403);
 
+  const created = await fetch(h.base + '/api/v1/memory/manage', {
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'create', payload: { scope: 'user', title: 'Direct memory test', body: 'Created without a review proposal.' } })
+  });
+  assert.equal(created.status, 201);
+  const createdRecord = (await created.json()).record;
+  assert.equal(createdRecord.body, 'Created without a review proposal.');
+  assert.equal(h.memoryStore.getRecord(createdRecord.id).body, 'Created without a review proposal.');
+
+  const edited = await fetch(h.base + '/api/v1/memory/manage', {
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'update', recordId: createdRecord.id, payload: { body: 'Edited directly.' } })
+  });
+  assert.equal(edited.status, 200);
+  assert.equal((await edited.json()).record.body, 'Edited directly.');
+
+  const deleted = await fetch(h.base + '/api/v1/memory/manage', {
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'delete', recordId: createdRecord.id })
+  });
+  assert.equal(deleted.status, 200);
+  const deletedBody = await deleted.json();
+  assert.equal(deletedBody.deleted, true);
+  assert.equal(deletedBody.recoverable, true);
+
+  const restored = await fetch(h.base + '/api/v1/memory/manage', {
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'restore', recordId: createdRecord.id })
+  });
+  assert.equal(restored.status, 200);
+  assert.equal((await restored.json()).restored, true);
+  assert.equal(h.memoryStore.getRecord(createdRecord.id).body, 'Edited directly.');
+
   const restAccess = await fetch(h.base + '/api/v1/memory/records?scope=misc', { headers: h.rest });
   assert.equal(restAccess.status, 403);
 });
