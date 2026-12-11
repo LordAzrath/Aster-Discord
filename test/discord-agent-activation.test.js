@@ -51,3 +51,12 @@ test('passive activity can use live Discord actions and append follow-ups to the
   assert.match(runtime, /const passiveActivity = input.taskType === 'passive-activity'/);
   assert.match(runtime, /AUTONOMOUS PASSIVE ACTIVITY/);
 });
+
+
+test('long Companion tasks have aligned provider and MCP request timeouts', () => {
+  assert.match(read('src/services/openrouter-adapter.js'), /timeoutMs = 120000/);
+  assert.match(read('src/services/mcp-agent-client.js'), /requestTimeoutMs = 120000/);
+  assert.match(read('src/services/mcp-api-client.js'), /DEFAULT_TIMEOUT_MS = 120000/);
+  assert.match(read('src/services/openrouter-adapter.js'), /item\.content\.slice\(0, 48000\)/);
+  assert.match(read('src/services/openrouter-adapter.js'), /totalChars > 100000/);
+});
