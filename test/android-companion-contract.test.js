@@ -99,9 +99,9 @@ test('Android Companion has no floating overlay feature or permission', () => {
 test('Android Companion Chat uses the authenticated local agent API instead of a placeholder', () => {
   const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
   const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
-  assert.match(ui, /sendChat\(message, sessionId, messageId/);
+  assert.match(ui, /sendChat\(message, sessionId, messageId/);\n  assert.match(ui, /Model · /);\n  assert.match(ui, /modelInfo = modelInfo/);
   assert.doesNotMatch(ui, /planned 1\.3\.x release|Provider connection required|isFocusable = false/);
-  assert.match(activity, /api\/v1\/agent\/chat/);
+  assert.match(activity, /api\/v1\/agent\/chat/);\n  assert.match(activity, /modelInfo/);\n  assert.match(activity, /provider-confirmed/);
   assert.match(activity, /api\/v1\/agent\/conversations/);
   assert.match(activity, /listAgentConversations/);
   assert.match(ui, /chat_session_id/);
