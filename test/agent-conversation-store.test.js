@@ -57,13 +57,13 @@ test('Companion conversations persist across store recreation and can be browsed
     const scope = { userId: USER, channelId: 'companion-stable-session' };
     const first = createAgentConversationStore({ storagePath, maxSessions: 10, maxMessages: 10 });
     first.append({ ...scope, role: 'user', content: 'Keep this conversation.' });
-    first.append({ ...scope, role: 'assistant', content: 'I will keep it locally.' });
+    first.append({ ...scope, role: 'assistant', content: 'I will keep it locally.', modelInfo: { provider: 'Actual Provider', providerVerified: true, model: 'actual/model:free', modelLabel: 'Actual Model', modelVerified: true, requestedModel: 'requested/model:free', agentRole: 'flash', fallbackUsed: false, source: 'provider-response', apiKey: 'must-not-persist' } });
     first.append({ userId: USER, channelId: 'second-session', role: 'user', content: 'Another conversation.' });
 
     const reopened = createAgentConversationStore({ storagePath, maxSessions: 10, maxMessages: 10 });
     assert.deepEqual(reopened.get(scope).map(item => item.content), ['Keep this conversation.', 'I will keep it locally.']);
     assert.equal(reopened.listSessions({ userId: USER, guildId: null }).length, 2);
-    assert.equal(reopened.getSession(scope).title, 'Keep this conversation.');
+    assert.equal(reopened.getSession(scope).title, 'Keep this conversation.');\n    assert.equal(reopened.get(scope)[1].modelInfo.model, 'actual/model:free');\n    assert.equal(reopened.get(scope)[1].modelInfo.provider, 'Actual Provider');\n    assert.equal(reopened.get(scope)[1].modelInfo.apiKey, undefined);
     assert.match(reopened.getStatus().persistence, /retained across Aster restarts/);
     assert.throws(() => reopened.listSessions({ userId: 'not-an-id' }), /valid user ID/);
   } finally {
