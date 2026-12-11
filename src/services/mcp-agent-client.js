@@ -166,7 +166,7 @@ function createMcpAgentClient({
     try { const parsed = JSON.parse(text); lastCall = { ...lastCall, status: 'completed', finishedAt: new Date().toISOString() }; return parsed; } catch { lastCall = { ...lastCall, status: 'completed', finishedAt: new Date().toISOString() }; return { text: text.slice(0, 12000) }; }
   }
 
-  function getStatus() { return { connected: Boolean(child && child.exitCode === null && initialized), processRunning: Boolean(child && child.exitCode === null), initialized, serverInfo, toolCount, lastToolsAt, lastError, lastCall, pendingRequests: pending.size, requestTimeoutMs }; }
+  function getStatus() { return { connected: Boolean(child && child.exitCode === null && initialized), processRunning: Boolean(child && child.exitCode === null), initialized, serverInfo, toolCount, catalogueFingerprint: toolsCache ? toolsCache.map(tool => tool.name + ':' + String(tool.description || '')).join('|').slice(0, 4000) : null, lastToolsAt, lastError, lastCall, pendingRequests: pending.size, requestTimeoutMs }; }
 
   function close() {
     rejectPending(new Error('Aster MCP client is closing.'));
