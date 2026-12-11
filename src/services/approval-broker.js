@@ -106,6 +106,14 @@ function validateAction(type, input) {
     requireId('channelId'); requireId('messageId');
     if (typeof data.emoji !== 'string' || !data.emoji.trim() || data.emoji.length > 100) throw new Error('emoji must contain 1–100 characters.');
     data.emoji = data.emoji.trim();
+  } else if (type === 'access_control_change') {
+    const users = data.authorisedUserIds ?? data.allowedUserIds;
+    const guilds = data.allowedGuildIds;
+    const validList = value => Array.isArray(value) && value.length <= 100 && value.every(id => typeof id === 'string' && /^\\d{17,20}$/.test(id)) && new Set(value).size === value.length;
+    if (!validList(users) || !validList(guilds)) throw new Error('Allowed Users and Allowed Servers must be arrays of up to 100 unique valid Discord IDs.');
+    data.authorisedUserIds = [...users];
+    data.allowedGuildIds = [...guilds];
+    delete data.allowedUserIds;
   } else if (type === 'structure_change') {
     requireId('guildId');
     const operations = ['create_channel', 'delete_channel', 'create_role', 'delete_role', 'edit_role', 'set_channel_permission', 'edit_server'];
@@ -162,10 +170,11 @@ function describe(type, data) {
     add_reaction: 'Add reaction'
   };
   return {
-    title: labels[type] || (type === 'timeout_member' ? 'Extended member timeout' : type === 'ban_member' ? 'Ban member' : type === 'structure_change' ? 'Structural server change' : 'Discord action'),
+    title: labels[type] || (type === 'timeout_member' ? 'Extended member timeout' : type === 'ban_member' ? 'Ban member' : type === 'structure_change' ? 'Structural server change' : type === 'access_control_change' ? 'Change Aster access control' : 'Discord action'),
     targetId: data.channelId || data.roleId || data.memberId || data.guildId,
     targetName: data.targetName || (data.guildId ? (data.guildId + (data.memberId ? ' / member ' + data.memberId : '')) : data.channelId || data.memberId),
-    preview: type === 'structure_change' ? 'Operation: ' + data.operation + '\n' + JSON.stringify(data).slice(0, 1600)
+    preview: type === 'access_control_change' ? 'Requested Allowed Users and Allowed Servers:\n' + JSON.stringify({ authorisedUserIds: data.authorisedUserIds, allowedGuildIds: data.allowedGuildIds }, null, 2).slice(0, 1600)
+      : type === 'structure_change' ? 'Operation: ' + data.operation + '\n' + JSON.stringify(data).slice(0, 1600)
       : type === 'delete_own_message' ? 'Delete message ' + data.messageId
       : type === 'add_reaction' ? 'Add reaction ' + data.emoji
         : type === 'timeout_member' ? 'Timeout member for ' + data.durationSeconds + ' seconds. ' + data.reason
@@ -173,7 +182,7 @@ function describe(type, data) {
   };
 }
 
-function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = () => Date.now(), storagePath = null } = {}) {
+function createApprovalBroker({ discordService, accessControlStore = null, ttlMs = DEFAULT_TTL_MS, now = () => Date.now(), storagePath = null } = {}) {
   if (!discordService) throw new TypeError('discordService is required.');
   const pending = new Map();
   const idempotency = new Map();
@@ -363,6 +372,10 @@ function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = ()
       else if (action.type === 'add_reaction') result = await discordService.addReaction({ channelId: action.data.channelId, messageId: action.data.messageId, emoji: action.data.emoji });
       else if (action.type === 'timeout_member') result = await discordService.timeoutMember(action.data);
       else if (action.type === 'structure_change') result = await discordService.executeStructuralAction(action.data);
+      else if (action.type === 'access_control_change') {
+        if (!accessControlStore || typeof accessControlStore.update !== 'function') throw new Error('Access-control changes are unavailable.');
+        result = accessControlStore.update(action.data);
+      }
       else if (action.type === 'ban_member') result = await discordService.banMember(action.data);
       action.status = 'completed';
       record({ id: action.id, client: action.client, actor, type: action.type, status: 'completed', targetId: action.targetId });
