@@ -440,7 +440,7 @@ client.on(Events.MessageCreate, async (message) => {
 
   // Assemble a bounded, strictly scoped working conversation on every addressed
   // message. The runtime remains disabled until a provider is explicitly approved.
-  if (message.content && /^\\d{17,20}$/.test(String(message.author.id))) {
+  if (message.content && /^\d{17,20}$/.test(String(message.author.id))) {
     try {
       const scope = { guildId: message.guild?.id || null, channelId: message.channel.id, userId: message.author.id };
       const prompt = String(message.content || '').replace(/^aster(?:[,!:])?\s*/i, '').trim();
