@@ -689,3 +689,24 @@ test('MCP can request Allowed Users and Servers changes but only the owner can a
   const stillOwner = await fetch(h.base + '/api/v1/access-control', { headers: h.companion });
   assert.equal(stillOwner.status, 200);
 });
+
+
+test('Memory Reader is owner-only and can browse folders and SQLite tables', async (t) => {
+  const h = await setup(t);
+  const catalogue = await fetch(h.base + '/api/v1/memory/reader/catalogue', { headers: h.companion });
+  assert.equal(catalogue.status, 200);
+  const payload = await catalogue.json();
+  assert.ok(payload.catalogue.folders.some(folder => folder.path === 'Core'));
+  assert.ok(payload.tables.some(table => table.name === 'memory_records'));
+
+  const folder = await fetch(h.base + '/api/v1/memory/reader/folder?path=Servers%2F' + GUILD_ID, { headers: h.companion });
+  assert.equal(folder.status, 200);
+  assert.ok((await folder.json()).entries.some(item => item.id === 'server-welcome'));
+
+  const table = await fetch(h.base + '/api/v1/memory/reader/table/messages?limit=10', { headers: h.companion });
+  assert.equal(table.status, 200);
+  assert.ok((await table.json()).rows.some(item => item.message_id === MESSAGE_ID));
+
+  const denied = await fetch(h.base + '/api/v1/memory/reader/catalogue', { headers: h.mcp });
+  assert.equal(denied.status, 403);
+});
