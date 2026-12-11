@@ -1102,7 +1102,14 @@ class MainActivity : Activity() {
                     val rows = data.optJSONArray("rows") ?: JSONArray()
                     val labels = Array(rows.length()) { index ->
                         val row = rows.getJSONObject(index)
-                        val title = row.optString("title", row.optString("name", row.optString("id", row.optString("message_id", row.optString("record_id", "Row " + (offset + index + 1)))))
+                        val title = when {
+                            row.has("title") -> row.optString("title")
+                            row.has("name") -> row.optString("name")
+                            row.has("id") -> row.optString("id")
+                            row.has("message_id") -> row.optString("message_id")
+                            row.has("record_id") -> row.optString("record_id")
+                            else -> "Row " + (offset + index + 1)
+                        }
                         title.take(76)
                     }
                     AlertDialog.Builder(this).setTitle(table + " · " + data.optInt("total") + " rows")
