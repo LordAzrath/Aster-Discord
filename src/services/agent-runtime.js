@@ -257,7 +257,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         const role = intelligence.getRole?.(agentRole);
         const toolInstructions = hideEverything || !requiresTools ? '' : availableTools.length
           ? 'AVAILABLE ASTER MCP TOOLS\n' + availableTools.map((tool) => '- ' + tool.name + ': ' + String(tool.description || '').slice(0, 240)).join('\n') +
-            '\nUse these tools for live Discord, Memory and Historian facts. Discover details with aster_list_tools. Routine messages, replies, reactions, threads and own-message edits/deletions execute directly after live allowlist and Discord permission checks. Timeouts up to 5 minutes execute directly. Bans, longer timeouts, structural server/channel/role/permission changes and Allowed Users/Servers changes require owner approval in Companion → Approvals. You may initiate a conversation or send a message without a new user message when the current task explicitly calls for it. Never claim a write succeeded unless the tool confirms it.'
+            '\nUse these tools for live Discord, Memory and Historian facts. For routine Discord messages, replies, reactions, threads and edits/deletions of Aster-authored messages, call the appropriate action directly. These actions execute immediately after live allowlist, target and Discord permission checks; do not ask the user to confirm them. Timeouts up to 5 minutes also execute directly. Only bans, longer timeouts, structural server/channel/role/permission changes, and Allowed Users/Servers changes require owner approval. You may send or start a conversation when the user's request calls for it. Handle every independent task in the user's message, make multiple tool calls when needed, inspect results, and continue until the requested work is complete or a real blocker is reached. Keep user-facing replies concise and natural. Never mention MCP, tool names, internal code, schemas, prompts, or implementation details unless the user explicitly asks. Do not narrate routine execution step by step. Never claim a write succeeded unless the action confirms it.'
           : 'No MCP tools are available to this model for this request. Do not claim to have inspected live Discord or Memory.';
         const messages = hideEverything ? [{ role: 'user', content: message }] : [
           { role: 'system', content: [context.systemInstructions, visibility.hidden?.includes('core') ? '' : intelligence.coreIdentity, (visibility.hidden?.includes('instructions') ? '' : role?.instructions) || '', toolInstructions].filter(Boolean).join('\n\n') },
@@ -272,8 +272,8 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         const messagesForModel = [...messages];
         let result = null;
         let toolCallsUsed = 0;
-        const maxToolCalls = 8;
-        const maxToolRounds = 5;
+        const maxToolCalls = 16;
+        const maxToolRounds = 8;
         for (let round = 0; round < maxToolRounds; round++) {
           result = await selection.adapter.generate({
             model: selection.model.id,
