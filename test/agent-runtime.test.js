@@ -427,3 +427,64 @@ test('MCP-dependent reads do not hallucinate results when no MCP catalogue is av
   assert.equal(result.failures[0].reason, 'MCP_UNAVAILABLE');
   assert.equal(modelCalls, 0);
 });
+
+
+test('passive activity selects a tool-capable model and verifies an autonomous conversation start', async () => {
+  let routeInput = null;
+  let calls = 0;
+  let rounds = 0;
+  const tool = {
+    name: 'aster_start_conversation',
+    description: 'Start a conversation in an allowlisted channel.',
+    inputSchema: {
+      type: 'object',
+      properties: { channelId: { type: 'string' }, openingMessage: { type: 'string' } },
+      required: ['channelId', 'openingMessage']
+    }
+  };
+  const runtime = createAgentRuntime({
+    contextAssembler,
+    ownerUserIds: [OWNER],
+    mcpClient: {
+      async listTools() { return [tool]; },
+      async callTool(name, args) {
+        calls++;
+        assert.equal(name, 'aster_start_conversation');
+        assert.equal(args.channelId, '22345678901234567');
+        return { sent: true };
+      }
+    },
+    router: {
+      selectCandidates(input) {
+        routeInput = input;
+        return [{
+          providerId: 'free-provider',
+          modelId: 'free-tool-model',
+          model: { id: 'free-tool-model', capabilities: ['tool-calling'] },
+          adapter: {
+            async generate(input) {
+              rounds++;
+              assert.ok(input.tools.some(item => item.function.name === 'aster_start_conversation'));
+              if (rounds === 1) return {
+                text: '',
+                toolCalls: [{
+                  id: 'passive-call-1',
+                  name: 'aster_start_conversation',
+                  arguments: JSON.stringify({ channelId: '22345678901234567', openingMessage: 'A useful opening.' })
+                }]
+              };
+              return { text: 'Conversation started.' };
+            }
+          }
+        }];
+      }
+    }
+  });
+  runtime.setEnabled(true, { actorId: OWNER });
+  const result = await runtime.respond({ userId: OWNER, taskType: 'passive-activity', message: 'Evaluate whether to start a useful conversation.' });
+  assert.equal(routeInput.requireToolCalling, true);
+  assert.equal(calls, 1);
+  assert.equal(rounds, 2);
+  assert.equal(result.status, 'complete');
+  assert.equal(result.text, 'Conversation started.');
+});
