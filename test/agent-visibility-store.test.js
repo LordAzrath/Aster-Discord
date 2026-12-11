@@ -94,3 +94,22 @@ test('folder-level Hide and Show filters only the selected Memory subtree and pe
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test('Show Memory and Show History restore their complete folder trees after Hide All', () => {
+  const store = createAgentVisibilityStore();
+  store.hide('all');
+  assert.equal(store.getStatus().allHidden, true);
+  assert.ok(store.getStatus().hiddenFolders.includes('Servers'));
+  assert.ok(store.getStatus().hiddenFolders.includes('Archive'));
+
+  store.show('memory');
+  assert.equal(store.getStatus().hidden.includes('memory'), false);
+  assert.ok(!store.getStatus().hiddenFolders.some(folder => ['Core', 'Servers', 'Users', 'Misc'].some(root => folder === root || folder.startsWith(root + '/'))));
+  assert.equal(store.getStatus().hidden.includes('history'), true);
+
+  store.show('history');
+  assert.equal(store.getStatus().hidden.includes('history'), false);
+  assert.ok(!store.getStatus().hiddenFolders.some(folder => folder === 'Archive' || folder.startsWith('Archive/')));
+  assert.equal(store.getStatus().hidden.includes('instructions'), true);
+});

@@ -355,9 +355,10 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
       }
     }
     lastProviderFailure = { at: new Date().toISOString(), role: agentRole, failures };
+    const mcpUnavailable = failures.some(item => item.reason === 'MCP_UNAVAILABLE');
     return {
       status: 'failed',
-      reason: 'Aster could not reach a suitable free model for this request. Your message was not added to the conversation; check the connection or try again later.',
+      reason: mcpUnavailable ? 'Aster local MCP tools are not responding. No Discord action was attempted.' : 'Aster could not reach a suitable free model for this request. Your message was not added to the conversation; check the connection or try again later.',
       agentRole,
       attempts: failures.length,
       failures,

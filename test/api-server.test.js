@@ -588,7 +588,11 @@ test('SQLite Memory integrity is readable and optimization is Companion-owner co
 
 
 test('Companion can list and reopen persistent direct-chat sessions while MCP credentials cannot read them', async (t) => {
-  const h = await setup(t);
+  const agentRuntimeOverride = {
+    getStatus: () => ({ enabled: true, modelCallsEnabled: true, chatReady: true, chatUnavailableReason: null }),
+    respond: async () => ({ status: 'complete', text: 'Aster test response' })
+  };
+  const h = await setup(t, { agentRuntimeOverride });
   const sent = await fetch(h.base + '/api/v1/agent/chat', {
     method: 'POST',
     headers: { ...h.companion, 'Content-Type': 'application/json' },

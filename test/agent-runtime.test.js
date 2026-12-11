@@ -292,9 +292,9 @@ test('owner Hide All and Show commands alter only model context and preserve sav
     const result = await runtime.respond({ userId: OWNER, message: 'Say hello' });
     assert.equal(result.status, 'complete');
     assert.doesNotMatch(request.messages[0].content, /PROTECTED SYSTEM INSTRUCTIONS|ASTER CORE IDENTITY|Handle everyday requests/);
-    assert.doesNotMatch(request.messages[1].content, /PRIVATE SAVED MEMORY|PRIVATE ACTIVE CHAT|PRIVATE ARCHIVED HISTORY/);
-    assert.match(request.messages[1].content, /"memoryGroups":\[\]/);
-    assert.match(request.messages[1].content, /"conversation":\[\]/);
+    assert.equal(request.messages.length, 1, 'Hide All must send only the current user message');
+    assert.equal(request.messages[0].role, 'user');
+    assert.equal(request.messages[0].content, 'Say hello');
     const shown = await runtime.respond({ userId: OWNER, message: 'Aster Show All' });
     assert.equal(shown.status, 'complete');
     assert.equal(visibilityStore.getStatus().allHidden, false);
@@ -359,6 +359,10 @@ test('every Aster role requests an MCP-capable model, not just Specialist', asyn
     const runtime = createAgentRuntime({
       contextAssembler,
       ownerUserIds: [OWNER],
+      mcpClient: {
+        async listTools() { return [{ name: 'aster_get_server_explorer', description: 'Inspect allowlisted server channels.', inputSchema: { type: 'object', properties: {} } }]; },
+        async callTool() { return { channels: [] }; }
+      },
       router: {
         selectCandidates(input) {
           routeInput = input;

@@ -96,3 +96,29 @@ test('OpenRouter adapter preserves safe provider diagnostics without leaking the
       !error.providerMessage.includes('private-key-value')
   );
 });
+
+
+test('OpenRouter key connection test validates credentials without consuming an AI request', async (t) => {
+  const ledger = makeLedger(t);
+  let request = null;
+  const adapter = createOpenRouterAdapter({
+    apiKey: 'test-secret-key',
+    usageLedger: ledger,
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return {
+        ok: true, status: 200,
+        headers: { get: () => null },
+        json: async () => ({ data: { label: 'Aster key', usage: 0.25, limit: 10, limit_remaining: 9.75, is_free_tier: true } })
+      };
+    }
+  });
+  const result = await adapter.testConnection();
+  assert.equal(request.url, 'https://openrouter.ai/api/v1/key');
+  assert.equal(request.options.method, 'GET');
+  assert.equal(request.options.headers.Authorization, 'Bearer test-secret-key');
+  assert.equal(result.connected, true);
+  assert.equal(result.label, 'Aster key');
+  assert.equal(result.limitRemaining, 9.75);
+  assert.equal(ledger.getStatus().dailyUsed, 0);
+});
