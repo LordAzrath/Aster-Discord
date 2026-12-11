@@ -961,7 +961,7 @@ class MainActivity : Activity() {
                 val (code, response) = apiRequest(
                     "POST", "/api/v1/agent/chat", token,
                     JSONObject().put("message", message).put("sessionId", sessionId).put("messageId", messageId),
-                    300000
+                    600000
                 )
                 if (code !in 200..299) {
                     val detail = try { JSONObject(response).optString("error", JSONObject(response).optString("message", "HTTP " + code)) } catch (_: Exception) { "HTTP " + code }
