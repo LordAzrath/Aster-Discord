@@ -481,8 +481,11 @@ function startApiServer({
         return send(res, 404, { error: 'Unknown identity endpoint.' });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/agent/status') {
+        const runtime = agentRuntime?.getStatus?.() || { enabled: false, mode: 'unavailable', modelCallsEnabled: false, chatReady: false, chatUnavailableReason: 'The agent runtime is unavailable.' };
         return send(res, 200, {
-          runtime: agentRuntime?.getStatus?.() || { enabled: false, mode: 'unavailable', modelCallsEnabled: false },
+          runtime,
+          chatReady: Boolean(runtime.chatReady),
+          chatUnavailableReason: runtime.chatUnavailableReason || null,
           conversations: agentConversationStore?.getStatus?.() || { available: false }
         });
       }
@@ -504,17 +507,25 @@ function startApiServer({
         return conversation ? send(res, 200, conversation) : send(res, 404, { error: 'Conversation not found.' });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/agent/chat') {
-        if (!agentRuntime || !agentConversationStore) return send(res, 503, { error: 'The local agent runtime is unavailable.' });
+        if (!agentRuntime || !agentConversationStore) return send(res, 503, { status: 'unavailable', error: 'The local agent runtime is unavailable.' });
         if (!/^companion(?:Windows)?$/i.test(clientName)) return send(res, 403, { error: 'Agent chat is available only to an authenticated Aster Companion.' });
         const ownerId = String(config.ownerUserIds?.[0] || '');
-        if (!/^\d{17,20}$/.test(ownerId) || !config.authorisedUserIds?.includes(ownerId)) {
+        if (!/^\\d{17,20}$/.test(ownerId) || !config.authorisedUserIds?.includes(ownerId)) {
           return send(res, 403, { error: 'A configured, authorised Aster owner is required for Companion chat.' });
+        }
+        const runtimeStatus = agentRuntime.getStatus();
+        if (!runtimeStatus.chatReady) {
+          return send(res, 503, {
+            status: 'unavailable',
+            error: runtimeStatus.chatUnavailableReason || 'Aster has no available free model right now.',
+            retryAfterSeconds: runtimeStatus.lastProviderFailure ? 30 : null
+          });
         }
         const body = await readBody(req);
         const message = String(body.message || '').trim().slice(0, 12000);
         if (!message) return send(res, 400, { error: 'message is required.' });
         const guildId = body.guildId == null || body.guildId === '' ? null : String(body.guildId);
-        if (guildId && (!/^\d{17,20}$/.test(guildId) || !config.allowedGuildIds.includes(guildId))) {
+        if (guildId && (!/^\\d{17,20}$/.test(guildId) || !config.allowedGuildIds.includes(guildId))) {
           return send(res, 404, { error: 'Guild is not allowlisted.' });
         }
         const sessionId = String(body.sessionId || 'companion');
@@ -523,21 +534,24 @@ function startApiServer({
           return send(res, 400, { error: 'Invalid Companion conversation session.' });
         }
         const scope = { guildId, channelId, userId: ownerId };
-        agentConversationStore.append({ ...scope, role: 'user', content: message, source: 'companion' });
         const result = await agentRuntime.respond({
           ...scope, message, conversation: agentConversationStore.get(scope)
         });
-        if (result.status === 'complete' && result.text) {
-          agentConversationStore.append({ ...scope, role: 'assistant', content: result.text, source: 'agent-runtime' });
+        if (result.status !== 'complete' || !result.text) {
+          return send(res, 503, {
+            status: 'unavailable',
+            error: result.reason || 'Aster could not reach a suitable free model. Your draft has not been added to this conversation.',
+            failures: (result.failures || []).map(item => ({ model: item.model, reason: item.reason })),
+            retryAfterSeconds: 30
+          });
         }
+        // Commit both sides only after a model reply exists. Failed generations
+        // never leave orphaned user messages in the saved transcript.
+        agentConversationStore.append({ ...scope, role: 'user', content: message, source: 'companion' });
+        agentConversationStore.append({ ...scope, role: 'assistant', content: result.text, source: 'agent-runtime' });
         return send(res, 200, {
-          status: result.status,
-          reply: result.status === 'complete' ? result.text : null,
-          message: result.status === 'disabled'
-            ? 'Aster chat is connected, but its AI provider is not configured. No model request was made.'
-            : result.status === 'unavailable'
-              ? 'No approved free AI provider is available. No paid fallback will be used.'
-              : result.reason || null,
+          status: 'complete',
+          reply: result.text,
           sessionId,
           context: result.context ? {
             scope: result.context.scope,
