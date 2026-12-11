@@ -814,7 +814,7 @@ function startApiServer({
         if (collectionMatch && req.method === 'POST') return send(res, 200, { collection: memoryWorkspace.updateCollection(collectionMatch[1], collectionMatch[2], String((await readBody(req)).recordId || ''), identityOwnerId) });
       }
       if (url.pathname === '/api/v1/memory/records' || url.pathname.startsWith('/api/v1/memory/records/')) {
-        if (!ownerCompanion) return send(res, 403, { error: 'Memory workspace operations require an authenticated owner in Aster Companion.' });
+        if (!ownerMemoryClient) return send(res, 403, { error: 'Memory Workspace operations require the configured owner identity.' });
         if (!memoryWorkspace) return send(res, 503, { error: 'Memory workspace is unavailable.' });
         if (clientName === 'mcp' && req.method !== 'GET' && url.pathname !== '/api/v1/memory/records/export') return send(res, 403, { error: 'MCP cannot directly modify Memory records; create a proposal for owner review.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/memory/records') {
