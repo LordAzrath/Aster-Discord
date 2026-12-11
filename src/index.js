@@ -413,7 +413,7 @@ client.on(Events.MessageCreate, async (message) => {
   }
 
   const isMention = message.mentions.users.has(client.user.id);
-  const hasAsterPrefix = /^aster(?:[,!:]|\\s)/i.test(String(message.content || '').trim());
+  const hasAsterPrefix = /^aster(?:[,!:]|\s)/i.test(String(message.content || '').trim());
   const decision = classifyIncomingMessage({ ...messageContext, isMention, hasAsterPrefix, isReplyToAster });
   const alert = decision.alert;
   const author = message.member?.displayName || message.author.username;
@@ -441,7 +441,7 @@ client.on(Events.MessageCreate, async (message) => {
   if (message.content && /^\\d{17,20}$/.test(String(message.author.id))) {
     try {
       const scope = { guildId: message.guild?.id || null, channelId: message.channel.id, userId: message.author.id };
-      const prompt = String(message.content || '').replace(/^aster(?:[,!:])?\\s*/i, '').trim();
+      const prompt = String(message.content || '').replace(/^aster(?:[,!:])?\s*/i, '').trim();
       if (!prompt) return;
       agentConversationStore.append({ ...scope, role: 'user', content: prompt, messageId: message.id, source: 'discord' });
       const response = await agentRuntime.respond({
