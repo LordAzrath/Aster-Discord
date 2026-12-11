@@ -165,7 +165,7 @@ function describe(type, data) {
     title: labels[type] || (type === 'timeout_member' ? 'Extended member timeout' : type === 'ban_member' ? 'Ban member' : type === 'structure_change' ? 'Structural server change' : 'Discord action'),
     targetId: data.channelId || data.roleId || data.memberId || data.guildId,
     targetName: data.targetName || (data.guildId ? (data.guildId + (data.memberId ? ' / member ' + data.memberId : '')) : data.channelId || data.memberId),
-    preview: type === 'structure_change' ? 'Operation: ' + data.operation + '\\n' + JSON.stringify(data).slice(0, 1600)
+    preview: type === 'structure_change' ? 'Operation: ' + data.operation + '\n' + JSON.stringify(data).slice(0, 1600)
       : type === 'delete_own_message' ? 'Delete message ' + data.messageId
       : type === 'add_reaction' ? 'Add reaction ' + data.emoji
         : type === 'timeout_member' ? 'Timeout member for ' + data.durationSeconds + ' seconds. ' + data.reason
