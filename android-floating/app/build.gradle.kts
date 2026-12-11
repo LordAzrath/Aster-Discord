@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.3.3.0: all-model MCP writes, moderation policy and approval centre
+// 1.3.3.1: provider diagnostics, visibility restoration and validation fixes
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 56
-        versionName = "1.3.3.0"
+        versionCode = 57
+        versionName = "1.3.3.1"
     }
 
     signingConfigs {

@@ -93,6 +93,7 @@ class MainActivity : Activity() {
             "memoryReader" to { showMemoryReader() },
             "accessControl" to { showAccessControl() },
             "visibility" to { showAgentVisibility() },
+            "testProvider" to { testOpenRouterConnection() },
             "hideAll" to { setAgentVisibility("hide", "all") },
             "showAll" to { setAgentVisibility("show", "all") },
             "hideCore" to { setAgentVisibility("hide", "core") },
@@ -1253,9 +1254,46 @@ class MainActivity : Activity() {
                 catch (error: Exception) { 0 to error.javaClass.simpleName }
             runOnUiThread {
                 if (result.first in 200..299) {
-                    Toast.makeText(this, action.replaceFirstChar { it.uppercase() } + " " + section.replaceFirstChar { it.uppercase() } + " applied. Saved data was not deleted.", Toast.LENGTH_LONG).show()
+                    val state = JSONObject(result.second)
+                    val hidden = state.optJSONArray("hidden") ?: JSONArray()
+                    val folders = state.optJSONArray("hiddenFolders") ?: JSONArray()
+                    val hiddenLabels = (0 until hidden.length()).map { hidden.optString(it) }
+                    val folderLabels = (0 until folders.length()).map { folders.optString(it) }
+                    val summary = "Hidden sections: " + hiddenLabels.joinToString().ifBlank { "none" } +
+                        "\nHidden folders: " + folderLabels.joinToString().ifBlank { "none" }
+                    Toast.makeText(this, action.replaceFirstChar { it.uppercase() } + " " + section.replaceFirstChar { it.uppercase() } + " saved.\n" + summary, Toast.LENGTH_LONG).show()
                 } else {
                     Toast.makeText(this, "Could not change AI visibility (HTTP " + result.first + ").", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun testOpenRouterConnection() {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { connectApi(); return }
+        status.text = "Testing OpenRouter key and provider connectivity…"
+        Thread {
+            val result = try { apiRequest("POST", "/api/v1/agent/provider-test", token, JSONObject()) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first == 200) {
+                    val data = try { JSONObject(result.second) } catch (_: Exception) { JSONObject() }
+                    val label = data.optString("label").takeIf { it.isNotBlank() } ?: "OpenRouter key"
+                    val remaining = if (data.has("limitRemaining") && !data.isNull("limitRemaining")) {
+                        "\nProvider quota remaining: " + data.optDouble("limitRemaining")
+                    } else ""
+                    AlertDialog.Builder(this).setTitle("OpenRouter connected")
+                        .setMessage("$label was accepted by OpenRouter.\n\nThis test did not request a model response or consume Aster's AI request allowance.$remaining")
+                        .setPositiveButton("Close", null).show()
+                    status.text = "OpenRouter key validated successfully."
+                } else {
+                    val message = try { JSONObject(result.second).optString("message", JSONObject(result.second).optString("error", result.second)) }
+                        catch (_: Exception) { result.second }
+                    AlertDialog.Builder(this).setTitle("OpenRouter connection failed")
+                        .setMessage(message.ifBlank { "Could not validate the OpenRouter key. HTTP " + result.first })
+                        .setPositiveButton("Close", null).show()
+                    status.text = "OpenRouter connection test failed. See the diagnostic message."
                 }
             }
         }.start()
@@ -1280,7 +1318,14 @@ class MainActivity : Activity() {
                         catch (error: Exception) { 0 to error.javaClass.simpleName }
                     runOnUiThread {
                         if (result.first in 200..299) {
-                            Toast.makeText(this, choices[which] + " applied. Saved content was not deleted.", Toast.LENGTH_LONG).show()
+                            val state = JSONObject(result.second)
+                            val hidden = state.optJSONArray("hidden") ?: JSONArray()
+                            val folders = state.optJSONArray("hiddenFolders") ?: JSONArray()
+                            val hiddenLabels = (0 until hidden.length()).map { hidden.optString(it) }
+                            val folderLabels = (0 until folders.length()).map { folders.optString(it) }
+                            val summary = "Hidden sections: " + hiddenLabels.joinToString().ifBlank { "none" } +
+                                "\nHidden folders: " + folderLabels.joinToString().ifBlank { "none" }
+                            Toast.makeText(this, choices[which] + " saved.\n" + summary, Toast.LENGTH_LONG).show()
                         } else {
                             Toast.makeText(this, "Could not change AI visibility (HTTP " + result.first + ").", Toast.LENGTH_LONG).show()
                         }

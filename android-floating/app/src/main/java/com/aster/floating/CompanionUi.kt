@@ -650,6 +650,7 @@ class CompanionUi(
             }
         }
         chatHeader.addView(smallAction("↻", "Check AI availability") { refreshChatStatus() })
+        chatHeader.addView(smallAction("⚡", "Test OpenRouter connection") { actions["testProvider"]?.invoke() })
         chatHeader.addView(smallAction("☷", "Your conversations") {
             if (!chatConnected()) {
                 Toast.makeText(activity, "Connect the Companion API first.", Toast.LENGTH_LONG).show()
