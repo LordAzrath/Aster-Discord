@@ -415,7 +415,6 @@ test('Aster 1.3.1.2 Android patch release metadata preserves independent platfor
   const windows = fs.readFileSync(path.join(root, 'windows/Companion.csproj'), 'utf8');
   assert.match(gradle, /versionCode = 54/);
   assert.match(gradle, /versionName = "1.3.1.2"/);
-  assert.match(gradle, /versionName = "1.3.1.1"/);
   assert.ok(windows.includes('<Version>1.3.1.2</Version>'));
 });
 
