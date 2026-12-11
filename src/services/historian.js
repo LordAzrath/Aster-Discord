@@ -37,7 +37,9 @@ function createHistorian({ memoryStore, allowedGuildIds = [] } = {}) {
     }));
     const entries = [...events, ...messages].sort((a, b) => {
       const delta = Date.parse(a.at) - Date.parse(b.at);
-      return direction === 'asc' ? delta : -delta;
+      if (delta !== 0) return direction === 'asc' ? delta : -delta;
+      const tieOrder = item => item.kind === 'event' ? -1 : ({ 'message.create': 0, 'message.startup-backfill': 0, 'message.edit': 1, 'message.delete': 2, 'message.bulk-delete': 3 }[item.type] ?? 4);
+      return direction === 'asc' ? tieOrder(a) - tieOrder(b) : tieOrder(b) - tieOrder(a);
     });
     const safeLimit = Math.max(1, Math.min(200, Number(limit) || 100));
     const stats = memoryStore.getHistorianStats(id);
