@@ -75,7 +75,7 @@ test('Windows Companion exposes SQLite Memory status, verification and optimizat
 test('Windows Companion exposes Dashboard and Memory Workspace and ships an install command',()=>{
  const ui=read('windows/Program.cs'),memory=read('public/memory-workspace.js'),installer=read('scripts/install-windows.ps1'),workflow=read('.github/workflows/windows-companion.yml'),readme=read('README.md');
  assert.match(ui,/Memory Workspace/);
- assert.match(ui,/127\.0\.0\.1:\/\/#memory/);
+ assert.match(ui,/127\.0\.0\.1:8787\/#memory/);
  assert.match(memory,/location.hash === '#memory'/);
  assert.match(installer,/Aster-Windows-x64.zip/);
  assert.match(installer,/CreateShortcut/);
