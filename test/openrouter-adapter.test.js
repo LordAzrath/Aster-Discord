@@ -100,6 +100,37 @@ test('OpenRouter adapter preserves safe provider diagnostics without leaking the
 });
 
 
+
+test('OpenRouter request budget includes the full MCP schema beside maximum-length context', async (t) => {
+  const ledger = makeLedger(t);
+  let requestBody = null;
+  const adapter = createOpenRouterAdapter({
+    apiKey: 'test-secret-key',
+    usageLedger: ledger,
+    fetchImpl: async (_url, options) => {
+      requestBody = JSON.parse(options.body);
+      return {
+        ok: true, status: 200,
+        headers: { get: () => null },
+        json: async () => ({ model: AGENT_ROLES.flash.model.id, choices: [{ message: { content: 'Received full context.' } }] })
+      };
+    }
+  });
+  const schema = { type: 'object', properties: { detail: { type: 'string', description: 'x'.repeat(10000) } } };
+  const result = await adapter.generate({
+    model: AGENT_ROLES.flash.model.id,
+    messages: [
+      { role: 'system', content: 's'.repeat(48000) },
+      { role: 'user', content: 'c'.repeat(48000) },
+      { role: 'user', content: 'm'.repeat(48000) }
+    ],
+    tools: [{ type: 'function', function: { name: 'aster_large_schema', description: 'Full MCP schema', parameters: schema } }]
+  });
+  assert.equal(result.text, 'Received full context.');
+  assert.equal(requestBody.messages.reduce((sum, item) => sum + String(item.content || '').length, 0), 144000);
+  assert.ok(JSON.stringify(requestBody.tools).length > 10000);
+});
+
 test('OpenRouter key connection test validates credentials without consuming an AI request', async (t) => {
   const ledger = makeLedger(t);
   let request = null;
