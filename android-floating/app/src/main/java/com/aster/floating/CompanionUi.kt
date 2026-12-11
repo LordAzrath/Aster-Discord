@@ -587,7 +587,7 @@ class CompanionUi(
                         val items = Array(conversations.length()) { index -> conversations.getJSONObject(index) }
                         val labels = Array(items.size) { index ->
                             val item = items[index]
-                            val title = item.optString("title", "Conversation").replace("\\n", " ").take(56)
+                            val title = item.optString("title", "Conversation").replace("\n", " ").take(56)
                             val count = item.optInt("messageCount", 0)
                             title + "  ·  " + count + " messages"
                         }
