@@ -14,13 +14,26 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
 
   function getStatus() {
     const architecture = intelligence.getStatus();
+    const providerStatus = typeof router?.getStatus === 'function' ? router.getStatus() : null;
+    const quotas = (providerStatus?.providers || []).map(item => item?.status?.quota).filter(Boolean);
+    const quota = quotas[0] || null;
+    const failureRecent = Boolean(lastProviderFailure && Date.now() - Date.parse(lastProviderFailure.at) < 30000);
+    const quotaReady = !quota || (Number(quota.dailyRemaining) > 0 && Number(quota.minuteRemaining) > 0);
+    const chatReady = active && Boolean(router) && quotaReady && !failureRecent;
+    const chatUnavailableReason = !active ? 'AI is disabled.'
+      : !router ? 'No approved free model provider is configured.'
+        : !quotaReady ? 'The local daily or per-minute request allowance is exhausted.'
+          : failureRecent ? 'The free model endpoints recently failed. Check again shortly.'
+            : null;
     return Object.freeze({
       enabled: active,
       mode: active ? (router ? 'enabled' : 'awaiting-provider') : 'disabled',
       providerConfigured: Boolean(router),
       modelCallsEnabled: active && Boolean(router),
+      chatReady,
+      chatUnavailableReason,
       intelligence: architecture,
-      providerStatus: typeof router?.getStatus === 'function' ? router.getStatus() : null,
+      providerStatus,
       lastProviderFailure,
       note: active ? 'Runtime activation is owner-authorised; only explicitly free models may be selected.' : 'Four-agent architecture is loaded. No model calls are made while the runtime is disabled.'
     });
@@ -179,7 +192,10 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
     const selections = typeof router.selectCandidates === 'function'
       ? router.selectCandidates(routeInput).slice(0, 4)
       : [router.select(routeInput)].filter(Boolean).slice(0, 1);
-    if (!selections.length) return { status: 'unavailable', reason: 'No eligible free model is available for this agent role.', agentRole, context };
+    if (!selections.length) {
+      lastProviderFailure = { at: new Date().toISOString(), role: agentRole, failures: [{ reason: 'NO_SUITABLE_MODEL' }] };
+      return { status: 'unavailable', reason: 'No suitable free model with the required capabilities is currently selected.', agentRole, context };
+    }
     const message = String(input.message || '').slice(0, 12000);
     if (!message.trim()) return { status: 'invalid', reason: 'A non-empty user message is required.', agentRole, context };
     const failures = [];
