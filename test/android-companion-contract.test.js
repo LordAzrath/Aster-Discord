@@ -110,3 +110,18 @@ test('Android Companion Chat uses the authenticated local agent API instead of a
   assert.match(ui, /loadChatSession\(sessionId\)/);
   assert.match(activity, /90000/);
 });
+
+
+test('Android Companion has separate Tasks and owner Approvals tabs with native access and visibility controls', () => {
+  const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
+  const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
+  assert.match(ui, /listOf\("Home", "Chat", "Activity", "Tools", "Devices", "Tasks", "Approvals", "Settings"\)/);
+  assert.match(ui, /private fun tasksPage\(\)/);
+  assert.match(ui, /private fun approvalsPage\(\)/);
+  assert.match(ui, /Manage Allowed Users and Servers/);
+  assert.match(ui, /Manage AI Visibility/);
+  assert.match(activity, /\/api\/v1\/access-control/);
+  assert.match(activity, /\/api\/v1\/agent\/visibility/);
+  assert.match(activity, /\/api\/v1\/actions\/pending/);
+  assert.match(activity, /Confirm permanent ban/);
+});
