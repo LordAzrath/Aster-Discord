@@ -273,7 +273,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           'Aster selected provider: ' + selection.providerId,
           'Aster selected model: ' + String(selection.model?.label || selection.modelId) + ' (' + selection.modelId + ').',
           'This is the route selected by Aster for this request. Do not invent provider-side routing details or claim an unconfirmed upstream model.'
-        ].join('\\n');
+        ].join('\n');
         const toolInstructions = availableTools.length
           ? [
               'ASTER MCP — COMPLETE LIVE TOOL CATALOGUE',
@@ -286,7 +286,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
                 description: String(tool.description || ''),
                 inputSchema: tool.inputSchema
               })), null, 2)
-            ].join('\\n\\n')
+            ].join('\n\n')
           : 'ASTER MCP — LIVE CATALOGUE UNAVAILABLE FOR THIS MESSAGE. No tools were discovered. Do not claim to have inspected live Discord, Memory or Historian, and do not invent results.';
         const passiveInstructions = passiveActivity
           ? 'AUTONOMOUS PASSIVE ACTIVITY: You may initiate a useful conversation or contribute an unsolicited message only in an allowlisted server/channel where Aster has permission. Inspect the context first and choose a genuinely useful, non-repetitive reason to speak. Never spam, impersonate a human, mass-mention or send sensitive/private content. If there is no useful reason to act, return exactly [[NO_ACTION]]. Verify every action.'
@@ -301,7 +301,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
               currentModelInstructions,
               toolInstructions,
               passiveInstructions
-            ].filter(Boolean).join('\\n\\n')
+            ].filter(Boolean).join('\n\n')
           },
           {
             role: 'user',
