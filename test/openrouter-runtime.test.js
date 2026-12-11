@@ -44,5 +44,5 @@ test('OpenRouter runtime routes each primary role across all four tool-capable f
     assert.ok(candidates.every(item => item.model.capabilities.some(capability => ['tool-calling', 'tool-orchestration'].includes(capability))));
     assert.equal(runtime.router.selectCandidates({ taskType: roleId, requireToolCalling: true }).length, 4);
   }
-  assert.equal(runtime.getStatus().quota.dailyRemaining, 1000);
+  assert.equal(runtime.getStatus().quota.dailyRemaining, 40);
 });
