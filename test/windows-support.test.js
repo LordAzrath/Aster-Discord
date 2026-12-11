@@ -82,7 +82,7 @@ test('Windows Companion exposes Dashboard and Memory Workspace and ships an inst
  assert.match(installer,/SetEnvironmentVariable\("Path",.*"User"\)/);
  assert.match(workflow,/softprops\/action-gh-release/);
  assert.match(workflow,/tags: \["v\*"\]/);
-  assert.match(readme,/Coordinated release: \*\*1\.3\.2\*\*/);
+  assert.match(readme,/Coordinated release: \*\*1\.3\.3\.0\*\*/);
 });
 
 
@@ -95,7 +95,7 @@ test('Windows Companion mirrors Android navigation and has persistent appearance
   assert.match(ui,/companion-settings\.json/);
   assert.match(ui,/ApplySelectedTheme/);assert.match(ui,/SavePreferences/);
   assert.ok(project.includes('<Version>1.3.2</Version>'));
-  assert.match(readme,/Coordinated release: \*\*1\.3\.2\*\*/);
+  assert.match(readme,/Coordinated release: \*\*1\.3\.3\.0\*\*/);
   assert.match(doc,/Aster on Windows — 1\.3\.2/);
 });
 
