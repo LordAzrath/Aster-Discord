@@ -1301,7 +1301,7 @@ class CompanionUi(
         access.addView(label("Only the configured owner can change these lists. Owner IDs are protected against accidental lockout.", 12f, muted, false))
         access.addView(actionButton("Manage Allowed Users and Servers", false) { actions["accessControl"]?.invoke() }, matchWrap(dp(48)))
         content.addView(access, matchWrap())
-        val aiVisibility = card(content, "AI Context Visibility", "Hide context from the model temporarily without deleting saved content.")
+        val aiVisibility = card(content, "AI Context Visibility", "Hide personal Memory, history and conversation context temporarily; protected Core instructions and tool guidance always remain active.")
         aiVisibility.addView(label("Use the Discord shortcuts “Aster Hide Core”, “Aster Hide Instructions”, “Aster Hide Memory” or “Aster Hide All”. Show restores the selected context.", 12f, muted, false))
         aiVisibility.addView(actionButton("Manage AI Visibility", false) { actions["visibility"]?.invoke() }, matchWrap(dp(48)))
         content.addView(aiVisibility, matchWrap())
