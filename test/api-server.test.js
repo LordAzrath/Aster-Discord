@@ -12,6 +12,7 @@ const { createMemoryStore } = require('../src/services/memory-store');
 const { createContextAssembler } = require('../src/services/context-assembler');
 const { createAgentRuntime } = require('../src/services/agent-runtime');
 const { createAgentConversationStore } = require('../src/services/agent-conversation-store');
+const { createAgentVisibilityStore } = require('../src/services/agent-visibility-store');
 const { createApprovalBroker } = require('../src/services/approval-broker');
 const { createToolRegistry } = require('../src/services/tool-registry');
 const { createIdentityProfile } = require('../src/services/identity-profile');
@@ -46,6 +47,7 @@ function harness() {
   const memoryStore = createMemoryStore({ root: memoryRoot, ownerUserIds: [MEMBER_ID] });
   const agentRuntime = createAgentRuntime({ contextAssembler: createContextAssembler({ memoryStore }), ownerUserIds: [MEMBER_ID] });
   const agentConversationStore = createAgentConversationStore();
+  const agentVisibilityStore = createAgentVisibilityStore({ storagePath: path.join(memoryRoot, 'agent-visibility.json') });
   const approvalBroker = createApprovalBroker({ discordService: { sendMessage: async value => { calls.push(['sendMessage', value]); return { id: 'sent-1' }; }, createThread: async value => { calls.push(['createThread', value]); return { threadId: 'thread-1' }; }, createForumPost: async value => { calls.push(['createForumPost', value]); return { threadId: 'forum-1' }; }, editOwnMessage: async value => { calls.push(['editOwnMessage', value]); return { messageId: value.messageId }; }, deleteOwnMessage: async value => { calls.push(['deleteOwnMessage', value]); return { messageId: value.messageId }; }, addReaction: async value => { calls.push(['addReaction', value]); return { messageId: value.messageId }; } }, storagePath: path.join(memoryRoot, 'approval-state.json') });
   memoryStore.createRecord({ id: 'server-welcome', scope: 'server', guildId: GUILD_ID, title: 'Welcome', body: 'Welcome to the community server.' }, MEMBER_ID);
   memoryStore.appendEvent('channel.created', { channelId: CHANNEL_ID, name: 'general' }, { guildId: GUILD_ID });
@@ -109,12 +111,16 @@ function harness() {
     createForumPost: async (value) => { calls.push(['createForumPost', value]); return { threadId: 'forum-1' }; },
     editOwnMessage: async (value) => { calls.push(['editOwnMessage', value]); return { messageId: value.messageId }; },
     deleteOwnMessage: async (value) => { calls.push(['deleteOwnMessage', value]); return { messageId: value.messageId }; },
-    addReaction: async (value) => { calls.push(['addReaction', value]); return { messageId: value.messageId }; }
+    addReaction: async (value) => { calls.push(['addReaction', value]); return { messageId: value.messageId }; },
+    timeoutMember: async value => { calls.push(['timeoutMember', value]); return { memberId: value.memberId }; },
+    banMember: async value => { calls.push(['banMember', value]); return { memberId: value.memberId }; },
+    executeStructuralAction: async value => { calls.push(['executeStructuralAction', value]); return { channelId: 'created-channel' }; }
   };
   const api = startApiServer({
     client, config: { allowedGuildIds: [GUILD_ID], authorisedUserIds: [MEMBER_ID], ownerUserIds: [MEMBER_ID], aiProvider: 'mock' }, discordService,
     getActivity: () => [{ source: 'discord', category: 'mention', severity: 'info', content: 'private body', time: '2026-12-08T00:00:00Z' }],
-    memoryStore, agentRuntime, agentConversationStore, approvalBroker, toolRegistry, identityProfile,
+    memoryStore, agentRuntime, agentConversationStore, agentVisibilityStore, approvalBroker, toolRegistry, identityProfile,
+    accessFilePath: path.join(memoryRoot, 'access-control.json'),
     credentials: {
       mcp: { token: MCP_TOKEN, scopes: ['read', 'propose'] },
       rest: { token: REST_TOKEN, scopes: ['read', 'propose'] },
@@ -123,7 +129,7 @@ function harness() {
     },
     port: 0
   });
-  return { api, calls, memoryStore, memoryRoot, agentConversationStore };
+  return { api, calls, memoryStore, memoryRoot, agentConversationStore, agentVisibilityStore };
 }
 
 async function setup(t) {
@@ -587,4 +593,63 @@ test('Companion can list and reopen persistent direct-chat sessions while MCP cr
   assert.equal(body.messages[0].content, 'A conversation that should be easy to find again.');
   const denied = await fetch(h.base + '/api/v1/agent/conversations', { headers: h.mcp });
   assert.equal(denied.status, 403);
+});
+
+
+test('owner Companion can manage Allowed Users, Allowed Servers and AI context visibility', async (t) => {
+  const h = await setup(t);
+  const current = await fetch(h.base + '/api/v1/access-control', { headers: h.companion });
+  assert.equal(current.status, 200);
+  const saved = await fetch(h.base + '/api/v1/access-control', {
+    method: 'PUT',
+    headers: { ...h.companion, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ authorisedUserIds: [MEMBER_ID, '67890123456789012'], allowedGuildIds: [GUILD_ID] })
+  });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(h.memoryRoot, 'access-control.json'), 'utf8')).authorisedUserIds, [MEMBER_ID, '67890123456789012']);
+
+  const lockout = await fetch(h.base + '/api/v1/access-control', {
+    method: 'PUT',
+    headers: { ...h.companion, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ authorisedUserIds: ['67890123456789012'], allowedGuildIds: [GUILD_ID] })
+  });
+  assert.equal(lockout.status, 400);
+
+  const hidden = await fetch(h.base + '/api/v1/agent/visibility', {
+    method: 'POST',
+    headers: { ...h.companion, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'hide', section: 'all' })
+  });
+  assert.equal(hidden.status, 200);
+  assert.equal((await hidden.json()).allHidden, true);
+  const denied = await fetch(h.base + '/api/v1/access-control', { headers: h.mcp });
+  assert.equal(denied.status, 403);
+});
+
+test('MCP can execute routine Discord actions directly while moderation and structural writes queue for approval', async (t) => {
+  const h = await setup(t);
+  const direct = await fetch(h.base + '/api/v1/discord/actions', {
+    method: 'POST',
+    headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'send_message', input: { channelId: CHANNEL_ID, content: 'Aster can speak directly.' } })
+  });
+  assert.equal(direct.status, 200);
+  assert.equal((await direct.json()).executed, true);
+  assert.ok(h.calls.some(item => item[0] === 'sendMessage'));
+
+  const extended = await fetch(h.base + '/api/v1/actions/moderation', {
+    method: 'POST',
+    headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'timeout_member', input: { guildId: GUILD_ID, memberId: MEMBER_ID, durationSeconds: 600 } })
+  });
+  assert.equal(extended.status, 202);
+  const structure = await fetch(h.base + '/api/v1/actions/structure', {
+    method: 'POST',
+    headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ input: { guildId: GUILD_ID, operation: 'create_channel', name: 'approved-room', channelType: 'text' } })
+  });
+  assert.equal(structure.status, 202);
+  const pending = await fetch(h.base + '/api/v1/actions/pending', { headers: h.companion });
+  assert.equal(pending.status, 200);
+  assert.equal((await pending.json()).actions.length, 2);
 });
