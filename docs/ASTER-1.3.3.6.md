@@ -11,8 +11,8 @@
 ## Complete Memory and Historian connection
 
 - The MCP server now exposes the protected Core and identity instructions through a dedicated read-only tool.
-- A consolidated Memory Workspace tool covers owner-scoped record search/listing, record detail, revision history and comparison, organisation metadata, bookmarks, categories, aliases, collections, pending review queue, SQLite Reader catalogue/folders/tables, maintenance reports, record timelines and integrity verification.
-- Memory create/update/archive/merge actions are available as proposals only. Aster can prepare a proposal, but it cannot approve or apply its own proposal; the owner must review it in the Memory Review queue.
+- A consolidated Memory Workspace tool covers owner-scoped record search/listing, record detail, revision history and comparison, organisation metadata, bookmarks, categories, aliases, collections, pending review queue, SQLite Reader catalogue/folders/tables, maintenance reports, duplicate detection, record timelines and integrity verification.
+- All durable Memory Workspace mutations—create, update, archive, merge, restore, link, copy, metadata/annotation changes and collection changes—are available as proposals only. Aster can prepare a proposal, but it cannot approve or apply its own proposal; the owner must review it in the Memory Review queue.
 - The MCP credential can access owner-scoped Memory reads only when the configured owner remains authorised. The general REST credential cannot access those owner-only routes. Server-scoped records remain restricted to allowlisted guilds.
 - Core instructions and identity guidance are injected on every turn and cannot be hidden by Hide Core, Hide Instructions or Hide All. Hide All still hides personal Memory records, archive/history and conversation context. Tool definitions remain discoverable; execution respects the current visibility restrictions.
 - Memory and Historian requests always trigger live tool discovery. If the local Memory connection is unavailable, Aster must say so rather than pretend it recalled or changed a record.
