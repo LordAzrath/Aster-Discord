@@ -60,6 +60,8 @@ class CompanionUi(
     private val tabNames = listOf("Home", "Chat", "Activity", "Tools", "Devices", "Tasks", "Approvals", "Settings")
     private val tabMarks = listOf("⌂", "✦", "◷", "⌘", "▣", "✓", "!", "⚙")
     private var selectedTab = 0
+    private var activeChatInput: EditText? = null
+    private var activeChatSessionId: String? = null
     private var pendingToolSearch = ""
     private var activitySearchQuery = ""
     private var activityOutcomeFilter = "all"
@@ -204,6 +206,16 @@ class CompanionUi(
         }
     }
 
+    fun saveDraftNow() {
+        val input = activeChatInput ?: return
+        val sessionId = activeChatSessionId ?: return
+        val key = "chat_draft_" + sessionId
+        val draft = input.text?.toString().orEmpty()
+        val editor = prefs.edit()
+        if (draft.isBlank()) editor.remove(key) else editor.putString(key, draft)
+        editor.commit()
+    }
+
     fun refreshVisiblePage() {
         if (::pageHost.isInitialized) showTab(selectedTab)
     }
@@ -248,7 +260,11 @@ class CompanionUi(
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            val imeType = WindowInsetsCompat.Type.ime()
+            val ime = insets.getInsets(imeType)
+            val keyboardVisible = insets.isVisible(imeType)
+            view.setPadding(safe.left, safe.top, safe.right, maxOf(safe.bottom, if (keyboardVisible) ime.bottom else 0))
+            (view as? ViewGroup)?.getChildAt(2)?.visibility = if (keyboardVisible) View.GONE else View.VISIBLE
             insets
         }
         val header = LinearLayout(activity).apply {
@@ -319,6 +335,7 @@ class CompanionUi(
     }
 
     private fun showTab(index: Int) {
+        if (selectedTab == 1) saveDraftNow()
         refreshThemeColors()
         activeScrollView?.let { scrollPositions[selectedTab] = it.scrollY }
         selectedTab = index.coerceIn(0, 7)
@@ -568,6 +585,7 @@ class CompanionUi(
         }
         val sessionId = currentChatSessionId()
         val draftKey = "chat_draft_" + sessionId
+        activeChatSessionId = sessionId
         var modelReady = false
         var sending = false
         var composerInput: EditText? = null
@@ -820,6 +838,7 @@ class CompanionUi(
             setSelection(text?.length ?: 0)
         }
         composerInput = input
+        activeChatInput = input
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
