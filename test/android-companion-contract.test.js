@@ -35,20 +35,36 @@ test('Android Companion exposes five complete visual themes and a separate brigh
   assert.doesNotMatch(ui, /private fun chooseAccent/);
   assert.doesNotMatch(ui, /private fun chooseAppIcon/);
   assert.match(ui, /fun styleCommandOutput/);
-  assert.match(gradle, /versionCode = 47/);
-  assert.match(gradle, /versionName = "1.2.16"/);
+  assert.match(gradle, /versionCode = 48/);
+  assert.match(gradle, /versionName = "1.2.17"/);
 });
 
-test('Android Companion settings rows expose explicit Open buttons as well as row taps', () => {
+test('Android Companion theme and mode choices render real selectable buttons', () => {
   const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
   const settings = ui.slice(ui.indexOf('private fun settingsPage()'), ui.indexOf('private fun chooseInboxRetention()'));
-  const settingRow = ui.slice(ui.indexOf('private fun settingRow('), ui.indexOf('private fun actionButton('));
+  const chooser = ui.slice(ui.indexOf('private fun showChoiceButtons'), ui.indexOf('private fun applyLauncherIcon'));
 
   assert.match(settings, /settingRow\("Visual theme"/);
   assert.match(settings, /settingRow\("Display mode"/);
-  assert.match(settingRow, /actionButton\("Open", false, click\)/);
+  assert.match(chooser, /choices\.addView\(button/);
+  assert.match(chooser, /setOnClickListener/);
+  assert.match(chooser, /onSelect\(option\)/);
+  assert.match(chooser, /"Minimal", "Celestial", "Fantasy", "Aurora", "Ember"/);
+  assert.match(chooser, /"Light", "Ash Dark"/);
+  assert.match(ui, /\$selected theme applied/);
+  assert.match(ui, /\$selected mode applied/);
+});
+
+test('Android settings rows remain responsive without nested Open buttons', () => {
+  const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
+  const settingRow = ui.slice(ui.indexOf('private fun settingRow('), ui.indexOf('private fun actionButton('));
+
+  assert.match(settingRow, /single, full-width touch target/);
+  assert.doesNotMatch(settingRow, /actionButton\("Open"/);
+  assert.match(settingRow, /ellipsize = android\.text\.TextUtils\.TruncateAt\.END/);
+  assert.match(settingRow, /maxLines = 2/);
   assert.match(settingRow, /setOnClickListener \{ performUiAction\(click\) \}/);
-  assert.match(settingRow, /contentDescription = title/);
+  assert.match(settingRow, /contentDescription =/);
 });
 
 test('Android Companion provides distinct artwork for every theme and brightness mode', () => {
