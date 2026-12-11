@@ -752,6 +752,11 @@ test('MCP can read protected Core instructions and the full owner Memory Workspa
   const queue = await fetch(h.base + '/api/v1/memory/proposals', { headers: h.mcp });
   assert.equal(queue.status, 200);
   assert.equal((await queue.json()).proposals[0].id, proposalBody.proposal.id);
+  const optimized = await fetch(h.base + '/api/v1/memory/optimize', {
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' }, body: '{}'
+  });
+  assert.equal(optimized.status, 200);
+  assert.equal((await optimized.json()).optimized, true);
   assert.equal(h.memoryStore.getRecord('server-welcome', { guildId: GUILD_ID }).body, 'Welcome to the community server.');
 
   const directWrite = await fetch(h.base + '/api/v1/memory/records/server-welcome', {
