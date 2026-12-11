@@ -62,6 +62,8 @@ const idleThoughtScheduler = createIdleThoughtScheduler({
   enabled: false,
   generator: null,
   ownerUserIds: config.ownerUserIds,
+  idleAfterMs: 10 * 60 * 1000,
+  intervalMs: 30 * 60 * 1000,
   isBusy: () => agentTaskStore.getStatus().active > 0
 });
 idleThoughtScheduler.start();
@@ -77,7 +79,7 @@ let agentRuntime = null;
 const agentConversationStore = createAgentConversationStore({ storagePath: path.join(__dirname, '..', 'data', 'agent-conversations.json'), maxSessions: 100, maxMessages: 1000 });
 const agentVisibilityStore = createAgentVisibilityStore({ storagePath: path.join(__dirname, '..', 'data', 'agent-visibility.json') });
 const mcpAgentClient = createMcpAgentClient({ args: [path.join(__dirname, 'mcp-server.js')], cwd: __dirname });
-console.log('Thought archive active with periodic checkpoints; idle generation disabled until an owner enables an approved provider.');
+console.log('Thought archive active with periodic checkpoints; passive thinking activates after the AI runtime and explicit external-processing consent are ready.');
 console.log('Durable task journal initialised (' + agentTaskStore.getStatus().total + ' retained tasks; ' + agentTaskStore.getStatus().interrupted + ' require review).');
 
 if (!config.token) {
@@ -114,6 +116,26 @@ if (config.aiEnabled && openRouterRuntime.router && config.ownerUserIds[0]) {
   agentRuntime.setEnabled(true, { actorId: config.ownerUserIds[0] });
 } else if (config.aiEnabled) {
   console.warn('AI activation is waiting for a configured OpenRouter key, explicit external-processing consent and an authorised owner.');
+}
+if (agentRuntime.getStatus().chatReady && config.aiExternalProcessingEnabled && config.ownerUserIds[0]) {
+  idleThoughtScheduler.setGenerator(async ({ lastThoughtAt } = {}) => {
+    const candidates = openRouterRuntime.router.selectCandidates({ taskType: 'companion', requireToolCalling: false }).slice(0, 1);
+    const selection = candidates[0];
+    if (!selection?.adapter || !selection?.model?.id) return null;
+    const generated = await selection.adapter.generate({
+      model: selection.model.id,
+      messages: [
+        { role: 'system', content: 'You are Aster performing private passive reflection while idle. Produce one concise, useful thought about improving your own helpfulness, an idea for a future capability, or a relevant observation from general project context. Do not invent user activity, claim to have completed work, reveal hidden reasoning, or propose taking external actions. This is a brief saved reflection, not a message to send to anyone. If there is nothing genuinely useful to note, return an empty response.' },
+        { role: 'user', content: 'Generate one short reflection of at most 120 words. Previous reflection timestamp: ' + String(lastThoughtAt || 'none') + '. Return only the reflection text.' }
+      ],
+      tools: [],
+      metadata: { taskType: 'passive-thinking', agentRole: 'companion', costCeilingPence: 0, paidFallback: false }
+    });
+    const thought = String(generated?.text || '').trim().slice(0, 1200);
+    return thought ? { thought } : null;
+  });
+  idleThoughtScheduler.setEnabled(true, { actorId: config.ownerUserIds[0] });
+  console.log('Passive thinking enabled: private reflections after 10 minutes idle; maximum one reflection per 30-minute cycle.');
 }
 console.log('Aster Agent runtime initialised: ' + (agentRuntime.getStatus().modelCallsEnabled ? 'live AI enabled' : 'AI disabled') + '; the complete local MCP tool catalogue is available to capable models, with Discord writes routed through Companion approval.');
 
