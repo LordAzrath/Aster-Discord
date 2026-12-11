@@ -101,6 +101,14 @@ async function main() {
     });
   };
   registerDirect('aster_send_message', 'Send a message or rich embed to an allowlisted channel.', z.object({ channelId: id, content: text.optional(), embeds: z.array(embed).min(1).max(5).optional() }), 'send_message');
+  server.registerTool('aster_start_conversation', {
+    description: 'Initiate a new conversation in an allowlisted Discord channel by posting an opening message. This sends immediately after live Discord permission checks; use only when the current task calls for Aster to start the conversation.',
+    inputSchema: z.object({ channelId: id, openingMessage: text }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+  }, async (args) => {
+    try { return output(await api('POST', '/api/v1/discord/actions', { type: 'send_message', input: { channelId: args.channelId, content: args.openingMessage } })); }
+    catch (error) { return failure(error); }
+  });
   registerDirect('aster_reply_to_message', 'Reply to a message in an allowlisted channel.', z.object({ channelId: id, messageId: id, content: text.optional(), embeds: z.array(embed).min(1).max(5).optional() }), 'reply_to_message');
   registerDirect('aster_create_thread', 'Create a public thread in an allowlisted text channel.', z.object({ channelId: id, name: z.string().min(1).max(100), content: text }), 'create_thread');
   registerDirect('aster_create_forum_post', 'Create a post in an allowlisted Forum channel.', z.object({ channelId: id, name: z.string().min(1).max(100), content: text }), 'create_forum_post');
