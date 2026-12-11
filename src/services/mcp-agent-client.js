@@ -1,0 +1,158 @@
+'use strict';
+
+const { spawn } = require('node:child_process');
+const readline = require('node:readline');
+
+/**
+ * Aster's agent uses the same local MCP stdio server as external MCP clients.
+ * The child receives only the dedicated read/propose MCP credential; it never
+ * receives the Companion approval credential or any Discord bot token.
+ */
+function createMcpAgentClient({
+  command = process.execPath,
+  args = [],
+  cwd = process.cwd(),
+  env = process.env,
+  requestTimeoutMs = 15000
+} = {}) {
+  let child = null;
+  let reader = null;
+  let nextId = 1;
+  let startPromise = null;
+  let toolsCache = null;
+  let toolsCachedAt = 0;
+  const pending = new Map();
+
+  function rejectPending(error) {
+    for (const entry of pending.values()) {
+      clearTimeout(entry.timer);
+      entry.reject(error);
+    }
+    pending.clear();
+  }
+
+  function request(method, params = {}) {
+    if (!child || !child.stdin || child.exitCode !== null) {
+      return Promise.reject(new Error('Aster MCP process is not running.'));
+    }
+    const id = nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error('Aster MCP request timed out: ' + method));
+      }, requestTimeoutMs);
+      pending.set(id, { resolve, reject, timer });
+      try {
+        child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+      } catch (error) {
+        clearTimeout(timer);
+        pending.delete(id);
+        reject(error);
+      }
+    });
+  }
+
+  async function start() {
+    if (child && child.exitCode === null && child.stdin && !child.killed) return;
+    if (startPromise) return startPromise;
+    startPromise = (async () => {
+      child = spawn(command, args, {
+        cwd,
+        env: { ...env },
+        stdio: ['pipe', 'pipe', 'pipe'],
+        windowsHide: true
+      });
+      child.stderr.on('data', () => {
+        // MCP diagnostics are intentionally not forwarded into chat or stdout.
+      });
+      child.on('error', (error) => {
+        rejectPending(error);
+        child = null;
+      });
+      child.on('close', (code) => {
+        rejectPending(new Error('Aster MCP process exited (' + code + ').'));
+        child = null;
+        reader?.close();
+        reader = null;
+        toolsCache = null;
+        toolsCachedAt = 0;
+      });
+      reader = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
+      reader.on('line', (line) => {
+        let message;
+        try { message = JSON.parse(line); } catch { return; }
+        if (message.id === undefined || message.id === null) return;
+        const entry = pending.get(message.id);
+        if (!entry) return;
+        pending.delete(message.id);
+        clearTimeout(entry.timer);
+        if (message.error) entry.reject(new Error(String(message.error.message || 'MCP request failed.').slice(0, 500)));
+        else entry.resolve(message.result || {});
+      });
+      const initialised = await request('initialize', {
+        protocolVersion: '2026-07-28',
+        capabilities: {},
+        clientInfo: { name: 'aster-agent', version: '1.0.0' }
+      });
+      if (!initialised || !initialised.serverInfo) throw new Error('Aster MCP server returned an invalid initialise response.');
+      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+    })();
+    try { await startPromise; }
+    catch (error) {
+      try { child?.kill(); } catch {}
+      child = null;
+      throw error;
+    } finally {
+      startPromise = null;
+    }
+  }
+
+  async function listTools({ force = false } = {}) {
+    await start();
+    if (!force && toolsCache && Date.now() - toolsCachedAt < 60000) return toolsCache.map((tool) => ({ ...tool }));
+    const result = await request('tools/list');
+    if (!Array.isArray(result.tools)) throw new Error('Aster MCP did not return a tool catalogue.');
+    toolsCache = result.tools.filter((tool) =>
+      tool && typeof tool.name === 'string' && tool.name.length <= 80 &&
+      tool.inputSchema && typeof tool.inputSchema === 'object'
+    ).map((tool) => ({
+      name: tool.name,
+      description: String(tool.description || '').slice(0, 1000),
+      inputSchema: tool.inputSchema,
+      annotations: tool.annotations || {}
+    }));
+    toolsCachedAt = Date.now();
+    return toolsCache.map((tool) => ({ ...tool }));
+  }
+
+  async function callTool(name, args = {}) {
+    const tools = await listTools();
+    if (!tools.some((tool) => tool.name === String(name))) throw new Error('The requested MCP tool is not registered.');
+    const result = await request('tools/call', { name: String(name), arguments: args });
+    if (result.isError) {
+      const detail = Array.isArray(result.content)
+        ? result.content.filter((item) => item.type === 'text').map((item) => item.text).join('\n')
+        : 'MCP tool execution failed.';
+      throw new Error(String(detail || 'MCP tool execution failed.').slice(0, 500));
+    }
+    const text = Array.isArray(result.content)
+      ? result.content.filter((item) => item.type === 'text').map((item) => item.text).join('\n')
+      : '';
+    if (!text) return result.structuredContent || { ok: true };
+    try { return JSON.parse(text); } catch { return { text: text.slice(0, 12000) }; }
+  }
+
+  function close() {
+    rejectPending(new Error('Aster MCP client is closing.'));
+    try { reader?.close(); } catch {}
+    reader = null;
+    try { child?.kill(); } catch {}
+    child = null;
+    toolsCache = null;
+    toolsCachedAt = 0;
+  }
+
+  return Object.freeze({ listTools, callTool, close });
+}
+
+module.exports = { createMcpAgentClient };
