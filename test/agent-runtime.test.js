@@ -280,3 +280,51 @@ test('owner Hide All and Show commands alter only model context and preserve sav
     require('node:fs').rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test('Hide Memory and Hide History remove their MCP tools; Hide All removes every tool', async () => {
+  const root = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'aster-runtime-tools-'));
+  const visibilityStore = createAgentVisibilityStore({ storagePath: require('node:path').join(root, 'visibility.json') });
+  const captured = [];
+  const mcpClient = {
+    async listTools() {
+      return [
+        { name: 'aster_search_server_memory', description: 'Search Memory', inputSchema: { type: 'object' } },
+        { name: 'aster_get_server_message_archive', description: 'Read archived messages', inputSchema: { type: 'object' } },
+        { name: 'aster_send_message', description: 'Send a message', inputSchema: { type: 'object' } },
+        { name: 'aster_list_tools', description: 'List tools', inputSchema: { type: 'object' } }
+      ];
+    },
+    async callTool() { return { ok: true }; }
+  };
+  const runtime = createAgentRuntime({
+    contextAssembler,
+    visibilityStore,
+    mcpClient,
+    ownerUserIds: [OWNER],
+    router: { select: () => ({
+      providerId: 'free', modelId: 'flash', model: { id: 'flash', capabilities: ['tool-calling'] },
+      adapter: { async generate(input) { captured.push(input.tools.map(item => item.function.name)); return { text: 'Ready.', toolCalls: [] }; } }
+    }) }
+  });
+  try {
+    runtime.setEnabled(true, { actorId: OWNER });
+    visibilityStore.hide('memory');
+    await runtime.respond({ userId: OWNER, message: 'Hello' });
+    assert.ok(!captured[0].includes('aster_search_server_memory'));
+    assert.ok(!captured[0].includes('aster_list_tools'));
+    assert.ok(captured[0].includes('aster_get_server_message_archive'));
+    assert.ok(captured[0].includes('aster_send_message'));
+
+    visibilityStore.hide('history');
+    await runtime.respond({ userId: OWNER, message: 'Hello again' });
+    assert.ok(!captured[1].includes('aster_get_server_message_archive'));
+    assert.ok(captured[1].includes('aster_send_message'));
+
+    visibilityStore.hide('all');
+    await runtime.respond({ userId: OWNER, message: 'No tools now' });
+    assert.deepEqual(captured[2], []);
+  } finally {
+    require('node:fs').rmSync(root, { recursive: true, force: true });
+  }
+});
