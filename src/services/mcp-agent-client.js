@@ -146,10 +146,30 @@ function createMcpAgentClient({
     rejectPending(new Error('Aster MCP client is closing.'));
     try { reader?.close(); } catch {}
     reader = null;
-    try { child?.kill(); } catch {}
+    const current = child;
     child = null;
     toolsCache = null;
     toolsCachedAt = 0;
+    if (!current) return Promise.resolve();
+    return new Promise((resolve) => {
+      let timer = null;
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        resolve();
+      };
+      current.once('close', finish);
+      timer = setTimeout(() => {
+        try { if (current.exitCode === null) current.kill('SIGKILL'); } catch {}
+        if (current.exitCode !== null) finish();
+      }, 2000);
+      timer.unref?.();
+      try { current.stdin?.end(); } catch {
+        try { current.kill('SIGKILL'); } catch {}
+      }
+    });
   }
 
   return Object.freeze({ listTools, callTool, close });
