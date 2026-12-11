@@ -411,10 +411,10 @@ async function runPassiveActivity(triggerMessage = null) {
     ].join('\n\n');
     const result = await agentRuntime.respond({ ...scope, taskType: 'passive-activity', message: prompt, conversation });
     const text = String(result?.text || '').trim();
-    if (result?.status === 'complete' && text && !/\\[\\[NO_ACTION\\]\\]/i.test(text) && latest) {
+    if (result?.status === 'complete' && text && !/\[\[NO_ACTION\]\]/i.test(text) && latest) {
       agentConversationStore.append({ ...scope, role: 'assistant', content: text, messageId: 'passive-' + now, source: 'passive-activity' });
     }
-    return { status: result?.status || 'unavailable', companionMessageSaved: Boolean(text && latest && !/\\[\\[NO_ACTION\\]\\]/i.test(text)) };
+    return { status: result?.status || 'unavailable', companionMessageSaved: Boolean(text && latest && !/\[\[NO_ACTION\]\]/i.test(text)) };
   } catch (error) {
     console.warn('Passive activity check failed:', String(error?.message || error).slice(0, 180));
     return { status: 'failed' };
