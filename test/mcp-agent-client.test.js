@@ -23,7 +23,7 @@ test('internal MCP client discovers the server catalogue and calls only register
       else if (message.method === 'tools/list') result = { tools };
       else if (message.method === 'tools/call' && message.params.name === 'aster_health') result = { content: [{ type: 'text', text: JSON.stringify({ ok: true }) }] };
       else result = { isError: true, content: [{ type: 'text', text: 'Unknown tool.' }] };
-      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }) + '\\n');
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }) + '\n');
     });
   `);
   const client = createMcpAgentClient({ args: [serverPath], cwd: root });
