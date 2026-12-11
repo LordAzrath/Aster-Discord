@@ -17,7 +17,7 @@ function safeError(message, code, extra = {}) {
   return error;
 }
 
-function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.fetch, timeoutMs = 45000 } = {}) {
+function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.fetch, timeoutMs = 120000 } = {}) {
   const secret = String(apiKey || '').trim();
   if (!secret) throw new Error('OpenRouter API key is not configured.');
   if (typeof fetchImpl !== 'function') throw new TypeError('A fetch implementation is required.');
@@ -31,12 +31,12 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
   async function generate({ model, messages, tools = [] } = {}) {
     const modelId = String(model || '');
     if (!allowed.has(modelId) || !modelId.endsWith(':free')) throw safeError('The requested model is not in Aster’s approved free-model catalogue.', 'PAID_MODEL_BLOCKED');
-    if (!Array.isArray(messages) || messages.length < 1 || messages.length > 32) throw safeError('The model request contains an invalid message list.', 'INVALID_REQUEST');
+    if (!Array.isArray(messages) || messages.length < 1 || messages.length > 128) throw safeError('The model request contains an invalid message list.', 'INVALID_REQUEST');
     const cleanMessages = messages.map((item) => {
       if (!item || !['system', 'user', 'assistant', 'tool'].includes(item.role)) {
         throw safeError('The model request contains an unsupported message format.', 'INVALID_REQUEST');
       }
-      const clean = { role: item.role, content: typeof item.content === 'string' ? item.content.slice(0, 30000) : null };
+      const clean = { role: item.role, content: typeof item.content === 'string' ? item.content.slice(0, 48000) : null };
       if (item.role !== 'assistant' && item.role !== 'tool' && typeof clean.content !== 'string') {
         throw safeError('The model request contains an unsupported message format.', 'INVALID_REQUEST');
       }
@@ -68,7 +68,7 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
       return { type: 'function', function: { name: fn.name, description: String(fn.description || '').slice(0, 500), parameters: fn.parameters } };
     });
     const totalChars = cleanMessages.reduce((sum, item) => sum + String(item.content || '').length + String(item.tool_calls || '').length, 0);
-    if (totalChars > 50000) throw safeError('The model context exceeds Aster’s external request size limit.', 'CONTEXT_LIMIT');
+    if (totalChars > 100000) throw safeError('The model context exceeds Aster’s external request size limit.', 'CONTEXT_LIMIT');
     const reservation = usageLedger.reserveRequest(modelId);
     requests++;
     try {
