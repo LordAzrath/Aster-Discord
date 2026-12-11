@@ -51,10 +51,13 @@ jobs:
           if(!(Test-Path (Join-Path $root "runtime/npm.cmd"))){throw "The packaged Node.js runtime is missing npm.cmd."}
           Compress-Archive -Path (Join-Path $root "*") -DestinationPath artifacts/Aster-Windows-x64.zip -CompressionLevel Optimal
       - name: Publish Windows release asset
-        if: startsWith(github.ref, 'refs/tags/')
+        if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '1.2.16')
         uses: softprops/action-gh-release@v2
         with:
-          name: Aster ${{ github.ref_name }}
+          tag_name: v1.2.16
+          target_commitish: ${{ github.sha }}
+          name: Aster 1.2.16
+          make_latest: true
           generate_release_notes: true
           files: artifacts/Aster-Windows-x64.zip
       - uses: actions/upload-artifact@v6
