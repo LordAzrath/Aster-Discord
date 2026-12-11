@@ -52,7 +52,9 @@ test('enabled runtime calls the selected adapter and bounds output', async () =>
   assert.equal(received.messages[0].role, 'system');
   assert.match(received.messages[0].content, /You are Aster/);
   assert.match(received.messages[0].content, /core/);
-  assert.match(received.messages[0].content, /CURRENT MODEL ROUTING/);\n  assert.match(received.messages[0].content, /free-model/);\n  assert.match(received.messages[0].content, /free-provider/);
+  assert.match(received.messages[0].content, /CURRENT MODEL ROUTING/);
+  assert.match(received.messages[0].content, /free-model/);
+  assert.match(received.messages[0].content, /free-provider/);
   assert.match(received.messages[0].content, /ASTER MCP TOOL POLICY/);
   assert.deepEqual(received.tools, []);
 });
