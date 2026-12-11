@@ -28,6 +28,7 @@ const { createAgentRuntime } = require('./services/agent-runtime');
 const { createOpenRouterRuntime } = require('./services/openrouter-runtime');
 const { createAgentConversationStore } = require('./services/agent-conversation-store');
 const { createAgentVisibilityStore } = require('./services/agent-visibility-store');
+const { createAccessControlStore } = require('./services/access-control-store');
 const { createMcpAgentClient } = require('./services/mcp-agent-client');
 const { createIdentityProfile } = require('./services/identity-profile');
 const { createToolRegistry } = require('./services/tool-registry');
@@ -105,7 +106,8 @@ const client = new Client({
   partials: [Partials.Message, Partials.Channel, Partials.Reaction]
 });
 const discordService = createDiscordService({ client, config });
-const approvalBroker = createApprovalBroker({ discordService, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
+const accessControlStore = createAccessControlStore({ config, storagePath: path.join(__dirname, '..', 'data', 'access-control.json') });
+const approvalBroker = createApprovalBroker({ discordService, accessControlStore, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
 const toolRegistry = createToolRegistry({ memoryStore, historian, client, allowedGuildIds: config.allowedGuildIds });
 agentRuntime = createAgentRuntime({ contextAssembler, router: openRouterRuntime.router, toolRegistry, mcpClient: mcpAgentClient, visibilityStore: agentVisibilityStore, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore });
 if (config.aiEnabled && openRouterRuntime.router && config.ownerUserIds[0]) {
@@ -801,7 +803,7 @@ const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter
 const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, agentRuntime, agentConversationStore, identityProfile, convenienceKit, approvalBroker });
 let apiServer = { close() {} };
 try {
-  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, capabilityWorkspace, historian, memoryIntelligence, memoryMaintenance, agentRuntime, agentConversationStore, agentVisibilityStore, toolRegistry, identityProfile, thoughtArchive, convenienceKit, approvalBroker });
+  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, capabilityWorkspace, historian, memoryIntelligence, memoryMaintenance, agentRuntime, agentConversationStore, agentVisibilityStore, accessControlStore, toolRegistry, identityProfile, thoughtArchive, convenienceKit, approvalBroker });
   apiServer.ready.catch((error) => {
     console.error('Aster local API could not start:', error.message);
     eventEngine.publish({ source: 'runtime', category: 'warning', severity: 'warning', title: 'Aster API unavailable', body: 'The local API could not bind to its configured loopback port. The Discord bot and dashboard remain available.', dedupeKey: 'api-start-failed' });
