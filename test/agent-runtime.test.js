@@ -488,3 +488,31 @@ test('passive activity selects a tool-capable model and verifies an autonomous c
   assert.equal(result.status, 'complete');
   assert.equal(result.text, 'Conversation started.');
 });
+
+
+test('live check requests force MCP discovery even when model metadata omits tool capabilities', async () => {
+  let listCalls = 0;
+  let routeInput = null;
+  let generation = 0;
+  const mcpClient = {
+    async listTools() { listCalls++; return [{ name: 'aster_health', description: 'Read live health.', inputSchema: { type: 'object', properties: {} } }]; },
+    async callTool() { return { gateway: 'online', mcp: 'online' }; }
+  };
+  const router = { selectCandidates(input) {
+    routeInput = input;
+    return [{ providerId: 'free', modelId: 'flash', model: { id: 'flash', capabilities: [] }, adapter: { async generate(request) {
+      generation++;
+      if (generation === 1) return { text: '', toolCalls: [{ id: 'health-1', name: 'aster_health', arguments: '{}' }] };
+      assert.ok(request.messages.some(item => item.role === 'tool' && item.tool_call_id === 'health-1'));
+      return { text: 'Gateway and MCP are online.', toolCalls: [] };
+    } } }];
+  } };
+  const runtime = createAgentRuntime({ contextAssembler, router, mcpClient, ownerUserIds: [OWNER] });
+  runtime.setEnabled(true, { actorId: OWNER });
+  const result = await runtime.respond({ message: 'Run a live health check of Aster MCP and Discord.', userId: OWNER });
+  assert.equal(routeInput.requireToolCalling, true);
+  assert.equal(listCalls, 1);
+  assert.equal(result.status, 'complete');
+  assert.equal(result.toolCalls, 1);
+  assert.equal(result.toolExecution.transport, 'mcp-stdio');
+});
