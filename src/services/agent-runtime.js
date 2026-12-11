@@ -200,10 +200,11 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
             tools: round < 2 ? toolDefinitions : [],
             metadata: { taskType: input.taskType || 'general', agentRole, scope: context.scope, costCeilingPence: 0, paidFallback: false }
           });
-          if (!result || typeof result.text !== 'string' || !Array.isArray(result.toolCalls || [])) throw new Error('invalid-provider-response');
-          if (!result.toolCalls.length) break;
+          if (!result || typeof result.text !== 'string' || (result.toolCalls !== undefined && !Array.isArray(result.toolCalls))) throw new Error('invalid-provider-response');
+          const returnedToolCalls = Array.isArray(result.toolCalls) ? result.toolCalls : [];
+          if (!returnedToolCalls.length) break;
           if (round >= 2 || !toolDefinitions.length || toolCallsUsed >= 3) throw Object.assign(new Error('Aster reached its bounded tool-use limit.'), { code: 'TOOL_LIMIT' });
-          const calls = result.toolCalls.slice(0, 3 - toolCallsUsed);
+          const calls = returnedToolCalls.slice(0, 3 - toolCallsUsed);
           messagesForModel.push({
             role: 'assistant',
             content: result.text || null,
