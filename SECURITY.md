@@ -40,5 +40,5 @@ No provider is configured in the initial shell. Do not add a paid API key or act
 - Dashboard API requests require a random per-process bearer token; write actions validate Origin and are rate-limited.
 - Dashboard sends and replies are limited to ALLOWED_GUILD_IDS and suppress user, role, and everyone mentions by default.
 - Recent message content is held in memory only and is not written to disk.
-- The optional Android floating companion loads only the localhost dashboard and requires the user to grant Android's display-over-other-apps permission. It does not contain the Discord bot token.
+- The Android Companion uses Termux's documented RUN_COMMAND interface and communicates with the Aster dashboard over loopback. The optional floating overlay was removed in 1.2.16; no display-over-other-apps permission is required by the Companion.
 - Do not expose the local dashboard port through a tunnel, router port-forward, or public reverse proxy.
