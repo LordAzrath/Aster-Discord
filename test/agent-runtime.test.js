@@ -57,6 +57,29 @@ test('enabled runtime calls the selected adapter and bounds output', async () =>
   assert.deepEqual(received.tools, []);
 });
 
+test('ordinary conversation does not force MCP tool calling or attach the full tool catalogue', async () => {
+  let routeInput = null;
+  let generated = null;
+  const runtime = createAgentRuntime({
+    contextAssembler,
+    ownerUserIds: [OWNER],
+    mcpClient: { async listTools() { throw new Error('Should not start MCP for ordinary chat.'); } },
+    router: { selectCandidates(input) {
+      routeInput = input;
+      return [{
+        providerId: 'free', modelId: 'flash', model: { id: 'flash', capabilities: [] },
+        adapter: { async generate(input) { generated = input; return { text: 'Hey, what’s up?', toolCalls: [] }; } }
+      }];
+    } }
+  });
+  runtime.setEnabled(true, { actorId: OWNER });
+  const result = await runtime.respond({ userId: OWNER, message: 'Hi' });
+  assert.equal(result.status, 'complete');
+  assert.equal(routeInput.requireToolCalling, false);
+  assert.deepEqual(generated.tools, []);
+  assert.doesNotMatch(generated.messages[0].content, /AVAILABLE ASTER MCP TOOLS|No MCP tools are available/);
+});
+
 test('agent runtime retries once through the free fallback and reports total failure', async () => {
   let firstCalls = 0;
   let fallbackCalls = 0;
