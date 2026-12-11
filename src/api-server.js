@@ -10,7 +10,7 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, agentConversationStore = null, agentVisibilityStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, convenienceKit = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, agentConversationStore = null, agentVisibilityStore = null, accessControlStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, convenienceKit = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -551,29 +551,11 @@ function startApiServer({
         && /^\\d{17,20}$/.test(identityOwnerId) && config.authorisedUserIds?.includes(identityOwnerId);
       if (url.pathname === '/api/v1/access-control') {
         if (!ownerCompanion) return send(res, 403, { error: 'Access-control settings require the authenticated configured owner in Aster Companion.' });
-        if (req.method === 'GET') return send(res, 200, { authorisedUserIds: [...config.authorisedUserIds], allowedGuildIds: [...config.allowedGuildIds] });
+        if (!accessControlStore) return send(res, 503, { error: 'Access-control settings are unavailable.' });
+        if (req.method === 'GET') return send(res, 200, accessControlStore.get());
         if (req.method === 'PUT') {
           const body = await readBody(req);
-          const users = body.authorisedUserIds ?? body.allowedUserIds;
-          const guilds = body.allowedGuildIds;
-          const validList = value => Array.isArray(value) && value.length <= 100 && value.every(id => typeof id === 'string' && /^\\d{17,20}$/.test(id)) && new Set(value).size === value.length;
-          if (!validList(users) || !validList(guilds)) return send(res, 400, { error: 'Allowed Users and Allowed Servers must be arrays of up to 100 unique valid Discord IDs.' });
-          if (!config.ownerUserIds.every(id => users.includes(String(id)))) return send(res, 400, { error: 'Every configured owner must remain in Allowed Users to prevent owner lockout.' });
-          const payload = JSON.stringify({ authorisedUserIds: users, allowedGuildIds: guilds }, null, 2) + '\n';
-          const directory = path.dirname(accessFilePath);
-          fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-          const temporary = accessFilePath + '.tmp-' + process.pid;
-          try {
-            fs.writeFileSync(temporary, payload, { encoding: 'utf8', mode: 0o600 });
-            try { fs.chmodSync(temporary, 0o600); } catch {}
-            fs.renameSync(temporary, accessFilePath);
-            config.authorisedUserIds.splice(0, config.authorisedUserIds.length, ...users);
-            config.allowedGuildIds.splice(0, config.allowedGuildIds.length, ...guilds);
-            return send(res, 200, { updated: true, authorisedUserIds: [...config.authorisedUserIds], allowedGuildIds: [...config.allowedGuildIds], note: 'Changes apply immediately and persist across restarts.' });
-          } catch (error) {
-            try { fs.unlinkSync(temporary); } catch {}
-            throw error;
-          }
+          return send(res, 200, accessControlStore.update(body));
         }
         return send(res, 405, { error: 'Use GET or PUT for access-control settings.' });
       }
@@ -1085,6 +1067,12 @@ function startApiServer({
         else return send(res, 400, { error: 'This Discord action is not available for direct execution.' });
         eventEngine?.publish?.({ source: 'agent', category: 'diagnostic', severity: 'info', title: 'Aster completed a Discord action', body: type.replaceAll('_', ' ') + ' completed in an allowlisted server.', notify: false, dedupeKey: 'agent-write:' + type + ':' + String(result?.messageId || result?.threadId || result?.memberId || Date.now()) });
         return send(res, 200, { executed: true, type, result });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/v1/actions/access-control') {
+        const body = await readBody(req);
+        const proposal = broker.propose({ client: clientName, type: 'access_control_change', input: body.input || {}, idempotencyKey: req.headers['idempotency-key'] || '' });
+        publishPendingAction(proposal);
+        return send(res, 202, { action: proposal, approvalRequired: true });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/actions/structure') {
         const body = await readBody(req);
