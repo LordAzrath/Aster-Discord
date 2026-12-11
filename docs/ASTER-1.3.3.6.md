@@ -8,6 +8,15 @@
 - Ordinary conversation still receives the catalogue, but instructions tell the model not to call tools unless they materially help. When MCP is unavailable, ordinary conversation can continue with an explicit no-tools instruction; requests requiring live data or writes fail closed instead of inventing results.
 - Hide All now hides personal Memory, conversation and archive context without removing protected Aster identity, safety rules, model-routing information or MCP instructions. Hide Memory and Hide History continue to hide their corresponding data and tools.
 
+## Complete Memory and Historian connection
+
+- The MCP server now exposes the protected Core and identity instructions through a dedicated read-only tool.
+- A consolidated Memory Workspace tool covers owner-scoped record search/listing, record detail, revision history and comparison, organisation metadata, bookmarks, categories, aliases, collections, pending review queue, SQLite Reader catalogue/folders/tables, maintenance reports, record timelines and integrity verification.
+- Memory create/update/archive/merge actions are available as proposals only. Aster can prepare a proposal, but it cannot approve or apply its own proposal; the owner must review it in the Memory Review queue.
+- The MCP credential can access owner-scoped Memory reads only when the configured owner remains authorised. The general REST credential cannot access those owner-only routes. Server-scoped records remain restricted to allowlisted guilds.
+- Core instructions and identity guidance are injected on every turn and cannot be hidden by Hide Core, Hide Instructions or Hide All. Hide All still hides personal Memory records, archive/history and conversation context. Tool definitions remain discoverable; execution respects the current visibility restrictions.
+- Memory and Historian requests always trigger live tool discovery. If the local Memory connection is unavailable, Aster must say so rather than pretend it recalled or changed a record.
+
 ## Model identity and reporting
 
 - Every model request receives the selected agent role, provider and exact selected model ID/label in its system instructions.
