@@ -70,3 +70,14 @@ test('Companion conversations persist across store recreation and can be browsed
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test('default Companion history retains 200 messages rather than trimming at forty', () => {
+  const store = createAgentConversationStore();
+  const scope = { userId: USER, channelId: 'long-companion-chat' };
+  for (let index = 0; index < 205; index++) store.append({ ...scope, content: 'message-' + index });
+  const messages = store.get(scope);
+  assert.equal(messages.length, 200);
+  assert.equal(messages[0].content, 'message-5');
+  assert.equal(messages.at(-1).content, 'message-204');
+});
