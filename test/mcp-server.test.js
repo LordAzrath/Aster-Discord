@@ -24,6 +24,7 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
       res.writeHead(req.url === '/api/v1/actions/structure' ? 202 : 200, { 'Content-Type': 'application/json' });
       if (req.url === '/api/v1/health') res.end(JSON.stringify({ ok: true, api: '1.1.0', gatewayConnected: true }));
       else if (req.url === '/api/v1/actions/structure') res.end(JSON.stringify({ action: { id: '11111111-1111-4111-8111-111111111111', status: 'pending' }, approvalRequired: true }));
+      else if (req.url === '/api/v1/discord/actions') res.end(JSON.stringify({ executed: true, type: 'send_message' }));
       else res.end(JSON.stringify({ ok: true }));
     });
   });
