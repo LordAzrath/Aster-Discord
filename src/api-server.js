@@ -10,7 +10,7 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, providerRuntime = null, agentConversationStore = null, agentVisibilityStore = null, accessControlStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, idleThoughtScheduler = null, convenienceKit = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, providerRuntime = null, mcpAgentClient = null, agentConversationStore = null, agentVisibilityStore = null, accessControlStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, idleThoughtScheduler = null, convenienceKit = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -118,7 +118,8 @@ function startApiServer({
       name: 'Aster', version: packageInfo.version, status: client.isReady() ? 'online' : 'offline',
       uptimeSeconds: Math.floor(process.uptime()), nodeVersion: process.version,
       provider: config.aiProvider || 'mock', aiEnabled: Boolean(agentRuntime?.getStatus?.().modelCallsEnabled), aiConfigured: Boolean(agentRuntime?.getStatus?.().providerConfigured), aiStatus: agentRuntime?.getStatus?.().mode || 'unavailable', persistentMemoryEnabled: Boolean(memoryStore), memory: memoryStore?.getStatus?.() || null,
-      eventHealth: eventEngine?.getHealth?.() || null
+      eventHealth: eventEngine?.getHealth?.() || null,
+      mcp: mcpAgentClient?.getStatus?.() || { connected: false, initialized: false, toolCount: 0, lastError: null }
     };
   }
 
