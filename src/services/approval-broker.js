@@ -106,6 +106,18 @@ function validateAction(type, input) {
     requireId('channelId'); requireId('messageId');
     if (typeof data.emoji !== 'string' || !data.emoji.trim() || data.emoji.length > 100) throw new Error('emoji must contain 1–100 characters.');
     data.emoji = data.emoji.trim();
+  } else if (type === 'timeout_member') {
+    requireId('guildId'); requireId('memberId');
+    const duration = Number(data.durationSeconds);
+    if (!Number.isInteger(duration) || duration <= 300 || duration > 2419200) throw new Error('Owner-approved timeout must be longer than 5 minutes and no longer than 28 days.');
+    data.durationSeconds = duration;
+    data.reason = String(data.reason || 'Aster moderation action').trim().slice(0, 500);
+  } else if (type === 'ban_member') {
+    requireId('guildId'); requireId('memberId');
+    data.reason = String(data.reason || 'Aster moderation action').trim().slice(0, 500);
+    const seconds = Number(data.deleteMessageSeconds || 0);
+    if (!Number.isInteger(seconds) || seconds < 0 || seconds > 604800) throw new Error('deleteMessageSeconds must be between 0 and 604800.');
+    data.deleteMessageSeconds = seconds;
   } else {
     throw new Error('Unsupported action type.');
   }
@@ -123,10 +135,13 @@ function describe(type, data) {
     add_reaction: 'Add reaction'
   };
   return {
-    title: labels[type],
-    targetId: data.channelId,
-    targetName: data.targetName || data.channelId,
-    preview: type === 'delete_own_message' ? 'Delete message ' + data.messageId : type === 'add_reaction' ? 'Add reaction ' + data.emoji : (data.content || '[rich embed]')
+    title: labels[type] || (type === 'timeout_member' ? 'Extended member timeout' : type === 'ban_member' ? 'Ban member' : 'Discord action'),
+    targetId: data.channelId || data.memberId || data.guildId,
+    targetName: data.targetName || data.channelId || data.memberId || data.guildId,
+    preview: type === 'delete_own_message' ? 'Delete message ' + data.messageId
+      : type === 'add_reaction' ? 'Add reaction ' + data.emoji
+        : type === 'timeout_member' ? 'Timeout member for ' + data.durationSeconds + ' seconds. ' + data.reason
+          : type === 'ban_member' ? 'Ban member. ' + data.reason : (data.content || '[rich embed]')
   };
 }
 
@@ -316,6 +331,8 @@ function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = ()
       else if (action.type === 'edit_own_message') result = await discordService.editOwnMessage({ channelId: action.data.channelId, messageId: action.data.messageId, content: action.data.content });
       else if (action.type === 'delete_own_message') result = await discordService.deleteOwnMessage({ channelId: action.data.channelId, messageId: action.data.messageId });
       else if (action.type === 'add_reaction') result = await discordService.addReaction({ channelId: action.data.channelId, messageId: action.data.messageId, emoji: action.data.emoji });
+      else if (action.type === 'timeout_member') result = await discordService.timeoutMember(action.data);
+      else if (action.type === 'ban_member') result = await discordService.banMember(action.data);
       action.status = 'completed';
       record({ id: action.id, client: action.client, actor, type: action.type, status: 'completed', targetId: action.targetId });
       return { id: action.id, status: action.status, result: result && { id: result.id || result.messageId || result.threadId || null } };
