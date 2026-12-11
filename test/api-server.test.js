@@ -42,11 +42,11 @@ const ROLE_ID = '56789012345678901';
     reactions: { cache: new Map([['reaction-1', { count: 4, me: true, emoji: { id: null, name: '👍', animated: false } }]]) },
     components: [{ type: 1, components: [{ type: 2, style: 5, label: 'Open link', disabled: false, url: 'https://example.com' }] }]
   };
-function harness() {
+function harness({ agentRuntimeOverride = null } = {}) {
   const calls = [];
   const memoryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-api-memory-'));
   const memoryStore = createMemoryStore({ root: memoryRoot, ownerUserIds: [MEMBER_ID] });
-  const agentRuntime = createAgentRuntime({ contextAssembler: createContextAssembler({ memoryStore }), ownerUserIds: [MEMBER_ID] });
+  const agentRuntime = agentRuntimeOverride || createAgentRuntime({ contextAssembler: createContextAssembler({ memoryStore }), ownerUserIds: [MEMBER_ID] });
   const agentConversationStore = createAgentConversationStore();
   const agentVisibilityStore = createAgentVisibilityStore({ storagePath: path.join(memoryRoot, 'agent-visibility.json') });
   const config = { allowedGuildIds: [GUILD_ID], authorisedUserIds: [MEMBER_ID], ownerUserIds: [MEMBER_ID], aiProvider: 'mock' };
@@ -142,11 +142,11 @@ function harness() {
     },
     port: 0
   });
-  return { api, calls, memoryStore, memoryRoot, agentConversationStore, agentVisibilityStore, accessControlStore };
+  return { api, calls, memoryStore, memoryRoot, agentConversationStore, agentVisibilityStore, accessControlStore, agentRuntime };
 }
 
-async function setup(t) {
-  const h = harness();
+async function setup(t, options = {}) {
+  const h = harness(options);
   const address = await h.api.ready;
   const base = 'http://127.0.0.1:' + address.port;
   t.after(() => { h.api.close(); h.memoryStore.close(); fs.rmSync(h.memoryRoot, { recursive: true, force: true }); });
@@ -709,4 +709,46 @@ test('Memory Reader is owner-only and can browse folders and SQLite tables', asy
 
   const denied = await fetch(h.base + '/api/v1/memory/reader/catalogue', { headers: h.mcp });
   assert.equal(denied.status, 403);
+});
+
+
+test('Companion chat saves the user message before generation and retries the same message ID safely', async (t) => {
+  let calls = 0;
+  const seenConversations = [];
+  const runtime = {
+    getStatus: () => ({ chatReady: true, chatUnavailableReason: null }),
+    async respond(input) {
+      calls++;
+      seenConversations.push(input.conversation);
+      if (calls === 1) return { status: 'failed', reason: 'All free candidates failed.', failures: [{ model: 'flash:free', reason: 'RATE_LIMIT' }] };
+      return { status: 'complete', text: 'I recovered.', context: { memoryGroups: [], relevantHistory: [] } };
+    }
+  };
+  const h = await setup(t, { agentRuntimeOverride: runtime });
+  const send = async () => fetch(h.base + '/api/v1/agent/chat', {
+    method: 'POST',
+    headers: { ...h.companion, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'Keep this message.', sessionId: 'retry-session', messageId: 'stable-message-id' })
+  });
+  const failed = await send();
+  assert.equal(failed.status, 503);
+  const afterFailure = h.agentConversationStore.get({ userId: MEMBER_ID, channelId: 'retry-session' });
+  assert.equal(afterFailure.length, 1);
+  assert.equal(afterFailure[0].content, 'Keep this message.');
+  assert.equal(afterFailure[0].deliveryStatus, 'failed');
+  assert.equal(afterFailure[0].messageId, 'stable-message-id');
+
+  const recovered = await send();
+  assert.equal(recovered.status, 200);
+  assert.equal((await recovered.json()).reply, 'I recovered.');
+  const saved = h.agentConversationStore.get({ userId: MEMBER_ID, channelId: 'retry-session' });
+  assert.deepEqual(saved.map(item => item.role), ['user', 'assistant']);
+  assert.deepEqual(saved.map(item => item.deliveryStatus), ['sent', 'sent']);
+  assert.equal(saved[0].messageId, 'stable-message-id');
+  assert.equal(seenConversations[1].some(item => item.messageId === 'stable-message-id'), false);
+
+  const duplicate = await send();
+  assert.equal(duplicate.status, 200);
+  assert.equal((await duplicate.json()).deduplicated, true);
+  assert.equal(calls, 2);
 });
