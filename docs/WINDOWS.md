@@ -1,4 +1,4 @@
-# Aster on Windows — 1.2.17
+# Aster on Windows — 1.2.18
 
 **[Download the latest Windows Companion](https://github.com/LordAzrath/Aster-Discord/releases/latest)**. One-command install from PowerShell:
 
@@ -40,7 +40,7 @@ Run Aster.exe for the graphical Windows Companion, or Aster.cmd start to start t
 
 PowerShell can run .\Aster.ps1 <command> or .\windows\aster.ps1 <command>. The desktop Companion includes service, update, backup, diagnostics, log and dashboard controls, plus its own authenticated pending-action inbox with explicit approve/reject and the extra deletion confirmation. Its token is protected with Windows DPAPI for the current Windows account.
 
-## Windows Companion interface (1.2.17)\n\nThe desktop app uses responsive tab navigation and a wrapping command layout rather than one fixed-height button panel. Visual theme and display mode are independent; settings are stored in the current user's `%LOCALAPPDATA%\\Aster\\companion-settings.json`. The Tools tab includes Windows equivalents for local file selection, folder bookmarking, clipboard inspection, terminal launch, notification inbox and tray-alert testing. Android-only Termux, Shizuku, notification channels, Quick Settings and home-screen widgets remain unavailable on Windows.\n\nKeyboard shortcuts: **Ctrl+1** Dashboard, **Ctrl+2** Memory Workspace, **Ctrl+3** Status, **Ctrl+4** Logs, **Ctrl+5** pending approvals. The installer creates Start Menu and desktop shortcuts and adds the install folder to the current user's PATH.\n\n## Windows tray and approval notifications (1.1.7)
+## Windows Companion interface (1.2.18)\n\nThe desktop app uses responsive tab navigation and a wrapping command layout rather than one fixed-height button panel. Visual theme and display mode are independent; settings are stored in the current user's `%LOCALAPPDATA%\\Aster\\companion-settings.json`. The Tools tab includes Windows equivalents for local file selection, folder bookmarking, clipboard inspection, terminal launch, notification inbox and tray-alert testing. Android-only Termux, Shizuku, notification channels, Quick Settings and home-screen widgets remain unavailable on Windows.\n\nKeyboard shortcuts: **Ctrl+1** Dashboard, **Ctrl+2** Memory Workspace, **Ctrl+3** Status, **Ctrl+4** Logs, **Ctrl+5** pending approvals. The installer creates Start Menu and desktop shortcuts and adds the install folder to the current user's PATH.\n\n## Windows tray and approval notifications (1.1.7)
 
 The Companion displays an Aster icon in the Windows notification area. **Keep running in tray when window closes** is opt-in and unchecked by default; when enabled, closing the window hides it instead of exiting. Use the tray icon's context menu to reopen the Companion, refresh pending actions, or exit completely.
 
