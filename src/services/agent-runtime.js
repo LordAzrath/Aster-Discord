@@ -283,7 +283,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
               'Previous model identifier: ' + (lastModelSelection.modelVerified ? 'reported by OpenRouter.' : 'selected route only; upstream model not reported.'),
               'Completed at: ' + lastModelSelection.usedAt,
               'Use this record when asked which model handled the preceding completed response. Do not confuse it with the model selected for the current request.'
-            ].join('\\n')
+            ].join('\n')
           : 'No earlier completed model execution has been recorded in this runtime process.';
         const toolInstructions = availableTools.length
           ? [
