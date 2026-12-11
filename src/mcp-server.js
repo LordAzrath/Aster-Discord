@@ -54,6 +54,81 @@ async function main() {
     fields: z.array(z.object({ name: z.string().min(1).max(256), value: z.string().min(1).max(1024), inline: z.boolean().optional() })).max(10).optional()
   });
   registerRead('aster_memory_status', 'Read the local Memory catalogue status and protected core-memory status.', z.object({}), () => '/api/v1/memory/status');
+  registerRead('aster_get_core_instructions', 'Read the protected Aster Core identity, authority, security and Memory instructions loaded for every model turn. These instructions are read-only.', z.object({}), () => '/api/v1/memory/core-instructions');
+  server.registerTool('aster_memory_workspace', {
+    description: 'Read the owner-scoped Memory Workspace and SQLite Reader. Operations: list_records (search/list user, server or misc records), get_record, get_record_history, compare_record_revision, get_record_metadata, list_bookmarks, list_categories, find_alias, list_collections, get_review_queue, get_reader_catalogue, read_reader_folder, read_reader_table, get_maintenance_report, get_record_timeline, verify_integrity. Server scope is restricted to allowlisted guilds. This tool is read-only.',
+    inputSchema: z.object({
+      operation: z.enum(['list_records','get_record','get_record_history','compare_record_revision','get_record_metadata','list_bookmarks','list_categories','find_alias','list_collections','get_review_queue','get_reader_catalogue','read_reader_folder','read_reader_table','get_maintenance_report','get_record_timeline','verify_integrity']),
+      scope: z.enum(['user','server','misc']).optional(),
+      guildId: id.optional(),
+      query: z.string().max(200).optional(),
+      limit: z.number().int().min(1).max(200).optional(),
+      offset: z.number().int().min(0).max(10000).optional(),
+      status: z.enum(['active','archived']).optional(),
+      recordId: z.string().min(1).max(100).optional(),
+      revision: z.number().int().min(1).optional(),
+      alias: z.string().min(1).max(100).optional(),
+      folder: z.string().min(1).max(200).optional(),
+      table: z.string().regex(/^[A-Za-z0-9_]+$/).optional(),
+      database: z.string().min(1).max(80).optional()
+    }),
+    annotations: readAnnotations
+  }, async (args) => {
+    try {
+      const query = new URLSearchParams();
+      if (args.scope) query.set('scope', args.scope);
+      if (args.guildId) query.set('guildId', args.guildId);
+      if (args.query) query.set('query', args.query);
+      if (args.limit) query.set('limit', String(args.limit));
+      if (args.offset) query.set('offset', String(args.offset));
+      if (args.status) query.set('status', args.status);
+      let route;
+      switch (args.operation) {
+        case 'list_records': route = '/api/v1/memory/records?' + query.toString(); break;
+        case 'get_record': route = '/api/v1/memory/records/' + encodeURIComponent(args.recordId || ''); break;
+        case 'get_record_history': route = '/api/v1/memory/records/' + encodeURIComponent(args.recordId || '') + '/history'; break;
+        case 'compare_record_revision':
+          if (!args.revision) throw new Error('revision is required for compare_record_revision.');
+          route = '/api/v1/memory/records/' + encodeURIComponent(args.recordId || '') + '/compare?revision=' + args.revision; break;
+        case 'get_record_metadata': route = '/api/v1/memory/records/' + encodeURIComponent(args.recordId || '') + '/metadata'; break;
+        case 'list_bookmarks': route = '/api/v1/memory/bookmarks?' + query.toString(); break;
+        case 'list_categories': route = '/api/v1/memory/categories?' + query.toString(); break;
+        case 'find_alias': route = '/api/v1/memory/aliases?q=' + encodeURIComponent(args.alias || ''); break;
+        case 'list_collections': route = '/api/v1/memory/collections?' + query.toString(); break;
+        case 'get_review_queue': route = '/api/v1/memory/proposals'; break;
+        case 'get_reader_catalogue': route = '/api/v1/memory/reader/catalogue'; break;
+        case 'read_reader_folder':
+          if (!args.folder) throw new Error('folder is required for read_reader_folder.');
+          route = '/api/v1/memory/reader/folder?path=' + encodeURIComponent(args.folder) + '&limit=' + (args.limit || 50) + '&offset=' + (args.offset || 0); break;
+        case 'read_reader_table':
+          if (!args.table) throw new Error('table is required for read_reader_table.');
+          route = '/api/v1/memory/reader/table/' + args.table + '?limit=' + (args.limit || 50) + '&offset=' + (args.offset || 0) + '&database=' + encodeURIComponent(args.database || 'aster-memory.sqlite'); break;
+        case 'get_maintenance_report': route = '/api/v1/memory/maintenance' + (args.guildId ? '?guildId=' + encodeURIComponent(args.guildId) : ''); break;
+        case 'get_record_timeline':
+          if (!args.recordId) throw new Error('recordId is required for get_record_timeline.');
+          route = '/api/v1/memory/timeline?recordId=' + encodeURIComponent(args.recordId) + '&limit=' + (args.limit || 50); break;
+        case 'verify_integrity': route = '/api/v1/memory/verify'; break;
+        default: throw new Error('Unsupported Memory Workspace operation.');
+      }
+      if (['get_record','get_record_history','compare_record_revision','get_record_metadata'].includes(args.operation) && !args.recordId) throw new Error('recordId is required for this Memory Workspace operation.');
+      return output(await api('GET', route));
+    } catch (error) { return failure(error); }
+  });
+  server.registerTool('aster_propose_memory_change', {
+    description: 'Create a pending owner-review proposal to create, update, archive or merge a curated Memory record. This never changes Memory immediately and cannot approve its own proposal. The owner reviews it in the Memory Review queue.',
+    inputSchema: z.object({
+      action: z.enum(['create','update','archive','merge']),
+      recordId: z.string().min(1).max(100).optional(),
+      payload: z.record(z.string(), z.unknown()).optional()
+    }),
+    annotations: proposalAnnotations
+  }, async (args) => {
+    try {
+      if (args.action !== 'create' && !args.recordId) throw new Error('recordId is required for update, archive and merge proposals.');
+      if (args.action === 'create' && !args.payload) throw new Error('payload is required for create proposals.');
+      return output(await api('POST', '/api/v1/memory/proposals', args));
+    } catch (error) { return failure(error); }
+  });
   registerRead('aster_search_server_memory', 'Search curated Memory records belonging to one allowlisted server only.', z.object({ guildId: id, query: z.string().min(1).max(200) }), (a) => '/api/v1/memory/search?guildId=' + a.guildId + '&q=' + encodeURIComponent(a.query));
   registerRead('aster_get_server_event_history', 'Read chronological server events captured by Aster or detected during snapshot reconciliation.', z.object({ guildId: id, type: z.string().max(80).optional(), limit: z.number().int().min(1).max(500).optional(), before: z.string().datetime().optional() }), (a) => '/api/v1/guilds/' + a.guildId + '/memory/events?limit=' + (a.limit || 100) + (a.type ? '&type=' + encodeURIComponent(a.type) : '') + (a.before ? '&before=' + encodeURIComponent(a.before) : ''));
   registerRead('aster_get_server_historian_timeline', 'Read a merged, time-ordered view of captured message revisions and server events. This reports only data Aster actually captured.', z.object({ guildId: id, channelId: id.optional(), after: z.string().datetime().optional(), before: z.string().datetime().optional(), direction: z.enum(['asc','desc']).optional(), limit: z.number().int().min(1).max(200).optional() }), (a) => '/api/v1/guilds/' + a.guildId + '/memory/timeline?limit=' + (a.limit || 100) + (a.channelId ? '&channelId=' + a.channelId : '') + (a.after ? '&after=' + encodeURIComponent(a.after) : '') + (a.before ? '&before=' + encodeURIComponent(a.before) : '') + (a.direction ? '&direction=' + a.direction : ''));
