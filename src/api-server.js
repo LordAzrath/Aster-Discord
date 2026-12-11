@@ -111,7 +111,7 @@ function startApiServer({
     return {
       name: 'Aster', version: packageInfo.version, status: client.isReady() ? 'online' : 'offline',
       uptimeSeconds: Math.floor(process.uptime()), nodeVersion: process.version,
-      provider: config.aiProvider || 'mock', aiEnabled: false, persistentMemoryEnabled: Boolean(memoryStore), memory: memoryStore?.getStatus?.() || null,
+      provider: config.aiProvider || 'mock', aiEnabled: Boolean(agentRuntime?.getStatus?.().modelCallsEnabled), aiConfigured: Boolean(agentRuntime?.getStatus?.().providerConfigured), aiStatus: agentRuntime?.getStatus?.().mode || 'unavailable', persistentMemoryEnabled: Boolean(memoryStore), memory: memoryStore?.getStatus?.() || null,
       eventHealth: eventEngine?.getHealth?.() || null
     };
   }
