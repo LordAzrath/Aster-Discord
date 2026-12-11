@@ -59,6 +59,53 @@ test('enabled runtime calls the selected adapter and bounds output', async () =>
   assert.deepEqual(received.tools, []);
 });
 
+test('every new message retains protected Memory instructions and exposes all Memory tools even under Hide All', async () => {
+  let generated = null;
+  const visibilityStore = createAgentVisibilityStore();
+  visibilityStore.hide('all');
+  const mcpClient = {
+    async listTools({ force }) {
+      assert.equal(force, true);
+      return [
+        { name: 'aster_get_core_instructions', description: 'Read protected instructions.', inputSchema: { type: 'object', properties: {} } },
+        { name: 'aster_memory_workspace', description: 'Read all owner-scoped Memory Workspace operations.', inputSchema: { type: 'object', properties: { operation: { type: 'string' } } } },
+        { name: 'aster_propose_memory_change', description: 'Propose durable Memory changes for owner review.', inputSchema: { type: 'object', properties: { action: { type: 'string' } } } }
+      ];
+    },
+    async callTool() { throw new Error('Not expected in this prompt-only test.'); }
+  };
+  const runtime = createAgentRuntime({
+    contextAssembler: { assemble: () => ({
+      systemInstructions: 'PROTECTED CORE INSTRUCTIONS',
+      coreInstructions: 'PROTECTED CORE INSTRUCTIONS',
+      identityInstructions: 'PROTECTED IDENTITY INSTRUCTIONS',
+      memoryGroups: [{ kind: 'user', records: [{ body: 'Hidden private memory.' }] }],
+      conversation: [{ role: 'user', content: 'Hidden conversation.' }],
+      relevantHistory: [], scope: {}, query: 'Which Memory tools are available?'
+    }) },
+    visibilityStore,
+    mcpClient,
+    ownerUserIds: [OWNER],
+    router: { select: () => ({
+      providerId: 'openrouter', modelId: 'test/model:free', model: { id: 'test/model:free' },
+      adapter: { async generate(input) { generated = input; return { text: 'I can inspect the Memory tools.' }; } }
+    }) }
+  });
+  runtime.setEnabled(true, { actorId: OWNER });
+  const result = await runtime.respond({ userId: OWNER, message: 'Which Memory tools are available?' });
+  assert.equal(result.status, 'complete');
+  const prompt = generated.messages[0].content;
+  assert.match(prompt, /PROTECTED CORE INSTRUCTIONS/);
+  assert.match(prompt, /PROTECTED IDENTITY INSTRUCTIONS/);
+  assert.match(prompt, /ASTER MEMORY SYSTEM — PROTECTED OPERATING INSTRUCTIONS/);
+  assert.match(prompt, /aster_get_core_instructions/);
+  assert.match(prompt, /aster_memory_workspace/);
+  assert.match(prompt, /aster_propose_memory_change/);
+  assert.ok(generated.tools.some(item => item.function.name === 'aster_memory_workspace'));
+  assert.ok(generated.tools.some(item => item.function.name === 'aster_propose_memory_change'));
+  assert.doesNotMatch(prompt, /Hidden private memory|Hidden conversation/);
+});
+
 test('agent runtime reports the selected route and carries the last provider-reported model into the next turn', async () => {
   let calls = 0;
   let secondPrompt = '';
