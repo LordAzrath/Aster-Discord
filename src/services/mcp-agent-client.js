@@ -13,7 +13,7 @@ function createMcpAgentClient({
   args = [],
   cwd = process.cwd(),
   env = process.env,
-  requestTimeoutMs = 15000
+  requestTimeoutMs = 120000
 } = {}) {
   let child = null;
   let reader = null;
