@@ -59,7 +59,7 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
       }
       return clean;
     });
-    if (!Array.isArray(tools) || tools.length > 20) throw safeError('The model tool catalogue is invalid.', 'INVALID_REQUEST');
+    if (!Array.isArray(tools) || tools.length > 50) throw safeError('The model tool catalogue is invalid.', 'INVALID_REQUEST');
     const cleanTools = tools.map((item) => {
       const fn = item?.function;
       if (item?.type !== 'function' || !/^[A-Za-z0-9_-]{1,64}$/.test(String(fn?.name || '')) || !fn?.parameters || typeof fn.parameters !== 'object') {
