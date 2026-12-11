@@ -505,8 +505,10 @@ internal sealed class CompanionForm : Form
                 var modelLabel=ModelField("modelLabel");
                 if(string.IsNullOrWhiteSpace(modelLabel))modelLabel=ModelField("model");
                 var role=ModelField("agentRole");
+                var provider=ModelField("provider");
+                var providerVerified=string.Equals(ModelField("providerVerified"),"True",StringComparison.OrdinalIgnoreCase);
                 var verification=string.Equals(ModelField("modelVerified"),"True",StringComparison.OrdinalIgnoreCase)?"model-confirmed":"selected route";
-                if(!string.IsNullOrWhiteSpace(modelLabel))modelSuffix="\nMODEL: "+modelLabel+(string.IsNullOrWhiteSpace(role)?"":" · "+role)+" · "+verification;
+                if(!string.IsNullOrWhiteSpace(modelLabel))modelSuffix="\nMODEL: "+modelLabel+(string.IsNullOrWhiteSpace(role)?"":" · "+role)+(providerVerified&&!string.IsNullOrWhiteSpace(provider)?" · via "+provider:"")+" · "+verification;
             }
             AppendChat(reply.Length>0?"ASTER: "+reply+modelSuffix:"ASTER: "+(statusMessage.Length>0?statusMessage:"Message received; no model response is configured."));
             if(Get("status")=="disabled")AppendChat("No model request was made. AI remains disabled.");
