@@ -8,7 +8,7 @@ const MEMORY_ROOTS = Object.freeze(['Core', 'Servers', 'Users', 'Misc', 'Archive
 const HIDEABLE_SECTIONS = Object.freeze(['memory', 'history', 'conversation']);
 
 function normaliseFolder(value) {
-  const parts = String(value || '').replace(/\\/g, '/').split('/').map(part => part.trim()).filter(Boolean);
+  const parts = String(value || '').replace(/\\\\/g, '/').split('/').map(part => part.trim()).filter(Boolean);
   if (!parts.length || parts.length > 8 || parts.some(part => part === '.' || part === '..' || !/^[A-Za-z0-9 _.-]{1,100}$/.test(part))) {
     throw new Error('Choose a valid Memory folder such as Core, Servers, Users, Misc, Archive or a nested folder path.');
   }
@@ -27,7 +27,7 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
     if (!file) return;
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     const temp = file + '.tmp-' + process.pid;
-    fs.writeFileSync(temp, JSON.stringify({ version: 2, hidden: [...hidden].sort(), hiddenFolders: [...hiddenFolders].sort(), updatedAt: new Date().toISOString() }, null, 2) + '\n', { mode: 0o600 });
+    fs.writeFileSync(temp, JSON.stringify({ version: 2, hidden: [...hidden].sort(), hiddenFolders: [...hiddenFolders].sort(), updatedAt: new Date().toISOString() }, null, 2) + '\\n', { mode: 0o600 });
     try { fs.chmodSync(temp, 0o600); } catch {}
     fs.renameSync(temp, file);
     try { fs.chmodSync(file, 0o600); } catch {}
@@ -41,7 +41,10 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
       for (const section of value.hidden) if (HIDEABLE_SECTIONS.includes(section)) hidden.add(section);
       if (Array.isArray(value.hiddenFolders)) {
         for (const folder of value.hiddenFolders) {
-          try { const normalised = normaliseFolder(folder); if (!normalised.startsWith('Core')) hiddenFolders.add(normalised); } catch {}
+          try {
+            const normalised = normaliseFolder(folder);
+            if (!normalised.startsWith('Core')) hiddenFolders.add(normalised);
+          } catch {}
         }
       }
     } catch (error) {
@@ -66,6 +69,10 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
 
   function set(section, isHidden) {
     const key = String(section || '').trim().toLowerCase();
+    if (key === 'instructions' || key === 'core') {
+      if (isHidden) throw new Error('Aster Core instructions are protected and are always supplied to every new message.');
+      return getStatus();
+    }
     if (key === 'all') {
       if (isHidden) {
         HIDEABLE_SECTIONS.forEach(item => hidden.add(item));
@@ -75,18 +82,13 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
         hiddenFolders.clear();
       }
     } else if (MEMORY_ROOTS.some(item => item.toLowerCase() === key)) {
-      setFolder(MEMORY_ROOTS.find(item => item.toLowerCase() === key), isHidden);
+      setFolder(MEMORY_ROOTS.find(item => item.toLowerCase() === key), isHidden, false);
     } else {
       if (!SECTIONS.includes(key)) throw new Error('Unknown AI context section or Memory folder. Use Instructions, Core, Memory, History, Conversation, All, Servers, Users, Misc or Archive.');
-      if (key === 'instructions' || key === 'core') {
-        if (isHidden) throw new Error('Aster Core instructions are protected and are always supplied to every new message.');
-        return getStatus();
-      }
-      if (isHidden) hidden.add(key); else hidden.delete(key);
-      if (!isHidden && key === 'core') clearFolderTree('Core');
+      if (isHidden) hidden.add(key);
+      else hidden.delete(key);
       if (!isHidden && key === 'memory') MEMORY_ROOTS.forEach(clearFolderTree);
       if (!isHidden && key === 'history') clearFolderTree('Archive');
-
     }
     persist();
     return getStatus();
@@ -98,12 +100,11 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
       if (isHidden) throw new Error('Aster Core instructions are protected and cannot be hidden.');
       return getStatus();
     }
-    if (isHidden) hiddenFolders.add(key); else hiddenFolders.delete(key);
-    if (key === 'Core') {
-      if (isHidden) hidden.add('core'); else hidden.delete('core');
-    }
+    if (isHidden) hiddenFolders.add(key);
+    else hiddenFolders.delete(key);
     if (key === 'Archive') {
-      if (isHidden) hidden.add('history'); else hidden.delete('history');
+      if (isHidden) hidden.add('history');
+      else hidden.delete('history');
     }
     if (save) persist();
     return getStatus();
@@ -121,12 +122,10 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
 
   function apply(context) {
     const value = { ...context };
-    // Core identity, authority, security and Memory policy are protected. Visibility
-    // controls may hide reference context, never the instructions that govern it.
-    const supplemental = String(value.identityInstructions || '');
     const core = String(value.coreInstructions || '');
+    const identity = String(value.identityInstructions || '');
     if (value.coreInstructions !== undefined || value.identityInstructions !== undefined) {
-      value.systemInstructions = [core, supplemental].filter(Boolean).join('\n\n');
+      value.systemInstructions = [core, identity].filter(Boolean).join('\\n\\n');
     }
     if (hidden.has('memory')) {
       value.memoryGroups = [];
