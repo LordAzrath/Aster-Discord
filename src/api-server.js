@@ -1083,6 +1083,12 @@ function startApiServer({
         eventEngine?.publish?.({ source: 'agent', category: 'diagnostic', severity: 'info', title: 'Aster completed a Discord action', body: type.replaceAll('_', ' ') + ' completed in an allowlisted server.', notify: false, dedupeKey: 'agent-write:' + type + ':' + String(result?.messageId || result?.threadId || result?.memberId || Date.now()) });
         return send(res, 200, { executed: true, type, result });
       }
+      if (req.method === 'POST' && url.pathname === '/api/v1/actions/structure') {
+        const body = await readBody(req);
+        const proposal = broker.propose({ client: clientName, type: 'structure_change', input: body.input || {}, idempotencyKey: req.headers['idempotency-key'] || '' });
+        publishPendingAction(proposal);
+        return send(res, 202, { action: proposal, approvalRequired: true });
+      }
       if (req.method === 'POST' && url.pathname === '/api/v1/actions/moderation') {
         const body = await readBody(req);
         const type = String(body.type || '');
