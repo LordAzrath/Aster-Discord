@@ -274,6 +274,17 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           'Aster selected model: ' + String(selection.model?.label || selection.modelId) + ' (' + selection.modelId + ').',
           'This is the route selected by Aster for this request. Do not invent provider-side routing details or claim an unconfirmed upstream model.'
         ].join('\n');
+        const previousModelInstructions = lastModelSelection
+          ? [
+              'LAST COMPLETED MODEL EXECUTION — Aster runtime record',
+              'Previous agent role: ' + lastModelSelection.agentRole,
+              'Previous model: ' + lastModelSelection.modelLabel + ' (' + lastModelSelection.model + ').',
+              'Previous inference provider: ' + lastModelSelection.provider + (lastModelSelection.providerVerified ? ' (reported by OpenRouter).' : ' (selected route; upstream provider not reported).'),
+              'Previous model identifier: ' + (lastModelSelection.modelVerified ? 'reported by OpenRouter.' : 'selected route only; upstream model not reported.'),
+              'Completed at: ' + lastModelSelection.usedAt,
+              'Use this record when asked which model handled the preceding completed response. Do not confuse it with the model selected for the current request.'
+            ].join('\\n')
+          : 'No earlier completed model execution has been recorded in this runtime process.';
         const toolInstructions = availableTools.length
           ? [
               'ASTER TOOL CATALOGUE — COMPLETE LIVE REFERENCE',
@@ -299,6 +310,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
               intelligence.coreIdentity,
               role?.instructions || '',
               currentModelInstructions,
+              previousModelInstructions,
               toolInstructions,
               passiveInstructions
             ].filter(Boolean).join('\n\n')
