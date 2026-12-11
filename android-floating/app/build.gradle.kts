@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.2.19: Android settings controls and responsive layout
+// 1.3.1: OpenRouter live runtime and owner-controlled AI configuration
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 51
-        versionName = "1.3.0"
+        versionCode = 53
+        versionName = "1.3.1.1"
     }
 
     signingConfigs {

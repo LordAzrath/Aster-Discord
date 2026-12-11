@@ -1,0 +1,46 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createAiUsageLedger } = require('../src/services/ai-usage-ledger');
+
+test('AI usage ledger persists counts across restarts and enforces the daily ceiling', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-ai-quota-'));
+  const filePath = path.join(root, 'usage.sqlite');
+  const now = () => new Date('2026-12-11T12:00:00.000Z');
+  try {
+    let ledger = createAiUsageLedger({ filePath, dailyLimit: 2, perMinuteLimit: 2, now });
+    ledger.reserveRequest('meta/muse-ember-1.1:free');
+    ledger.reserveRequest('google/gemma-4-26b-a4b-it:free');
+    assert.equal(ledger.getStatus().dailyUsed, 2);
+    ledger.close();
+
+    ledger = createAiUsageLedger({ filePath, dailyLimit: 2, perMinuteLimit: 2, now });
+    assert.equal(ledger.getStatus().dailyRemaining, 0);
+    assert.throws(() => ledger.reserveRequest('nvidia/nemotron-3-ultra-550b-a55b:free'), { code: 'AI_DAILY_LIMIT' });
+    ledger.close();
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('AI usage ledger enforces the per-minute ceiling and rejects paid model IDs', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-ai-minute-'));
+  let current = new Date('2026-12-11T12:00:10.000Z');
+  const filePath = path.join(root, 'usage.sqlite');
+  const ledger = createAiUsageLedger({ filePath, dailyLimit: 5, perMinuteLimit: 1, now: () => current });
+  try {
+    ledger.reserveRequest('meta/muse-ember-1.1:free');
+    assert.throws(() => ledger.reserveRequest('google/gemma-4-26b-a4b-it:free'), { code: 'AI_RATE_LIMIT' });
+    assert.throws(() => ledger.reserveRequest('some/paid-model'), { code: 'PAID_MODEL_BLOCKED' });
+    current = new Date('2026-12-11T12:01:00.000Z');
+    assert.equal(ledger.reserveRequest('google/gemma-4-26b-a4b-it:free').minuteUsed, 1);
+    assert.equal(ledger.getStatus().dailyUsed, 2);
+  } finally {
+    ledger.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
