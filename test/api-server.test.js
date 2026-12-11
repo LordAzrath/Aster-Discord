@@ -614,7 +614,7 @@ test('SQLite Memory integrity is readable and optimization is Companion-owner co
 test('Companion can list and reopen persistent direct-chat sessions while MCP credentials cannot read them', async (t) => {
   const agentRuntimeOverride = {
     getStatus: () => ({ enabled: true, modelCallsEnabled: true, chatReady: true, chatUnavailableReason: null }),
-    respond: async () => ({ status: 'complete', text: 'Aster test response' })
+    respond: async () => ({ status: 'complete', text: 'Aster test response', modelInfo: { provider: 'openrouter', providerVerified: true, model: 'test/model:free', modelLabel: 'Test Model', modelVerified: true, agentRole: 'flash', fallbackUsed: false, source: 'provider-response' } })
   };
   const h = await setup(t, { agentRuntimeOverride });
   const sent = await fetch(h.base + '/api/v1/agent/chat', {
@@ -623,6 +623,10 @@ test('Companion can list and reopen persistent direct-chat sessions while MCP cr
     body: JSON.stringify({ message: 'A conversation that should be easy to find again.', sessionId: 'saved-companion-session' })
   });
   assert.equal(sent.status, 200);
+  const sentBody = await sent.json();
+  assert.equal(sentBody.modelInfo.model, 'test/model:free');
+  assert.equal(sentBody.modelInfo.modelLabel, 'Test Model');
+  assert.equal(sentBody.modelInfo.modelVerified, true);
   const list = await fetch(h.base + '/api/v1/agent/conversations', { headers: h.companion });
   assert.equal(list.status, 200);
   const conversations = (await list.json()).conversations;
