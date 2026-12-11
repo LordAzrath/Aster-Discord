@@ -1276,6 +1276,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        if (::companionUi.isInitialized) companionUi.saveDraftNow()
         if (::webView.isInitialized) webView.onPause()
         super.onPause()
     }
