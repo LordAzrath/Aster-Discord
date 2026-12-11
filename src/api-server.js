@@ -583,7 +583,8 @@ function startApiServer({
           const folder = String(body.folder || '').trim();
           const action = String(body.action || '').toLowerCase();
           if (!['hide', 'show'].includes(action)) return send(res, 400, { error: 'action must be hide or show.' });
-          const folderPath = folder || (/^(?:servers?|users?|misc|archive)(?:\\/|$)/i.test(section) ? section : '');
+          const sectionRoot = section.split('/')[0];
+          const folderPath = folder || (['server', 'servers', 'user', 'users', 'misc', 'archive'].includes(sectionRoot) ? section : '');
           const result = folderPath
             ? (action === 'hide' ? agentVisibilityStore.hideFolder(folderPath) : agentVisibilityStore.showFolder(folderPath))
             : (action === 'hide' ? agentVisibilityStore.hide(section) : agentVisibilityStore.show(section));
