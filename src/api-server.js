@@ -534,25 +534,43 @@ function startApiServer({
           });
         }
         const scope = { guildId, channelId, userId: ownerId };
-        const result = await agentRuntime.respond({
-          ...scope, message, conversation: agentConversationStore.get(scope)
-        });
+        const messageId = String(body.messageId || crypto.randomUUID().replace(/-/g, ''));
+        if (!/^[A-Za-z0-9_-]{1,80}$/.test(messageId)) return send(res, 400, { error: 'Invalid chat message ID.' });
+        const assistantMessageId = 'assistant-' + messageId;
+        const existing = agentConversationStore.get(scope);
+        const cachedReply = existing.find(item => item.messageId === assistantMessageId);
+        if (cachedReply) return send(res, 200, { status: 'complete', reply: cachedReply.content, sessionId, messageId, deduplicated: true });
+
+        const priorConversation = existing.filter(item => item.messageId !== messageId && item.messageId !== assistantMessageId);
+        agentConversationStore.append({ ...scope, role: 'user', content: message, messageId, deliveryStatus: 'pending', source: 'companion' });
+        let result;
+        try {
+          result = await agentRuntime.respond({ ...scope, message, conversation: priorConversation });
+        } catch (error) {
+          agentConversationStore.setMessageStatus(scope, messageId, 'failed');
+          return send(res, 503, {
+            status: 'unavailable', messageId,
+            error: 'Aster could not complete this message. It has been saved in the conversation and can be retried.',
+            detail: String(error?.message || 'runtime-error').slice(0, 240)
+          });
+        }
         if (result.status !== 'complete' || !result.text) {
+          agentConversationStore.setMessageStatus(scope, messageId, 'failed');
           return send(res, 503, {
             status: 'unavailable',
-            error: result.reason || 'Aster could not reach a suitable free model. Your draft has not been added to this conversation.',
+            messageId,
+            error: result.reason || 'Aster could not reach a suitable free model. Your message has been saved and can be retried.',
             failures: (result.failures || []).map(item => ({ model: item.model, reason: item.reason, detail: item.detail, providerStatus: item.providerStatus })),
             retryAfterSeconds: 30
           });
         }
-        // Commit both sides only after a model reply exists. Failed generations
-        // never leave orphaned user messages in the saved transcript.
-        agentConversationStore.append({ ...scope, role: 'user', content: message, source: 'companion' });
-        agentConversationStore.append({ ...scope, role: 'assistant', content: result.text, source: 'agent-runtime' });
+        agentConversationStore.setMessageStatus(scope, messageId, 'sent');
+        agentConversationStore.append({ ...scope, role: 'assistant', content: result.text, messageId: assistantMessageId, deliveryStatus: 'sent', source: 'agent-runtime' });
         return send(res, 200, {
           status: 'complete',
           reply: result.text,
           sessionId,
+          messageId,
           context: result.context ? {
             scope: result.context.scope,
             memoryRecords: (result.context.memoryGroups || []).reduce((count, group) => count + group.records.length, 0),
