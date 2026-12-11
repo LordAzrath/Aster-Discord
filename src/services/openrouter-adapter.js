@@ -68,7 +68,7 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
       return { type: 'function', function: { name: fn.name, description: String(fn.description || '').slice(0, 500), parameters: fn.parameters } };
     });
     const totalChars = cleanMessages.reduce((sum, item) => sum + String(item.content || '').length + String(item.tool_calls || '').length, 0);
-    if (totalChars > 100000) throw safeError('The model context exceeds Aster’s external request size limit.', 'CONTEXT_LIMIT');
+    if (totalChars > 160000) throw safeError('The model context exceeds Aster’s external request size limit.', 'CONTEXT_LIMIT');
     const reservation = usageLedger.reserveRequest(modelId);
     requests++;
     try {
