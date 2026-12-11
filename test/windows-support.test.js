@@ -115,3 +115,9 @@ test('Windows release workflow publishes the coordinated 1.2.18 release',()=>{
   assert.match(workflow,/tag_name: v1\.2\.17/);
   assert.match(workflow,/name: Aster 1\.2\.17/);
 });
+
+test('Windows Home exposes Android-style Open, Run, Update and Update App shortcuts',()=>{
+ const ui=read('windows/Program.cs');
+ for(const label of ['"Open"','"Run"','"Update"','"Update App"','"Start"','"Stop"','"Restart"','"Status"','"Logs"','"Dashboard"','"Shortcuts"'])assert.ok(ui.includes(label),'missing Home shortcut '+label);
+ assert.match(ui,/command=="app-update"/);
+});
