@@ -184,11 +184,22 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
       try {
         const supportsTools = Array.isArray(selection.model?.capabilities)
           && selection.model.capabilities.some((capability) => ['tool-calling', 'tool-orchestration'].includes(capability));
-        const mcpTools = supportsTools && mcpClient && typeof mcpClient.listTools === 'function'
-          ? await mcpClient.listTools().catch(() => [])
+        const hideEverything = visibility.hidden?.length >= 5;
+        const hideMemory = visibility.hidden?.includes('memory');
+        const hideHistory = visibility.hidden?.includes('history');
+        const shouldHideTool = (tool) => {
+          const name = String(tool.name || '');
+          if (hideEverything) return true;
+          if ((hideMemory || hideHistory) && name === 'aster_list_tools') return true;
+          if (hideMemory && /memory|historian|snapshot|event_history/i.test(name)) return true;
+          if (hideHistory && /message_archive|search_server_messages|get_channel_messages|get_channel_message|active_threads|event_history|snapshot|historian/i.test(name)) return true;
+          return false;
+        };
+        const mcpTools = supportsTools && !hideEverything && mcpClient && typeof mcpClient.listTools === 'function'
+          ? (await mcpClient.listTools().catch(() => [])).filter(tool => !shouldHideTool(tool))
           : [];
-        const localTools = supportsTools && !mcpTools.length && toolRegistry && typeof toolRegistry.list === 'function'
-          ? toolRegistry.list({ risk: 'read-only' }).slice(0, 50)
+        const localTools = supportsTools && !hideEverything && !mcpTools.length && toolRegistry && typeof toolRegistry.list === 'function'
+          ? toolRegistry.list({ risk: 'read-only' }).filter(tool => !shouldHideTool(tool)).slice(0, 50)
           : [];
         const availableTools = mcpTools.length ? mcpTools : localTools;
         const toolNameMap = new Map(availableTools.map((tool) => [
