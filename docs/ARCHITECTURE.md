@@ -2,7 +2,7 @@
 
 ## Current build
 
-The initial build is a Discord Gateway shell using Node.js and discord.js v14.
+The current implementation is a local-first Discord Gateway application using Node.js 22.13+ and discord.js v14. It includes the Gateway client, shared Discord service operations, loopback dashboard/API, MCP stdio adapter, SQLite-backed Memory, access policies and native Companion clients. The earlier sections describing an initial shell and intended future flow are historical design context, not a complete description of the current runtime.
 
 - Discord Gateway receives events.
 - Slash command handler responds to `/aster ping` and `/aster about`.
@@ -89,11 +89,11 @@ The optional scripts under scripts/ provide a local Termux process manager, Term
 
 ## Android Companion app
 
-The Android app under `android-floating/` is the primary on-device control surface. Its main Activity embeds the localhost dashboard in a WebView and provides native Termux controls, notification setup, a notification test, device status, and an optional terminal. The dashboard receives most of the screen by default; the native control drawer can be expanded when needed.
+The Android app under `android-floating/` is the primary on-device control surface. Its native six-tab Companion provides Home, Chat, Activity, Tools, Devices and Settings, with Termux controls, notification setup, device status, diagnostics, shortcuts, theme preferences and dashboard access. It contains no Discord credentials. Signed release APKs are built through GitHub Actions after one-time signing setup; they are personal installs, not Play Store releases.
 
-The optional Floating control starts a user-requested foreground service with a draggable `TYPE_APPLICATION_OVERLAY` WebView. It is separate from the normal app screen and requires Display over other apps permission. The app contains no Discord credentials. Signed release APKs are built through GitHub Actions after one-time signing setup; they are personal installs, not Play Store releases.
+The optional floating overlay, its foreground service, launcher entry and display-over-other-apps permission were removed in 1.2.16. The normal Companion app remains.
 
-The notification listener is a separate Android service that hosts the authenticated loopback-only bridge on `127.0.0.1:8789` while notification access is connected. Android notification permission and notification-listener access are distinct settings. The app's Test alerts action exercises the authenticated health endpoint and sends a test notification.
+Connect alerts use the authenticated Companion polling endpoints on the local dashboard service (`/api/companion/events` and `/api/companion/health`). A separate optional Android notification-listener integration may use the legacy loopback bridge on `127.0.0.1:8789`; it is not required for Discord alert polling. Android notification permission and notification-listener access are distinct settings.
 
 ## Aster 0.9.7 service boundaries and future API/MCP integrations
 
