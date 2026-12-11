@@ -413,14 +413,6 @@ internal sealed class CompanionForm : Form
         return base.ProcessCmdKey(ref msg, keyData);
     }
 
-    private static void AddButton(FlowLayoutPanel panel,string label,Func<Task> action)
-    {
-        var button=new Button{Text=label,AutoSize=true,Height=36,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(37,55,78),ForeColor=Color.White,Margin=new Padding(5)};
-        button.FlatAppearance.BorderColor=Color.FromArgb(68,94,126);
-        button.Click+=async(_,_)=>await action();
-        panel.Controls.Add(button);
-    }
-
     private Task OpenSetup()
     {
         var cmd=Path.Combine(root,"Aster.cmd");
