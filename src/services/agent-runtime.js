@@ -149,9 +149,9 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
   }
 
   async function respond(input = {}) {
-    const rawMessage = String(input.message || '').trim().replace(/^aster[,:!]?\\s+/i, '');
+    const rawMessage = String(input.message || '').trim().replace(/^aster[,:!]?\s+/i, '');
     const owner = ownerUserIds.map(String).includes(String(input.userId || ''));
-    const visibilityCommand = rawMessage.match(/^(hide|show)\\s+(instructions|core|memory|history|conversation|all)$/i);
+    const visibilityCommand = rawMessage.match(/^(hide|show)\s+(instructions|core|memory|history|conversation|all)$/i);
     if (visibilityCommand && owner && visibilityStore) {
       const action = visibilityCommand[1].toLowerCase();
       const section = visibilityCommand[2].toLowerCase();
@@ -161,8 +161,8 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         status: 'complete',
         agentRole: 'specialist',
         text: 'Done. ' + name.charAt(0).toUpperCase() + name.slice(1) + (action === 'hide' ? ' is now hidden from the model.' : ' is visible to the model again.') +
-          '\\n\\nCurrent visibility: ' + state.visible.join(', ') + (state.hidden.length ? '; hidden: ' + state.hidden.join(', ') : '; nothing hidden.') +
-          '\\n\\nThis changes only what is supplied to the AI. It does not delete or modify saved instructions, Memory, or conversation records.',
+          '\n\nCurrent visibility: ' + state.visible.join(', ') + (state.hidden.length ? '; hidden: ' + state.hidden.join(', ') : '; nothing hidden.') +
+          '\n\nThis changes only what is supplied to the AI. It does not delete or modify saved instructions, Memory, or conversation records.',
         visibility: state
       };
     }
