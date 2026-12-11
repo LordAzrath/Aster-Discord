@@ -11,6 +11,8 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -36,7 +38,8 @@ class CompanionUi(
     private val chatConnected: () -> Boolean,
     private val sendChat: (String, String, (String?, String?) -> Unit) -> Unit,
     private val listChatSessions: ((String?, String?) -> Unit) -> Unit,
-    private val loadChatSession: (String, (String?, String?) -> Unit) -> Unit
+    private val loadChatSession: (String, (String?, String?) -> Unit) -> Unit,
+    private val checkChatStatus: ((String?, String?) -> Unit) -> Unit
 ) {
     private val prefs = activity.getSharedPreferences("aster_companion_ui", Context.MODE_PRIVATE)
     private var bg = Color.rgb(17, 27, 39)
