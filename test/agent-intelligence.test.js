@@ -26,6 +26,8 @@ test('routes ordinary, specialist and companion work to their intended roles', (
   assert.equal(routeAgentTask({ message: 'Hello, how are you?' }), 'flash');
   assert.equal(routeAgentTask({ taskType: 'mcp' }), 'specialist');
   assert.equal(routeAgentTask({ message: 'Research how Discord MCP integrations work' }), 'specialist');
+  assert.equal(routeAgentTask({ taskType: 'general', message: 'Check the server roles and permissions.' }), 'specialist');
+  assert.equal(routeAgentTask({ taskType: 'chat', message: 'Look at the server channels.' }), 'specialist');
   assert.equal(routeAgentTask({ message: 'Let us continue our roleplay' }), 'companion');
   assert.equal(routeAgentTask({ taskType: 'philosophy' }), 'companion');
 });
