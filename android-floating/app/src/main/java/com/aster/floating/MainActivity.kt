@@ -977,7 +977,7 @@ class MainActivity : Activity() {
                             modelLabel,
                             role.takeIf { it.isNotBlank() },
                             if (verified) "provider-confirmed" else "selected route"
-                        ).filterNotNull().filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }
+                        ).filterNotNull().filter { it.isNotBlank() }.joinToString(" · ").takeIf { it.isNotBlank() }
                         Triple(body.optString("reply").takeIf { it.isNotBlank() }, null, modelDisplay)
                     } else {
                         val base = body.optString("error", body.optString("message", "Aster could not complete that request."))
