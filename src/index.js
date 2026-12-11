@@ -27,6 +27,7 @@ const { createContextAssembler } = require('./services/context-assembler');
 const { createAgentRuntime } = require('./services/agent-runtime');
 const { createOpenRouterRuntime } = require('./services/openrouter-runtime');
 const { createAgentConversationStore } = require('./services/agent-conversation-store');
+const { createMcpAgentClient } = require('./services/mcp-agent-client');
 const { createIdentityProfile } = require('./services/identity-profile');
 const { createToolRegistry } = require('./services/tool-registry');
 const { createAgentTaskStore } = require('./services/agent-task-store');
@@ -71,7 +72,8 @@ const openRouterRuntime = createOpenRouterRuntime({
   perMinuteLimit: config.aiPerMinuteRequestLimit
 });
 let agentRuntime = null;
-const agentConversationStore = createAgentConversationStore();
+const agentConversationStore = createAgentConversationStore({ storagePath: path.join(__dirname, '..', 'data', 'agent-conversations.json'), maxSessions: 100, maxMessages: 40 });
+const mcpAgentClient = createMcpAgentClient({ args: [path.join(__dirname, 'mcp-server.js')], cwd: __dirname });
 console.log('Thought archive active with periodic checkpoints; idle generation disabled until an owner enables an approved provider.');
 console.log('Durable task journal initialised (' + agentTaskStore.getStatus().total + ' retained tasks; ' + agentTaskStore.getStatus().interrupted + ' require review).');
 
@@ -103,13 +105,13 @@ const client = new Client({
 const discordService = createDiscordService({ client, config });
 const approvalBroker = createApprovalBroker({ discordService, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
 const toolRegistry = createToolRegistry({ memoryStore, historian, client, allowedGuildIds: config.allowedGuildIds });
-agentRuntime = createAgentRuntime({ contextAssembler, router: openRouterRuntime.router, toolRegistry, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore });
+agentRuntime = createAgentRuntime({ contextAssembler, router: openRouterRuntime.router, toolRegistry, mcpClient: mcpAgentClient, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore });
 if (config.aiEnabled && openRouterRuntime.router && config.ownerUserIds[0]) {
   agentRuntime.setEnabled(true, { actorId: config.ownerUserIds[0] });
 } else if (config.aiEnabled) {
   console.warn('AI activation is waiting for a configured OpenRouter key, explicit external-processing consent and an authorised owner.');
 }
-console.log('Aster Agent runtime initialised: ' + (agentRuntime.getStatus().modelCallsEnabled ? 'live AI enabled' : 'AI disabled') + '; read-only MCP tools are available to capable models.');
+console.log('Aster Agent runtime initialised: ' + (agentRuntime.getStatus().modelCallsEnabled ? 'live AI enabled' : 'AI disabled') + '; the complete local MCP tool catalogue is available to capable models, with Discord writes routed through Companion approval.');
 
 function isAuthorised(interaction) {
   if (config.authorisedUserIds.length === 0) return false;
