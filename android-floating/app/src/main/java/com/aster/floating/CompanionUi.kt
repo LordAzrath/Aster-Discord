@@ -260,10 +260,11 @@ class CompanionUi(
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            val imeType = WindowInsetsCompat.Type.ime()
-            val ime = insets.getInsets(imeType)
-            val keyboardVisible = insets.isVisible(imeType)
-            view.setPadding(safe.left, safe.top, safe.right, maxOf(safe.bottom, if (keyboardVisible) ime.bottom else 0))
+            val keyboardVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+            // The Activity uses adjustResize. Let Android resize the chat viewport
+            // for the IME; adding the keyboard height as root padding double-counts
+            // the inset and can push the composer underneath the keyboard.
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
             (view as? ViewGroup)?.getChildAt(2)?.visibility = if (keyboardVisible) View.GONE else View.VISIBLE
             insets
         }
