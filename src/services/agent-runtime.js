@@ -230,7 +230,18 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         };
         let mcpListFailure = null;
         const mcpTools = supportsTools && requiresTools && !hideEverything && mcpClient && typeof mcpClient.listTools === 'function'
-          ? (await mcpClient.listTools().catch(error => { mcpListFailure = error; return []; })).filter(tool => !shouldHideTool(tool)).slice(0, 120)
+          ? (await mcpClient.listTools().catch(error => { mcpListFailure = error; return []; }))
+            .filter(tool => !shouldHideTool(tool))
+            .sort((a, b) => {
+              const terms = String(input.message || '').toLowerCase().match(/[a-z0-9_-]{3,}/g) || [];
+              const score = tool => {
+                const haystack = (String(tool.name || '') + ' ' + String(tool.description || '')).toLowerCase();
+                return terms.reduce((total, term) => total + (haystack.includes(term) ? Math.min(term.length, 12) : 0), 0)
+                  + (needsMcpWrite && /send|reply|edit|delete|react|create|start|timeout|ban|message/i.test(tool.name) ? 30 : 0)
+                  + (/health|status|capabilities|list_tools/i.test(tool.name) ? 15 : 0);
+              };
+              return score(b) - score(a);
+            }).slice(0, 50)
           : [];
         const localTools = supportsTools && requiresTools && !hideEverything && !mcpTools.length && toolRegistry && typeof toolRegistry.list === 'function'
           ? toolRegistry.list({ risk: 'read-only' }).filter(tool => !shouldHideTool(tool)).slice(0, 120)
