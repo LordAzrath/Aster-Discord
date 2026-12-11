@@ -117,7 +117,7 @@ test('Android Companion Chat uses the authenticated local agent API instead of a
   assert.match(ui, /val ime = insets\.getInsets\(WindowInsetsCompat\.Type\.ime\(\)\)/);
   assert.match(ui, /maxOf\(safe\.bottom, if \(keyboardVisible\) ime\.bottom else 0\)/);
   assert.match(ui, /addTextChangedListener/);
-  assert.match(ui, /Search conversations/);
+  assert.match(ui, /Search chats/);
   assert.match(ui, /AI availability/);
   assert.doesNotMatch(ui, /I'm connected and ready\. This conversation will be saved locally/);
   assert.doesNotMatch(ui, /addMessage\("ASTER", failure/);
