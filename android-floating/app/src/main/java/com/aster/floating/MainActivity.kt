@@ -1005,7 +1005,7 @@ class MainActivity : Activity() {
                     val root = JSONObject(result.second)
                     val catalogue = root.optJSONObject("catalogue") ?: JSONObject()
                     val folders = catalogue.optJSONArray("folders") ?: JSONArray()
-                    val tables = root.optJSONArray("tables") ?: JSONArray()
+                    val databases = root.optJSONArray("databases") ?: JSONArray()
                     val labels = ArrayList<String>()
                     val targets = ArrayList<Pair<String, String>>()
                     for (index in 0 until folders.length()) {
@@ -1013,18 +1013,28 @@ class MainActivity : Activity() {
                         labels.add("📁 " + item.optString("name") + " · " + item.optInt("count") + " items")
                         targets.add("folder" to item.optString("path"))
                     }
-                    for (index in 0 until tables.length()) {
-                        val item = tables.getJSONObject(index)
-                        labels.add("▤ " + item.optString("name") + " · " + item.optInt("rowCount") + " rows")
-                        targets.add("table" to item.optString("name"))
+                    for (databaseIndex in 0 until databases.length()) {
+                        val database = databases.getJSONObject(databaseIndex)
+                        val databaseName = database.optString("name", "memory.sqlite")
+                        val tables = database.optJSONArray("tables") ?: JSONArray()
+                        if (tables.length() == 0) {
+                            labels.add("▣ " + databaseName + " · " + database.optString("error", "No readable tables"))
+                        }
+                        for (tableIndex in 0 until tables.length()) {
+                            val item = tables.getJSONObject(tableIndex)
+                            labels.add("▤ " + databaseName + " / " + item.optString("name") + " · " + item.optInt("rowCount") + " rows")
+                            targets.add("table" to (databaseName + "|" + item.optString("name")))
+                        }
                     }
-                    val database = catalogue.optJSONObject("database")
-                    val title = "Memory Reader · " + (database?.optString("name") ?: "SQLite")
+                    val title = "Memory Reader · SQLite files"
                     AlertDialog.Builder(this).setTitle(title)
                         .setItems(labels.toTypedArray()) { _, which ->
-                            val target = targets[which]
+                            val target = targets.getOrNull(which) ?: return@setItems
                             if (target.first == "folder") readMemoryFolder(target.second)
-                            else readMemoryTable(target.second)
+                            else {
+                                val parts = target.second.split("|", limit = 2)
+                                if (parts.size == 2) readMemoryTable(parts[1], parts[0])
+                            }
                         }
                         .setNegativeButton("Close", null)
                         .setNeutralButton("Refresh") { _, _ -> showMemoryReader() }
@@ -1085,11 +1095,11 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun readMemoryTable(table: String, offset: Int = 0) {
+    private fun readMemoryTable(table: String, database: String = "aster-memory.sqlite", offset: Int = 0) {
         val token = companionApiToken()
         if (!token.matches(Regex("[a-f0-9]{64}"))) { connectApi(); return }
         Thread {
-            val result = try { apiRequest("GET", "/api/v1/memory/reader/table/" + table + "?limit=50&offset=" + offset, token) }
+            val result = try { apiRequest("GET", "/api/v1/memory/reader/table/" + table + "?database=" + java.net.URLEncoder.encode(database, "UTF-8") + "&limit=50&offset=" + offset, token) }
                 catch (error: Exception) { 0 to error.javaClass.simpleName }
             runOnUiThread {
                 if (result.first != 200) {
@@ -1121,8 +1131,8 @@ class MainActivity : Activity() {
                         }
                         .setNegativeButton("Back") { _, _ -> showMemoryReader() }
                         .setNeutralButton(if (data.optBoolean("hasMore")) "Next page" else "Refresh") { _, _ ->
-                            if (data.optBoolean("hasMore")) readMemoryTable(table, offset + data.optInt("limit", 50))
-                            else readMemoryTable(table, offset)
+                            if (data.optBoolean("hasMore")) readMemoryTable(table, database, offset + data.optInt("limit", 50))
+                            else readMemoryTable(table, database, offset)
                         }.show()
                 } catch (_: Exception) {
                     Toast.makeText(this, "Aster returned an unreadable SQLite table.", Toast.LENGTH_LONG).show()
