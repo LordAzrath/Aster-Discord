@@ -88,9 +88,9 @@ function startApiServer({
       req.on('data', (chunk) => {
         if (tooLarge) return;
         body += chunk.toString('utf8');
-        if (Buffer.byteLength(body, 'utf8') > 128000) {
+        if (Buffer.byteLength(body, 'utf8') > 256000) {
           tooLarge = true;
-          reject(new Error('Request body exceeds 128 KB.'));
+          reject(new Error('Request body exceeds 256 KB.'));
           req.pause();
           req.removeAllListeners('data');
           req.resume();
