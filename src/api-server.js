@@ -569,7 +569,7 @@ function startApiServer({
         const assistantMessageId = 'assistant-' + messageId;
         const existing = agentConversationStore.get(scope);
         const cachedReply = existing.find(item => item.messageId === assistantMessageId);
-        if (cachedReply) return send(res, 200, { status: 'complete', reply: cachedReply.content, sessionId, messageId, deduplicated: true });
+        if (cachedReply) return send(res, 200, { status: 'complete', reply: cachedReply.content, modelInfo: cachedReply.modelInfo || null, sessionId, messageId, deduplicated: true });
 
         const priorConversation = existing.filter(item => item.messageId !== messageId && item.messageId !== assistantMessageId);
         agentConversationStore.append({ ...scope, role: 'user', content: message, messageId, deliveryStatus: 'pending', source: 'companion' });
@@ -596,7 +596,7 @@ function startApiServer({
           });
         }
         agentConversationStore.setMessageStatus(scope, messageId, 'sent');
-        agentConversationStore.append({ ...scope, role: 'assistant', content: result.text, messageId: assistantMessageId, deliveryStatus: 'sent', source: 'agent-runtime' });
+        agentConversationStore.append({ ...scope, role: 'assistant', content: result.text, messageId: assistantMessageId, deliveryStatus: 'sent', source: 'agent-runtime', modelInfo: result.modelInfo || null });
         return send(res, 200, {
           status: 'complete',
           reply: result.text,
