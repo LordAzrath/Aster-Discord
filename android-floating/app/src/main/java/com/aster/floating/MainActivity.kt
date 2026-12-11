@@ -976,7 +976,7 @@ class MainActivity : Activity() {
                         val modelDisplay = listOf(
                             modelLabel,
                             role.takeIf { it.isNotBlank() },
-                            if (verified) "provider-confirmed" else "selected route"
+                            if (verified) "model-confirmed" else "selected route"
                         ).filterNotNull().filter { it.isNotBlank() }.joinToString(" · ").takeIf { it.isNotBlank() }
                         Triple(body.optString("reply").takeIf { it.isNotBlank() }, null, modelDisplay)
                     } else {
