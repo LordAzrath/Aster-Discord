@@ -119,7 +119,6 @@ internal sealed class CompanionForm : Form
     {
         if(command=="dashboard"){Process.Start(new ProcessStartInfo("http://127.0.0.1:8787"){UseShellExecute=true});return;}
         if(command=="memory-workspace"){Process.Start(new ProcessStartInfo("http://127.0.0.1:8787/#memory"){UseShellExecute=true});return;}
-        if(command=="memory-workspace"){Process.Start(new ProcessStartInfo("http://127.0.0.1:8787/#memory"){UseShellExecute=true});return;}
         if(command=="logs"){var log=Path.Combine(root,"logs","aster.out.log");Append(File.Exists(log)?await File.ReadAllTextAsync(log):"No logs yet.");return;}
         var script=Path.Combine(root,"windows","aster.ps1");
         if(!File.Exists(script)){Append("Aster scripts are missing. Extract the complete Windows package.");return;}
