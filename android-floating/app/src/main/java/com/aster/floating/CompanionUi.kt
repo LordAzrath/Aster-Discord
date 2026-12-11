@@ -824,6 +824,20 @@ class CompanionUi(
             transcript.addView(row)
             return delivery
         }
+        fun modelDisplay(info: JSONObject?): String? {
+            if (info == null) return null
+            val modelLabel = info.optString("modelLabel").ifBlank { info.optString("model") }
+            val role = info.optString("agentRole")
+            val provider = info.optString("provider")
+            val providerVerified = info.optBoolean("providerVerified", false)
+            val verified = info.optBoolean("modelVerified", false)
+            return listOf(
+                modelLabel.takeIf { it.isNotBlank() },
+                role.takeIf { it.isNotBlank() },
+                provider.takeIf { providerVerified && it.isNotBlank() }?.let { "via " + it },
+                if (verified) "model-confirmed" else "selected route"
+            ).filterNotNull().joinToString(" · ").takeIf { it.isNotBlank() }
+        }
 
         if (chatConnected()) {
             loadChatSession(sessionId) { response, failure ->
@@ -835,7 +849,7 @@ class CompanionUi(
                             for (index in 0 until messages.length()) {
                                 val item = messages.getJSONObject(index)
                                 val mine = item.optString("role") == "user"
-                                addMessage(if (mine) "YOU" else "ASTER", item.optString("content"), mine, item.optString("deliveryStatus", "sent"))
+                                addMessage(if (mine) "YOU" else "ASTER", item.optString("content"), mine, item.optString("deliveryStatus", "sent"), modelDisplay(item.optJSONObject("modelInfo")))
                             }
                             val savedDraft = prefs.getString(draftKey, "").orEmpty()
                             if (messages.length() >= 2 && savedDraft.isNotBlank()) {
