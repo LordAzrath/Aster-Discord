@@ -537,8 +537,9 @@ function startApiServer({
           return send(res, 403, { error: 'A configured, authorised Aster owner is required for Companion chat.' });
         }
         const body = await readBody(req);
-        const message = String(body.message || '').trim().slice(0, 48000);
+        const message = String(body.message || '').trim();
         if (!message) return send(res, 400, { error: 'message is required.' });
+        if (message.length > 48000) return send(res, 413, { error: 'Companion chat messages are limited to 48,000 characters.' });
         const guildId = body.guildId == null || body.guildId === '' ? null : String(body.guildId);
         if (guildId && (!/^\d{17,20}$/.test(guildId) || !config.allowedGuildIds.includes(guildId))) {
           return send(res, 404, { error: 'Guild is not allowlisted.' });
