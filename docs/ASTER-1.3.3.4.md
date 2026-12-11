@@ -19,7 +19,7 @@
 ## Companion chat reliability
 
 - Companion chat accepts messages up to 48,000 characters. Oversized requests are rejected with HTTP 413 rather than silently clipped.
-- The local API accepts request bodies up to 256 KB.
+- The local API accepts request bodies up to 512 KB.
 - Android and Windows Companion requests allow up to ten minutes for a response.
 - Conversation persistence retains the full 48,000-character message.
 - Android composer enforces the limit and keeps the keyboard-aware layout; Windows enforces the same message limit.
