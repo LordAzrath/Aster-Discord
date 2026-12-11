@@ -44,7 +44,7 @@ test('Windows Companion includes private chat and owner activity mode controls',
   assert.match(ui,/SendChat/);
   assert.match(ui,/Save mode/);
   assert.match(ui,/RefreshIdentity/);
-  assert.match(ui,/agent-chat/);
+  assert.match(ui,/agent-chat/);\n  assert.match(ui,/modelInfo/);\n  assert.match(ui,/modelLabel/);\n  assert.match(ui,/provider-confirmed/);
   assert.match(ui,/identity-mode/);
   assert.match(api,/agent-chat/);
   assert.match(api,/identity-status/);
