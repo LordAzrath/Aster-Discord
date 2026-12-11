@@ -14,6 +14,7 @@ test('defines exactly four distinct agent roles with free-only model candidates'
   assert.deepEqual(Object.keys(AGENT_ROLES), ['flash', 'specialist', 'companion', 'fallback']);
   const ids = new Set();
   for (const role of Object.values(AGENT_ROLES)) {
+    assert.ok(role.capabilities.includes('tool-calling') || role.capabilities.includes('tool-orchestration'), role.id + ' must be MCP-capable');
     assert.equal(role.model.pricingTier, 'free');
     assert.equal(role.model.provider, 'openrouter');
     assert.match(role.model.id, /:free$/);
@@ -62,7 +63,7 @@ test('architecture status makes clear that live model calls remain disabled', ()
   assert.equal(status.identityPolicy, 'strict');
   assert.equal(status.modelCallsEnabled, false);
   assert.equal(status.providerAdaptersRegistered, true);
-  assert.equal(status.liveActivationRelease, '1.3.2.0');
+  assert.equal(status.liveActivationRelease, '1.3.3.0');
   assert.equal(architecture.getRole('specialist').model.id, AGENT_ROLES.specialist.model.id);
   assert.equal(architecture.getRole('missing'), null);
 });
