@@ -106,6 +106,33 @@ function validateAction(type, input) {
     requireId('channelId'); requireId('messageId');
     if (typeof data.emoji !== 'string' || !data.emoji.trim() || data.emoji.length > 100) throw new Error('emoji must contain 1–100 characters.');
     data.emoji = data.emoji.trim();
+  } else if (type === 'structure_change') {
+    requireId('guildId');
+    const operations = ['create_channel', 'delete_channel', 'create_role', 'delete_role', 'edit_role', 'set_channel_permission', 'edit_server'];
+    if (!operations.includes(String(data.operation || ''))) throw new Error('Unsupported structural operation.');
+    if (data.operation === 'create_channel' || data.operation === 'create_role') {
+      if (typeof data.name !== 'string' || !data.name.trim() || data.name.trim().length > 100) throw new Error('Name must contain 1–100 characters.');
+      data.name = data.name.trim();
+    }
+    if (data.operation === 'create_channel' && !['text', 'announcement', 'voice', 'category', 'forum'].includes(String(data.channelType || 'text'))) throw new Error('Unsupported channel type.');
+    if (['delete_channel', 'set_channel_permission'].includes(data.operation)) requireId('channelId');
+    if (['delete_role', 'edit_role'].includes(data.operation)) requireId('roleId');
+    if (data.operation === 'set_channel_permission') {
+      requireId('targetId');
+      if (!['role', 'member'].includes(data.targetType)) throw new Error('targetType must be role or member.');
+      if (!data.permissions || typeof data.permissions !== 'object' || Array.isArray(data.permissions) || !Object.keys(data.permissions).length) throw new Error('Permission changes must be a non-empty object.');
+      for (const [name, enabled] of Object.entries(data.permissions)) {
+        if (!/^[A-Z][A-Za-z]{1,60}$/.test(name) || typeof enabled !== 'boolean') throw new Error('Invalid permission change.');
+      }
+    }
+    if (data.operation === 'edit_role') {
+      if (data.permissions !== undefined && (!data.permissions || typeof data.permissions !== 'object' || Array.isArray(data.permissions) || !Object.keys(data.permissions).length)) throw new Error('Role permissions must be a non-empty object.');
+      if (data.name !== undefined && (typeof data.name !== 'string' || !data.name.trim() || data.name.trim().length > 100)) throw new Error('Role name must contain 1–100 characters.');
+    }
+    if (data.operation === 'edit_server' && data.name === undefined && data.description === undefined) throw new Error('Provide a server name or description change.');
+    if (data.operation === 'edit_server' && data.name !== undefined && (typeof data.name !== 'string' || !data.name.trim() || data.name.trim().length > 100)) throw new Error('Server name must contain 1–100 characters.');
+    if (data.topic !== undefined) data.topic = String(data.topic).slice(0, 1024);
+    if (data.reason !== undefined) data.reason = String(data.reason).slice(0, 500);
   } else if (type === 'timeout_member') {
     requireId('guildId'); requireId('memberId');
     const duration = Number(data.durationSeconds);
@@ -135,10 +162,11 @@ function describe(type, data) {
     add_reaction: 'Add reaction'
   };
   return {
-    title: labels[type] || (type === 'timeout_member' ? 'Extended member timeout' : type === 'ban_member' ? 'Ban member' : 'Discord action'),
-    targetId: data.channelId || data.memberId || data.guildId,
-    targetName: data.targetName || data.channelId || data.memberId || data.guildId,
-    preview: type === 'delete_own_message' ? 'Delete message ' + data.messageId
+    title: labels[type] || (type === 'timeout_member' ? 'Extended member timeout' : type === 'ban_member' ? 'Ban member' : type === 'structure_change' ? 'Structural server change' : 'Discord action'),
+    targetId: data.channelId || data.roleId || data.memberId || data.guildId,
+    targetName: data.targetName || (data.guildId ? (data.guildId + (data.memberId ? ' / member ' + data.memberId : '')) : data.channelId || data.memberId),
+    preview: type === 'structure_change' ? 'Operation: ' + data.operation + '\\n' + JSON.stringify(data).slice(0, 1600)
+      : type === 'delete_own_message' ? 'Delete message ' + data.messageId
       : type === 'add_reaction' ? 'Add reaction ' + data.emoji
         : type === 'timeout_member' ? 'Timeout member for ' + data.durationSeconds + ' seconds. ' + data.reason
           : type === 'ban_member' ? 'Ban member. ' + data.reason : (data.content || '[rich embed]')
@@ -301,7 +329,9 @@ function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = ()
   function publicAction(action) {
     return {
       id: action.id, client: action.client, type: action.type, title: action.title,
-      targetId: action.targetId, targetName: action.targetName, messageId: action.data.messageId || null, preview: action.preview, status: action.status,
+      targetId: action.targetId, targetName: action.targetName, guildId: action.data.guildId || null, memberId: action.data.memberId || null,
+      channelId: action.data.channelId || null, roleId: action.data.roleId || null, operation: action.data.operation || null,
+      messageId: action.data.messageId || null, preview: action.preview, status: action.status,
       createdAt: new Date(action.createdAtMs).toISOString(),
       expiresAt: new Date(action.expiresAtMs).toISOString()
     };
@@ -332,6 +362,7 @@ function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = ()
       else if (action.type === 'delete_own_message') result = await discordService.deleteOwnMessage({ channelId: action.data.channelId, messageId: action.data.messageId });
       else if (action.type === 'add_reaction') result = await discordService.addReaction({ channelId: action.data.channelId, messageId: action.data.messageId, emoji: action.data.emoji });
       else if (action.type === 'timeout_member') result = await discordService.timeoutMember(action.data);
+      else if (action.type === 'structure_change') result = await discordService.executeStructuralAction(action.data);
       else if (action.type === 'ban_member') result = await discordService.banMember(action.data);
       action.status = 'completed';
       record({ id: action.id, client: action.client, actor, type: action.type, status: 'completed', targetId: action.targetId });
