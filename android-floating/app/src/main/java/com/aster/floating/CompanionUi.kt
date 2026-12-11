@@ -610,8 +610,8 @@ class CompanionUi(
         composer.addView(input, matchWrap())
         val composerRow = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
         composerRow.addView(label("Private local connection · free-only provider policy", 9f, muted, false), LinearLayout.LayoutParams(0, -2, 1f))
-        lateinit var send: Button
-        send = actionButton("↑", true) {
+        var sendButton: Button? = null
+        val send = actionButton("↑", true) {
             val message = input.text?.toString()?.trim().orEmpty()
             if (message.isEmpty()) return@actionButton
             if (!chatConnected()) {
@@ -620,7 +620,7 @@ class CompanionUi(
             }
             input.setText("")
             input.isEnabled = false
-            send.isEnabled = false
+            sendButton?.isEnabled = false
             addMessage("YOU", message, true)
             addMessage("ASTER", "Thinking…", false)
             sendChat(message, sessionId) { reply, failure ->
@@ -629,10 +629,11 @@ class CompanionUi(
                 if (reply != null) addMessage("ASTER", reply, false)
                 else addMessage("ASTER", failure ?: "Aster could not complete that request.", false)
                 input.isEnabled = true
-                send.isEnabled = true
+                sendButton?.isEnabled = true
                 conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
             }
         }
+        sendButton = send
         send.isEnabled = chatConnected()
         composerRow.addView(send, LinearLayout.LayoutParams(dp(48), dp(48)))
         composer.addView(composerRow)
