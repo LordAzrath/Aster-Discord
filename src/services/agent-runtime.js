@@ -10,6 +10,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
   const outputLimit = Math.max(100, Math.min(50000, Number(maxOutputChars) || 12000));
   const taskTemplates = taskStore ? createTaskTemplates({ taskStore }) : null;
   let active = false;
+  let lastProviderFailure = null;
 
   function getStatus() {
     const architecture = intelligence.getStatus();
@@ -20,6 +21,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
       modelCallsEnabled: active && Boolean(router),
       intelligence: architecture,
       providerStatus: typeof router?.getStatus === 'function' ? router.getStatus() : null,
+      lastProviderFailure,
       note: active ? 'Runtime activation is owner-authorised; only explicitly free models may be selected.' : 'Four-agent architecture is loaded. No model calls are made while the runtime is disabled.'
     });
   }
@@ -172,7 +174,8 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
     const agentRole = intelligence.route({ taskType: input.taskType || '', message: input.message || '', requestedRole: input.agentRole || input.requestedRole || null });
     if (!active) return { status: 'disabled', reason: 'AI is not enabled. No provider request was made.', agentRole, context };
     if (!router || (typeof router.select !== 'function' && typeof router.selectCandidates !== 'function')) return { status: 'unavailable', reason: 'No approved free provider is configured.', agentRole, context };
-    const routeInput = { taskType: agentRole, preferredProvider: input.preferredProvider || null, preferredModel: input.preferredModel || null };
+    const requiresTools = agentRole === 'specialist' || /\b(mcp|discord|read|fetch|search|get|find|send|post|reply|edit|delete|react)\b.{0,60}\b(messages?|channels?|servers?|guilds?|members?|threads?|roles?|permissions?|memory|historian)\b/i.test(String(input.message || ''));
+    const routeInput = { taskType: agentRole, preferredProvider: input.preferredProvider || null, preferredModel: input.preferredModel || null, requireToolCalling: requiresTools };
     const selections = typeof router.selectCandidates === 'function'
       ? router.selectCandidates(routeInput).slice(0, 4)
       : [router.select(routeInput)].filter(Boolean).slice(0, 1);
@@ -196,7 +199,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           return false;
         };
         const mcpTools = supportsTools && !hideEverything && mcpClient && typeof mcpClient.listTools === 'function'
-          ? (await mcpClient.listTools().catch(() => [])).filter(tool => !shouldHideTool(tool))
+          ? (await mcpClient.listTools().catch(() => [])).filter(tool => !shouldHideTool(tool)).slice(0, 50)
           : [];
         const localTools = supportsTools && !hideEverything && !mcpTools.length && toolRegistry && typeof toolRegistry.list === 'function'
           ? toolRegistry.list({ risk: 'read-only' }).filter(tool => !shouldHideTool(tool)).slice(0, 50)
@@ -285,6 +288,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         if (!result || typeof result.text !== 'string' || !result.text.trim()) throw Object.assign(new Error('The model did not return a final text response.'), { code: 'INVALID_PROVIDER_RESPONSE' });
         const output = result.text.slice(0, outputLimit);
         recordGeneratedTaskThought(output, input, selection);
+        lastProviderFailure = null;
         return {
           status: 'complete',
           text: output,
@@ -297,12 +301,14 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           context: { scope: context.scope, memoryRecords: (context.memoryGroups || []).reduce((sum, group) => sum + group.records.length, 0), historyMessages: context.relevantHistory.length, visibility }
         };
       } catch (error) {
-        failures.push({ provider: selection.providerId, reason: /^[A-Z0-9_-]{2,40}$/i.test(String(error?.code || '')) ? String(error.code) : 'request-failed' });
+        failures.push({ provider: selection.providerId, model: selection.modelId, reason: /^[A-Z0-9_-]{2,40}$/i.test(String(error?.code || '')) ? String(error.code) : 'request-failed' });
+        if (['AI_DAILY_LIMIT', 'AI_RATE_LIMIT', 'RATE_LIMIT', 'AUTH_ERROR', 'PAID_ROUTE_BLOCKED'].includes(String(error?.code || ''))) break;
       }
     }
+    lastProviderFailure = { at: new Date().toISOString(), role: agentRole, failures };
     return {
       status: 'failed',
-      reason: 'All configured free candidates for this agent role failed. No paid fallback or further retries were attempted.',
+      reason: 'Aster could not reach a suitable free model for this request. Your message was not added to the conversation; check the connection or try again later.',
       agentRole,
       attempts: failures.length,
       failures,
