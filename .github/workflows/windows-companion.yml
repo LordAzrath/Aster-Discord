@@ -64,8 +64,15 @@ jobs:
           Copy-Item (Join-Path $nodeHome "*") -Destination (Join-Path $root "runtime") -Recurse -Force
           if(!(Test-Path (Join-Path $root "runtime/npm.cmd"))){throw "The packaged Node.js runtime is missing npm.cmd."}
           Compress-Archive -Path (Join-Path $root "*") -DestinationPath artifacts/Aster-Windows-x64.zip -CompressionLevel Optimal
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Aster-Windows-x64
+          path: artifacts/Aster-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
       - name: Publish Windows release asset
         if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '1.3.3.1')
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.3.3.1
@@ -74,9 +81,3 @@ jobs:
           make_latest: true
           generate_release_notes: true
           files: artifacts/Aster-Windows-x64.zip
-      - uses: actions/upload-artifact@v6
-        with:
-          name: Aster-Windows-x64
-          path: artifacts/Aster-Windows-x64.zip
-          if-no-files-found: error
-          retention-days: 30
