@@ -39,7 +39,7 @@ test('honours valid explicit role requests but never selects fallback as a prima
 test('protects one shared identity and separates role expertise from authority', () => {
   assert.match(CORE_IDENTITY, /one consistent identity/i);
   assert.match(CORE_IDENTITY, /execution services independently authorise/i);
-  assert.match(CORE_IDENTITY, /never write, delete or alter durable memory directly/i) === false;
+  assert.doesNotMatch(CORE_IDENTITY, /never write, delete or alter durable memory directly/i);
   assert.match(AGENT_ROLES.companion.instruction, /never write, delete or alter durable memory directly/i);
   assert.match(AGENT_ROLES.specialist.instruction, /never treat model output as permission/i);
 });
