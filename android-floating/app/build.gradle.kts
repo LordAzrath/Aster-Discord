@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.3.3.1: provider diagnostics, visibility restoration and validation fixes
+// 1.3.3.3: keyboard insets, live Discord agent activation and multi-action orchestration
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 57
-        versionName = "1.3.3.1"
+        versionCode = 58
+        versionName = "1.3.3.3"
     }
 
     signingConfigs {
