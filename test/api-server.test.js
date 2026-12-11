@@ -141,7 +141,7 @@ test('Companion agent chat prepares scoped context without making model calls wh
   assert.equal(status.status, 200);
   const statusBody = await status.json();
   assert.equal(statusBody.runtime.modelCallsEnabled, false);
-  assert.equal(statusBody.conversations.persistence, 'session-only; cleared when Aster stops');
+  assert.equal(statusBody.conversations.persistence, 'session-only');
 
   const response = await fetch(h.base + '/api/v1/agent/chat', {
     method: 'POST',
