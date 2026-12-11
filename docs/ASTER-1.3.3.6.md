@@ -13,7 +13,7 @@
 - Every model request receives the selected agent role, provider and exact selected model ID/label in its system instructions.
 - The OpenRouter adapter now captures the model and inference-provider identifiers returned by the provider response when available.
 - The runtime records the last successful model selection and separately reports whether the model and inference-provider identifiers were returned by OpenRouter or are only known from Aster's selected route.
-- The authenticated Companion chat API returns structured `modelInfo`; Android and Windows Companion display the model label, agent role, whether the model ID was provider-confirmed, and the inference provider only when OpenRouter reports it.
+- The authenticated Companion chat API returns structured `modelInfo`; safe model/provider metadata is stored with each assistant message and survives chat-history reloads. Android and Windows Companion display the model label, agent role, whether the model ID was provider-confirmed, and the inference provider only when OpenRouter reports it.
 - Aster does not guess when OpenRouter omits actual routing metadata. In that case the UI explicitly labels the information as the selected route rather than claiming it is the confirmed upstream model.
 
 ## Request sizing and reliability
