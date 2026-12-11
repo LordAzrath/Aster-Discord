@@ -89,6 +89,7 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
   assert.ok(names.includes('aster_request_extended_timeout'));
   assert.ok(names.includes('aster_request_ban_member'));
   assert.ok(names.includes('aster_request_structure_change'));
+  assert.ok(names.includes('aster_request_access_control_change'));
   for (const name of ['aster_memory_status', 'aster_search_server_memory', 'aster_get_server_event_history', 'aster_search_server_messages', 'aster_get_server_message_archive', 'aster_get_server_snapshot', 'aster_get_server_explorer', 'aster_list_guild_emojis', 'aster_list_guild_stickers', 'aster_get_channel_details', 'aster_get_channel_messages', 'aster_get_channel_message', 'aster_list_active_threads', 'aster_add_reaction']) assert.ok(names.includes(name), name);
 
   const health = await rpc(3, 'tools/call', { name: 'aster_health', arguments: {} });
@@ -155,6 +156,13 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
   });
   assert.equal(structure.error, undefined);
   assert.ok(requests.some(item => item.url === '/api/v1/actions/structure'));
+
+  const accessProposal = await rpc(18, 'tools/call', {
+    name: 'aster_request_access_control_change',
+    arguments: { authorisedUserIds: ['12345678901234567'], allowedGuildIds: ['23456789012345678'] }
+  });
+  assert.equal(accessProposal.error, undefined);
+  assert.ok(requests.some(item => item.url === '/api/v1/actions/access-control'));
 
   const memoryStatus = await rpc(11, 'tools/call', { name: 'aster_memory_status', arguments: {} });
   assert.equal(memoryStatus.error, undefined);
