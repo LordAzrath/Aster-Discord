@@ -18,12 +18,14 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
     const quotas = (providerStatus?.providers || []).map(item => item?.status?.quota).filter(Boolean);
     const quota = quotas[0] || null;
     const failureRecent = Boolean(lastProviderFailure && Date.now() - Date.parse(lastProviderFailure.at) < 30000);
+    const mcpFailureRecent = failureRecent && (lastProviderFailure.failures || []).some(item => item.reason === 'MCP_UNAVAILABLE');
     const quotaReady = !quota || (Number(quota.dailyRemaining) > 0 && Number(quota.minuteRemaining) > 0);
     const chatReady = active && Boolean(router) && quotaReady && !failureRecent;
     const chatUnavailableReason = !active ? 'AI is disabled.'
       : !router ? 'No approved free model provider is configured.'
         : !quotaReady ? 'The local daily or per-minute request allowance is exhausted.'
-          : failureRecent ? 'The free model endpoints recently failed. Check again shortly.'
+          : mcpFailureRecent ? 'Aster MCP tools are not responding. Check the local MCP service.'
+            : failureRecent ? 'The free model endpoints recently failed. Check again shortly.'
             : null;
     return Object.freeze({
       enabled: active,
@@ -188,6 +190,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
     if (!active) return { status: 'disabled', reason: 'AI is not enabled. No provider request was made.', agentRole, context };
     if (!router || (typeof router.select !== 'function' && typeof router.selectCandidates !== 'function')) return { status: 'unavailable', reason: 'No approved free provider is configured.', agentRole, context };
     const requiresTools = true; // All four roles use MCP-capable free models; tool availability is filtered by owner visibility settings.
+    const needsMcpWrite = /\\b(send|post|reply|edit|delete|react|create|timeout|ban|change|update|remove)\\b.{0,60}\\b(messages?|channels?|servers?|guilds?|members?|threads?|roles?|permissions?|emojis?|stickers?)\\b/i.test(String(input.message || ''));
     const routeInput = { taskType: agentRole, preferredProvider: input.preferredProvider || null, preferredModel: input.preferredModel || null, requireToolCalling: requiresTools };
     const selections = typeof router.selectCandidates === 'function'
       ? router.selectCandidates(routeInput).slice(0, 4)
@@ -214,12 +217,16 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           if (hideHistory && /message_archive|search_server_messages|get_channel_messages|get_channel_message|active_threads|event_history|snapshot|historian/i.test(name)) return true;
           return false;
         };
+        let mcpListFailure = null;
         const mcpTools = supportsTools && !hideEverything && mcpClient && typeof mcpClient.listTools === 'function'
-          ? (await mcpClient.listTools().catch(() => [])).filter(tool => !shouldHideTool(tool)).slice(0, 50)
+          ? (await mcpClient.listTools().catch(error => { mcpListFailure = error; return []; })).filter(tool => !shouldHideTool(tool)).slice(0, 50)
           : [];
         const localTools = supportsTools && !hideEverything && !mcpTools.length && toolRegistry && typeof toolRegistry.list === 'function'
           ? toolRegistry.list({ risk: 'read-only' }).filter(tool => !shouldHideTool(tool)).slice(0, 50)
           : [];
+        if (needsMcpWrite && !hideEverything && mcpClient && (mcpListFailure || mcpTools.length === 0)) {
+          throw Object.assign(new Error('Aster MCP write tools are not responding. Your message was not sent or saved.'), { code: 'MCP_UNAVAILABLE' });
+        }
         const availableTools = mcpTools.length ? mcpTools : localTools;
         const toolNameMap = new Map(availableTools.map((tool) => [
           mcpTools.length ? tool.name : 'aster_' + tool.name.replace(/[^A-Za-z0-9_-]/g, '_'),
@@ -318,7 +325,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         };
       } catch (error) {
         failures.push({ provider: selection.providerId, model: selection.modelId, reason: /^[A-Z0-9_-]{2,40}$/i.test(String(error?.code || '')) ? String(error.code) : 'request-failed' });
-        if (['AI_DAILY_LIMIT', 'AI_RATE_LIMIT', 'RATE_LIMIT', 'AUTH_ERROR', 'PAID_ROUTE_BLOCKED'].includes(String(error?.code || ''))) break;
+        if (['AI_DAILY_LIMIT', 'AI_RATE_LIMIT', 'RATE_LIMIT', 'AUTH_ERROR', 'PAID_ROUTE_BLOCKED', 'MCP_UNAVAILABLE'].includes(String(error?.code || ''))) break;
       }
     }
     lastProviderFailure = { at: new Date().toISOString(), role: agentRole, failures };
