@@ -1127,7 +1127,7 @@ class CompanionUi(
         appearance.addView(divider())
         appearance.addView(settingRow("Home card sizes", "Compact / Comfortable / Expanded", "Adjust individual Home card spacing") { showCardSizeEditor() })
         appearance.addView(divider())
-        appearance.addView(settingRow("Default opening tab", tabNames[prefs.getInt("default_tab", 0).coerceIn(0, 5)], "Choose where Aster opens") { chooseDefaultTab() })
+        appearance.addView(settingRow("Default opening tab", tabNames[prefs.getInt("default_tab", 0).coerceIn(0, 7)], "Choose where Aster opens") { chooseDefaultTab() })
         content.addView(appearance, matchWrap())
         val notifications = card(content, "Notifications", "Notification delivery preferences.")
         notifications.addView(settingRow("Notification access", if (notificationListenerEnabled()) "Enabled" else "Optional", "Open Android notification-listener settings") { actions["notificationAccess"]?.invoke() })
@@ -1203,7 +1203,7 @@ class CompanionUi(
     private fun chooseDefaultTab() {
         val values = tabNames.toTypedArray()
         AlertDialog.Builder(activity).setTitle("Default opening tab")
-            .setSingleChoiceItems(values, prefs.getInt("default_tab", 0).coerceIn(0, 5)) { dialog, which ->
+            .setSingleChoiceItems(values, prefs.getInt("default_tab", 0).coerceIn(0, 7)) { dialog, which ->
                 prefs.edit().putInt("default_tab", which).apply()
                 dialog.dismiss()
                 Toast.makeText(activity, "Default opening tab saved.", Toast.LENGTH_SHORT).show()
