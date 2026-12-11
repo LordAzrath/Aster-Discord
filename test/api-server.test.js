@@ -666,3 +666,26 @@ test('MCP can execute routine Discord actions directly while moderation and stru
   assert.equal(pending.status, 200);
   assert.equal((await pending.json()).actions.length, 2);
 });
+
+
+test('MCP can request Allowed Users and Servers changes but only the owner can approve them', async (t) => {
+  const h = await setup(t);
+  const proposedUsers = [MEMBER_ID, '67890123456789012'];
+  const proposal = await fetch(h.base + '/api/v1/actions/access-control', {
+    method: 'POST',
+    headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ input: { authorisedUserIds: proposedUsers, allowedGuildIds: [GUILD_ID] } })
+  });
+  assert.equal(proposal.status, 202);
+  const action = (await proposal.json()).action;
+  assert.equal(action.type, 'access_control_change');
+  assert.equal(h.accessControlStore.get().authorisedUserIds.length, 1);
+
+  const approved = await fetch(h.base + '/api/v1/actions/' + action.id + '/approve', {
+    method: 'POST', headers: { ...h.companion, 'Content-Type': 'application/json' }, body: '{}'
+  });
+  assert.equal(approved.status, 200);
+  assert.deepEqual(h.accessControlStore.get().authorisedUserIds, proposedUsers);
+  const stillOwner = await fetch(h.base + '/api/v1/access-control', { headers: h.companion });
+  assert.equal(stillOwner.status, 200);
+});
