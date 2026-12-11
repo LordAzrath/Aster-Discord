@@ -9,7 +9,7 @@ The current implementation is a local-first Discord Gateway application using No
 - Configuration is loaded from environment variables.
 - Access checks deny commands unless the caller is on the configured user allowlist.
 - Optional guild allowlisting can further restrict use.
-- No AI provider is connected; no model API calls are made.
+- The four-role intelligence architecture is loaded; no live AI provider adapter is registered and no model API calls are made.
 - No durable memory store is connected.
 
 ## Intended future flow
@@ -135,3 +135,14 @@ The agent runtime is disabled by default and is not connected to Discord message
 The autonomy policy classifies low-impact reversible operations, owner-approval operations, creator-only changes and unknown actions. Unknown actions fail closed. Policy decisions do not replace execution-time checks: every tool must still verify the target scope, current platform permissions and filesystem confinement immediately before acting.
 
 Aster 1.2.5 replaces the Markdown/JSONL runtime store with a single local SQLite database at Memory/aster-memory.sqlite. FTS5 indexes are rebuildable derived structures; if FTS5 is unavailable, the store falls back to bounded indexed SQL scans. Legacy Markdown and JSONL files are intentionally not imported and remain untouched as inactive files. SQLite uses full synchronous commits and rollback-journal mode so a normal local backup contains a single committed database file. Schema changes are versioned with PRAGMA user_version.
+
+
+## Aster 1.3.0 four-agent intelligence architecture
+
+The provider-neutral runtime now includes four distinct task roles: Flash (everyday replies), Specialist (deep reasoning, research, Discord and MCP), Companion (roleplay, creative dialogue, emotional conversation, philosophy and Memory assistance), and Fallback (bounded backup). These are task roles, not separate identities.
+
+A deterministic role router selects one primary role. All roles receive the same protected Aster Core identity, which outranks role instructions and retrieved content. Model-generated tool requests remain proposals; Discord and MCP execution continues through the existing permission-enforcing application services. The Companion may propose Memory changes but cannot directly mutate durable Memory.
+
+The proposed model catalogue uses four exact OpenRouter free variants. Every candidate must remain explicitly free; provider adapters must reject paid variants, billing requirements and paid fallback. OpenRouter's free tier is quota-limited, so a persistent local usage ledger, conservative daily/minute ceilings and fail-closed quota handling are required before activation. The model catalogue is provisional and must be revalidated immediately before connection.
+
+**1.3.0 does not register a live provider adapter or enable model calls.** Provider connection, external-data minimisation/consent, persistent quota enforcement, synthetic live smoke tests and explicit owner activation are deferred to 1.3.1.0. Do not send secrets, private DMs, confidential server records or unrestricted Memory to external free endpoints.

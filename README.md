@@ -2,7 +2,7 @@
 
 Aster is a private, local-first Discord bot and control centre for Android and Windows. It brings Discord server tools, a local dashboard, an authenticated REST API, an MCP interface and native Companion apps together in one self-hosted project.
 
-Coordinated release: **1.2.19** · Node package **1.2.19** · Android Companion **1.2.19** (version code **50**) · Windows Companion **1.2.19**
+Coordinated release: **1.3.0** · Node package **1.3.0** · Android Companion **1.3.0** (version code **51**) · Windows Companion **1.3.0**
 
 Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 
@@ -15,7 +15,7 @@ Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 - **Windows Companion:** native six-tab desktop app with service controls, update, backup, diagnostics, logs, approvals, tray support, file/folder selection, clipboard and terminal tools, theme/display settings, keyboard shortcuts and direct dashboard/Memory entry points.
 - **Memory:** local SQLite-backed records, search, revisions, event/message history, integrity checks and owner-controlled maintenance.
 - **Automation interfaces:** loopback-only REST API and MCP stdio server. Write operations create proposals for explicit review; they do not silently perform privileged actions.
-- **Provider-neutral chat/runtime:** the interface and runtime boundaries are present, but live AI provider calls are not enabled in this release.
+- **Four-agent intelligence architecture:** Flash, Specialist, Companion and Fallback roles share one protected Aster identity, deterministic task routing and a free-only model catalogue. Live provider adapters and model calls remain disabled until 1.3.1.0.
 
 Aster is designed to run locally. The bot, dashboard, API, Memory database and credentials remain on the device or computer where Aster is installed. It does not require a paid AI service or cloud-hosted control plane.
 

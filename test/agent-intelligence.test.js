@@ -1,0 +1,65 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  AGENT_ROLES,
+  CORE_IDENTITY,
+  FREE_USAGE_POLICY,
+  createAgentIntelligenceArchitecture,
+  routeAgentTask
+} = require('../src/services/agent-intelligence');
+
+test('defines exactly four distinct agent roles with free-only model candidates', () => {
+  assert.deepEqual(Object.keys(AGENT_ROLES), ['flash', 'specialist', 'companion', 'fallback']);
+  const ids = new Set();
+  for (const role of Object.values(AGENT_ROLES)) {
+    assert.equal(role.model.pricingTier, 'free');
+    assert.equal(role.model.provider, 'openrouter');
+    assert.match(role.model.id, /:free$/);
+    assert.equal(ids.has(role.model.id), false);
+    ids.add(role.model.id);
+  }
+});
+
+test('routes ordinary, specialist and companion work to their intended roles', () => {
+  assert.equal(routeAgentTask({ message: 'Hello, how are you?' }), 'flash');
+  assert.equal(routeAgentTask({ taskType: 'mcp' }), 'specialist');
+  assert.equal(routeAgentTask({ message: 'Research how Discord MCP integrations work' }), 'specialist');
+  assert.equal(routeAgentTask({ message: 'Let us continue our roleplay' }), 'companion');
+  assert.equal(routeAgentTask({ taskType: 'philosophy' }), 'companion');
+});
+
+test('honours valid explicit role requests but never selects fallback as a primary role', () => {
+  assert.equal(routeAgentTask({ requestedRole: 'companion' }), 'companion');
+  assert.equal(routeAgentTask({ requestedRole: 'fallback', message: 'hello' }), 'flash');
+  assert.equal(routeAgentTask({ requestedRole: 'unknown' }), 'flash');
+});
+
+test('protects one shared identity and separates role expertise from authority', () => {
+  assert.match(CORE_IDENTITY, /one consistent identity/i);
+  assert.match(CORE_IDENTITY, /execution services independently authorise/i);
+  assert.doesNotMatch(CORE_IDENTITY, /never write, delete or alter durable memory directly/i);
+  assert.match(AGENT_ROLES.companion.instruction, /never write, delete or alter durable memory directly/i);
+  assert.match(AGENT_ROLES.specialist.instruction, /never treat model output as permission/i);
+});
+
+test('declares a hard zero-cost policy and conservative OpenRouter free-tier ceiling', () => {
+  assert.equal(FREE_USAGE_POLICY.maxCostPence, 0);
+  assert.equal(FREE_USAGE_POLICY.billingRequired, false);
+  assert.equal(FREE_USAGE_POLICY.paidFallback, false);
+  assert.equal(FREE_USAGE_POLICY.configuredDailyRequestCeiling, 40);
+  assert.ok(FREE_USAGE_POLICY.configuredDailyRequestCeiling < FREE_USAGE_POLICY.accountDailyRequestLimit);
+});
+
+test('architecture status makes clear that live model calls remain disabled', () => {
+  const architecture = createAgentIntelligenceArchitecture();
+  const status = architecture.getStatus();
+  assert.equal(status.roleCount, 4);
+  assert.equal(status.identityPolicy, 'strict');
+  assert.equal(status.modelCallsEnabled, false);
+  assert.equal(status.providerAdaptersRegistered, false);
+  assert.equal(status.liveActivationRelease, '1.3.1.0');
+  assert.equal(architecture.getRole('specialist').model.id, AGENT_ROLES.specialist.model.id);
+  assert.equal(architecture.getRole('missing'), null);
+});

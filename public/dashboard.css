@@ -306,7 +306,7 @@ select:focus,input:focus,textarea:focus{border-color:#8bc5d0;box-shadow:0 0 0 3p
 @media(max-width:760px){.identity-controls{grid-template-columns:1fr}.identity-card{padding:13px}}
 
 
-/* 1.2.19: final responsive polish for Android WebView and Windows browsers. */
+/* 1.3.0: final responsive polish for Android WebView and Windows browsers. */
 :root{--focus-ring:0 0 0 3px rgba(142,205,224,.24)}
 :focus-visible{outline:2px solid #a6dce5;outline-offset:3px}
 button:disabled{opacity:.58;cursor:wait;filter:saturate(.65)}
