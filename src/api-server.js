@@ -1048,7 +1048,8 @@ function startApiServer({
           reads: ['health', 'status', 'memory-status', 'memory-search', 'server-event-history', 'server-message-archive', 'server-snapshots', 'discord-status', 'guilds', 'guild-explorer', 'channels', 'channel-details', 'roles', 'emojis', 'stickers', 'channel-permissions', 'guild-member-by-id', 'enriched-message-history', 'single-message', 'active-threads', 'activity', 'capabilities'],
           toolRegistry: toolRegistry?.list?.().map(item => ({ name: item.name, risk: item.risk, category: item.category })) || [],
           memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
-          writes: ['direct-message-send', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message', 'timeout-up-to-5-minutes'],\n          ownerApproval: ['ban-member', 'timeout-over-5-minutes', 'create-delete-edit-channel', 'create-delete-edit-role', 'permission-overwrites', 'server-settings'],
+          writes: ['direct-message-send', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message', 'timeout-up-to-5-minutes'],
+          ownerApproval: ['ban-member', 'timeout-over-5-minutes', 'create-delete-edit-channel', 'create-delete-edit-role', 'permission-overwrites', 'server-settings'],
           writeMode: 'routine-actions-execute-after-live-permission-checks; structural-changes-bans-and-timeouts-over-5-minutes-require-owner-approval', approvalSurface: 'Aster Companion → Approvals',
           deferred: ['create-delete-discord-guilds (not supported by Discord bots)', 'bulk-member-listing', 'arbitrary-shell', 'filesystem']
         });
