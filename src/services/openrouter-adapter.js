@@ -87,7 +87,7 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
       if (!response.ok) {
         failures++;
         const retryAfter = Number(response.headers?.get?.('retry-after'));
-        const providerMessage = String(payload?.error?.message || payload?.message || payload?.error?.metadata?.raw || '').replace(/Bearer\s+[^\s]+/gi, 'Bearer [REDACTED]').replace(/(key|token|secret)[=: ]+[^\s,;]+/gi, '$1=[REDACTED]').slice(0, 240);
+        const providerMessage = String(payload?.error?.message || payload?.message || payload?.error?.metadata?.raw || '').replaceAll(secret, '[REDACTED]').replace(/Bearer\s+[^\s]+/gi, 'Bearer [REDACTED]').replace(/(key|token|secret)[=: ]+[^\s,;]+/gi, '$1=[REDACTED]').slice(0, 240);
         const code = response.status === 429 ? 'RATE_LIMIT'
           : response.status === 401 || response.status === 403 ? 'AUTH_ERROR'
             : response.status === 402 ? 'PAID_ROUTE_BLOCKED'
