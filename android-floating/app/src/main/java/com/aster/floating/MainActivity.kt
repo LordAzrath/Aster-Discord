@@ -1143,7 +1143,7 @@ class MainActivity : Activity() {
             append("Requested by: ").append(action.optString("client")).append("\n")
             append("Destination: ").append(action.optString("targetName", action.optString("targetId"))).append("\n")
             if (action.optString("type") == "access_control_change") {
-                append("Scope: Allowed Users and Allowed Servers\\n")
+                append("Scope: Allowed Users and Allowed Servers\n")
             } else if (isModeration) {
                 append("Server ID: ").append(action.optString("guildId")).append("\n")
                 append("Member ID: ").append(action.optString("memberId", action.optString("targetId"))).append("\n")
