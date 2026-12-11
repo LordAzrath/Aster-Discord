@@ -3,7 +3,7 @@
 const { createTaskTemplates } = require('./task-templates');
 const { createAgentIntelligenceArchitecture } = require('./agent-intelligence');
 
-// Aster 1.3.3.6: refresh the complete MCP catalogue and protected model instructions for every new message.
+// Aster 1.3.3.6: refresh the complete MCP catalogue and protected model instructions for every new message; carry forward confirmed model identity.
 function createAgentRuntime({ contextAssembler, router = null, toolRegistry = null, mcpClient = null, visibilityStore = null, ownerUserIds = [], maxOutputChars = 30000, thoughtArchive = null, taskStore = null, intelligence = createAgentIntelligenceArchitecture() } = {}) {
   if (!contextAssembler || typeof contextAssembler.assemble !== 'function') throw new TypeError('A context assembler is required.');
   if (!intelligence || typeof intelligence.route !== 'function' || typeof intelligence.getStatus !== 'function') throw new TypeError('Aster intelligence architecture is required.');
