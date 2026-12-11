@@ -403,3 +403,23 @@ test('MCP-dependent writes fail visibly and do not call a model when the local M
   assert.equal(runtime.getStatus().chatReady, true);
   assert.equal(runtime.getStatus().lastProviderFailure.failures[0].reason, 'MCP_UNAVAILABLE');
 });
+
+
+test('MCP-dependent reads do not hallucinate results when no MCP catalogue is available', async () => {
+  let modelCalls = 0;
+  const runtime = createAgentRuntime({
+    contextAssembler,
+    router: { selectCandidates: () => [{
+      providerId: 'free', modelId: 'specialist:free',
+      model: { id: 'specialist:free', capabilities: ['tool-calling'] },
+      adapter: { async generate() { modelCalls++; return { text: 'I inspected the server.', toolCalls: [] }; } }
+    }] },
+    mcpClient: { async listTools() { return []; } },
+    ownerUserIds: [OWNER]
+  });
+  runtime.setEnabled(true, { actorId: OWNER });
+  const result = await runtime.respond({ userId: OWNER, message: 'Inspect the Discord server channels.' });
+  assert.equal(result.status, 'failed');
+  assert.equal(result.failures[0].reason, 'MCP_UNAVAILABLE');
+  assert.equal(modelCalls, 0);
+});
