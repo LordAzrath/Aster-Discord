@@ -18,7 +18,7 @@
 
 ## Request sizing and reliability
 
-- The OpenRouter request character ceiling is raised to 160,000 so a maximum-length 48,000-character user message can coexist with the full MCP catalogue and bounded context.
+- The OpenRouter request character ceiling is raised to 180,000 so a maximum-length 48,000-character user message can coexist with the full MCP catalogue and bounded context.
 - Existing 48,000-character per-message limits, ten-minute Companion request timeout, free-only model policy, local quotas, allowlists and owner-approval boundaries remain in force.
 
 ## Coordinated release
