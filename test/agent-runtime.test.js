@@ -108,7 +108,7 @@ test('every new message freshly discovers and receives the full MCP catalogue, e
   assert.equal(discoveryOptions.force, true);
   assert.equal(generated.tools.length, 1);
   assert.equal(generated.tools[0].function.name, 'aster_live_tool');
-  assert.match(generated.messages[0].content, /ASTER MCP — COMPLETE LIVE TOOL CATALOGUE/);
+  assert.match(generated.messages[0].content, /ASTER TOOL CATALOGUE — COMPLETE LIVE REFERENCE/);
   assert.match(generated.messages[0].content, /aster_live_tool/);
   assert.match(generated.messages[0].content, /inputSchema/);
 });
