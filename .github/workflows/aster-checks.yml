@@ -41,6 +41,18 @@ jobs:
         run: npm run check
       - name: Run automated tests
         run: npm test
+      - name: Notify Discord when automated checks fail
+        if: failure()
+        env:
+          WEBHOOK_URL: ${{ secrets.ASTER_DISCORD_ALERT_WEBHOOK }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          if [ -n "$WEBHOOK_URL" ]; then
+            curl --fail --silent --show-error -H "Content-Type: application/json" -d "{\\"content\\":\\"Aster automated checks failed. Commit: $COMMIT_SHA\\n$RUN_URL\\"}" "$WEBHOOK_URL"
+          else
+            echo "ASTER_DISCORD_ALERT_WEBHOOK is not configured; no external Discord alert was sent."
+          fi
 
   android-floating:
     timeout-minutes: 35
