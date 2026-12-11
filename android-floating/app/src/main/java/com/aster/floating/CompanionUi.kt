@@ -1200,7 +1200,7 @@ class CompanionUi(
         val fresh = checkedAt > 0L && System.currentTimeMillis() - checkedAt < 90000L
         val summary = buildString {
             appendLine("Aster Companion diagnostic summary")
-            appendLine("Companion version: 1.2.15")
+            appendLine("Companion version: " + com.aster.floating.BuildConfig.VERSION_NAME)
             appendLine("Device: " + Build.MANUFACTURER + " " + Build.MODEL)
             appendLine("Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")")
             appendLine("Termux: " + if (termuxInstalled) termuxVersion else "Not detected")

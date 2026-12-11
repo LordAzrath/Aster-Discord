@@ -110,6 +110,8 @@ test('Android Companion Chat uses the authenticated local agent API instead of a
   assert.match(ui, /loadChatSession\(sessionId\)/);
   assert.match(activity, /90000/);
   assert.match(activity, /checkAgentChatStatus/);
+  assert.match(ui, /BuildConfig\\.VERSION_NAME/);
+  assert.doesNotMatch(ui, /Companion version: 1\\.2\\.15/);
   assert.match(ui, /checkChatStatus/);
   assert.match(ui, /chat_draft_/);
   assert.match(ui, /addTextChangedListener/);
