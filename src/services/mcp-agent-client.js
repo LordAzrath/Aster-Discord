@@ -154,6 +154,7 @@ function createMcpAgentClient({
     reader = null;
     const current = child;
     child = null;
+    initialized = false;
     toolsCache = null;
     toolsCachedAt = 0;
     if (!current) return Promise.resolve();
