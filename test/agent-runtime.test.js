@@ -57,6 +57,31 @@ test('enabled runtime calls the selected adapter and bounds output', async () =>
   assert.deepEqual(received.tools, []);
 });
 
+test('agent runtime reports the selected route and the model/provider reported by OpenRouter', async () => {
+  const runtime = createAgentRuntime({
+    contextAssembler,
+    ownerUserIds: [OWNER],
+    router: { select: () => ({
+      providerId: 'openrouter',
+      modelId: 'requested/model:free',
+      model: { id: 'requested/model:free', label: 'Requested Model' },
+      adapter: { async generate() {
+        return { text: 'Done.', actualModel: 'actual/model:free', actualProvider: 'Actual Inference Provider' };
+      } }
+    }) }
+  });
+  runtime.setEnabled(true, { actorId: OWNER });
+  const result = await runtime.respond({ message: 'Hello' });
+  assert.equal(result.status, 'complete');
+  assert.equal(result.modelInfo.requestedModel, 'requested/model:free');
+  assert.equal(result.modelInfo.model, 'actual/model:free');
+  assert.equal(result.modelInfo.modelLabel, 'actual/model:free');
+  assert.equal(result.modelInfo.modelVerified, true);
+  assert.equal(result.modelInfo.provider, 'Actual Inference Provider');
+  assert.equal(result.modelInfo.providerVerified, true);
+  assert.equal(runtime.getStatus().lastModelSelection.model, 'actual/model:free');
+});
+
 test('every new message freshly discovers and receives the full MCP catalogue, even ordinary conversation', async () => {
   let routeInput = null;
   let generated = null;
