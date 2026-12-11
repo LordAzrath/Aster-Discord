@@ -49,6 +49,9 @@ test('enabled runtime calls the selected adapter and bounds output', async () =>
   assert.equal(result.provider, 'free-provider');
   assert.equal(received.model, 'free-model');
   assert.equal(received.messages[0].role, 'system');
+  assert.match(received.messages[0].content, /You are Aster/);
+  assert.match(received.messages[0].content, /core/);
+  assert.doesNotMatch(received.messages[0].content, /Flash|Specialist|Companion|Fallback|OpenRouter|model routing/i);
   assert.deepEqual(received.tools, []);
 });
 
@@ -98,6 +101,76 @@ test('agent runtime exposes task templates and owner-approved retry delegation w
   assert.equal(runtime.retryTaskStep('task-1', 'step-1', { approved: true }).options.approved, true);
 });
 
+
+test('agent runtime uses bounded read-only MCP tools without exposing internal routing to the model', async () => {
+  const executions = [];
+  let call = 0;
+  const toolRegistry = {
+    list: ({ risk } = {}) => risk === 'read-only' ? [{
+      name: 'memory.search',
+      description: 'Search one allowlisted server Memory catalogue.',
+      inputSchema: { type: 'object', additionalProperties: false, required: ['guildId', 'query'], properties: { guildId: { type: 'string' }, query: { type: 'string' } } }
+    }] : [],
+    async execute(name, args, context) {
+      executions.push({ name, args, context });
+      return { tool: name, result: [{ title: 'Relevant record' }] };
+    }
+  };
+  const router = {
+    select: () => ({
+      providerId: 'free-provider',
+      modelId: 'tool-model',
+      model: { id: 'tool-model', capabilities: ['tool-orchestration'] },
+      adapter: {
+        async generate(input) {
+          call++;
+          if (call === 1) {
+            assert.equal(input.tools.length, 1);
+            assert.equal(input.tools[0].function.name, 'aster_memory_search');
+            return { text: '', toolCalls: [{ id: 'call-1', name: 'aster_memory_search', arguments: JSON.stringify({ guildId: '12345678901234567', query: 'project notes' }) }] };
+          }
+          assert.ok(input.messages.some((item) => item.role === 'tool' && item.tool_call_id === 'call-1'));
+          return { text: 'I found the relevant record.', toolCalls: [] };
+        }
+      }
+    })
+  };
+  const runtime = createAgentRuntime({ contextAssembler, router, toolRegistry, ownerUserIds: [OWNER] });
+  runtime.setEnabled(true, { actorId: OWNER });
+  const result = await runtime.respond({ message: 'Search my server Memory for project notes.', userId: OWNER, guildId: '12345678901234567' });
+  assert.equal(result.status, 'complete');
+  assert.equal(result.text, 'I found the relevant record.');
+  assert.equal(result.toolCalls, 1);
+  assert.equal(executions.length, 1);
+  assert.equal(executions[0].name, 'memory.search');
+  assert.equal(executions[0].context.scope, 'owner');
+});
+
+test('agent runtime blocks read-only MCP tool calls that cross the current server scope', async () => {
+  let executed = false;
+  const toolRegistry = {
+    list: () => [{
+      name: 'memory.search', description: 'Search server Memory.',
+      inputSchema: { type: 'object', additionalProperties: false, required: ['guildId', 'query'], properties: { guildId: { type: 'string' }, query: { type: 'string' } } }
+    }],
+    async execute() { executed = true; return {}; }
+  };
+  let call = 0;
+  const router = { select: () => ({
+    providerId: 'free-provider', modelId: 'tool-model', model: { id: 'tool-model', capabilities: ['tool-calling'] },
+    adapter: { async generate(input) {
+      call++;
+      if (call === 1) return { text: '', toolCalls: [{ id: 'call-1', name: 'aster_memory_search', arguments: JSON.stringify({ guildId: '22345678901234567', query: 'other server' }) }] };
+      assert.match(input.messages.find((item) => item.role === 'tool').content, /different Discord server/);
+      return { text: 'I cannot access that other server.', toolCalls: [] };
+    } }
+  }) };
+  const runtime = createAgentRuntime({ contextAssembler, router, toolRegistry, ownerUserIds: [OWNER] });
+  runtime.setEnabled(true, { actorId: OWNER });
+  const result = await runtime.respond({ message: 'Search another server.', userId: OWNER, guildId: '12345678901234567' });
+  assert.equal(result.status, 'complete');
+  assert.equal(executed, false);
+});
 
 test('task reflections require owner authority and terminal task status', () => {
   const notes = [];
