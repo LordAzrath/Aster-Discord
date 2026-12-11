@@ -33,6 +33,24 @@ fi
 
 if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then echo "This folder is not a Git repository."; exit 1; fi
 
+# Back up ignored/private runtime state outside the repository before any Git operation.
+# Git does not track these paths; keeping an external snapshot also protects against
+# future updater changes accidentally cleaning or replacing local state.
+BACKUP_DIR="$STATE_DIR/backups"
+mkdir -p "$BACKUP_DIR"
+BACKUP_ARCHIVE="$BACKUP_DIR/pre-update-$(date +%Y%m%d-%H%M%S)-$.tar.gz"
+PRESERVE_PATHS=()
+for preserve_path in .env data Memory; do
+  if [ -e "$preserve_path" ]; then PRESERVE_PATHS+=("$preserve_path"); fi
+done
+if [ "${#PRESERVE_PATHS[@]}" -gt 0 ]; then
+  tar -czf "$BACKUP_ARCHIVE" -- "${PRESERVE_PATHS[@]}"
+  tar -tzf "$BACKUP_ARCHIVE" >/dev/null
+  echo "Private config and Memory backup verified: $BACKUP_ARCHIVE"
+else
+  echo "No existing .env, data or Memory paths found to back up."
+fi
+
 # Capture changed paths before stashing so local versions can be restored even
 # when the incoming release changes or adds a file with the same path.
 TRACKED_PATHS=()
@@ -139,6 +157,22 @@ fi
 
 if [ "$RESTORE_PENDING" = 1 ]; then
   restore_local_changes
+fi
+
+# Restore only missing private paths; never overwrite newer local data.
+if [ -n "${BACKUP_ARCHIVE:-}" ] && [ -s "$BACKUP_ARCHIVE" ]; then
+  MISSING_PRIVATE=()
+  for preserve_path in "${PRESERVE_PATHS[@]}"; do
+    if [ ! -e "$preserve_path" ]; then MISSING_PRIVATE+=("$preserve_path"); fi
+  done
+  if [ "${#MISSING_PRIVATE[@]}" -gt 0 ]; then
+    echo "WARNING: a private local path is missing after update; restoring it from the verified backup."
+    tar -xzf "$BACKUP_ARCHIVE" -- "${MISSING_PRIVATE[@]}"
+  fi
+  for preserve_path in "${PRESERVE_PATHS[@]}"; do
+    [ -e "$preserve_path" ] || { echo "ERROR: could not verify preserved path: $preserve_path"; exit 1; }
+  done
+  echo "Verified local .env/data/Memory paths remain present."
 fi
 
 echo "[2/3] Checking whether Node dependencies changed..."
