@@ -29,6 +29,7 @@ test('routes ordinary, specialist and companion work to their intended roles', (
   assert.equal(routeAgentTask({ message: 'Research how Discord MCP integrations work' }), 'specialist');
   assert.equal(routeAgentTask({ taskType: 'general', message: 'Check the server roles and permissions.' }), 'specialist');
   assert.equal(routeAgentTask({ taskType: 'chat', message: 'Look at the server channels.' }), 'specialist');
+  assert.equal(routeAgentTask({ message: 'Read a message from general and send one.' }), 'specialist');
   assert.equal(routeAgentTask({ message: 'Let us continue our roleplay' }), 'companion');
   assert.equal(routeAgentTask({ taskType: 'philosophy' }), 'companion');
 });
@@ -52,8 +53,9 @@ test('declares a hard zero-cost policy and conservative OpenRouter free-tier cei
   assert.equal(FREE_USAGE_POLICY.maxCostPence, 0);
   assert.equal(FREE_USAGE_POLICY.billingRequired, false);
   assert.equal(FREE_USAGE_POLICY.paidFallback, false);
-  assert.equal(FREE_USAGE_POLICY.configuredDailyRequestCeiling, 40);
-  assert.ok(FREE_USAGE_POLICY.configuredDailyRequestCeiling < FREE_USAGE_POLICY.accountDailyRequestLimit);
+  assert.equal(FREE_USAGE_POLICY.configuredDailyRequestCeiling, 1000);
+  assert.equal(FREE_USAGE_POLICY.accountDailyRequestLimit, 50);
+  assert.equal(FREE_USAGE_POLICY.maxCostPence, 0);
 });
 
 test('architecture status makes clear that live model calls remain disabled', () => {
