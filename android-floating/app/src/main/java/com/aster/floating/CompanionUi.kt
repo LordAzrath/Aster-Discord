@@ -1028,8 +1028,8 @@ class CompanionUi(
         content.addView(tools, matchWrap())
         val entries = listOf(
             "Commands" to listOf(Triple("Run Aster", "start", "Start the bot service"), Triple("Stop Aster", "stop", "Stop the bot service"), Triple("Restart Aster", "restart", "Restart the bot service"), Triple("Status", "status", "Check actual service state"), Triple("Update project", "update", "Pull updates and install dependencies"), Triple("Update Companion", "app-update", "Build and install the Android app"), Triple("Health check", "health", "Run health diagnostics"), Triple("Diagnose", "doctor", "Inspect common setup issues"), Triple("Logs", "logs", "View recent service logs"), Triple("Maintenance", "maintenance", "Run safe maintenance")),
-            "Discord and approvals" to listOf(Triple("Pending actions", "pending", "Review owner approval requests"), Triple("Local dashboard", "dashboard", "Open Discord dashboard"), Triple("Convenience controls", "convenience", "Open aliases, favourites and reaction presets"), Triple("Discord utilities", "discord-utils", "Open timestamp, mention and message-link tools")),
-            "Memory and tasks" to listOf(Triple("Memory workspace", "memory", "Open the existing Memory workspace"), Triple("Task workspace", "tasks", "Open Aster task management")),
+            "Discord and approvals" to listOf(Triple("Pending actions", "pending", "Open the owner approval centre"), Triple("Local dashboard", "dashboard", "Open Discord dashboard"), Triple("Convenience controls", "convenience", "Open aliases, favourites and reaction presets"), Triple("Discord utilities", "discord-utils", "Open timestamp, mention and message-link tools")),
+            "Memory and tasks" to listOf(Triple("Memory workspace", "memory", "Open the existing Memory workspace"), Triple("Task workspace", "tasks", "Open the native Tasks tab")),\n            "AI context visibility" to listOf(Triple("Hide All", "hide-all", "Hide all Aster-provided context and MCP tools from the model"), Triple("Show All", "show-all", "Restore all AI context and tools"), Triple("Hide Core", "hide-core", "Hide Core identity instructions"), Triple("Show Core", "show-core", "Restore Core identity instructions"), Triple("Hide Instructions", "hide-instructions", "Hide supplemental instructions"), Triple("Show Instructions", "show-instructions", "Restore supplemental instructions"), Triple("Hide Memory", "hide-memory", "Hide Memory and Historian context and tools"), Triple("Show Memory", "show-memory", "Restore Memory and Historian context and tools"), Triple("Hide History", "hide-history", "Hide archived message and event history"), Triple("Show History", "show-history", "Restore archived message and event history"), Triple("Hide Conversation", "hide-conversation", "Hide the active chat transcript"), Triple("Show Conversation", "show-conversation", "Restore the active chat transcript")),
             "Shortcuts and setup" to listOf(Triple("Install shortcuts", "shortcuts", "Refresh Termux and widget shortcuts"), Triple("Companion setup", "setup", "Reconnect Termux integration")),
             "Terminal and files" to listOf(Triple("Terminal", "terminal", "Run an owner-entered command"), Triple("Choose files", "files", "Inspect selected file metadata"), Triple("Index folder", "index", "Index immediate folder metadata"), Triple("Browse indexed folder", "browse-index", "Review saved folder metadata"), Triple("Clipboard", "clipboard", "View clipboard while foregrounded")),
             "Notifications" to listOf(Triple("Notification inbox", "inbox", "Review available notifications"), Triple("Connect alerts", "connect-alerts", "Start notification polling"), Triple("Test alerts", "test-alerts", "Test notification delivery"), Triple("Stop alerts", "stop-alerts", "Stop notification polling"))
@@ -1095,8 +1095,21 @@ class CompanionUi(
         when (id) {
             "update" -> actions["confirmUpdate"]?.invoke()
             "app-update" -> actions["confirmAppUpdate"]?.invoke()
-            "pending" -> actions["pendingActions"]?.invoke()
-            "dashboard", "memory", "tasks", "convenience", "discord-utils" -> actions["browser"]?.invoke()
+            "pending" -> showTab(6)
+            "tasks" -> showTab(5)
+            "hide-all" -> actions["hideAll"]?.invoke()
+            "show-all" -> actions["showAll"]?.invoke()
+            "hide-core" -> actions["hideCore"]?.invoke()
+            "show-core" -> actions["showCore"]?.invoke()
+            "hide-instructions" -> actions["hideInstructions"]?.invoke()
+            "show-instructions" -> actions["showInstructions"]?.invoke()
+            "hide-memory" -> actions["hideMemory"]?.invoke()
+            "show-memory" -> actions["showMemory"]?.invoke()
+            "hide-history" -> actions["hideHistory"]?.invoke()
+            "show-history" -> actions["showHistory"]?.invoke()
+            "hide-conversation" -> actions["hideConversation"]?.invoke()
+            "show-conversation" -> actions["showConversation"]?.invoke()
+            "dashboard", "memory", "convenience", "discord-utils" -> actions["browser"]?.invoke()
             "shortcuts" -> runOperation("shortcuts", true)
             "setup" -> runOperation("setup", true)
             "terminal" -> actions["terminal"]?.invoke()
