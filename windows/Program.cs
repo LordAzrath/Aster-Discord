@@ -158,6 +158,7 @@ internal sealed class CompanionForm : Form
         AddButton(flow,"Restart",async()=>await Execute("restart"));
         AddButton(flow,"Status",async()=>await Execute("status"));
         AddButton(flow,"Update",async()=>await Execute("update"));
+        AddButton(flow,"Update App",async()=>await Execute("app-update"));
         AddButton(flow,"Deploy commands",async()=>await Execute("deploy"));
         AddButton(flow,"Backup",async()=>await Execute("backup"));
         AddButton(flow,"Doctor",async()=>await Execute("doctor"));
@@ -168,6 +169,7 @@ internal sealed class CompanionForm : Form
         AddButton(flow,"Memory Workspace",async()=>await Execute("memory-workspace"));
         AddButton(flow,"API docs",async()=>await Execute("api-docs"));
         AddButton(flow,"Setup",OpenSetup);
+        AddButton(flow,"Open",()=>{OpenPath(root);return Task.CompletedTask;});
         AddButton(flow,"Open Aster folder",()=>{OpenPath(root);return Task.CompletedTask;});
         AddButton(flow,"Open logs folder",()=>{OpenPath(Path.Combine(root,"logs"));return Task.CompletedTask;});
         AddButton(flow,"Pending actions",async()=>await RefreshActions());
