@@ -235,7 +235,7 @@ function createDiscordService({ client, config } = {}) {
       if (!name || name.length > 100) throw new Error('Role name must contain 1–100 characters.');
       const role = await guild.roles.create({
         name,
-        permissions: input.permissions ? parsePermissions(input.permissions) : [],
+        permissions: input.permissions ? Object.entries(parsePermissions(input.permissions)).filter(([, enabled]) => enabled).map(([name]) => permissionMap[name]) : [],
         color: Number.isInteger(input.colour) ? input.colour : undefined,
         hoist: Boolean(input.hoist), mentionable: Boolean(input.mentionable),
         reason: 'Owner-approved Aster structural action'
@@ -258,7 +258,7 @@ function createDiscordService({ client, config } = {}) {
         if (!name || name.length > 100) throw new Error('Role name must contain 1–100 characters.');
         patch.name = name;
       }
-      if (input.permissions !== undefined) patch.permissions = parsePermissions(input.permissions);
+      if (input.permissions !== undefined) patch.permissions = Object.entries(parsePermissions(input.permissions)).filter(([, enabled]) => enabled).map(([name]) => permissionMap[name]);
       if (input.colour !== undefined) {
         if (!Number.isInteger(input.colour) || input.colour < 0 || input.colour > 0xFFFFFF) throw new Error('Role colour must be a valid RGB integer.');
         patch.color = input.colour;
