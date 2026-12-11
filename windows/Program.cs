@@ -50,6 +50,7 @@ internal sealed class CompanionForm : Form
         AddButton(buttons,"Logs",async()=>await Execute("logs"));
         AddButton(buttons,"Dashboard",async()=>await Execute("dashboard"));
         AddButton(buttons,"Memory Workspace",async()=>await Execute("memory-workspace"));
+        AddButton(buttons,"Memory Workspace",async()=>await Execute("memory-workspace"));
         AddButton(buttons,"API docs",async()=>await Execute("api-docs"));
         AddButton(buttons,"Setup",OpenSetup);
         activityMode.Items.AddRange(new object[]{"balanced","focused","creative","quiet"});activityMode.SelectedItem="balanced";
@@ -101,6 +102,7 @@ internal sealed class CompanionForm : Form
     private async Task Execute(string command)
     {
         if(command=="dashboard"){Process.Start(new ProcessStartInfo("http://127.0.0.1:8787"){UseShellExecute=true});return;}
+        if(command=="memory-workspace"){Process.Start(new ProcessStartInfo("http://127.0.0.1:8787/#memory"){UseShellExecute=true});return;}
         if(command=="memory-workspace"){Process.Start(new ProcessStartInfo("http://127.0.0.1:8787/#memory"){UseShellExecute=true});return;}
         if(command=="logs"){var log=Path.Combine(root,"logs","aster.out.log");Append(File.Exists(log)?await File.ReadAllTextAsync(log):"No logs yet.");return;}
         var script=Path.Combine(root,"windows","aster.ps1");
