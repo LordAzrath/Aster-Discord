@@ -49,7 +49,13 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
 
   function apply(context) {
     const value = { ...context };
-    if (hidden.has('instructions')) value.systemInstructions = '';
+    const core = hidden.has('core') ? '' : String(value.coreInstructions || '');
+    const supplemental = hidden.has('instructions') ? '' : String(value.identityInstructions || '');
+    if (value.coreInstructions !== undefined || value.identityInstructions !== undefined) {
+      value.systemInstructions = [core, supplemental].filter(Boolean).join('\\n\\n');
+    } else if (hidden.has('instructions') || hidden.has('core')) {
+      value.systemInstructions = '';
+    }
     if (hidden.has('memory')) value.memoryGroups = [];
     if (hidden.has('history')) value.relevantHistory = [];
     if (hidden.has('conversation')) value.conversation = [];
