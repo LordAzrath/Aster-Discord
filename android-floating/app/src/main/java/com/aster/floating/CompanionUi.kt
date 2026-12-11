@@ -54,8 +54,8 @@ class CompanionUi(
     private lateinit var headerTitle: TextView
     private lateinit var headerSubtitle: TextView
     private lateinit var pageHost: FrameLayout
-    private val tabNames = listOf("Home", "Chat", "Activity", "Tools", "Devices", "Settings")
-    private val tabMarks = listOf("⌂", "✦", "◷", "⌘", "▣", "⚙")
+    private val tabNames = listOf("Home", "Chat", "Activity", "Tools", "Devices", "Tasks", "Approvals", "Settings")
+    private val tabMarks = listOf("⌂", "✦", "◷", "⌘", "▣", "✓", "!", "⚙")
     private var selectedTab = 0
     private var pendingToolSearch = ""
     private var activitySearchQuery = ""
@@ -268,7 +268,7 @@ class CompanionUi(
         pageHost = FrameLayout(activity)
         root.addView(pageHost, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(buildNavigation(), LinearLayout.LayoutParams(-1, dp(68)))
-        val savedTab = prefs.getInt("default_tab", 0).coerceIn(0, 5)
+        val savedTab = prefs.getInt("default_tab", 0).coerceIn(0, 7)
         showTab(savedTab)
         return root
     }
@@ -318,7 +318,7 @@ class CompanionUi(
     private fun showTab(index: Int) {
         refreshThemeColors()
         activeScrollView?.let { scrollPositions[selectedTab] = it.scrollY }
-        selectedTab = index.coerceIn(0, 5)
+        selectedTab = index.coerceIn(0, 7)
         headerTitle.text = tabNames[selectedTab].uppercase()
         headerSubtitle.text = when (selectedTab) {
             0 -> "YOUR ASTER CONTROL CENTRE"
@@ -326,6 +326,8 @@ class CompanionUi(
             2 -> "OPERATIONS AND HISTORY"
             3 -> "COMMANDS AND UTILITIES"
             4 -> "ANDROID AND TERMUX"
+            5 -> "AGENT TASKS"
+            6 -> "OWNER APPROVAL CENTRE"
             else -> "COMPANION PREFERENCES"
         }
         pageHost.removeAllViews()
@@ -335,6 +337,8 @@ class CompanionUi(
             2 -> activityPage()
             3 -> toolsPage()
             4 -> devicesPage()
+            5 -> tasksPage()
+            6 -> approvalsPage()
             else -> settingsPage()
         }
         pageHost.addView(page, FrameLayout.LayoutParams(-1, -1))
@@ -1038,6 +1042,14 @@ class CompanionUi(
         notifications.addView(actionButton("Stop alerts", false) { actions["stopAlerts"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         notifications.addView(actionButton("Notification access settings", false) { actions["notificationAccess"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         content.addView(notifications, matchWrap())
+        val access = card(content, "Access Control", "Manage the servers and users Aster is allowed to work with.")
+        access.addView(label("Only the configured owner can change these lists. Owner IDs are protected against accidental lockout.", 12f, muted, false))
+        access.addView(actionButton("Manage Allowed Users and Servers", false) { actions["accessControl"]?.invoke() }, matchWrap(dp(48)))
+        content.addView(access, matchWrap())
+        val aiVisibility = card(content, "AI Context Visibility", "Hide context from the model temporarily without deleting saved content.")
+        aiVisibility.addView(label("Use the Discord shortcuts “Aster Hide Core”, “Aster Hide Instructions”, “Aster Hide Memory” or “Aster Hide All”. Show restores the selected context.", 12f, muted, false))
+        aiVisibility.addView(actionButton("Manage AI Visibility", false) { actions["visibility"]?.invoke() }, matchWrap(dp(48)))
+        content.addView(aiVisibility, matchWrap())
         val androidTools = card(content, "Android Integrations", "Optional capabilities are never treated as mandatory.")
         addStatusRow(androidTools, "Shizuku", if (activity.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api") != null) "Installed" else "Not detected", muted)
         val termuxGuiInstalled = try { activity.packageManager.getPackageInfo("com.termux.gui", 0); true } catch (_: Exception) { false }
@@ -1078,6 +1090,25 @@ class CompanionUi(
         services.addView(actionButton("Review pending approvals", false) { actions["pendingActions"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         services.addView(actionButton("Export diagnostic summary", false) { shareDeviceDiagnostics() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         content.addView(services, matchWrap())
+        return scroll
+    }
+
+    private fun tasksPage(): View {
+        val (scroll, content) = scrollPage()
+        val tasks = card(content, "Agent Tasks", "Persistent work assigned to Aster, with checkpoints, notes and status history.")
+        tasks.addView(label("Open the task list to inspect active, paused, completed and interrupted work. Tasks remain separate from approval requests.", 12f, muted, false))
+        tasks.addView(actionButton("Open Tasks", true) { actions["tasks"]?.invoke() }, matchWrap(dp(48)))
+        content.addView(tasks, matchWrap())
+        return scroll
+    }
+
+    private fun approvalsPage(): View {
+        val (scroll, content) = scrollPage()
+        val approvals = card(content, "Owner Approval Centre", "High-impact actions wait here until you approve or reject them.")
+        approvals.addView(label("Examples: bans, timeouts longer than five minutes, and changes to servers, channels, roles or permissions. Routine messages and reactions execute after live Discord permission checks.", 12f, muted, false))
+        approvals.addView(actionButton("Review Pending Requests", true) { actions["pendingActions"]?.invoke() }, matchWrap(dp(48)))
+        approvals.addView(actionButton("Refresh Requests", false) { actions["pendingActions"]?.invoke() }, matchWrap(dp(48)))
+        content.addView(approvals, matchWrap())
         return scroll
     }
 
