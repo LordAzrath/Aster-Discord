@@ -354,3 +354,28 @@ test('every Aster role requests an MCP-capable model, not just Specialist', asyn
     assert.equal(routeInput.requireToolCalling, true, role + ' must receive an MCP-capable model');
   }
 });
+
+
+test('MCP-dependent writes fail visibly and do not call a model when the local MCP catalogue is unavailable', async () => {
+  let modelCalls = 0;
+  const router = {
+    selectCandidates: () => [{
+      providerId: 'free', modelId: 'flash:free',
+      model: { id: 'flash:free', capabilities: ['tool-calling'] },
+      adapter: { async generate() { modelCalls++; return { text: 'I sent it.', toolCalls: [] }; } }
+    }]
+  };
+  const runtime = createAgentRuntime({
+    contextAssembler,
+    router,
+    mcpClient: { async listTools() { throw new Error('private MCP startup detail'); } },
+    ownerUserIds: [OWNER]
+  });
+  runtime.setEnabled(true, { actorId: OWNER });
+  const result = await runtime.respond({ userId: OWNER, message: 'Send a message to general.' });
+  assert.equal(result.status, 'failed');
+  assert.equal(result.failures[0].reason, 'MCP_UNAVAILABLE');
+  assert.match(result.reason, /not responding/);
+  assert.equal(modelCalls, 0);
+  assert.match(runtime.getStatus().chatUnavailableReason, /MCP tools are not responding/);
+});
