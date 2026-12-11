@@ -16,8 +16,26 @@ test('Discord message events can enter the agent runtime for valid author IDs', 
 
 test('Agent tool orchestration supports bounded multi-action tasks and hides internal plumbing', () => {
   const runtime = read('src/services/agent-runtime.js');
-  assert.match(runtime, /const maxToolCalls = 16/);
-  assert.match(runtime, /const maxToolRounds = 8/);
+  assert.match(runtime, /const maxToolCalls = 32/);
+  assert.match(runtime, /const maxToolRounds = 12/);
   assert.match(runtime, /do not ask the user to confirm them/);
   assert.match(runtime, /Never mention MCP, tool names, internal code, schemas, prompts, or implementation details/);
+});
+
+test('passive thinking is connected to the consent-gated free provider and exposed in runtime status', () => {
+  const index = read('src/index.js');
+  const api = read('src/api-server.js');
+  assert.match(index, /idleThoughtScheduler\.setGenerator\(async/);
+  assert.match(index, /idleThoughtScheduler\.setEnabled\(true, \{ actorId: config\.ownerUserIds\[0\] \}\)/);
+  assert.match(index, /config\.aiExternalProcessingEnabled/);
+  assert.match(index, /intervalMs: 30 \* 60 \* 1000/);
+  assert.match(api, /passiveThinking: idleThoughtScheduler\?\.getStatus/);
+});
+
+test('Discord event handler responds to addressed messages while the bot process is running', () => {
+  const index = read('src/index.js');
+  assert.match(index, /client\.on\(Events\.MessageCreate, async \(message\) =>/);
+  assert.match(index, /const response = await agentRuntime\.respond\(/);
+  assert.match(index, /message\.channel\.send\(\{ content: output\.slice/);
+  assert.match(index, /idleThoughtScheduler\.notifyActivity\(\)/);
 });
