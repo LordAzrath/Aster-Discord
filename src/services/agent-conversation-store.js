@@ -102,6 +102,7 @@ function createAgentConversationStore({
     if (messageId && session.messages.some(item => item.messageId === messageId)) return get(input);
     session.messages.push({
       role, content, messageId,
+      deliveryStatus: ['pending', 'sent', 'failed', 'interrupted'].includes(input.deliveryStatus) ? input.deliveryStatus : 'sent',
       createdAt: input.createdAt ? new Date(input.createdAt).toISOString() : new Date(now()).toISOString(),
       source: String(input.source || 'companion').slice(0, 40)
     });
@@ -148,8 +149,26 @@ function createAgentConversationStore({
         createdAt: new Date(session.createdAt).toISOString(),
         updatedAt: new Date(session.updatedAt).toISOString(),
         messageCount: session.messages.length,
-        title: (session.messages.find(item => item.role === 'user')?.content || 'New conversation').slice(0, 100)
+        title: (session.messages.find(item => item.role === 'user')?.content || 'New conversation').slice(0, 100),
+        preview: (session.messages.at(-1)?.content || '').slice(0, 160),
+        lastRole: session.messages.at(-1)?.role || null
       }));
+  }
+
+  function setMessageStatus(input = {}, messageId, deliveryStatus) {
+    const target = scope(input);
+    const id = String(messageId || '');
+    const status = String(deliveryStatus || '');
+    if (!id || !['pending', 'sent', 'failed', 'interrupted'].includes(status)) throw new Error('A valid message ID and delivery status are required.');
+    const session = sessions.get(target.key);
+    if (!session) return false;
+    const message = session.messages.find(item => item.messageId === id);
+    if (!message) return false;
+    message.deliveryStatus = status;
+    session.updatedAt = now();
+    session.expiresAt = lifetime ? now() + lifetime : null;
+    persist();
+    return true;
   }
 
   function clear(input = {}) {
@@ -168,7 +187,7 @@ function createAgentConversationStore({
   }
 
   load();
-  return Object.freeze({ append, get, getSession, listSessions, clear, getStatus });
+  return Object.freeze({ append, get, getSession, listSessions, setMessageStatus, clear, getStatus });
 }
 
 module.exports = { createAgentConversationStore };
