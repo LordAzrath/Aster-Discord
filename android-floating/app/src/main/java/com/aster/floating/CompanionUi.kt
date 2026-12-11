@@ -36,7 +36,7 @@ class CompanionUi(
     private val runOperation: (String, Boolean) -> Unit,
     private val actions: Map<String, () -> Unit>,
     private val chatConnected: () -> Boolean,
-    private val sendChat: (String, String, (String?, String?) -> Unit) -> Unit,
+    private val sendChat: (String, String, String, (String?, String?) -> Unit) -> Unit,
     private val listChatSessions: ((String?, String?) -> Unit) -> Unit,
     private val loadChatSession: (String, (String?, String?) -> Unit) -> Unit,
     private val checkChatStatus: ((String?, String?) -> Unit) -> Unit
@@ -585,6 +585,7 @@ class CompanionUi(
         }
         val sessionId = currentChatSessionId()
         val draftKey = "chat_draft_" + sessionId
+        val messageIdKey = "chat_message_id_" + sessionId
         activeChatSessionId = sessionId
         var modelReady = false
         var sending = false
@@ -612,7 +613,7 @@ class CompanionUi(
             modelReady = ready
             statusDot.text = if (ready) "●" else "!"
             statusDot.setTextColor(if (ready) success else error)
-            statusText.text = if (ready) "Ready · free models" else reason.ifBlank { "AI unavailable" }
+            statusText.text = if (ready) reason.ifBlank { "Ready · free models" } else reason.ifBlank { "AI unavailable" }
             statusText.setTextColor(if (ready) success else error)
             composerInput?.isEnabled = chatConnected() && !sending
             sendButton?.isEnabled = ready && !sending
@@ -696,7 +697,7 @@ class CompanionUi(
                             val needle = query.trim().lowercase()
                             val matches = items.filter { item ->
                                 val title = item.optString("title", "New conversation")
-                                needle.isEmpty() || title.lowercase().contains(needle)
+                                needle.isEmpty() || title.lowercase().contains(needle) || item.optString("preview").lowercase().contains(needle)
                             }
                             if (matches.isEmpty()) {
                                 list.addView(label(if (items.isEmpty()) "No saved conversations yet. Start a new chat above." else "No conversations match that search.", 12f, muted, false).apply {
@@ -791,7 +792,7 @@ class CompanionUi(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(4), dp(8), dp(4), dp(12))
         }
-        fun addMessage(who: String, message: String, mine: Boolean) {
+        fun addMessage(who: String, message: String, mine: Boolean, deliveryStatus: String = "sent"): TextView? {
             val bubble = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(9), dp(12), dp(9))
@@ -799,6 +800,11 @@ class CompanionUi(
             }
             bubble.addView(label(who, 10f, accent, true))
             bubble.addView(label(message, 13f, text, false).apply { setPadding(0, dp(4), 0, 0) })
+            val delivery = if (mine && deliveryStatus in setOf("pending", "failed", "interrupted")) label(
+                when (deliveryStatus) { "pending" -> "Sending…"; "failed" -> "Not sent · retry below"; else -> "Interrupted · retry below" },
+                9f, if (deliveryStatus == "pending") warning else error, false
+            ).apply { setPadding(0, dp(5), 0, 0) } else null
+            delivery?.let { bubble.addView(it) }
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = if (mine) Gravity.END else Gravity.START
@@ -808,6 +814,7 @@ class CompanionUi(
                 width = (activity.resources.displayMetrics.widthPixels * 0.78f).toInt()
             })
             transcript.addView(row)
+            return delivery
         }
 
         if (chatConnected()) {
@@ -820,14 +827,14 @@ class CompanionUi(
                             for (index in 0 until messages.length()) {
                                 val item = messages.getJSONObject(index)
                                 val mine = item.optString("role") == "user"
-                                addMessage(if (mine) "YOU" else "ASTER", item.optString("content"), mine)
+                                addMessage(if (mine) "YOU" else "ASTER", item.optString("content"), mine, item.optString("deliveryStatus", "sent"))
                             }
                             val savedDraft = prefs.getString(draftKey, "").orEmpty()
                             if (messages.length() >= 2 && savedDraft.isNotBlank()) {
                                 val last = messages.getJSONObject(messages.length() - 1)
                                 val previous = messages.getJSONObject(messages.length() - 2)
                                 if (last.optString("role") == "assistant" && previous.optString("role") == "user" && previous.optString("content") == savedDraft) {
-                                    prefs.edit().remove(draftKey).apply()
+                                    prefs.edit().remove(draftKey).remove(messageIdKey).apply()
                                 }
                             }
                             if (messages.length() > 0) conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
@@ -891,27 +898,33 @@ class CompanionUi(
             sending = true
             input.isEnabled = false
             sendButton?.isEnabled = false
+            val messageId = prefs.getString(messageIdKey, null)?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,80}")) }
+                ?: java.util.UUID.randomUUID().toString().replace("-", "").also { prefs.edit().putString(messageIdKey, it).commit() }
+            val deliveryLabel = addMessage("YOU", message, true, "pending")
             val thinking = label("Aster is thinking…", 11f, muted, false).apply {
                 setPadding(dp(8), dp(8), dp(8), dp(8))
             }
             transcript.addView(thinking)
             conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
-            sendChat(message, sessionId) { reply, failure ->
+            sendChat(message, sessionId, messageId) { reply, failure ->
                 transcript.removeView(thinking)
                 sending = false
                 if (reply != null) {
-                    addMessage("YOU", message, true)
+                    deliveryLabel?.text = "Sent"
+                    deliveryLabel?.setTextColor(success)
                     addMessage("ASTER", reply, false)
                     if (input.text?.toString()?.trim() == message) {
                         input.setText("")
-                        prefs.edit().remove(draftKey).apply()
+                        prefs.edit().remove(draftKey).remove(messageIdKey).apply()
                     }
                     setChatAvailability(true)
                     conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
                 } else {
-                    setChatAvailability(false, (failure ?: "Free model unavailable") + " · draft kept")
+                    deliveryLabel?.text = "Not sent · retry below"
+                    deliveryLabel?.setTextColor(error)
+                    setChatAvailability(true, (failure ?: "Free model unavailable") + " · draft kept; tap Send to retry")
                     input.isEnabled = chatConnected()
-                    sendButton?.isEnabled = false
+                    sendButton?.isEnabled = true
                 }
             }
         }
