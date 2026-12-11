@@ -233,7 +233,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           ? (await mcpClient.listTools().catch(error => { mcpListFailure = error; return []; })).filter(tool => !shouldHideTool(tool)).slice(0, 120)
           : [];
         const localTools = supportsTools && requiresTools && !hideEverything && !mcpTools.length && toolRegistry && typeof toolRegistry.list === 'function'
-          ? toolRegistry.list().filter(tool => !shouldHideTool(tool)).slice(0, 120)
+          ? toolRegistry.list({ risk: 'read-only' }).filter(tool => !shouldHideTool(tool)).slice(0, 120)
           : [];
         if (needsMcpWrite && !hideEverything && (!mcpClient || mcpListFailure || mcpTools.length === 0)) {
           throw Object.assign(new Error('Aster MCP write tools are not responding. Your message is saved, but the Discord action was not attempted.'), { code: 'MCP_UNAVAILABLE' });
