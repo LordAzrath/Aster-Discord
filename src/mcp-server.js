@@ -132,14 +132,6 @@ async function main() {
     try { return output(await api('POST', '/api/v1/actions/moderation', { type: 'ban_member', input: args })); }
     catch (error) { return failure(error); }
   });
-, 'Propose sending a message to an allowlisted channel.', z.object({ channelId: id, content: text.optional(), embeds: z.array(embed).min(1).max(5).optional() }), () => '/api/v1/actions/messages', (a) => a);
-  registerProposal('aster_reply_to_message', 'Propose replying to a specific Discord message.', z.object({ channelId: id, messageId: id, content: text.optional(), embeds: z.array(embed).min(1).max(5).optional() }), (a) => '/api/v1/actions/messages/' + a.messageId + '/replies', (a) => ({ channelId: a.channelId, content: a.content, embeds: a.embeds }));
-  registerProposal('aster_create_thread', 'Propose creating a public thread in an allowlisted text channel.', z.object({ channelId: id, name: z.string().min(1).max(100), content: text }), () => '/api/v1/actions/threads', (a) => a);
-  registerProposal('aster_create_forum_post', 'Propose creating a post in an allowlisted Forum channel.', z.object({ channelId: id, name: z.string().min(1).max(100), content: text }), (a) => '/api/v1/actions/forums/' + a.channelId + '/posts', (a) => ({ name: a.name, content: a.content }));
-  registerProposal('aster_edit_own_message', 'Propose editing a message authored by Aster.', z.object({ channelId: id, messageId: id, content: text }), (a) => '/api/v1/actions/messages/' + a.messageId, (a) => ({ channelId: a.channelId, content: a.content }), 'PATCH');
-  registerProposal('aster_add_reaction', 'Propose adding a Unicode or custom Discord emoji reaction to a message. Companion approval is required.', z.object({ channelId: id, messageId: id, emoji: z.string().min(1).max(100) }), () => '/api/v1/actions/reactions', (a) => a);
-  registerProposal('aster_delete_own_message', 'Propose deleting a message authored by Aster. Companion requires a second destructive-action confirmation.', z.object({ channelId: id, messageId: id }), (a) => '/api/v1/actions/messages/' + a.messageId, (a) => ({ channelId: a.channelId }), 'DELETE');
-
   server.registerTool('aster_request_access_control_change', {
     description: 'Request an owner-approved change to Aster Allowed Users and Allowed Servers. This never changes access immediately; it creates an expiring request for the configured owner to review in Companion → Approvals. The configured owner IDs must remain in Allowed Users.',
     inputSchema: z.object({
