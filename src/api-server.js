@@ -483,18 +483,21 @@ function startApiServer({
           conversations: agentConversationStore?.getStatus?.() || { available: false }
         });
       }
-      if (req.method === 'GET' && (url.pathname === '/api/v1/agent/conversations' || /^\\/api\\/v1\\/agent\\/conversations\\/[A-Za-z0-9_-]{1,80}$/.test(url.pathname))) {
+      const conversationListPath = '/api/v1/agent/conversations';
+      const conversationPrefix = conversationListPath + '/';
+      const requestedConversationId = url.pathname.startsWith(conversationPrefix) ? url.pathname.slice(conversationPrefix.length) : '';
+      if (req.method === 'GET' && (url.pathname === conversationListPath || requestedConversationId)) {
         if (!agentConversationStore) return send(res, 503, { error: 'The local conversation archive is unavailable.' });
         if (!/^companion(?:Windows)?$/i.test(clientName)) return send(res, 403, { error: 'Conversation history is available only to an authenticated Aster Companion.' });
         const ownerId = String(config.ownerUserIds?.[0] || '');
         if (!/^\\d{17,20}$/.test(ownerId) || !config.authorisedUserIds?.includes(ownerId)) {
           return send(res, 403, { error: 'A configured, authorised Aster owner is required for Companion conversation history.' });
         }
-        if (url.pathname === '/api/v1/agent/conversations') {
+        if (url.pathname === conversationListPath) {
           return send(res, 200, { conversations: agentConversationStore.listSessions({ userId: ownerId, guildId: null }) });
         }
-        const match = url.pathname.match(/^\\/api\\/v1\\/agent\\/conversations\\/([A-Za-z0-9_-]{1,80})$/);
-        const conversation = match ? agentConversationStore.getSession({ userId: ownerId, channelId: match[1] }) : null;
+        if (!/^[A-Za-z0-9_-]{1,80}$/.test(requestedConversationId)) return send(res, 404, { error: 'Conversation not found.' });
+        const conversation = agentConversationStore.getSession({ userId: ownerId, channelId: requestedConversationId });
         return conversation ? send(res, 200, conversation) : send(res, 404, { error: 'Conversation not found.' });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/agent/chat') {
