@@ -2,7 +2,7 @@
 
 Aster is a private, local-first Discord bot and control centre for Android and Windows. It brings Discord server tools, a local dashboard, an authenticated REST API, an MCP interface and native Companion apps together in one self-hosted project.
 
-Coordinated release: **1.3.2** · Node package **1.3.2** · Android Companion **1.3.2** (version code **55**) · Windows Companion **1.3.2**
+Coordinated release: **1.3.3.0** · Node package **1.3.3** · Android Companion **1.3.3.0** (version code **56**) · Windows Companion **1.3.2**
 
 Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 
@@ -11,11 +11,11 @@ Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 - **Discord bot:** connects to Discord, provides slash commands and works only within explicitly allowlisted servers and authorised owner accounts.
 - **Server explorer:** browse captured messages and channel information, inspect members and roles where permissions allow, and work with threads, forums, reactions, emojis, stickers and rich message composition.
 - **Local control centre:** responsive browser dashboard for status, Discord exploration, access controls, activity, Memory, notifications and system operations.
-- **Android Companion:** native six-tab app (Home, Chat, Activity, Tools, Devices and Settings) with Termux controls, widgets, Quick Settings integration, notification support, diagnostics, shortcuts and theme customisation. The optional floating overlay has been removed.
+- **Android Companion:** native eight-tab app (Home, Chat, Activity, Tools, Devices, Tasks, Approvals and Settings) with Termux controls, widgets, Quick Settings integration, notification support, diagnostics, shortcuts and theme customisation. The optional floating overlay has been removed.
 - **Windows Companion:** native six-tab desktop app with service controls, update, backup, diagnostics, logs, approvals, tray support, file/folder selection, clipboard and terminal tools, theme/display settings, keyboard shortcuts and direct dashboard/Memory entry points.
 - **Memory:** local SQLite-backed records, search, revisions, event/message history, integrity checks and owner-controlled maintenance.
-- **Automation interfaces:** loopback-only REST API and MCP stdio server. Write operations create proposals for explicit review; they do not silently perform privileged actions.
-- **Four-agent intelligence architecture:** Flash, Specialist, Companion and Fallback roles share one protected Aster identity, deterministic task routing and a free-only model catalogue. 1.3.2 connects Specialist and the tool-capable fallback to the complete local MCP catalogue, including approval-gated Discord proposals, and adds persistent, browsable Android Companion chat history. Live calls require your own API key, explicit external-processing consent and AI_ENABLED=true. See [the 1.3.2 release notes](docs/ASTER-1.3.2.md).
+- **Automation interfaces:** loopback-only REST API and MCP stdio server. Routine Discord messages, reactions, threads and own-message actions execute after live permission checks; bans, extended timeouts and structural changes require owner approval.
+- **Four-agent intelligence architecture:** Flash, Specialist, Companion and Fallback roles share one protected Aster identity, deterministic task routing and a free-only model catalogue. 1.3.3.0 gives all four model roles access to routine MCP writes and the owner-approval workflow, adds persistent Hide/Show context controls, a native Tasks and Approvals centre, and live access-control editing. 1.3.2 connected the local MCP catalogue and added persistent, browsable Android Companion chat history. Live calls require your own API key, explicit external-processing consent and AI_ENABLED=true. See [the 1.3.2 release notes](docs/ASTER-1.3.2.md).
 
 Aster is designed to run locally. The bot, dashboard, API, Memory database and credentials remain on the device or computer where Aster is installed. It does not require a paid AI service or cloud-hosted control plane.
 
