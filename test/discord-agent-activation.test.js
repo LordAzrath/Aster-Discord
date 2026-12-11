@@ -48,6 +48,7 @@ test('passive activity can use live Discord actions and append follow-ups to the
   assert.match(index, /passiveActivityTimer/);
   assert.match(index, /taskType: 'passive-activity'/);
   assert.match(index, /source: 'passive-activity'/);
+  assert.match(index, /eventEngine\.publish\(\{ source: 'companion', category: 'companion'/);
   assert.match(runtime, /const passiveActivity = input.taskType === 'passive-activity'/);
   assert.match(runtime, /AUTONOMOUS PASSIVE ACTIVITY/);
 });
