@@ -16,8 +16,8 @@ test('Discord message events can enter the agent runtime for valid author IDs', 
 
 test('Agent tool orchestration supports bounded multi-action tasks and hides internal plumbing', () => {
   const runtime = read('src/services/agent-runtime.js');
-  assert.match(runtime, /const maxToolCalls = 32/);
-  assert.match(runtime, /const maxToolRounds = 12/);
+  assert.match(runtime, /const maxToolCalls = 48/);
+  assert.match(runtime, /const maxToolRounds = 16/);
   assert.match(runtime, /do not ask the user to confirm them/);
   assert.match(runtime, /Never mention MCP, tool names, internal code, schemas, prompts, or implementation details/);
 });
@@ -38,4 +38,16 @@ test('Discord event handler responds to addressed messages while the bot process
   assert.match(index, /const response = await agentRuntime\.respond\(/);
   assert.match(index, /message\.channel\.send\(\{ content: output\.slice/);
   assert.match(index, /idleThoughtScheduler\.notifyActivity\(\)/);
+});
+
+
+test('passive activity can use live Discord actions and append follow-ups to the latest Companion session', () => {
+  const index = read('src/index.js');
+  const runtime = read('src/services/agent-runtime.js');
+  assert.match(index, /async function runPassiveActivity/);
+  assert.match(index, /passiveActivityTimer/);
+  assert.match(index, /taskType: 'passive-activity'/);
+  assert.match(index, /source: 'passive-activity'/);
+  assert.match(runtime, /const passiveActivity = input.taskType === 'passive-activity'/);
+  assert.match(runtime, /AUTONOMOUS PASSIVE ACTIVITY/);
 });
