@@ -4,7 +4,7 @@ Release scope: Node agent/API plus Android Companion. Windows Companion remains 
 
 ## MCP access across all four roles
 
-Flash, Specialist, Companion and Fallback are all given tool-calling/tool-orchestration capability in the Aster model catalogue. Each role receives the same local MCP tool catalogue when its selected free model supports tool calling. This includes existing allowlisted Discord exploration, Memory and Server Historian tools, plus the new direct-write and owner-approval tools.
+Flash, Specialist, Companion and Fallback all receive the same Aster MCP catalogue, including allowlisted Discord reads, Memory, Server Historian, routine writes and owner-approval proposals. All four model definitions are marked tool-capable. The router tries the role's preferred free model first, then each of the other three free models if the endpoint fails; MCP requests are restricted to models advertising tool calling/orchestration. OpenRouter provider-level failover is also enabled for the selected `:free` model only. A paid model or paid fallback is never selected.
 
 ## Discord write policy
 
@@ -54,7 +54,20 @@ The native navigation now has eight tabs: Home, Chat, Activity, Tools, Devices, 
 - Settings includes Allowed Users/Servers and AI Context Visibility controls.
 - Pending owner approvals publish native Android notifications through the existing Companion alert service.
 
-The Aster prefix now addresses the bot in allowlisted Discord servers. Aster sends its generated response back to the channel, with mention parsing disabled to avoid accidental mass pings. The MCP tool `aster_start_conversation` lets Aster post an opening message and initiate a conversation when the current task calls for it. This release does not add an unsolicited periodic posting loop; autonomous messages should be triggered by an explicit task or configured automation rather than unbounded chatter.
+The Aster prefix now addresses the bot in allowlisted Discord servers. Aster sends its generated response back to the channel, with mention parsing disabled to avoid accidental mass pings. The MCP tool `aster_start_conversation` lets Aster post the first real message when a task explicitly calls for it. Empty conversations no longer contain a synthetic welcome/system message. This release does not add an unsolicited periodic posting loop; autonomous messages should be triggered by an explicit task or configured automation rather than unbounded chatter.
+
+## Chat reliability and conversation history
+
+- Chat history is stored by Aster in `data/agent-conversations.json` and now retains up to **200 messages per conversation** (up from 40).
+- The Android Companion keeps the active conversation selected when leaving Chat or closing/reopening the app.
+- Draft text is saved locally per conversation as it is typed and restored when the chat is reopened. It is cleared only after a successful response.
+- The conversation picker now has searchable titles, message counts, last-updated information, a current-chat marker and a New chat action.
+- A live status indicator checks the Companion API, AI activation and local quota. Sending is disabled when Aster knows the model runtime is unavailable; after a provider failure it displays an unavailable state instead of inserting an error as an Aster message.
+- Failed generations do not append an orphaned user message or an error bubble to the saved conversation. Both sides of an exchange are committed only when Aster has a final response.
+
+## Model routing and test quota
+
+The local Aster daily request ceiling is **1,000 model requests per UTC day**, with a local limit of 15 requests per minute. This is a local application ceiling only. OpenRouter's free-model account quota still applies independently: the current free account allowance is 50 requests/day and 20/minute; OpenRouter raises the daily allowance to 1,000 only for accounts that have purchased at least $10 in credits. This change does not bypass that provider-side limit and does not enable paid inference. See [OpenRouter's current free-model limits](https://openrouter.ai/collections/free-models).
 
 ## Data and update notes
 
