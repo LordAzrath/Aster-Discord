@@ -83,7 +83,7 @@ function createModelRouter({ registry, routes = {}, fallbacks = {} } = {}) {
     return [preferredProvider, configured, ...fallback].filter(Boolean).map((item) => typeof item === 'string' ? { providerId: item, modelId: null } : item);
   }
 
-  function selectCandidates({ taskType = 'general', preferredProvider = null, preferredModel = null } = {}) {
+  function selectCandidates({ taskType = 'general', preferredProvider = null, preferredModel = null, requireToolCalling = false } = {}) {
     const selected = [];
     const seen = new Set();
     const candidates = candidatesFor(taskType, preferredProvider);
