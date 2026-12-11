@@ -48,8 +48,9 @@ function createAgentConversationStore({
             .filter(item => item && ['user', 'assistant'].includes(item.role) && typeof item.content === 'string' && item.content.trim())
             .map(item => ({
               role: item.role,
-              content: item.content.replace(/\u0000/g, '').slice(0, 4000),
+              content: item.content.replace(/\u0000/g, '').slice(0, 12000),
               messageId: item.messageId ? String(item.messageId).slice(0, 80) : null,
+              deliveryStatus: item.deliveryStatus === 'pending' ? 'interrupted' : ['sent', 'failed', 'interrupted'].includes(item.deliveryStatus) ? item.deliveryStatus : 'sent',
               createdAt: item.createdAt ? new Date(item.createdAt).toISOString() : new Date(now()).toISOString(),
               source: String(item.source || 'companion').slice(0, 40)
             }));
@@ -87,7 +88,7 @@ function createAgentConversationStore({
     const target = scope(input);
     const role = String(input.role || 'user');
     if (!['user', 'assistant'].includes(role)) throw new Error('Conversation role must be user or assistant.');
-    const content = String(input.content || '').replace(/\u0000/g, '').slice(0, 4000);
+    const content = String(input.content || '').replace(/\u0000/g, '').slice(0, 12000);
     if (!content.trim()) throw new Error('Conversation message cannot be empty.');
     const messageId = input.messageId ? String(input.messageId).slice(0, 80) : null;
     let session = sessions.get(target.key);
