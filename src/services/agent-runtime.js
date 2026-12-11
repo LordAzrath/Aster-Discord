@@ -224,7 +224,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         const localTools = supportsTools && requiresTools && !hideEverything && !mcpTools.length && toolRegistry && typeof toolRegistry.list === 'function'
           ? toolRegistry.list({ risk: 'read-only' }).filter(tool => !shouldHideTool(tool)).slice(0, 50)
           : [];
-        if (needsMcpWrite && !hideEverything && mcpClient && (mcpListFailure || mcpTools.length === 0)) {
+        if (needsMcpWrite && !hideEverything && (!mcpClient || mcpListFailure || mcpTools.length === 0)) {
           throw Object.assign(new Error('Aster MCP write tools are not responding. Your message was not sent or saved.'), { code: 'MCP_UNAVAILABLE' });
         }
         const availableTools = mcpTools.length ? mcpTools : localTools;
@@ -241,7 +241,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           }
         }));
         const role = intelligence.getRole?.(agentRole);
-        const toolInstructions = availableTools.length
+        const toolInstructions = !requiresTools ? '' : availableTools.length
           ? 'AVAILABLE ASTER MCP TOOLS\n' + availableTools.map((tool) => '- ' + tool.name + ': ' + String(tool.description || '').slice(0, 240)).join('\n') +
             '\nUse these tools for live Discord, Memory and Historian facts. Discover details with aster_list_tools. Routine messages, replies, reactions, threads and own-message edits/deletions execute directly after live allowlist and Discord permission checks. Timeouts up to 5 minutes execute directly. Bans, longer timeouts, structural server/channel/role/permission changes and Allowed Users/Servers changes require owner approval in Companion → Approvals. You may initiate a conversation or send a message without a new user message when the current task explicitly calls for it. Never claim a write succeeded unless the tool confirms it.'
           : 'No MCP tools are available to this model for this request. Do not claim to have inspected live Discord or Memory.';
