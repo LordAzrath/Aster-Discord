@@ -57,7 +57,9 @@ test('enabled runtime calls the selected adapter and bounds output', async () =>
   assert.deepEqual(received.tools, []);
 });
 
-test('agent runtime reports the selected route and the model/provider reported by OpenRouter', async () => {
+test('agent runtime reports the selected route and carries the last provider-reported model into the next turn', async () => {
+  let calls = 0;
+  let secondPrompt = '';
   const runtime = createAgentRuntime({
     contextAssembler,
     ownerUserIds: [OWNER],
@@ -65,7 +67,9 @@ test('agent runtime reports the selected route and the model/provider reported b
       providerId: 'openrouter',
       modelId: 'requested/model:free',
       model: { id: 'requested/model:free', label: 'Requested Model' },
-      adapter: { async generate() {
+      adapter: { async generate(input) {
+        calls++;
+        if (calls === 2) secondPrompt = input.messages[0].content;
         return { text: 'Done.', actualModel: 'actual/model:free', actualProvider: 'Actual Inference Provider' };
       } }
     }) }
@@ -80,6 +84,10 @@ test('agent runtime reports the selected route and the model/provider reported b
   assert.equal(result.modelInfo.provider, 'Actual Inference Provider');
   assert.equal(result.modelInfo.providerVerified, true);
   assert.equal(runtime.getStatus().lastModelSelection.model, 'actual/model:free');
+  await runtime.respond({ message: 'Which model did you just use?' });
+  assert.match(secondPrompt, /LAST COMPLETED MODEL EXECUTION/);
+  assert.match(secondPrompt, /actual\/model:free/);
+  assert.match(secondPrompt, /Actual Inference Provider/);
 });
 
 test('every new message freshly discovers and receives the full MCP catalogue, even ordinary conversation', async () => {
