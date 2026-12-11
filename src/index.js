@@ -25,6 +25,7 @@ const { createMemoryMaintenance } = require('./services/memory-maintenance');
 const { createHistorian } = require('./services/historian');
 const { createContextAssembler } = require('./services/context-assembler');
 const { createAgentRuntime } = require('./services/agent-runtime');
+const { createOpenRouterRuntime } = require('./services/openrouter-runtime');
 const { createAgentConversationStore } = require('./services/agent-conversation-store');
 const { createIdentityProfile } = require('./services/identity-profile');
 const { createToolRegistry } = require('./services/tool-registry');
@@ -61,7 +62,20 @@ const idleThoughtScheduler = createIdleThoughtScheduler({
   isBusy: () => agentTaskStore.getStatus().active > 0
 });
 idleThoughtScheduler.start();
-const agentRuntime = createAgentRuntime({ contextAssembler, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore });
+const openRouterRuntime = createOpenRouterRuntime({
+  provider: config.aiProvider,
+  apiKey: config.openRouterApiKey,
+  externalProcessingEnabled: config.aiExternalProcessingEnabled,
+  usageLedgerPath: path.join(memoryStore.root, 'ai-usage.sqlite'),
+  dailyLimit: config.aiDailyRequestLimit,
+  perMinuteLimit: config.aiPerMinuteRequestLimit
+});
+const agentRuntime = createAgentRuntime({ contextAssembler, router: openRouterRuntime.router, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore });
+if (config.aiEnabled && openRouterRuntime.router && config.ownerUserIds[0]) {
+  agentRuntime.setEnabled(true, { actorId: config.ownerUserIds[0] });
+} else if (config.aiEnabled) {
+  console.warn('AI activation is waiting for a configured OpenRouter key, explicit external-processing consent and an authorised owner.');
+}
 const agentConversationStore = createAgentConversationStore();
 console.log('Aster Agent runtime initialised: provider-neutral, model calls disabled.');
 console.log('Thought archive active with periodic checkpoints; idle generation disabled until an owner enables an approved provider.');
@@ -151,7 +165,8 @@ client.once(Events.ClientReady, async (readyClient) => {
       try { memoryStore.appendEvent('startup.reconciliation-failed', { error: String(error.message || error).slice(0, 300) }, { guildId, source: 'startup-reconciliation' }); } catch {}
     }
   }
-  console.log(`AI provider mode: ${config.aiProvider} (no model calls in this build)`);
+  const aiStatus = agentRuntime.getStatus();
+  console.log('AI provider mode: ' + config.aiProvider + ' (' + (aiStatus.modelCallsEnabled ? 'enabled' : 'disabled') + '; cost ceiling £0).');
   if (config.authorisedUserIds.length === 0) {
     console.warn('No authorised users configured. Commands will be denied until ALLOWED_USER_IDS is set.');
   }
@@ -756,6 +771,7 @@ async function shutdownAster(signal, exitCode = 0) {
   try { idleThoughtScheduler.stop(); } catch (error) { console.error('Idle thought scheduler shutdown failed:', error.message); process.exitCode = 1; }
   try { thoughtArchive.close(); } catch (error) { console.error('Thought archive shutdown failed:', error.message); process.exitCode = 1; }
   try { agentTaskStore.close(); } catch (error) { console.error('Task journal shutdown failed:', error.message); process.exitCode = 1; }
+  try { openRouterRuntime.close(); } catch (error) { console.error('AI usage ledger shutdown failed:', error.message); process.exitCode = 1; }
   try { memoryStore.close(); } catch (error) { console.error('Memory shutdown failed:', error.message); process.exitCode = 1; }
   console.log('Aster shutdown sequence completed.');
 }
