@@ -1,6 +1,6 @@
 'use strict';
 
-const DEFAULT_LIMITS = Object.freeze({ conversationMessages: 16, historyMessages: 8, maxMessageChars: 4000, maxTotalChars: 30000 });
+const DEFAULT_LIMITS = Object.freeze({ conversationMessages: 30, historyMessages: 16, maxMessageChars: 12000, maxTotalChars: 48000 });
 
 function cleanText(value, max) {
   return String(value ?? '').replace(/\u0000/g, '').slice(0, max);
@@ -32,8 +32,8 @@ function createContextAssembler({ memoryStore, identityProfile = null, limits = 
     const safeChannelId = /^\d{17,20}$/.test(String(channelId || '')) ? String(channelId) : null;
     const budget = Math.max(2000, Math.min(config.maxTotalChars, Number(maxTotalChars) || config.maxTotalChars));
     const memory = memoryStore.buildContext({
-      guildId: safeGuildId, userId: safeUserId, query: cleanText(query, 500),
-      maxRecords: 20, maxChars: Math.min(24000, budget)
+      guildId: safeGuildId, userId: safeUserId, query: cleanText(query, 1200),
+      maxRecords: 40, maxChars: Math.min(36000, budget)
     });
     const identityInstructions = identityProfile && typeof identityProfile.buildInstructions === 'function'
       ? identityProfile.buildInstructions({ guildId: safeGuildId, taskType }) : '';
