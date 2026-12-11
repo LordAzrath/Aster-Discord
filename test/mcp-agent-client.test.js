@@ -33,7 +33,7 @@ test('internal MCP client discovers the server catalogue and calls only register
     assert.deepEqual(await client.callTool('aster_health', {}), { ok: true });
     await assert.rejects(() => client.callTool('aster_unknown', {}), /not registered/);
   } finally {
-    client.close();
+    await client.close();
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
