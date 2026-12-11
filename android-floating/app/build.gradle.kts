@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.3.3.3: keyboard insets, live Discord agent activation and multi-action orchestration
+// 1.3.3.4: keyboard insets, live Discord agent activation and multi-action orchestration
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 58
-        versionName = "1.3.3.3"
+        versionCode = 59
+        versionName = "1.3.3.4"
     }
 
     signingConfigs {
