@@ -329,6 +329,7 @@ test('Update asks before proceeding and preserves local files while applying the
     fs.unlinkSync(path.join(project, 'deleted-local.txt'));
     fs.writeFileSync(path.join(project, 'local-only.txt'), 'keep me\n');
     fs.writeFileSync(path.join(project, 'package-lock.json'), '{"local":true}\n');
+    fs.writeFileSync(path.join(project, '.env'), 'OPENROUTER_API_KEY=private-test-value\n');
     fs.mkdirSync(path.join(project, 'data'), { recursive: true });
     fs.mkdirSync(path.join(project, 'Memory'), { recursive: true });
     fs.writeFileSync(path.join(project, 'data', 'memory.sqlite'), 'private-memory-db');
@@ -356,6 +357,7 @@ test('Update asks before proceeding and preserves local files while applying the
     assert.equal(fs.existsSync(path.join(project, 'deleted-local.txt')), false, 'a locally deleted tracked file must stay deleted');
     assert.equal(fs.readFileSync(path.join(project, 'local-only.txt'), 'utf8'), 'keep me\n');
     assert.equal(fs.readFileSync(path.join(project, 'package-lock.json'), 'utf8'), '{"local":true}\n');
+    assert.equal(fs.readFileSync(path.join(project, '.env'), 'utf8'), 'OPENROUTER_API_KEY=private-test-value\n');
     assert.equal(fs.readFileSync(path.join(project, 'data', 'memory.sqlite'), 'utf8'), 'private-memory-db');
     assert.equal(fs.readFileSync(path.join(project, 'Memory', 'core.md'), 'utf8'), 'private-memory-core');
     assert.match(accepted.stdout, /Private config and Memory backup verified/);
