@@ -15,7 +15,7 @@ Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 - **Windows Companion:** native six-tab desktop app with service controls, update, backup, diagnostics, logs, approvals, tray support, file/folder selection, clipboard and terminal tools, theme/display settings, keyboard shortcuts and direct dashboard/Memory entry points.
 - **Memory:** local SQLite-backed records, search, revisions, event/message history, integrity checks and owner-controlled maintenance.
 - **Automation interfaces:** loopback-only REST API and MCP stdio server. Write operations create proposals for explicit review; they do not silently perform privileged actions.
-- **Four-agent intelligence architecture:** Flash, Specialist, Companion and Fallback roles share one protected Aster identity, deterministic task routing and a free-only model catalogue. Live provider adapters and model calls remain disabled until 1.3.1.0.
+- **Four-agent intelligence architecture:** Flash, Specialist, Companion and Fallback roles share one protected Aster identity, deterministic task routing and a free-only model catalogue. 1.3.1 adds an optional OpenRouter adapter and bounded read-only MCP tools; live calls remain disabled until you configure your own API key, enable external-processing consent and set AI_ENABLED=true.
 
 Aster is designed to run locally. The bot, dashboard, API, Memory database and credentials remain on the device or computer where Aster is installed. It does not require a paid AI service or cloud-hosted control plane.
 
