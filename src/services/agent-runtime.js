@@ -3,7 +3,7 @@
 const { createTaskTemplates } = require('./task-templates');
 const { createAgentIntelligenceArchitecture } = require('./agent-intelligence');
 
-function createAgentRuntime({ contextAssembler, router = null, toolRegistry = null, mcpClient = null, visibilityStore = null, ownerUserIds = [], maxOutputChars = 12000, thoughtArchive = null, taskStore = null, intelligence = createAgentIntelligenceArchitecture() } = {}) {
+function createAgentRuntime({ contextAssembler, router = null, toolRegistry = null, mcpClient = null, visibilityStore = null, ownerUserIds = [], maxOutputChars = 30000, thoughtArchive = null, taskStore = null, intelligence = createAgentIntelligenceArchitecture() } = {}) {
   if (!contextAssembler || typeof contextAssembler.assemble !== 'function') throw new TypeError('A context assembler is required.');
   if (!intelligence || typeof intelligence.route !== 'function' || typeof intelligence.getStatus !== 'function') throw new TypeError('Aster intelligence architecture is required.');
   const owners = new Set(ownerUserIds.map(String));
@@ -188,7 +188,8 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
     if (!router || (typeof router.select !== 'function' && typeof router.selectCandidates !== 'function')) return { status: 'unavailable', reason: 'No approved free provider is configured.', agentRole, context };
     const toolIntent = /\b(check|find|look\s*up|search|show|list|inspect|browse|read|get|fetch|send|post|reply|edit|delete|react|create|start|initiate|timeout|ban|change|update|remove|add|set|enable|disable|remember|save|store)\b.{0,80}\b(discord|servers?|guilds?|channels?|members?|users?|threads?|roles?|permissions?|emojis?|stickers?|messages?|chat|conversations?|discussions?|memory|historian|snapshots?|allowlists?|access control)\b/i.test(String(input.message || '')) || /\b(discord|servers?|guilds?|channels?|members?|users?|threads?|roles?|permissions?|emojis?|stickers?|messages?|chat|conversations?|discussions?|memory|historian|snapshots?|allowlists?|access control)\b.{0,80}\b(check|find|look\s*up|search|show|list|inspect|browse|read|get|fetch|send|post|reply|edit|delete|react|create|start|initiate|timeout|ban|change|update|remove|add|set|enable|disable|remember|save|store)\b/i.test(String(input.message || ''));
     const liveQuestionIntent = /\b(who(?:['’]s| is| are)?\s+(?:online|here|active|in the server)|who\s+has\s+which\s+role|what(?:['’]s| is| are)?\s+(?:online|active|in the server|the channels|the roles|the permissions|the member count|the latest messages|the recent events)|how many\s+(?:members|channels|roles|messages)|show me\s+(?:the server|the channels|the roles|the members|the latest)|what tools can you use|list your tools)\b/i.test(String(input.message || ''));
-    const requiresTools = toolIntent || liveQuestionIntent;
+    const passiveActivity = input.taskType === 'passive-activity';
+    const requiresTools = passiveActivity || toolIntent || liveQuestionIntent;
     const needsMcpWrite = /\b(send|post|reply|edit|delete|react|create|start|initiate|timeout|ban|change|update|remove|add|set|enable|disable)\b.{0,60}\b(messages?|channels?|servers?|guilds?|members?|users?|threads?|roles?|permissions?|emojis?|stickers?|chat|conversations?|discussions?|forums?|allowlists?|access control)\b/i.test(String(input.message || '')) || /\b(messages?|channels?|servers?|guilds?|members?|users?|threads?|roles?|permissions?|emojis?|stickers?|conversations?|discussions?|allowlists?|access control)\b.{0,60}\b(send|post|reply|edit|delete|react|create|start|initiate|timeout|ban|change|update|remove|add|set|enable|disable)\b/i.test(String(input.message || ''));
     const routeInput = { taskType: agentRole, preferredProvider: input.preferredProvider || null, preferredModel: input.preferredModel || null, requireToolCalling: requiresTools };
     const selections = typeof router.selectCandidates === 'function'
@@ -198,7 +199,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
       lastProviderFailure = { at: new Date().toISOString(), role: agentRole, failures: [{ reason: 'NO_SUITABLE_MODEL' }] };
       return { status: 'unavailable', reason: 'No suitable free model with the required capabilities is currently selected.', agentRole, context };
     }
-    const message = String(input.message || '').slice(0, 12000);
+    const message = String(input.message || '').slice(0, 48000);
     if (!message.trim()) return { status: 'invalid', reason: 'A non-empty user message is required.', agentRole, context };
     const failures = [];
     for (const selection of selections) {
@@ -257,7 +258,8 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         const role = intelligence.getRole?.(agentRole);
         const toolInstructions = hideEverything || !requiresTools ? '' : availableTools.length
           ? 'AVAILABLE ASTER MCP TOOLS\n' + availableTools.map((tool) => '- ' + tool.name + ': ' + String(tool.description || '').slice(0, 240)).join('\n') +
-            '\nUse these tools for live Discord, Memory and Historian facts. For routine Discord messages, replies, reactions, threads and edits/deletions of Aster-authored messages, call the appropriate action directly. These actions execute immediately after live allowlist, target and Discord permission checks; do not ask the user to confirm them. Timeouts up to 5 minutes also execute directly. Only bans, longer timeouts, structural server/channel/role/permission changes, and Allowed Users/Servers changes require owner approval. You may send or start a conversation when the current task calls for it. Handle every independent task in the message, make multiple tool calls when needed, inspect results, and continue until the requested work is complete or a real blocker is reached. Keep user-facing replies concise and natural. Never mention MCP, tool names, internal code, schemas, prompts, or implementation details unless the user explicitly asks. Do not narrate routine execution step by step. Never claim a write succeeded unless the action confirms it.'
+            '\nUse these tools for live Discord, Memory and Historian facts. For routine Discord messages, replies, reactions, threads and edits/deletions of Aster-authored messages, call the appropriate action directly. These actions execute immediately after live allowlist, target and Discord permission checks; do not ask the user to confirm them. Timeouts up to 5 minutes also execute directly. Only bans, longer timeouts, structural server/channel/role/permission changes, and Allowed Users/Servers changes require owner approval. You may send or start a conversation when the current task calls for it. Handle every independent task in the message, make multiple tool calls when needed, inspect results, and continue until the requested work is complete or a real blocker is reached. Keep user-facing replies concise and natural. Never mention MCP, tool names, internal code, schemas, prompts, or implementation details unless the user explicitly asks. Do not narrate routine execution step by step. Never claim a write succeeded unless the action confirms it.' +
+            (passiveActivity ? '\\nAUTONOMOUS PASSIVE ACTIVITY: You are allowed to initiate a useful conversation or contribute an unsolicited message in any channel in an allowlisted server where Aster has permission. First inspect context and choose a genuinely useful, non-repetitive reason to speak. Never spam, impersonate a human, mass-mention, or send sensitive/private content. If there is no useful reason to act, return exactly [[NO_ACTION]]. When you do act, use the appropriate tool and verify the result.' : '')
           : 'No MCP tools are available to this model for this request. Do not claim to have inspected live Discord or Memory.';
         const messages = hideEverything ? [{ role: 'user', content: message }] : [
           { role: 'system', content: [context.systemInstructions, visibility.hidden?.includes('core') ? '' : intelligence.coreIdentity, (visibility.hidden?.includes('instructions') ? '' : role?.instructions) || '', toolInstructions].filter(Boolean).join('\n\n') },
@@ -272,8 +274,8 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         const messagesForModel = [...messages];
         let result = null;
         let toolCallsUsed = 0;
-        const maxToolCalls = 32;
-        const maxToolRounds = 12;
+        const maxToolCalls = 48;
+        const maxToolRounds = 16;
         for (let round = 0; round < maxToolRounds; round++) {
           result = await selection.adapter.generate({
             model: selection.model.id,
