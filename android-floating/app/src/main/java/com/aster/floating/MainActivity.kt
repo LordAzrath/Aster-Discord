@@ -95,7 +95,6 @@ class MainActivity : Activity() {
             "notificationAccess" to { openNotificationAccess() },
             "sendAlert" to { showNotificationComposer() },
             "browser" to { openDashboardInBrowser() },
-            "floating" to { startFloatingDashboard() },
             "confirmUpdate" to { confirmUpdate() },
             "confirmAppUpdate" to { confirmAppUpdate() }
         )
@@ -396,7 +395,6 @@ class MainActivity : Activity() {
             "Post notifications: ${if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) "Allowed" else "Not allowed"}",
             "Aster alert channel: ${if (Build.VERSION.SDK_INT >= 26) { val channel = getSystemService(NotificationManager::class.java).getNotificationChannel("aster-native-alerts"); if (channel == null) "Not created yet" else if (channel.importance == NotificationManager.IMPORTANCE_NONE) "Blocked" else "Enabled" } else "Available"}",
             "Alert test: use Test alerts after connecting alerts to verify the Termux-to-Android bridge.",
-            "Floating overlay: ${if (Settings.canDrawOverlays(this)) "Allowed" else "Not allowed"}",
             "Termux:API: ${if (termuxApi) "Installed" else "Optional · not installed"}",
             "Termux:Boot: ${if (termuxBoot) "Installed" else "Optional · not installed"}",
             "Shizuku: ${if (shizuku) "Installed" else "Optional · not installed"}"
@@ -404,7 +402,6 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Device & permissions")
             .setMessage(details)
             .setPositiveButton("Notification settings") { _, _ -> openNotificationAccess() }
-            .setNeutralButton("Overlay settings") { _, _ -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
             .setNegativeButton("Close", null).show()
     }
 
@@ -997,24 +994,6 @@ class MainActivity : Activity() {
         handler.postDelayed({
             if (::companionUi.isInitialized) companionUi.refreshVisiblePage()
         }, 350)
-    }
-
-    private fun startFloatingDashboard() {
-        if (!Settings.canDrawOverlays(this)) {
-            AlertDialog.Builder(this).setTitle("Floating dashboard permission")
-                .setMessage("Android requires permission to display the floating Aster panel over other apps.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Open settings") { _, _ ->
-                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-                }.show()
-            return
-        }
-        try {
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(Intent(this, FloatingDashboardService::class.java))
-            else startService(Intent(this, FloatingDashboardService::class.java))
-        } catch (_: Exception) {
-            Toast.makeText(this, "Could not open floating dashboard. Check notification permission.", Toast.LENGTH_LONG).show()
-        }
     }
 
     private fun sendTestNotification() = showNotificationComposer()
