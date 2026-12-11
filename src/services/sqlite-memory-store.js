@@ -315,23 +315,55 @@ function createMemoryStore({root=process.env.ASTER_MEMORY_DIR||path.join(__dirna
       return {name:table,columns,rowCount:count};
     });
   }
-  function readerTableRows(tableName,{limit=50,offset=0}={},actorId){
+  function readerDatabases(actorId){
     ensureInitialized();requireReaderOwner(actorId);
-    const table=String(tableName||'');
-    if(!READER_TABLES.includes(table)||!get("SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name=?",table))throw new Error('That SQLite table is not available in Memory Reader.');
+    const names=fs.readdirSync(memoryRoot,{withFileTypes:true}).filter(entry=>entry.isFile()&&/\.sqlite(?:3)?$|\.db$/i.test(entry.name)).map(entry=>entry.name).sort();
+    return names.map(name=>{
+      const target=path.join(memoryRoot,name);
+      const stat=fs.lstatSync(target);
+      if(stat.isSymbolicLink()||!stat.isFile())return null;
+      if(path.resolve(target)===path.resolve(dbPath))return {name,path:target,bytes:stat.size,readOnly:true,tables:readerTables(actorId)};
+      let reader=null;
+      try{
+        reader=new DatabaseSync(target,{readOnly:true});
+        const tables=reader.prepare("SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name").all().filter(row=>/^[A-Za-z0-9_]{1,80}$/.test(row.name)).map(row=>{
+          const table=row.name;
+          const columns=reader.prepare('PRAGMA table_info("'+table+'")').all().map(column=>({name:column.name,type:column.type||'',primaryKey:Boolean(column.pk)}));
+          const rowCount=Number(reader.prepare('SELECT COUNT(*) AS count FROM "'+table+'"').get().count||0);
+          return {name:table,columns,rowCount};
+        });
+        return {name,path:target,bytes:stat.size,readOnly:true,tables};
+      }catch(error){return {name,path:target,bytes:stat.size,readOnly:true,tables:[],error:String(error?.message||error).slice(0,160)};}
+      finally{try{reader?.close();}catch{}}
+    }).filter(Boolean);
+  }
+  function readerTableRows(tableName,{limit=50,offset=0,database='aster-memory.sqlite'}={},actorId){
+    ensureInitialized();requireReaderOwner(actorId);
+    const table=String(tableName||''),databaseName=String(database||'aster-memory.sqlite');
+    if(!/^[A-Za-z0-9_.-]{1,100}\.(?:sqlite(?:3)?|db)$/i.test(databaseName))throw new Error('Invalid SQLite database name.');
+    const target=path.resolve(memoryRoot,databaseName);
+    if(path.dirname(target)!==memoryRoot||!fs.existsSync(target)||fs.lstatSync(target).isSymbolicLink())throw new Error('That SQLite database is not available in the Memory folder.');
     const safeLimit=Math.max(1,Math.min(100,Number(limit)||50));
     const safeOffset=Math.max(0,Math.min(1000000,Number(offset)||0));
-    const columns=all('PRAGMA table_info("'+table+'")').map(column=>({name:column.name,type:column.type||'',primaryKey:Boolean(column.pk)}));
-    const total=Number(get('SELECT COUNT(*) AS count FROM "'+table+'"')?.count||0);
-    const rows=all('SELECT * FROM "'+table+'" ORDER BY rowid DESC LIMIT ? OFFSET ?',safeLimit,safeOffset).map(row=>{
-      const value={};
-      for(const [key,item] of Object.entries(row)){
-        if(key.endsWith('_json')&&typeof item==='string'){try{value[key.slice(0,-5)]=JSON.parse(item);continue;}catch{}}
-        value[key]=typeof item==='bigint'?item.toString():item;
-      }
-      return value;
-    });
-    return {table,columns,rows,total,limit:safeLimit,offset:safeOffset,hasMore:safeOffset+rows.length<total};
+    let reader=null;
+    const active=path.resolve(target)===path.resolve(dbPath)?db:(reader=new DatabaseSync(target,{readOnly:true}));
+    try{
+      const exists=databaseName==='aster-memory.sqlite'
+        ? READER_TABLES.includes(table)&&Boolean(active.prepare("SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name=?").get(table))
+        : /^[A-Za-z0-9_]{1,80}$/.test(table)&&Boolean(active.prepare("SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name=? AND name NOT LIKE 'sqlite_%'").get(table));
+      if(!exists)throw new Error('That SQLite table is not available in Memory Reader.');
+      const columns=active.prepare('PRAGMA table_info("'+table+'")').all().map(column=>({name:column.name,type:column.type||'',primaryKey:Boolean(column.pk)}));
+      const total=Number(active.prepare('SELECT COUNT(*) AS count FROM "'+table+'"').get().count||0);
+      const rows=active.prepare('SELECT * FROM "'+table+'" ORDER BY rowid DESC LIMIT ? OFFSET ?').all(safeLimit,safeOffset).map(row=>{
+        const value={};
+        for(const [key,item] of Object.entries(row)){
+          if(key.endsWith('_json')&&typeof item==='string'){try{value[key.slice(0,-5)]=JSON.parse(item);continue;}catch{}}
+          value[key]=typeof item==='bigint'?item.toString():item;
+        }
+        return value;
+      });
+      return {database:databaseName,table,columns,rows,total,limit:safeLimit,offset:safeOffset,hasMore:safeOffset+rows.length<total};
+    }finally{try{reader?.close();}catch{}}
   }
   function readerFolders(actorId){
     ensureInitialized();requireReaderOwner(actorId);
@@ -419,6 +451,6 @@ function createMemoryStore({root=process.env.ASTER_MEMORY_DIR||path.join(__dirna
   }
   function close(){if(closed||!db)return;db.close();closed=true;}
   ensureInitialized();
-  return Object.freeze({root:memoryRoot,dirs,initialize:ensureInitialized,isOwner:id=>owners.has(String(id)),getCoreInstructions,buildContext,createRecord,updateRecord,archiveRecord,restoreRecord,moveRecord,linkRecords,rebuildCatalogue,getRecord,listRecords,search,getRecordHistory,appendEvent,captureMessage,captureDeletion,captureMember,captureGuildSnapshot,getEventHistory,getMessageHistory,searchMessages,getSnapshot,getHistorianStats,readerTables,readerTableRows,readerFolders,readerFolder,getStatus,getSetting,setSetting,deleteSetting,verifyIntegrity,optimize,close});
+  return Object.freeze({root:memoryRoot,dirs,initialize:ensureInitialized,isOwner:id=>owners.has(String(id)),getCoreInstructions,buildContext,createRecord,updateRecord,archiveRecord,restoreRecord,moveRecord,linkRecords,rebuildCatalogue,getRecord,listRecords,search,getRecordHistory,appendEvent,captureMessage,captureDeletion,captureMember,captureGuildSnapshot,getEventHistory,getMessageHistory,searchMessages,getSnapshot,getHistorianStats,readerTables,readerDatabases,readerTableRows,readerFolders,readerFolder,getStatus,getSetting,setSetting,deleteSetting,verifyIntegrity,optimize,close});
 }
 module.exports={createMemoryStore,DEFAULT_CORE,SCHEMA_VERSION,safeId,redactMessageContent};
