@@ -44,3 +44,21 @@ test('router selects free primary and fallback models, never unregistered or pai
   assert.equal(router.select({ taskType: 'general' }).modelId, 'primary-model');
   assert.equal(createModelRouter({ registry, routes: { general: 'missing' } }).select({ taskType: 'general' }), null);
 });
+
+test('model router requires tool-capable candidates when Aster enables MCP', () => {
+  const registry = createProviderRegistry();
+  registry.register({
+    id: 'free-provider', pricingTier: 'free',
+    costPolicy: { currency: 'GBP', maxCostPence: 0, billingRequired: false, paidFallback: false },
+    models: [
+      { id: 'chat-only:free', pricingTier: 'free', capabilities: ['general-chat'] },
+      { id: 'mcp-ready:free', pricingTier: 'free', capabilities: ['tool-calling'] }
+    ],
+    generate: async () => ({ text: 'ok' })
+  });
+  const router = createModelRouter({ registry, routes: { flash: { providerId: 'free-provider', modelId: 'chat-only:free' } } });
+  assert.equal(router.select({ taskType: 'flash' }).modelId, 'chat-only:free');
+  assert.equal(router.select({ taskType: 'flash', requireToolCalling: true }), null);
+  const mcpRouter = createModelRouter({ registry, routes: { flash: { providerId: 'free-provider', modelId: 'mcp-ready:free' } } });
+  assert.equal(mcpRouter.select({ taskType: 'flash', requireToolCalling: true }).modelId, 'mcp-ready:free');
+});
