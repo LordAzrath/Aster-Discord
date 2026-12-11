@@ -380,6 +380,7 @@ function startApiServer({
       source: 'api', category: 'diagnostic', severity: 'warning',
       title: 'Aster action awaiting approval',
       body: proposal.title + ' requested for ' + proposal.targetName + '. Review it in Companion → Approvals.',
+      notify: true,
       dedupeKey: 'api-action:' + proposal.id
     });
   }
