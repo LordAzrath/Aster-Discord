@@ -1,6 +1,6 @@
-# Aster Companion App 1.2.18
+# Aster Companion App 1.2.19
 
-The Android app is named **Aster Companion App**. Version 1.2.18 includes a native six-tab interface: Home, Chat, Activity, Tools, Devices and Settings. Home cards can be reordered, shown or hidden, and individually resized; quick actions, display density and the default opening tab are configurable. The Chat page is an honest provider-not-connected shell until the planned 1.3.x AI integration. The existing local dashboard remains available from Tools.
+The Android app is named **Aster Companion App**. Version 1.2.19 includes a native six-tab interface: Home, Chat, Activity, Tools, Devices and Settings. Home cards can be reordered, shown or hidden, and individually resized; quick actions, display density and the default opening tab are configurable. The Chat page is an honest provider-not-connected shell until the planned 1.3.x AI integration. The existing local dashboard remains available from Tools.
 
 ## Requirements
 
@@ -40,7 +40,7 @@ The dashboard can show server membership, accessible channels, the latest 30 mes
 
 The app does not contain or request the Discord bot token. The token remains in Termux's local `.env` file. The app talks to Termux using its documented RUN_COMMAND interface and to Aster over localhost only.
 
-## Current notification paths (1.2.18)
+## Current notification paths (1.2.19)
 
 Aster has two distinct local notification paths:
 
