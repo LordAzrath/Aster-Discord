@@ -510,7 +510,7 @@ function startApiServer({
         if (!agentRuntime || !agentConversationStore) return send(res, 503, { status: 'unavailable', error: 'The local agent runtime is unavailable.' });
         if (!/^companion(?:Windows)?$/i.test(clientName)) return send(res, 403, { error: 'Agent chat is available only to an authenticated Aster Companion.' });
         const ownerId = String(config.ownerUserIds?.[0] || '');
-        if (!/^\\d{17,20}$/.test(ownerId) || !config.authorisedUserIds?.includes(ownerId)) {
+        if (!/^\d{17,20}$/.test(ownerId) || !config.authorisedUserIds?.includes(ownerId)) {
           return send(res, 403, { error: 'A configured, authorised Aster owner is required for Companion chat.' });
         }
         const runtimeStatus = agentRuntime.getStatus();
@@ -525,7 +525,7 @@ function startApiServer({
         const message = String(body.message || '').trim().slice(0, 12000);
         if (!message) return send(res, 400, { error: 'message is required.' });
         const guildId = body.guildId == null || body.guildId === '' ? null : String(body.guildId);
-        if (guildId && (!/^\\d{17,20}$/.test(guildId) || !config.allowedGuildIds.includes(guildId))) {
+        if (guildId && (!/^\d{17,20}$/.test(guildId) || !config.allowedGuildIds.includes(guildId))) {
           return send(res, 404, { error: 'Guild is not allowlisted.' });
         }
         const sessionId = String(body.sessionId || 'companion');
@@ -562,7 +562,7 @@ function startApiServer({
         });
       }
       const ownerCompanion = /^companion(?:Windows)?$/i.test(clientName)
-        && /^\\d{17,20}$/.test(identityOwnerId) && config.authorisedUserIds?.includes(identityOwnerId);
+        && /^\d{17,20}$/.test(identityOwnerId) && config.authorisedUserIds?.includes(identityOwnerId);
       if (url.pathname === '/api/v1/access-control') {
         if (!ownerCompanion) return send(res, 403, { error: 'Access-control settings require the authenticated configured owner in Aster Companion.' });
         if (!accessControlStore) return send(res, 503, { error: 'Access-control settings are unavailable.' });
