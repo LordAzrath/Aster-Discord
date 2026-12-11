@@ -1123,6 +1123,8 @@ class MainActivity : Activity() {
 
     private fun showActionDetails(action: JSONObject) {
         val isDelete = action.optString("type") == "delete_own_message"
+        val isBan = action.optString("type") == "ban_member"
+        val isModeration = action.optString("type") in setOf("timeout_member", "ban_member")
         val message = buildString {
             append("Requested by: ").append(action.optString("client")).append("\n")
             append("Destination: ").append(action.optString("targetName", action.optString("targetId"))).append("\n")
@@ -1134,11 +1136,15 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle(action.optString("title", "Aster action")).setMessage(message)
             .setNegativeButton("Reject") { _, _ -> resolvePendingAction(action, false) }
             .setNeutralButton("Back", null)
-            .setPositiveButton(if (isDelete) "Review deletion" else "Approve") { _, _ ->
+            .setPositiveButton(if (isDelete) "Review deletion" else if (isBan) "Review ban" else "Approve") { _, _ ->
                 if (isDelete) {
                     AlertDialog.Builder(this).setTitle("Confirm permanent deletion")
                         .setMessage("This permanently deletes the Aster-authored Discord message and cannot be undone.\n\nMessage ID: " + action.optString("messageId"))
                         .setNegativeButton("Cancel", null).setPositiveButton("Delete permanently") { _, _ -> resolvePendingAction(action, true) }.show()
+                } else if (isBan) {
+                    AlertDialog.Builder(this).setTitle("Confirm permanent ban")
+                        .setMessage("This will ban the selected member from the server. Check the member and server IDs carefully.\n\n" + message)
+                        .setNegativeButton("Cancel", null).setPositiveButton("Approve ban") { _, _ -> resolvePendingAction(action, true) }.show()
                 } else {
                     AlertDialog.Builder(this).setTitle("Approve this action?")
                         .setMessage("Aster will perform exactly the action shown above. This approval can be used only once.")
