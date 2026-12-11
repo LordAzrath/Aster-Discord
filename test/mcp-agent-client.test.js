@@ -37,3 +37,39 @@ test('internal MCP client discovers the server catalogue and calls only register
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test('concurrent MCP requests wait for the initialise handshake', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-mcp-agent-race-'));
+  const serverPath = path.join(root, 'fixture-mcp.js');
+  const fixture = [
+    "const readline = require('node:readline');",
+    "let initialized = false;",
+    "const input = readline.createInterface({ input: process.stdin });",
+    "input.on('line', line => {",
+    "  let message; try { message = JSON.parse(line); } catch { return; }",
+    "  if (message.method === 'initialize') {",
+    "    setTimeout(() => {",
+    "      initialized = true;",
+    "      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: '2026-07-28', capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } } }) + String.fromCharCode(10));",
+    "    }, 100);",
+    "    return;",
+    "  }",
+    "  if (message.method === 'notifications/initialized') return;",
+    "  if (message.method === 'tools/list') {",
+    "    if (!initialized) { process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, error: { code: -32002, message: 'Server not initialized' } }) + String.fromCharCode(10)); return; }",
+    "    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { tools: [{ name: 'aster_health', description: 'Read health.', inputSchema: { type: 'object', properties: {} } }] } }) + String.fromCharCode(10));",
+    "  }",
+    "});"
+  ].join(String.fromCharCode(10));
+  fs.writeFileSync(serverPath, fixture);
+  const client = createMcpAgentClient({ args: [serverPath], cwd: root, requestTimeoutMs: 3000 });
+  try {
+    const [first, second] = await Promise.all([client.listTools(), client.listTools()]);
+    assert.equal(first[0].name, 'aster_health');
+    assert.equal(second[0].name, 'aster_health');
+  } finally {
+    await client.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
