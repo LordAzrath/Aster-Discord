@@ -7,6 +7,23 @@ const os = require('node:os');
 const path = require('node:path');
 const { createAgentVisibilityStore } = require('../src/services/agent-visibility-store');
 
+test('Hide Core and Hide Instructions control separate instruction layers', () => {
+  const store = createAgentVisibilityStore();
+  const source = {
+    systemInstructions: 'CORE LAYER\\n\\nSUPPLEMENTAL LAYER',
+    coreInstructions: 'CORE LAYER',
+    identityInstructions: 'SUPPLEMENTAL LAYER',
+    memoryGroups: [], conversation: [], relevantHistory: []
+  };
+  store.hide('core');
+  assert.equal(store.apply(source).systemInstructions, 'SUPPLEMENTAL LAYER');
+  store.show('core');
+  store.hide('instructions');
+  assert.equal(store.apply(source).systemInstructions, 'CORE LAYER');
+  store.show('instructions');
+  assert.equal(store.apply(source).systemInstructions, 'CORE LAYER\\n\\nSUPPLEMENTAL LAYER');
+});
+
 test('Hide and Show settings persist and never delete the hidden content', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-agent-visibility-'));
   const storagePath = path.join(root, 'agent-visibility.json');
