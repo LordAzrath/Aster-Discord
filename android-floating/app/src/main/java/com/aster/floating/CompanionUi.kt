@@ -703,28 +703,52 @@ class CompanionUi(
                                     setPadding(dp(8), dp(16), dp(8), dp(16))
                                 })
                             }
-                            for (item in matches) {
-                                val id = item.optString("sessionId")
-                                val selected = id == sessionId
-                                val row = LinearLayout(activity).apply {
-                                    orientation = LinearLayout.VERTICAL
-                                    setPadding(dp(13), dp(11), dp(13), dp(11))
-                                    background = rounded(if (selected) surfaceAlt else surface, outline, 12)
-                                    isClickable = true
-                                    isFocusable = true
+                            val todayStart = java.util.Calendar.getInstance().apply {
+                                set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+                                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                            }.timeInMillis
+                            val grouped = matches.groupBy { item ->
+                                val updated = try {
+                                    java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
+                                        timeZone = java.util.TimeZone.getTimeZone("UTC")
+                                    }.parse(item.optString("updatedAt"))?.time ?: 0L
+                                } catch (_: Exception) { 0L }
+                                when {
+                                    updated >= todayStart -> "Today"
+                                    updated >= todayStart - 86400000L -> "Yesterday"
+                                    updated >= todayStart - 7L * 86400000L -> "Previous 7 days"
+                                    else -> "Older"
                                 }
-                                row.addView(label(item.optString("title", "New conversation").replace("\n", " ").take(90), 13f, text, true))
-                                val date = item.optString("updatedAt").replace("T", " ").take(16)
-                                val current = if (selected) " · Current" else ""
-                                row.addView(label(item.optInt("messageCount", 0).toString() + " messages · " + date + current, 10f, muted, false).apply {
-                                    setPadding(0, dp(4), 0, 0)
-                                })
-                                row.setOnClickListener {
-                                    prefs.edit().putString("chat_session_id", id).apply()
-                                    dialogHolder?.dismiss()
-                                    refreshVisiblePage()
+                            }
+                            listOf("Today", "Yesterday", "Previous 7 days", "Older").forEach { groupName ->
+                                val groupItems = grouped[groupName].orEmpty()
+                                if (groupItems.isNotEmpty()) {
+                                    list.addView(section(groupName))
+                                    for (item in groupItems) {
+                                        val id = item.optString("sessionId")
+                                        val selected = id == sessionId
+                                        val row = LinearLayout(activity).apply {
+                                            orientation = LinearLayout.VERTICAL
+                                            setPadding(dp(13), dp(11), dp(13), dp(11))
+                                            background = rounded(if (selected) surfaceAlt else surface, outline, 12)
+                                            isClickable = true
+                                            isFocusable = true
+                                        }
+                                        row.addView(label(item.optString("title", "New conversation").replace("\n", " ").take(90), 13f, text, true))
+                                        val date = item.optString("updatedAt").replace("T", " ").take(16)
+                                        val current = if (selected) " · Current" else ""
+                                        row.addView(label(item.optInt("messageCount", 0).toString() + " messages · " + date + current, 10f, muted, false).apply {
+                                            setPadding(0, dp(4), 0, 0)
+                                        })
+                                        row.setOnClickListener {
+                                            saveDraftNow()
+                                            prefs.edit().putString("chat_session_id", id).commit()
+                                            dialogHolder?.dismiss()
+                                            refreshVisiblePage()
+                                        }
+                                        list.addView(row, matchWrap().apply { bottomMargin = dp(6) })
+                                    }
                                 }
-                                list.addView(row, matchWrap().apply { bottomMargin = dp(6) })
                             }
                         }
                         renderConversations()
@@ -741,6 +765,11 @@ class CompanionUi(
                             .setNegativeButton("Close", null)
                             .create()
                         dialogHolder?.show()
+                        dialogHolder?.window?.apply {
+                            setBackgroundDrawableResource(android.R.color.transparent)
+                            setLayout(dp(320), ViewGroup.LayoutParams.MATCH_PARENT)
+                            setGravity(Gravity.START)
+                        }
                     } catch (_: Exception) {
                         Toast.makeText(activity, "Aster returned an unreadable conversation list.", Toast.LENGTH_LONG).show()
                     }
