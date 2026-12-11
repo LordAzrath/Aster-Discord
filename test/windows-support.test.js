@@ -41,7 +41,7 @@ test('Windows Companion supports opt-in tray residency and private pending-actio
 test('Windows Companion includes private chat and owner activity mode controls',()=>{
   const ui=read('windows/Program.cs');
   const api=read('windows/companion-api.ps1');
-  assert.match(ui,/Send private chat/);
+  assert.match(ui,/SendChat/);
   assert.match(ui,/Save mode/);
   assert.match(ui,/RefreshIdentity/);
   assert.match(ui,/agent-chat/);
