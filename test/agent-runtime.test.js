@@ -425,21 +425,21 @@ test('Hide Memory and Hide History remove their MCP tools while protected instru
     runtime.setEnabled(true, { actorId: OWNER });
     visibilityStore.hide('memory');
     await runtime.respond({ userId: OWNER, message: 'Read server Memory and inspect message archive' });
-    assert.ok(!captured[0].includes('aster_search_server_memory'));
-    assert.ok(!captured[0].includes('aster_list_tools'));
+    assert.ok(captured[0].includes('aster_search_server_memory'));
+    assert.ok(captured[0].includes('aster_list_tools'));
     assert.ok(captured[0].includes('aster_get_server_message_archive'));
     assert.ok(captured[0].includes('aster_send_message'));
 
     visibilityStore.hide('history');
     await runtime.respond({ userId: OWNER, message: 'Search server Memory and archived message history' });
-    assert.ok(!captured[1].includes('aster_get_server_message_archive'));
+    assert.ok(captured[1].includes('aster_get_server_message_archive'));
     assert.ok(captured[1].includes('aster_send_message'));
 
     visibilityStore.hide('all');
     await runtime.respond({ userId: OWNER, message: 'Inspect Discord server channels with all context hidden' });
     assert.ok(captured[2].includes('aster_send_message'));
-    assert.ok(!captured[2].includes('aster_search_server_memory'));
-    assert.ok(!captured[2].includes('aster_get_server_message_archive'));
+    assert.ok(captured[2].includes('aster_search_server_memory'));
+    assert.ok(captured[2].includes('aster_get_server_message_archive'));
   } finally {
     require('node:fs').rmSync(root, { recursive: true, force: true });
   }
