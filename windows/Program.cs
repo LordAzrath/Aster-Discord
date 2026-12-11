@@ -452,7 +452,9 @@ internal sealed class CompanionForm : Form
             OpenPath(folder);return;
         }
         if(command=="clipboard"){var value=Clipboard.ContainsText()?Clipboard.GetText():"The Windows clipboard does not currently contain text.";Append(value);return;}
-        if(command=="inbox"||command=="actions"||command=="connect-alerts"){await RefreshActions();return;}\n        if(command=="identity-status"){await RefreshIdentity();return;}\n        if(command=="memory-status"||command=="memory-verify"||command=="memory-optimize"){await MemoryCommand(command);return;}
+        if(command=="inbox"||command=="actions"||command=="connect-alerts"){await RefreshActions();return;}
+        if(command=="identity-status"){await RefreshIdentity();return;}
+        if(command=="memory-status"||command=="memory-verify"||command=="memory-optimize"){await MemoryCommand(command);return;}
         if(command=="test-alerts"){trayIcon.ShowBalloonTip(4000,"Aster Companion","This is a local Windows tray notification test.",ToolTipIcon.Info);Append("Windows tray notification test sent.");return;}
         if(command=="stop-alerts"){pollTimer.Stop();Append("Pending-action polling paused.");return;}
         if(command=="health")command="doctor";
