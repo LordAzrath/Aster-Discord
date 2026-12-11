@@ -27,7 +27,7 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
     if (!file) return;
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     const temp = file + '.tmp-' + process.pid;
-    fs.writeFileSync(temp, JSON.stringify({ version: 2, hidden: [...hidden].sort(), hiddenFolders: [...hiddenFolders].sort(), updatedAt: new Date().toISOString() }, null, 2) + '\\n', { mode: 0o600 });
+    fs.writeFileSync(temp, JSON.stringify({ version: 2, hidden: [...hidden].sort(), hiddenFolders: [...hiddenFolders].sort(), updatedAt: new Date().toISOString() }, null, 2) + '\n', { mode: 0o600 });
     try { fs.chmodSync(temp, 0o600); } catch {}
     fs.renameSync(temp, file);
     try { fs.chmodSync(file, 0o600); } catch {}
@@ -125,7 +125,7 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
     const core = String(value.coreInstructions || '');
     const identity = String(value.identityInstructions || '');
     if (value.coreInstructions !== undefined || value.identityInstructions !== undefined) {
-      value.systemInstructions = [core, identity].filter(Boolean).join('\\n\\n');
+      value.systemInstructions = [core, identity].filter(Boolean).join('\n\n');
     }
     if (hidden.has('memory')) {
       value.memoryGroups = [];
