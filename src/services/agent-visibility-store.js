@@ -78,7 +78,10 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
       setFolder(MEMORY_ROOTS.find(item => item.toLowerCase() === key), isHidden);
     } else {
       if (!SECTIONS.includes(key)) throw new Error('Unknown AI context section or Memory folder. Use Instructions, Core, Memory, History, Conversation, All, Servers, Users, Misc or Archive.');
-      if (key === 'instructions' || key === 'core') throw new Error('Aster Core instructions are protected and are always supplied to every new message.');
+      if (key === 'instructions' || key === 'core') {
+        if (isHidden) throw new Error('Aster Core instructions are protected and are always supplied to every new message.');
+        return getStatus();
+      }
       if (isHidden) hidden.add(key); else hidden.delete(key);
       if (!isHidden && key === 'core') clearFolderTree('Core');
       if (!isHidden && key === 'memory') MEMORY_ROOTS.forEach(clearFolderTree);
@@ -91,7 +94,10 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
 
   function setFolder(folder, isHidden, save = true) {
     const key = normaliseFolder(folder);
-    if (key === 'Core' || key.startsWith('Core/')) throw new Error('Aster Core instructions are protected and cannot be hidden.');
+    if (key === 'Core' || key.startsWith('Core/')) {
+      if (isHidden) throw new Error('Aster Core instructions are protected and cannot be hidden.');
+      return getStatus();
+    }
     if (isHidden) hiddenFolders.add(key); else hiddenFolders.delete(key);
     if (key === 'Core') {
       if (isHidden) hidden.add('core'); else hidden.delete('core');
