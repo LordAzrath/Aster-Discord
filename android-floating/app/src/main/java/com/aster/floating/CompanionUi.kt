@@ -610,7 +610,8 @@ class CompanionUi(
         composer.addView(input, matchWrap())
         val composerRow = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
         composerRow.addView(label("Private local connection · free-only provider policy", 9f, muted, false), LinearLayout.LayoutParams(0, -2, 1f))
-        val send = actionButton("↑", true) {
+        lateinit var send: Button
+        send = actionButton("↑", true) {
             val message = input.text?.toString()?.trim().orEmpty()
             if (message.isEmpty()) return@actionButton
             if (!chatConnected()) {
