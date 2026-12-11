@@ -502,7 +502,8 @@ function startApiServer({
           chatReady: Boolean(runtime.chatReady),
           chatUnavailableReason,
           conversations: agentConversationStore?.getStatus?.() || { available: false },
-          passiveThinking: idleThoughtScheduler?.getStatus?.() || { enabled: false, running: false, generatorAvailable: false }
+          passiveThinking: idleThoughtScheduler?.getStatus?.() || { enabled: false, running: false, generatorAvailable: false },
+          passiveActivity: { enabled: Boolean(client.isReady?.()), monitoredAllowlistedServers: config.allowedGuildIds.length, triggers: ['authorised-direct-messages', 'mentions', 'aster-prefix', 'replies-to-aster'] }
         });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/agent/provider-test') {
