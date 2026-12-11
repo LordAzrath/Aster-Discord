@@ -13,6 +13,7 @@ const { createContextAssembler } = require('../src/services/context-assembler');
 const { createAgentRuntime } = require('../src/services/agent-runtime');
 const { createAgentConversationStore } = require('../src/services/agent-conversation-store');
 const { createAgentVisibilityStore } = require('../src/services/agent-visibility-store');
+const { createAccessControlStore } = require('../src/services/access-control-store');
 const { createApprovalBroker } = require('../src/services/approval-broker');
 const { createToolRegistry } = require('../src/services/tool-registry');
 const { createIdentityProfile } = require('../src/services/identity-profile');
@@ -48,7 +49,19 @@ function harness() {
   const agentRuntime = createAgentRuntime({ contextAssembler: createContextAssembler({ memoryStore }), ownerUserIds: [MEMBER_ID] });
   const agentConversationStore = createAgentConversationStore();
   const agentVisibilityStore = createAgentVisibilityStore({ storagePath: path.join(memoryRoot, 'agent-visibility.json') });
-  const approvalBroker = createApprovalBroker({ discordService: { sendMessage: async value => { calls.push(['sendMessage', value]); return { id: 'sent-1' }; }, createThread: async value => { calls.push(['createThread', value]); return { threadId: 'thread-1' }; }, createForumPost: async value => { calls.push(['createForumPost', value]); return { threadId: 'forum-1' }; }, editOwnMessage: async value => { calls.push(['editOwnMessage', value]); return { messageId: value.messageId }; }, deleteOwnMessage: async value => { calls.push(['deleteOwnMessage', value]); return { messageId: value.messageId }; }, addReaction: async value => { calls.push(['addReaction', value]); return { messageId: value.messageId }; } }, storagePath: path.join(memoryRoot, 'approval-state.json') });
+  const config = { allowedGuildIds: [GUILD_ID], authorisedUserIds: [MEMBER_ID], ownerUserIds: [MEMBER_ID], aiProvider: 'mock' };
+  const accessControlStore = createAccessControlStore({ config, storagePath: path.join(memoryRoot, 'access-control.json') });
+  const approvalBroker = createApprovalBroker({ accessControlStore, discordService: {
+    sendMessage: async value => { calls.push(['sendMessage', value]); return { id: 'sent-1' }; },
+    createThread: async value => { calls.push(['createThread', value]); return { threadId: 'thread-1' }; },
+    createForumPost: async value => { calls.push(['createForumPost', value]); return { threadId: 'forum-1' }; },
+    editOwnMessage: async value => { calls.push(['editOwnMessage', value]); return { messageId: value.messageId }; },
+    deleteOwnMessage: async value => { calls.push(['deleteOwnMessage', value]); return { messageId: value.messageId }; },
+    addReaction: async value => { calls.push(['addReaction', value]); return { messageId: value.messageId }; },
+    timeoutMember: async value => { calls.push(['timeoutMember', value]); return { memberId: value.memberId }; },
+    banMember: async value => { calls.push(['banMember', value]); return { memberId: value.memberId }; },
+    executeStructuralAction: async value => { calls.push(['executeStructuralAction', value]); return { channelId: 'created-channel' }; }
+  }, storagePath: path.join(memoryRoot, 'approval-state.json') });
   memoryStore.createRecord({ id: 'server-welcome', scope: 'server', guildId: GUILD_ID, title: 'Welcome', body: 'Welcome to the community server.' }, MEMBER_ID);
   memoryStore.appendEvent('channel.created', { channelId: CHANNEL_ID, name: 'general' }, { guildId: GUILD_ID });
   memoryStore.captureMessage({ id: MESSAGE_ID, guildId: GUILD_ID, channelId: CHANNEL_ID, content: 'Searchable archived message', author: { id: MEMBER_ID, username: 'test-user' }, attachments: new Map(), embeds: [] });
@@ -117,9 +130,9 @@ function harness() {
     executeStructuralAction: async value => { calls.push(['executeStructuralAction', value]); return { channelId: 'created-channel' }; }
   };
   const api = startApiServer({
-    client, config: { allowedGuildIds: [GUILD_ID], authorisedUserIds: [MEMBER_ID], ownerUserIds: [MEMBER_ID], aiProvider: 'mock' }, discordService,
+    client, config, discordService,
     getActivity: () => [{ source: 'discord', category: 'mention', severity: 'info', content: 'private body', time: '2026-12-08T00:00:00Z' }],
-    memoryStore, agentRuntime, agentConversationStore, agentVisibilityStore, approvalBroker, toolRegistry, identityProfile,
+    memoryStore, agentRuntime, agentConversationStore, agentVisibilityStore, accessControlStore, approvalBroker, toolRegistry, identityProfile,
     accessFilePath: path.join(memoryRoot, 'access-control.json'),
     credentials: {
       mcp: { token: MCP_TOKEN, scopes: ['read', 'propose'] },
@@ -129,7 +142,7 @@ function harness() {
     },
     port: 0
   });
-  return { api, calls, memoryStore, memoryRoot, agentConversationStore, agentVisibilityStore };
+  return { api, calls, memoryStore, memoryRoot, agentConversationStore, agentVisibilityStore, accessControlStore };
 }
 
 async function setup(t) {
