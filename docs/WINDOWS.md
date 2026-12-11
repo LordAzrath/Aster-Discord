@@ -1,4 +1,4 @@
-# Aster on Windows — 1.3.3.4
+# Aster on Windows — 1.3.3.7
 
 **[Download the latest Windows Companion](https://github.com/LordAzrath/Aster-Discord/releases/latest)**. One-command install from PowerShell:
 
