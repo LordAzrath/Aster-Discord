@@ -610,7 +610,7 @@ test('dashboard Memory controls copy, compare and selectively export explicit re
   assert.equal(invalid.status, 400);
 });
 
-test('dashboard is responsive and branded for coordinated 1.3.0 Android and Windows release',()=>{
+test('dashboard is responsive and branded for coordinated 1.3.1 Android and Windows release',()=>{
  const root=path.resolve(__dirname,'..');
  const html=fs.readFileSync(path.join(root,'public/dashboard.html'),'utf8');
  const css=fs.readFileSync(path.join(root,'public/dashboard.css'),'utf8');
@@ -622,6 +622,6 @@ test('dashboard is responsive and branded for coordinated 1.3.0 Android and Wind
  assert.match(css,/@media\(max-width:600px\)/);
  assert.match(css,/:focus-visible/);
  assert.match(css,/overscroll-behavior/);
- assert.match(sw,/aster-static-v7/);
+ assert.match(sw,/aster-static-v8/);
  assert.match(manifest,/1\.3\.0/);
 });
