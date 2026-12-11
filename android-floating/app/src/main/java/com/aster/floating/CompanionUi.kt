@@ -674,7 +674,7 @@ class CompanionUi(
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(16), dp(8), dp(16), dp(8))
                             background = rounded(surface, outline, 18)
-                            minimumHeight = activity.resources.displayMetrics.heightPixels - dp(72)
+                            minimumHeight = activity.resources.displayMetrics.heightPixels - dp(128)
                         }
                         val newChat = actionButton("＋  New chat", true) {
                             prefs.edit().putString("chat_session_id", "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")).apply()
