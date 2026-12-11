@@ -27,7 +27,7 @@ test('OpenRouter adapter sends only approved free models and returns bounded usa
       return {
         ok: true, status: 200,
         headers: { get: () => null },
-        json: async () => ({ choices: [{ message: { content: 'Aster response' } }], usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 } })
+        json: async () => ({ model: AGENT_ROLES.flash.model.id, provider: 'Test Inference Provider', choices: [{ message: { content: 'Aster response' } }], usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 } })
       };
     }
   });
@@ -44,6 +44,8 @@ test('OpenRouter adapter sends only approved free models and returns bounded usa
   assert.equal(body.provider.allow_fallbacks, true);
   assert.equal(Object.hasOwn(body, 'tools'), false);
   assert.equal(result.text, 'Aster response');
+  assert.equal(result.actualModel, AGENT_ROLES.flash.model.id);
+  assert.equal(result.actualProvider, 'Test Inference Provider');
   assert.deepEqual(result.usage, { promptTokens: 12, completionTokens: 8, totalTokens: 20 });
   assert.equal(ledger.getStatus().dailyUsed, 1);
   assert.equal(adapter.getStatus().apiKeyConfigured, true);
