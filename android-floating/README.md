@@ -23,7 +23,7 @@ Termux deliberately blocks external apps from executing shell commands by defaul
    ```
 
 2. Open Android Settings → Apps → Aster Companion App → Permissions → Additional permissions, and grant **Run commands in Termux environment**.
-3. Open Android Settings → Apps → Termux → Permissions and grant **Display over other apps** if Android requires it to foreground the terminal session.
+3. No **Display over other apps** permission is required; the optional floating overlay was removed. Keep Termux's RUN_COMMAND permission enabled for command execution.
 4. Install or update the Termux project using the README instructions.
 
 This is a powerful Android permission: it lets this app execute commands inside Termux with Termux's permissions. Do not grant it to apps you do not trust. Termux also requires `allow-external-apps=true`; both safeguards are intentional. If you already installed the app but commands fail, run `cd ~/Aster && bash scripts/configure-termux-companion.sh` inside Termux, check the Android permission again, then tap **Diagnose** in the Companion.
