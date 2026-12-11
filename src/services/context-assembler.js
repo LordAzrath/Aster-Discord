@@ -111,6 +111,8 @@ function createContextAssembler({ memoryStore, identityProfile = null, limits = 
       schemaVersion: 1,
       scope: { guildId: safeGuildId, userId: safeUserId, channelId: safeChannelId },
       systemInstructions,
+      coreInstructions,
+      identityInstructions,
       memoryGroups,
       conversation: current,
       relevantHistory: history,
