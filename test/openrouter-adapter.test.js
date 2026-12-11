@@ -1,0 +1,76 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createAiUsageLedger } = require('../src/services/ai-usage-ledger');
+const { createOpenRouterAdapter } = require('../src/services/openrouter-adapter');
+const { AGENT_ROLES } = require('../src/services/agent-intelligence');
+
+function makeLedger(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-openrouter-'));
+  const ledger = createAiUsageLedger({ filePath: path.join(root, 'usage.sqlite'), dailyLimit: 10, perMinuteLimit: 10 });
+  t.after(() => { ledger.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  return ledger;
+}
+
+test('OpenRouter adapter sends only approved free models and returns bounded usage metadata', async (t) => {
+  const ledger = makeLedger(t);
+  let request = null;
+  const adapter = createOpenRouterAdapter({
+    apiKey: 'test-secret-key',
+    usageLedger: ledger,
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return {
+        ok: true, status: 200,
+        headers: { get: () => null },
+        json: async () => ({ choices: [{ message: { content: 'Aster response' } }], usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 } })
+      };
+    }
+  });
+  const result = await adapter.generate({
+    model: AGENT_ROLES.flash.model.id,
+    messages: [{ role: 'system', content: 'You are Aster.' }, { role: 'user', content: 'Hello' }]
+  });
+  assert.equal(request.url, 'https://openrouter.ai/api/v1/chat/completions');
+  assert.equal(request.options.headers.Authorization, 'Bearer test-secret-key');
+  const body = JSON.parse(request.options.body);
+  assert.equal(body.model, AGENT_ROLES.flash.model.id);
+  assert.equal(body.stream, false);
+  assert.equal(Object.hasOwn(body, 'tools'), false);
+  assert.equal(result.text, 'Aster response');
+  assert.deepEqual(result.usage, { promptTokens: 12, completionTokens: 8, totalTokens: 20 });
+  assert.equal(ledger.getStatus().dailyUsed, 1);
+  assert.equal(adapter.getStatus().apiKeyConfigured, true);
+});
+
+test('OpenRouter adapter rejects unknown and paid models before making a request', async (t) => {
+  const ledger = makeLedger(t);
+  let calls = 0;
+  const adapter = createOpenRouterAdapter({ apiKey: 'test-secret-key', usageLedger: ledger, fetchImpl: async () => { calls++; } });
+  await assert.rejects(adapter.generate({ model: 'provider/paid-model', messages: [{ role: 'user', content: 'hello' }] }), { code: 'PAID_MODEL_BLOCKED' });
+  assert.equal(calls, 0);
+  assert.equal(ledger.getStatus().dailyUsed, 0);
+});
+
+test('OpenRouter adapter sanitises provider errors and records failed attempts', async (t) => {
+  const ledger = makeLedger(t);
+  const adapter = createOpenRouterAdapter({
+    apiKey: 'test-secret-key',
+    usageLedger: ledger,
+    fetchImpl: async () => ({
+      ok: false, status: 401,
+      headers: { get: () => null },
+      json: async () => ({ error: { message: 'secret-test-key must not appear' } })
+    })
+  });
+  await assert.rejects(
+    adapter.generate({ model: AGENT_ROLES.flash.model.id, messages: [{ role: 'user', content: 'hello' }] }),
+    error => error.code === 'AUTH_ERROR' && !error.message.includes('secret-test-key')
+  );
+  assert.equal(ledger.getStatus().dailyUsed, 1);
+  assert.equal(adapter.getStatus().failures, 1);
+});
