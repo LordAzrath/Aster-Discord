@@ -366,7 +366,7 @@ function createApprovalBroker({ discordService, ttlMs = DEFAULT_TTL_MS, now = ()
       else if (action.type === 'ban_member') result = await discordService.banMember(action.data);
       action.status = 'completed';
       record({ id: action.id, client: action.client, actor, type: action.type, status: 'completed', targetId: action.targetId });
-      return { id: action.id, status: action.status, result: result && { id: result.id || result.messageId || result.threadId || null } };
+      return { id: action.id, status: action.status, result: result && { id: result.id || result.messageId || result.threadId || result.memberId || result.channelId || result.roleId || null } };
     } catch (error) {
       action.status = 'failed';
       record({ id: action.id, client: action.client, actor, type: action.type, status: 'failed', targetId: action.targetId });
