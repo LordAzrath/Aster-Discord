@@ -171,9 +171,9 @@ Logs are stored at `~/Aster/logs/aster.log`. The process manager uses a Termux w
 
 ## Android app
 
-The Android Companion app is version 1.2.12 (version code 43). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
+The Android Companion app is version 1.2.16 (version code 47). For permanent app updates, run `Aster App Setup` once and then `Aster App Update` whenever you want to build and install the newest version. Android will ask you to approve each installation.
 
-The Android companion is named **Aster Companion App**. Opening the app no longer starts or restarts Aster automatically; use **Run** when you want to start the bot. The app opens to its native six-tab interface: Home, Chat, Activity, Tools, Devices and Settings. Home is configurable, Chat is a dedicated provider-not-connected interface until the 1.3.x AI integration, and the existing Discord dashboard remains available from Tools. the full dashboard opens in the browser; no floating overlay is provided.
+The Android companion is named **Aster Companion App**. Opening the app no longer starts or restarts Aster automatically; use **Run** when you want to start the bot. The app opens to its native six-tab interface: Home, Chat, Activity, Tools, Devices and Settings. Home is configurable, Chat is a dedicated provider-not-connected interface until the 1.3.x AI integration, and the existing Discord dashboard remains available from Tools. The floating overlay was removed in 1.2.16; use the full browser dashboard instead.
 
 One-time setup is required because Termux blocks external app command execution by default:
 
