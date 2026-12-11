@@ -955,7 +955,7 @@ class MainActivity : Activity() {
                 } else {
                     val body = JSONObject(response)
                     if (body.optString("status") == "complete") body.optString("reply").takeIf { it.isNotBlank() } to null
-                    else null to body.optString("message", "Aster could not complete that request.")
+                    else null to body.optString("error", body.optString("message", "Aster could not complete that request."))
                 }
             } catch (error: Exception) {
                 null to ("Could not reach Aster. Confirm the bot is running. (" + error.javaClass.simpleName + ")")
