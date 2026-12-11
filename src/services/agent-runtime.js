@@ -187,7 +187,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
     const agentRole = intelligence.route({ taskType: input.taskType || '', message: input.message || '', requestedRole: input.agentRole || input.requestedRole || null });
     if (!active) return { status: 'disabled', reason: 'AI is not enabled. No provider request was made.', agentRole, context };
     if (!router || (typeof router.select !== 'function' && typeof router.selectCandidates !== 'function')) return { status: 'unavailable', reason: 'No approved free provider is configured.', agentRole, context };
-    const requiresTools = agentRole === 'specialist' || /\b(mcp|discord|read|fetch|search|get|find|send|post|reply|edit|delete|react)\b.{0,60}\b(messages?|channels?|servers?|guilds?|members?|threads?|roles?|permissions?|memory|historian)\b/i.test(String(input.message || ''));
+    const requiresTools = true; // All four roles use MCP-capable free models; tool availability is filtered by owner visibility settings.
     const routeInput = { taskType: agentRole, preferredProvider: input.preferredProvider || null, preferredModel: input.preferredModel || null, requireToolCalling: requiresTools };
     const selections = typeof router.selectCandidates === 'function'
       ? router.selectCandidates(routeInput).slice(0, 4)
