@@ -775,6 +775,7 @@ async function shutdownAster(signal, exitCode = 0) {
   try { thoughtArchive.close(); } catch (error) { console.error('Thought archive shutdown failed:', error.message); process.exitCode = 1; }
   try { agentTaskStore.close(); } catch (error) { console.error('Task journal shutdown failed:', error.message); process.exitCode = 1; }
   try { openRouterRuntime.close(); } catch (error) { console.error('AI usage ledger shutdown failed:', error.message); process.exitCode = 1; }
+  try { await mcpAgentClient.close(); } catch (error) { console.error('MCP agent client shutdown failed:', error.message); process.exitCode = 1; }
   try { memoryStore.close(); } catch (error) { console.error('Memory shutdown failed:', error.message); process.exitCode = 1; }
   console.log('Aster shutdown sequence completed.');
 }
