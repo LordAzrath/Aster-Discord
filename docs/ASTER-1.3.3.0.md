@@ -43,7 +43,7 @@ The configured owner can issue these commands in Companion Chat or Discord:
 - `Hide Conversation` / `Show Conversation`
 - `Hide All` / `Show All`
 
-The commands also accept the Discord prefix, e.g. `Aster Hide Core`. Visibility state is stored in `data/agent-visibility.json`. Hiding context changes only what is sent to the model; it does not delete saved instructions, Core, Memory, archived history or conversation records. Hide All suppresses Aster-provided context while retaining the current user request and non-removable application safety/permission checks.
+The commands also accept the Discord prefix, e.g. `Aster Hide Core`. Visibility state is stored in `data/agent-visibility.json`. Hiding context changes only what is sent to the model; it does not delete saved instructions, Core, Memory, archived history or conversation records. Folder-specific Hide/Show filters only the selected folder and blocks matching MCP reads as well as context injection. Hide All sends only the current user message to the model, with no Aster-provided memory, history, instructions or tools; application-side authentication, allowlists and permission checks remain enforced.
 
 ## Android Companion
 
@@ -58,16 +58,16 @@ The Aster prefix now addresses the bot in allowlisted Discord servers. Aster sen
 
 ## Chat reliability and conversation history
 
-- Chat history is stored by Aster in `data/agent-conversations.json` and now retains up to **200 messages per conversation** (up from 40).
+- Chat history is stored by Aster in `data/agent-conversations.json` and retains up to **1,000 messages per conversation**.
 - The Android Companion keeps the active conversation selected when leaving Chat or closing/reopening the app.
 - Draft text is saved locally per conversation as it is typed and restored when the chat is reopened. It is cleared only after a successful response.
-- The conversation picker now has searchable titles, message counts, last-updated information, a current-chat marker and a New chat action.
+- The conversation picker acts as a mobile sidebar with New chat, search, Today/Yesterday/Previous 7 days/Older groups, message previews, message counts, last-updated information and a current-chat marker.
 - A live status indicator checks the Companion API, AI activation and local quota. Sending is disabled when Aster knows the model runtime is unavailable; after a provider failure it displays an unavailable state instead of inserting an error as an Aster message.
-- Failed generations do not append an orphaned user message or an error bubble to the saved conversation. Both sides of an exchange are committed only when Aster has a final response.
+- User messages are committed before model generation and carry pending/sent/failed/interrupted delivery state. Failed or interrupted messages remain visible and can be retried using the same idempotency key; Aster replies are appended only when a final response exists.
 
 ## Model routing and test quota
 
-The local Aster daily request ceiling is **1,000 model requests per UTC day**, with a local limit of 15 requests per minute. This is a local application ceiling only. OpenRouter's free-model account quota still applies independently: the current free account allowance is 50 requests/day and 20/minute; OpenRouter raises the daily allowance to 1,000 only for accounts that have purchased at least $10 in credits. This change does not bypass that provider-side limit and does not enable paid inference. See [OpenRouter's current free-model limits](https://openrouter.ai/collections/free-models).
+The Companion chat archive retains up to **1,000 messages per conversation**. This is separate from model request quotas. Aster's local model-request cap defaults to **40 requests per UTC day**, can be configured up to 50, and is read from `AI_DAILY_REQUEST_LIMIT`; the local per-minute cap defaults to 15. OpenRouter's account-side free quota applies independently. No paid inference or paid fallback is enabled.
 
 ## Data and update notes
 
