@@ -145,7 +145,13 @@ function createMcpAgentClient({
     const tools = await listTools();
     if (!tools.some((tool) => tool.name === String(name))) throw new Error('The requested MCP tool is not registered.');
     lastCall = { name: String(name), startedAt: new Date().toISOString(), status: 'running' };
-    const result = await request('tools/call', { name: String(name), arguments: args });
+    let result;
+    try { result = await request('tools/call', { name: String(name), arguments: args }); }
+    catch (error) {
+      lastError = String(error?.message || error).slice(0, 500);
+      lastCall = { ...lastCall, status: 'failed', finishedAt: new Date().toISOString(), error: lastError };
+      throw error;
+    }
     if (result.isError) {
       lastCall = { ...lastCall, status: 'failed', finishedAt: new Date().toISOString() };
       const detail = Array.isArray(result.content)
