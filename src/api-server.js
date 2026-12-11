@@ -1099,8 +1099,8 @@ function startApiServer({
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/memory/optimize') {
         const ownerId = String(config.ownerUserIds?.[0] || '');
-        if (!/^companion(?:Windows)?$/i.test(clientName) || !/^\d{17,20}$/.test(ownerId) || !config.authorisedUserIds?.includes(ownerId)) {
-          return send(res, 403, { error: 'Memory maintenance requires an authenticated owner in Aster Companion.' });
+        if (!(ownerCompanion || (clientName === 'mcp' && identityOwnerReady)) || !/^\d{17,20}$/.test(ownerId) || !config.authorisedUserIds?.includes(ownerId)) {
+          return send(res, 403, { error: 'Memory maintenance requires the configured owner identity.' });
         }
         if (!memoryStore?.optimize) return send(res, 503, { error: 'Memory optimization is unavailable.' });
         await readBody(req);
