@@ -764,14 +764,14 @@ class CompanionUi(
                             override fun afterTextChanged(s: Editable?) {}
                         })
                         dialogHolder = AlertDialog.Builder(activity)
-                            .setTitle("Your conversations")
+                            .setTitle("Chats")
                             .setView(panel)
                             .setNegativeButton("Close", null)
                             .create()
                         dialogHolder?.show()
                         dialogHolder?.window?.apply {
                             setBackgroundDrawableResource(android.R.color.transparent)
-                            setLayout(dp(320), ViewGroup.LayoutParams.MATCH_PARENT)
+                            setLayout(minOf(activity.resources.displayMetrics.widthPixels - dp(48), dp(360)), ViewGroup.LayoutParams.MATCH_PARENT)
                             setGravity(Gravity.START)
                         }
                     } catch (_: Exception) {
