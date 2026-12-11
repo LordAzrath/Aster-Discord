@@ -25,7 +25,7 @@ jobs:
       - name: Check PowerShell syntax
         shell: pwsh
         run: |
-          foreach ($file in @("windows/aster.ps1","windows/run-aster-mcp.ps1","windows/companion-api.ps1")) {
+          foreach ($file in @("windows/aster.ps1","windows/run-aster-mcp.ps1","windows/companion-api.ps1","scripts/install-windows.ps1")) {
             $tokens=$null; $errors=$null
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file),[ref]$tokens,[ref]$errors) | Out-Null
             if($errors.Count){$errors | ForEach-Object {Write-Error $_};exit 1}
