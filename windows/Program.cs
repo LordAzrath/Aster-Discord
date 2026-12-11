@@ -506,7 +506,7 @@ internal sealed class CompanionForm : Form
                 if(string.IsNullOrWhiteSpace(modelLabel))modelLabel=ModelField("model");
                 var role=ModelField("agentRole");
                 var verification=string.Equals(ModelField("modelVerified"),"True",StringComparison.OrdinalIgnoreCase)?"provider-confirmed":"selected route";
-                if(!string.IsNullOrWhiteSpace(modelLabel))modelSuffix="\\nMODEL: "+modelLabel+(string.IsNullOrWhiteSpace(role)?"":" · "+role)+" · "+verification;
+                if(!string.IsNullOrWhiteSpace(modelLabel))modelSuffix="\nMODEL: "+modelLabel+(string.IsNullOrWhiteSpace(role)?"":" · "+role)+" · "+verification;
             }
             AppendChat(reply.Length>0?"ASTER: "+reply+modelSuffix:"ASTER: "+(statusMessage.Length>0?statusMessage:"Message received; no model response is configured."));
             if(Get("status")=="disabled")AppendChat("No model request was made. AI remains disabled.");
