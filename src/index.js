@@ -603,6 +603,7 @@ async function runHealthMonitor() {
       gateway: client.isReady() ? 'online' : 'offline',
       mcp: mcp.connected ? 'online' : 'offline',
       tools: Number(mcp.toolCount || 0),
+      toolCatalogue: mcp.catalogueFingerprint || 'unavailable',
       provider: ai.chatReady ? 'ready' : (ai.chatUnavailableReason || ai.mode),
       memory: memoryStore.getStatus().records
     };
