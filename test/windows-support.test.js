@@ -79,7 +79,7 @@ test('Windows Companion exposes Dashboard and Memory Workspace and ships an inst
  assert.match(memory,/location.hash === '#memory'/);
  assert.match(installer,/Aster-Windows-x64.zip/);
  assert.match(installer,/CreateShortcut/);
- assert.match(installer,/SetEnvironmentVariable\("Path","User"\)/);
+ assert.match(installer,/SetEnvironmentVariable\("Path",.*"User"\)/);
  assert.match(workflow,/softprops\/action-gh-release/);
  assert.match(workflow,/tags: \["v\*"\]/);
  assert.match(readme,/releases\/latest/);
