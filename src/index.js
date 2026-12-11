@@ -70,14 +70,8 @@ const openRouterRuntime = createOpenRouterRuntime({
   dailyLimit: config.aiDailyRequestLimit,
   perMinuteLimit: config.aiPerMinuteRequestLimit
 });
-const agentRuntime = createAgentRuntime({ contextAssembler, router: openRouterRuntime.router, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore });
-if (config.aiEnabled && openRouterRuntime.router && config.ownerUserIds[0]) {
-  agentRuntime.setEnabled(true, { actorId: config.ownerUserIds[0] });
-} else if (config.aiEnabled) {
-  console.warn('AI activation is waiting for a configured OpenRouter key, explicit external-processing consent and an authorised owner.');
-}
+let agentRuntime = null;
 const agentConversationStore = createAgentConversationStore();
-console.log('Aster Agent runtime initialised: provider-neutral, model calls disabled.');
 console.log('Thought archive active with periodic checkpoints; idle generation disabled until an owner enables an approved provider.');
 console.log('Durable task journal initialised (' + agentTaskStore.getStatus().total + ' retained tasks; ' + agentTaskStore.getStatus().interrupted + ' require review).');
 
@@ -109,6 +103,13 @@ const client = new Client({
 const discordService = createDiscordService({ client, config });
 const approvalBroker = createApprovalBroker({ discordService, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
 const toolRegistry = createToolRegistry({ memoryStore, historian, client, allowedGuildIds: config.allowedGuildIds });
+agentRuntime = createAgentRuntime({ contextAssembler, router: openRouterRuntime.router, toolRegistry, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore });
+if (config.aiEnabled && openRouterRuntime.router && config.ownerUserIds[0]) {
+  agentRuntime.setEnabled(true, { actorId: config.ownerUserIds[0] });
+} else if (config.aiEnabled) {
+  console.warn('AI activation is waiting for a configured OpenRouter key, explicit external-processing consent and an authorised owner.');
+}
+console.log('Aster Agent runtime initialised: ' + (agentRuntime.getStatus().modelCallsEnabled ? 'live AI enabled' : 'AI disabled') + '; read-only MCP tools are available to capable models.');
 
 function isAuthorised(interaction) {
   if (config.authorisedUserIds.length === 0) return false;
