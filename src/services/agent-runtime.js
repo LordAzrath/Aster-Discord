@@ -239,6 +239,9 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           throw Object.assign(new Error('Aster MCP write tools are not responding. Your message was not sent or saved.'), { code: 'MCP_UNAVAILABLE' });
         }
         const availableTools = mcpTools.length ? mcpTools : localTools;
+        if (requiresTools && !hideEverything && availableTools.length === 0) {
+          throw Object.assign(new Error('Aster MCP tools are unavailable for this request. No live lookup or write was attempted.'), { code: 'MCP_UNAVAILABLE' });
+        }
         const toolNameMap = new Map(availableTools.map((tool) => [
           mcpTools.length ? tool.name : 'aster_' + tool.name.replace(/[^A-Za-z0-9_-]/g, '_'),
           tool.name
