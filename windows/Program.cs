@@ -505,7 +505,7 @@ internal sealed class CompanionForm : Form
                 var modelLabel=ModelField("modelLabel");
                 if(string.IsNullOrWhiteSpace(modelLabel))modelLabel=ModelField("model");
                 var role=ModelField("agentRole");
-                var verification=string.Equals(ModelField("modelVerified"),"True",StringComparison.OrdinalIgnoreCase)?"provider-confirmed":"selected route";
+                var verification=string.Equals(ModelField("modelVerified"),"True",StringComparison.OrdinalIgnoreCase)?"model-confirmed":"selected route";
                 if(!string.IsNullOrWhiteSpace(modelLabel))modelSuffix="\nMODEL: "+modelLabel+(string.IsNullOrWhiteSpace(role)?"":" · "+role)+" · "+verification;
             }
             AppendChat(reply.Length>0?"ASTER: "+reply+modelSuffix:"ASTER: "+(statusMessage.Length>0?statusMessage:"Message received; no model response is configured."));
