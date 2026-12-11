@@ -34,6 +34,7 @@ fi
 if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then echo "This folder is not a Git repository."; exit 1; fi
 
 # Back up ignored/private runtime state outside the repository before any Git operation.
+umask 077
 # Git does not track these paths; keeping an external snapshot also protects against
 # future updater changes accidentally cleaning or replacing local state.
 BACKUP_DIR="$STATE_DIR/backups"
