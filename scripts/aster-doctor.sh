@@ -12,6 +12,9 @@ echo "Date: $(date '+%Y-%m-%d %H:%M:%S %Z')"
 echo "Termux home: $HOME"
 if [ -d "$ROOT" ]; then ok "Aster folder exists"; else bad "Aster folder missing at ~/Aster"; fi
 if [ -f "$ROOT/.env" ]; then ok "Local .env exists (contents not displayed)"; else bad "Aster .env is missing"; fi
+if [ -f "$ROOT/scripts/aster-ai-diagnostics.js" ] && command -v node >/dev/null 2>&1; then
+  node "$ROOT/scripts/aster-ai-diagnostics.js" "$ROOT/.env"
+fi
 if command -v node >/dev/null 2>&1; then
   if node -e "const [major,minor]=process.versions.node.split('.').map(Number);process.exit(major>22||(major===22&&minor>=13)?0:1)"; then ok "Node.js: $(node --version) (SQLite-compatible)"; else bad "Node.js 22.13+ required; found $(node --version)"; fi
 else bad "Node.js is not installed"; fi

@@ -9,8 +9,9 @@ The current implementation is a local-first Discord Gateway application using No
 - Configuration is loaded from environment variables.
 - Access checks deny commands unless the caller is on the configured user allowlist.
 - Optional guild allowlisting can further restrict use.
-- The four-role intelligence architecture is loaded; no live AI provider adapter is registered and no model API calls are made.
-- No durable memory store is connected.
+- The four-role intelligence architecture (Flash, Specialist, Companion and Fallback) is registered. A free-only OpenRouter adapter and persistent local request ledger are available; live model calls require an API key, explicit external-processing consent and `AI_ENABLED=true`.
+- SQLite-backed Memory, conversation archives, context visibility controls, the local MCP tool registry and owner-approved Discord action workflows are connected to the agent runtime.
+- Companion Chat uses the authenticated local API, retains up to 1,000 messages per conversation and refuses to save orphaned user messages when the model runtime is unavailable.
 
 ## Intended future flow
 
@@ -89,7 +90,7 @@ The optional scripts under scripts/ provide a local Termux process manager, Term
 
 ## Android Companion app
 
-The Android app under `android-floating/` is the primary on-device control surface. Its native six-tab Companion provides Home, Chat, Activity, Tools, Devices and Settings, with Termux controls, notification setup, device status, diagnostics, shortcuts, theme preferences and dashboard access. It contains no Discord credentials. Signed release APKs are built through GitHub Actions after one-time signing setup; they are personal installs, not Play Store releases.
+The Android app under `android-floating/` is the primary on-device control surface. Its native eight-tab Companion provides Home, Chat, Activity, Tools, Devices, Tasks, Approvals and Settings, with Termux controls, notification setup, device status, diagnostics, shortcuts, theme preferences and dashboard access. It contains no Discord credentials. Signed release APKs are built through GitHub Actions after one-time signing setup; they are personal installs, not Play Store releases.
 
 The optional floating overlay, its foreground service, launcher entry and display-over-other-apps permission were removed in 1.2.16. The normal Companion app remains.
 

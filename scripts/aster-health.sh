@@ -21,6 +21,9 @@ if command -v node >/dev/null 2>&1; then
 else bad "Node.js unavailable"; fi
 [ -d "$ROOT/node_modules" ] && ok "Node dependencies installed" || bad "node_modules missing; run Update"
 [ -f "$ROOT/src/index.js" ] && ok "Bot entry point exists" || bad "Bot entry point missing"
+if [ -f "$ROOT/scripts/aster-ai-diagnostics.js" ] && command -v node >/dev/null 2>&1; then
+  node "$ROOT/scripts/aster-ai-diagnostics.js" "$ROOT/.env"
+fi
 
 if [ -f "$ROOT/scripts/aster-command.js" ] && [ -f "$ROOT/scripts/aster-command-map.json" ]; then
   if node - "$ROOT/scripts/aster-command-map.json" <<'NODE'
@@ -100,7 +103,7 @@ else
 fi
 
 
-# Check the 1.1.0 local API without printing or placing its bearer token in curl's argv.
+# Check the local API without printing or placing its bearer token in curl's argv.
 API_CREDENTIALS_FILE="$ROOT/data/api-credentials.json"
 if [ -f "$API_CREDENTIALS_FILE" ]; then
   if command -v curl >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
@@ -110,9 +113,9 @@ if [ -f "$API_CREDENTIALS_FILE" ]; then
       api_status="$(printf 'header = "Authorization: Bearer %s"\n' "$api_token" | curl --config - --silent --max-time 3 -o "$api_body" -w '%{http_code}' http://127.0.0.1:8788/api/v1/health 2>/dev/null || true)"
       case "$api_status" in
         200)
-          api_state="$(node -e "try { const p=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8')); if(p.ok!==true||p.api!=='1.1.0'||typeof p.gatewayConnected!=='boolean') process.exit(2); console.log(p.gatewayConnected?'connected':'gateway-offline') } catch { process.exit(2) }" "$api_body" 2>/dev/null || echo invalid)"
+          api_state="$(node -e "try { const p=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8')); const pkg=require(process.argv[2]+'/package.json'); if(p.ok!==true||p.api!==pkg.version||typeof p.gatewayConnected!=='boolean') process.exit(2); console.log(p.gatewayConnected?'connected':'gateway-offline') } catch { process.exit(2) }" "$api_body" "$ROOT" 2>/dev/null || echo invalid)"
           case "$api_state" in
-            connected) ok "Aster 1.1.0 local API responds on 127.0.0.1:8788" ;;
+            connected) ok "Aster local API responds on 127.0.0.1:8788" ;;
             gateway-offline) warn "Aster local API responds, but Discord Gateway is offline" ;;
             *) bad "Aster API returned an unexpected health response" ;;
           esac
@@ -130,7 +133,7 @@ if [ -f "$API_CREDENTIALS_FILE" ]; then
     warn "curl or Node.js unavailable; cannot check the local API"
   fi
 else
-  warn "Aster API credentials are not initialised; start Aster 1.1.0 once"
+  warn "Aster API credentials are not initialised; start Aster once"
 fi
 
 if [ -f "$SETTINGS_FILE" ]; then
