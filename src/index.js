@@ -40,6 +40,9 @@ const activity = [];
 const replyTargetCache = new Map();
 let lastPassiveActivityAt = 0;
 let passiveActivityInFlight = false;
+const passiveActivityByChannel = new Map();
+let lastHealthFingerprint = null;
+let healthMonitorRunning = false;
 
 const config = loadConfig();
 const eventEngine = createEventEngine();
@@ -384,11 +387,14 @@ client.on(Events.InviteDelete, invite => archiveGuildEvent('invite.deleted', inv
 // A global cooldown prevents the passive loop from becoming noisy or consuming free-model quota excessively.
 async function runPassiveActivity(triggerMessage = null) {
   const now = Date.now();
-  if (passiveActivityInFlight || now - lastPassiveActivityAt < 30 * 60 * 1000) return { skipped: true };
+  const triggerChannelId = String(triggerMessage?.channel?.id || 'companion');
+  const lastChannelCheck = passiveActivityByChannel.get(triggerChannelId) || 0;
+  if (passiveActivityInFlight || (triggerMessage && now - lastChannelCheck < 60 * 1000)) return { skipped: true };
   if (!client.isReady() || !agentRuntime?.getStatus?.().chatReady || !config.aiExternalProcessingEnabled || !config.ownerUserIds[0]) return { skipped: true };
   if (agentTaskStore.getStatus().active > 0 || idleThoughtScheduler.getStatus().inFlight) return { skipped: true };
   passiveActivityInFlight = true;
   lastPassiveActivityAt = now;
+  if (triggerMessage) passiveActivityByChannel.set(triggerChannelId, now);
   idleThoughtScheduler.notifyActivity();
   try {
     const ownerId = String(config.ownerUserIds[0]);
@@ -561,8 +567,55 @@ client.on(Events.MessageCreate, async (message) => {
   });
 });
 
+// Continuous health checks: discover the live MCP catalogue and verify the gateway/provider.
+ // Only state transitions generate a Discord DM, avoiding noisy periodic status spam.
+async function runHealthMonitor() {
+  if (healthMonitorRunning || !client.isReady()) return;
+  healthMonitorRunning = true;
+  try {
+    let mcp = { connected: false, toolCount: 0, lastError: 'MCP not checked' };
+    try {
+      await mcpAgentClient.listTools({ force: true });
+      mcp = mcpAgentClient.getStatus();
+    } catch (error) {
+      mcp = mcpAgentClient.getStatus();
+      mcp.lastError = String(error?.message || error).slice(0, 180);
+    }
+    const ai = agentRuntime.getStatus();
+    const health = {
+      gateway: client.isReady() ? 'online' : 'offline',
+      mcp: mcp.connected ? 'online' : 'offline',
+      tools: Number(mcp.toolCount || 0),
+      provider: ai.chatReady ? 'ready' : (ai.chatUnavailableReason || ai.mode),
+      memory: memoryStore.getStatus().records
+    };
+    const fingerprint = JSON.stringify(health);
+    if (lastHealthFingerprint !== null && fingerprint !== lastHealthFingerprint) {
+      const changes = Object.keys(health).filter(key => JSON.stringify(health[key]) !== JSON.stringify(JSON.parse(lastHealthFingerprint)[key]));
+      const summary = changes.map(key => key + ': ' + String(JSON.parse(lastHealthFingerprint)[key]) + ' → ' + String(health[key])).join('; ');
+      eventEngine.publish({ source: 'health-monitor', category: 'diagnostic', severity: health.gateway === 'online' && health.mcp === 'online' ? 'warning' : 'error', title: 'Aster system health changed', body: summary, notify: true, dedupeKey: 'health-change:' + fingerprint });
+      const ownerId = String(config.ownerUserIds[0] || '');
+      if (ownerId) {
+        try {
+          const owner = await client.users.fetch(ownerId);
+          await owner.send({ content: 'Aster health change detected: ' + summary.slice(0, 1500), allowedMentions: { parse: [] } });
+        } catch (error) {
+          console.warn('Could not deliver health-change Discord DM:', String(error?.message || error).slice(0, 160));
+        }
+      }
+    }
+    lastHealthFingerprint = fingerprint;
+  } catch (error) {
+    console.warn('Aster health monitor failed:', String(error?.message || error).slice(0, 180));
+  } finally {
+    healthMonitorRunning = false;
+  }
+}
 const passiveActivityTimer = setInterval(() => { void runPassiveActivity(); }, 30 * 60 * 1000);
+const healthMonitorTimer = setInterval(() => { void runHealthMonitor(); }, 5 * 60 * 1000);
 passiveActivityTimer.unref?.();
+healthMonitorTimer.unref?.();
+client.once(Events.ClientReady, () => { void runHealthMonitor(); });
 
 function startTerminalConsole() {
   if (!process.stdin.isTTY) return;
