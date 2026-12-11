@@ -653,7 +653,7 @@ class CompanionUi(
         }
         chatHeader.addView(smallAction("↻", "Check AI availability") { refreshChatStatus() })
         chatHeader.addView(smallAction("⚡", "Test OpenRouter connection") { actions["testProvider"]?.invoke() })
-        chatHeader.addView(smallAction("☷", "Your conversations") {
+        chatHeader.addView(smallAction("☷", "Chats") {
             if (!chatConnected()) {
                 Toast.makeText(activity, "Connect the Companion API first.", Toast.LENGTH_LONG).show()
                 return@smallAction
@@ -673,6 +673,8 @@ class CompanionUi(
                         val panel = LinearLayout(activity).apply {
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(16), dp(8), dp(16), dp(8))
+                            background = rounded(surface, outline, 18)
+                            minimumHeight = activity.resources.displayMetrics.heightPixels - dp(72)
                         }
                         val newChat = actionButton("＋  New chat", true) {
                             prefs.edit().putString("chat_session_id", "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")).apply()
@@ -681,7 +683,7 @@ class CompanionUi(
                         }
                         panel.addView(newChat, matchWrap(dp(48)).apply { bottomMargin = dp(10) })
                         val search = EditText(activity).apply {
-                            hint = "Search conversations"
+                            hint = "Search chats"
                             setSingleLine(true)
                             textSize = 14f
                             setTextColor(this@CompanionUi.text)
@@ -695,7 +697,7 @@ class CompanionUi(
                             isFillViewport = true
                             addView(list, ViewGroup.LayoutParams(-1, -2))
                         }
-                        panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(390)))
+                        panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
                         fun renderConversations(query: String = "") {
                             list.removeAllViews()
                             val needle = query.trim().lowercase()
@@ -767,7 +769,6 @@ class CompanionUi(
                         dialogHolder = AlertDialog.Builder(activity)
                             .setTitle("Chats")
                             .setView(panel)
-                            .setNegativeButton("Close", null)
                             .create()
                         dialogHolder?.show()
                         dialogHolder?.window?.apply {
