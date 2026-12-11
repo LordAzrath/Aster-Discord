@@ -17,8 +17,6 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
     const providerStatus = typeof router?.getStatus === 'function' ? router.getStatus() : null;
     const quotas = (providerStatus?.providers || []).map(item => item?.status?.quota).filter(Boolean);
     const quota = quotas[0] || null;
-    const failureRecent = Boolean(lastProviderFailure && Date.now() - Date.parse(lastProviderFailure.at) < 30000);
-    const mcpFailureRecent = failureRecent && (lastProviderFailure.failures || []).some(item => item.reason === 'MCP_UNAVAILABLE');
     const quotaReady = !quota || (Number(quota.dailyRemaining) > 0 && Number(quota.minuteRemaining) > 0);
     const chatReady = active && Boolean(router) && quotaReady;
     const chatUnavailableReason = !active ? 'AI is disabled.'
@@ -187,7 +185,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
     const agentRole = intelligence.route({ taskType: input.taskType || '', message: input.message || '', requestedRole: input.agentRole || input.requestedRole || null });
     if (!active) return { status: 'disabled', reason: 'AI is not enabled. No provider request was made.', agentRole, context };
     if (!router || (typeof router.select !== 'function' && typeof router.selectCandidates !== 'function')) return { status: 'unavailable', reason: 'No approved free provider is configured.', agentRole, context };
-    const toolIntent = /\\b(check|find|look\\s*up|search|show|list|inspect|browse|read|get|fetch|send|post|reply|edit|delete|react|create|start|initiate|timeout|ban|change|update|remove|add|set|enable|disable)\\b.{0,80}\\b(discord|servers?|guilds?|channels?|members?|users?|threads?|roles?|permissions?|emojis?|stickers?|messages?|conversations?|discussions?|memory|historian|snapshots?|allowlists?|access control)\\b/i.test(String(input.message || '')) || /\\b(discord|servers?|guilds?|channels?|members?|users?|threads?|roles?|permissions?|emojis?|stickers?|messages?|conversations?|discussions?|memory|historian|snapshots?|allowlists?|access control)\\b.{0,80}\\b(check|find|look\\s*up|search|show|list|inspect|browse|read|get|fetch|send|post|reply|edit|delete|react|create|start|initiate|timeout|ban|change|update|remove|add|set|enable|disable)\\b/i.test(String(input.message || ''));
+    const toolIntent = /\b(check|find|look\s*up|search|show|list|inspect|browse|read|get|fetch|send|post|reply|edit|delete|react|create|start|initiate|timeout|ban|change|update|remove|add|set|enable|disable|remember|save|store)\b.{0,80}\b(discord|servers?|guilds?|channels?|members?|users?|threads?|roles?|permissions?|emojis?|stickers?|messages?|chat|conversations?|discussions?|memory|historian|snapshots?|allowlists?|access control)\b/i.test(String(input.message || '')) || /\b(discord|servers?|guilds?|channels?|members?|users?|threads?|roles?|permissions?|emojis?|stickers?|messages?|chat|conversations?|discussions?|memory|historian|snapshots?|allowlists?|access control)\b.{0,80}\b(check|find|look\s*up|search|show|list|inspect|browse|read|get|fetch|send|post|reply|edit|delete|react|create|start|initiate|timeout|ban|change|update|remove|add|set|enable|disable|remember|save|store)\b/i.test(String(input.message || ''));
     const requiresTools = toolIntent;
     const needsMcpWrite = /\b(send|post|reply|edit|delete|react|create|start|initiate|timeout|ban|change|update|remove|add|set|enable|disable)\b.{0,60}\b(messages?|channels?|servers?|guilds?|members?|users?|threads?|roles?|permissions?|emojis?|stickers?|conversations?|discussions?|allowlists?|access control)\b/i.test(String(input.message || '')) || /\b(messages?|channels?|servers?|guilds?|members?|users?|threads?|roles?|permissions?|emojis?|stickers?|conversations?|discussions?|allowlists?|access control)\b.{0,60}\b(send|post|reply|edit|delete|react|create|start|initiate|timeout|ban|change|update|remove|add|set|enable|disable)\b/i.test(String(input.message || ''));
     const routeInput = { taskType: agentRole, preferredProvider: input.preferredProvider || null, preferredModel: input.preferredModel || null, requireToolCalling: requiresTools };
@@ -217,10 +215,10 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           return false;
         };
         let mcpListFailure = null;
-        const mcpTools = supportsTools && !hideEverything && mcpClient && typeof mcpClient.listTools === 'function'
+        const mcpTools = supportsTools && requiresTools && !hideEverything && mcpClient && typeof mcpClient.listTools === 'function'
           ? (await mcpClient.listTools().catch(error => { mcpListFailure = error; return []; })).filter(tool => !shouldHideTool(tool)).slice(0, 50)
           : [];
-        const localTools = supportsTools && !hideEverything && !mcpTools.length && toolRegistry && typeof toolRegistry.list === 'function'
+        const localTools = supportsTools && requiresTools && !hideEverything && !mcpTools.length && toolRegistry && typeof toolRegistry.list === 'function'
           ? toolRegistry.list({ risk: 'read-only' }).filter(tool => !shouldHideTool(tool)).slice(0, 50)
           : [];
         if (needsMcpWrite && !hideEverything && mcpClient && (mcpListFailure || mcpTools.length === 0)) {
@@ -257,18 +255,20 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         const messagesForModel = [...messages];
         let result = null;
         let toolCallsUsed = 0;
-        for (let round = 0; round < 3; round++) {
+        const maxToolCalls = 8;
+        const maxToolRounds = 5;
+        for (let round = 0; round < maxToolRounds; round++) {
           result = await selection.adapter.generate({
             model: selection.model.id,
             messages: messagesForModel,
-            tools: round < 2 ? toolDefinitions : [],
+            tools: round < maxToolRounds - 1 ? toolDefinitions : [],
             metadata: { taskType: input.taskType || 'general', agentRole, scope: context.scope, costCeilingPence: 0, paidFallback: false }
           });
           if (!result || typeof result.text !== 'string' || (result.toolCalls !== undefined && !Array.isArray(result.toolCalls))) throw new Error('invalid-provider-response');
           const returnedToolCalls = Array.isArray(result.toolCalls) ? result.toolCalls : [];
           if (!returnedToolCalls.length) break;
-          if (round >= 2 || !toolDefinitions.length || toolCallsUsed >= 3) throw Object.assign(new Error('Aster reached its bounded tool-use limit.'), { code: 'TOOL_LIMIT' });
-          const calls = returnedToolCalls.slice(0, 3 - toolCallsUsed);
+          if (round >= maxToolRounds - 1 || !toolDefinitions.length || toolCallsUsed >= maxToolCalls) throw Object.assign(new Error('Aster reached its bounded tool-use limit.'), { code: 'TOOL_LIMIT' });
+          const calls = returnedToolCalls.slice(0, maxToolCalls - toolCallsUsed);
           messagesForModel.push({
             role: 'assistant',
             content: result.text || null,
