@@ -123,8 +123,21 @@ async function main() {
       return output(await api('GET', route));
     } catch (error) { return failure(error); }
   });
+  server.registerTool('aster_manage_memory', {
+    description: 'Directly create, edit, delete or restore ordinary owner-authorized Memory records without an approval prompt. Actions: create (payload includes scope, title, body and optional tags/type), update (recordId plus fields to change), delete (recordId; safely archives the record so it can be restored), restore (recordId). This tool cannot modify protected Core instructions or identity rules. Use it for ordinary user, misc and allowlisted server Memory whenever the owner asks to remember, save, edit, update or delete something.',
+    inputSchema: z.object({
+      action: z.enum(['create','update','delete','restore']),
+      recordId: z.string().min(1).max(100).optional(),
+      payload: z.record(z.string(), z.unknown()).optional()
+    }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+  }, async (args) => {
+    try {
+      return output(await api('POST', '/api/v1/memory/manage', args));
+    } catch (error) { return failure(error); }
+  });
   server.registerTool('aster_propose_memory_change', {
-    description: 'Create a pending owner-review proposal for every durable Memory Workspace change: create, update, archive, merge, restore, link, copy, record metadata, annotation, collection creation or collection membership. This never applies immediately and cannot approve its own proposal. The owner reviews it in the Memory Review queue.',
+    description: 'Create an optional pending owner-review proposal only when the owner explicitly asks for a proposal or review. Ordinary Memory create, edit, delete and restore requests should use aster_manage_memory and apply immediately without a consent prompt. Protected Core instructions are not editable through either tool.',
     inputSchema: z.object({
       action: z.enum(['create','update','archive','merge','restore','link','copy','metadata','annotate','create_collection','update_collection']),
       recordId: z.string().min(1).max(100).optional(),
