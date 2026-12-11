@@ -127,7 +127,7 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
     const core = String(value.coreInstructions || '');
     if (value.coreInstructions !== undefined || value.identityInstructions !== undefined) {
       value.systemInstructions = [core, supplemental].filter(Boolean).join('\n\n');
-
+    }
     if (hidden.has('memory')) {
       value.memoryGroups = [];
     } else {
