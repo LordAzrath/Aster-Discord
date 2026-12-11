@@ -616,12 +616,12 @@ test('dashboard is responsive and branded for coordinated 1.3.1.1 Android and Wi
  const css=fs.readFileSync(path.join(root,'public/dashboard.css'),'utf8');
  const sw=fs.readFileSync(path.join(root,'public/sw.js'),'utf8');
  const manifest=fs.readFileSync(path.join(root,'public/manifest.webmanifest'),'utf8');
- assert.match(html,/Aster 1\.3\.0/);
+ assert.match(html,/Aster 1\\.3\\.1\\.1/);
  assert.match(html,/Android \(Termux\) or Windows/);
  assert.match(css,/@media\(max-width:900px\)/);
  assert.match(css,/@media\(max-width:600px\)/);
  assert.match(css,/:focus-visible/);
  assert.match(css,/overscroll-behavior/);
  assert.match(sw,/aster-static-v8/);
- assert.match(manifest,/1\.3\.0/);
+ assert.match(manifest,/1\\.3\\.1\\.1/);
 });
