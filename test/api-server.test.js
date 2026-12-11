@@ -566,3 +566,25 @@ test('SQLite Memory integrity is readable and optimization is Companion-owner co
   assert.equal(optimized.status, 200);
   assert.equal((await optimized.json()).optimized, true);
 });
+
+
+test('Companion can list and reopen persistent direct-chat sessions while MCP credentials cannot read them', async (t) => {
+  const h = await setup(t);
+  const sent = await fetch(h.base + '/api/v1/agent/chat', {
+    method: 'POST',
+    headers: { ...h.companion, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'A conversation that should be easy to find again.', sessionId: 'saved-companion-session' })
+  });
+  assert.equal(sent.status, 200);
+  const list = await fetch(h.base + '/api/v1/agent/conversations', { headers: h.companion });
+  assert.equal(list.status, 200);
+  const conversations = (await list.json()).conversations;
+  assert.ok(conversations.some(item => item.sessionId === 'saved-companion-session'));
+  const detail = await fetch(h.base + '/api/v1/agent/conversations/saved-companion-session', { headers: h.companion });
+  assert.equal(detail.status, 200);
+  const body = await detail.json();
+  assert.equal(body.sessionId, 'saved-companion-session');
+  assert.equal(body.messages[0].content, 'A conversation that should be easy to find again.');
+  const denied = await fetch(h.base + '/api/v1/agent/conversations', { headers: h.mcp });
+  assert.equal(denied.status, 403);
+});
