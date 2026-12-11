@@ -289,7 +289,7 @@ test('owner Hide All removes personal context but never removes protected instru
     ownerUserIds: [OWNER],
     router: { select: () => ({
       providerId: 'free', modelId: 'flash', model: { id: 'flash', capabilities: ['tool-calling'] },
-      adapter: { async generate(input) { request = input; return { text: 'Still here.', toolCalls: [] }; }
+      adapter: { async generate(input) { request = input; return { text: 'Still here.', toolCalls: [] }; } }
     }) }
   });
   try {
