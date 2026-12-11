@@ -120,7 +120,7 @@ class MainActivity : Activity() {
             runOperation = { operation, showOutput -> runControl(operation, showOutput) },
             actions = actions,
             chatConnected = { companionApiToken().matches(Regex("[a-f0-9]{64}")) },
-            sendChat = { message, sessionId, callback -> sendAgentChat(message, sessionId, callback) },
+            sendChat = { message, sessionId, messageId, callback -> sendAgentChat(message, sessionId, messageId, callback) },
             listChatSessions = { callback -> listAgentConversations(callback) },
             loadChatSession = { sessionId, callback -> loadAgentConversation(sessionId, callback) },
             checkChatStatus = { callback -> checkAgentChatStatus(callback) }
@@ -949,7 +949,7 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun sendAgentChat(message: String, sessionId: String, callback: (String?, String?) -> Unit) {
+    private fun sendAgentChat(message: String, sessionId: String, messageId: String, callback: (String?, String?) -> Unit) {
         val token = companionApiToken()
         if (!token.matches(Regex("[a-f0-9]{64}"))) {
             callback(null, "Connect the Companion API in Settings first.")
@@ -959,7 +959,7 @@ class MainActivity : Activity() {
             val result = try {
                 val (code, response) = apiRequest(
                     "POST", "/api/v1/agent/chat", token,
-                    JSONObject().put("message", message).put("sessionId", sessionId),
+                    JSONObject().put("message", message).put("sessionId", sessionId).put("messageId", messageId),
                     90000
                 )
                 if (code !in 200..299) {
