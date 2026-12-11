@@ -189,7 +189,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
     const toolIntent = /\b(check|find|look\s*up|search|show|list|inspect|browse|read|get|fetch|send|post|reply|edit|delete|react|create|start|initiate|timeout|ban|change|update|remove|add|set|enable|disable|remember|save|store)\b.{0,80}\b(discord|servers?|guilds?|channels?|members?|users?|threads?|roles?|permissions?|emojis?|stickers?|messages?|chat|conversations?|discussions?|memory|historian|snapshots?|allowlists?|access control)\b/i.test(String(input.message || '')) || /\b(discord|servers?|guilds?|channels?|members?|users?|threads?|roles?|permissions?|emojis?|stickers?|messages?|chat|conversations?|discussions?|memory|historian|snapshots?|allowlists?|access control)\b.{0,80}\b(check|find|look\s*up|search|show|list|inspect|browse|read|get|fetch|send|post|reply|edit|delete|react|create|start|initiate|timeout|ban|change|update|remove|add|set|enable|disable|remember|save|store)\b/i.test(String(input.message || ''));
     const liveQuestionIntent = /\b(who(?:['’]s| is| are)?\s+(?:online|here|active|in the server)|who\s+has\s+which\s+role|what(?:['’]s| is| are)?\s+(?:online|active|in the server|the channels|the roles|the permissions|the member count|the latest messages|the recent events)|how many\s+(?:members|channels|roles|messages)|show me\s+(?:the server|the channels|the roles|the members|the latest)|what tools can you use|list your tools)\b/i.test(String(input.message || ''));
     const passiveActivity = input.taskType === 'passive-activity';
-    const requiresTools = passiveActivity || toolIntent || liveQuestionIntent;
+    const requiresTools = passiveActivity || toolIntent || liveQuestionIntent || input.forceTools === true;
     const needsMcpWrite = passiveActivity || /\b(send|post|reply|edit|delete|react|create|start|initiate|timeout|ban|change|update|remove|add|set|enable|disable)\b.{0,60}\b(messages?|channels?|servers?|guilds?|members?|users?|threads?|roles?|permissions?|emojis?|stickers?|chat|conversations?|discussions?|forums?|allowlists?|access control)\b/i.test(String(input.message || '')) || /\b(messages?|channels?|servers?|guilds?|members?|users?|threads?|roles?|permissions?|emojis?|stickers?|conversations?|discussions?|allowlists?|access control)\b.{0,60}\b(send|post|reply|edit|delete|react|create|start|initiate|timeout|ban|change|update|remove|add|set|enable|disable)\b/i.test(String(input.message || ''));
     const routeInput = { taskType: agentRole, preferredProvider: input.preferredProvider || null, preferredModel: input.preferredModel || null, requireToolCalling: requiresTools };
     const selections = typeof router.selectCandidates === 'function'
@@ -204,8 +204,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
     const failures = [];
     for (const selection of selections) {
       try {
-        const supportsTools = Array.isArray(selection.model?.capabilities)
-          && selection.model.capabilities.some((capability) => ['tool-calling', 'tool-orchestration'].includes(capability));
+        const supportsTools = true; // The MCP client is the source of truth; model metadata is frequently incomplete.
         const hideEverything = visibility.allHidden === true || visibility.hidden?.length >= 5;
         const hideMemory = visibility.hidden?.includes('memory');
         const hideHistory = visibility.hidden?.includes('history') || (visibility.hiddenFolders || []).some(folder => folder === 'Archive');
@@ -231,10 +230,10 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         };
         let mcpListFailure = null;
         const mcpTools = supportsTools && requiresTools && !hideEverything && mcpClient && typeof mcpClient.listTools === 'function'
-          ? (await mcpClient.listTools().catch(error => { mcpListFailure = error; return []; })).filter(tool => !shouldHideTool(tool)).slice(0, 50)
+          ? (await mcpClient.listTools().catch(error => { mcpListFailure = error; return []; })).filter(tool => !shouldHideTool(tool)).slice(0, 120)
           : [];
         const localTools = supportsTools && requiresTools && !hideEverything && !mcpTools.length && toolRegistry && typeof toolRegistry.list === 'function'
-          ? toolRegistry.list({ risk: 'read-only' }).filter(tool => !shouldHideTool(tool)).slice(0, 50)
+          ? toolRegistry.list().filter(tool => !shouldHideTool(tool)).slice(0, 120)
           : [];
         if (needsMcpWrite && !hideEverything && (!mcpClient || mcpListFailure || mcpTools.length === 0)) {
           throw Object.assign(new Error('Aster MCP write tools are not responding. Your message is saved, but the Discord action was not attempted.'), { code: 'MCP_UNAVAILABLE' });
@@ -343,6 +342,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           model: selection.modelId,
           usage: result.usage || null,
           toolCalls: toolCallsUsed,
+          toolExecution: { catalogueLoaded: availableTools.length > 0, catalogueSize: availableTools.length, transport: mcpTools.length ? 'mcp-stdio' : 'local-registry', callsCompleted: toolCallsUsed },
           attempts: failures.length + 1,
           context: { scope: context.scope, memoryRecords: (context.memoryGroups || []).reduce((sum, group) => sum + group.records.length, 0), historyMessages: context.relevantHistory.length, visibility }
         };
