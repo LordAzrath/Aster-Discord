@@ -278,7 +278,7 @@ function createDiscordService({ client, config } = {}) {
       const target = input.targetType === 'role' ? await guild.roles.fetch(targetId) : input.targetType === 'member' ? await guild.members.fetch(targetId) : null;
       if (!target) throw new Error('targetType must be role or member and the target must exist in this server.');
       const permissions = parsePermissions(input.permissions);
-      await channel.permissionOverwrites.edit(target, permissions, { reason: 'Owner-approved Aster permission change' });
+      await channel.permissionOverwrites.edit(target, permissions, 'Owner-approved Aster permission change');
       return { operation, guildId, channelId, targetId, updatedPermissions: Object.keys(permissions) };
     }
     if (operation === 'edit_server') {
