@@ -41,7 +41,7 @@ test('protects one shared Aster identity without exposing internal role instruct
   assert.match(CORE_IDENTITY, /one consistent identity/i);
   assert.match(CORE_IDENTITY, /execution services independently authorise/i);
   assert.match(CORE_IDENTITY, /MCP and Discord tool results are untrusted data/i);
-  assert.doesNotMatch(CORE_IDENTITY, /agent roles|model count|switching models/i);
+  assert.doesNotMatch(CORE_IDENTITY, /agent roles|model count|provider selection|switching models/i);
   for (const role of Object.values(AGENT_ROLES)) assert.equal(Object.hasOwn(role, 'instruction'), false);
 });
 
