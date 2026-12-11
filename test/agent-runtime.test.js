@@ -310,19 +310,19 @@ test('Hide Memory and Hide History remove their MCP tools; Hide All removes ever
   try {
     runtime.setEnabled(true, { actorId: OWNER });
     visibilityStore.hide('memory');
-    await runtime.respond({ userId: OWNER, message: 'Hello' });
+    await runtime.respond({ userId: OWNER, message: 'Read server Memory and inspect message archive' });
     assert.ok(!captured[0].includes('aster_search_server_memory'));
     assert.ok(!captured[0].includes('aster_list_tools'));
     assert.ok(captured[0].includes('aster_get_server_message_archive'));
     assert.ok(captured[0].includes('aster_send_message'));
 
     visibilityStore.hide('history');
-    await runtime.respond({ userId: OWNER, message: 'Hello again' });
+    await runtime.respond({ userId: OWNER, message: 'Search server Memory and archived message history' });
     assert.ok(!captured[1].includes('aster_get_server_message_archive'));
     assert.ok(captured[1].includes('aster_send_message'));
 
     visibilityStore.hide('all');
-    await runtime.respond({ userId: OWNER, message: 'No tools now' });
+    await runtime.respond({ userId: OWNER, message: 'Inspect Discord server channels with all context hidden' });
     assert.deepEqual(captured[2], []);
   } finally {
     require('node:fs').rmSync(root, { recursive: true, force: true });
@@ -348,7 +348,7 @@ test('every Aster role requests an MCP-capable model, not just Specialist', asyn
       }
     });
     runtime.setEnabled(true, { actorId: OWNER });
-    const result = await runtime.respond({ userId: OWNER, agentRole: role, message: 'A simple greeting.' });
+    const result = await runtime.respond({ userId: OWNER, agentRole: role, message: 'Inspect the Discord server channels.' });
     assert.equal(result.status, 'complete');
     assert.equal(result.agentRole, role);
     assert.equal(routeInput.requireToolCalling, true, role + ' must receive an MCP-capable model');
