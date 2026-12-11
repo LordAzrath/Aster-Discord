@@ -13,7 +13,7 @@ Aster is an independent Discord bot and local control centre for Android and Win
 - Windows desktop **Aster.exe** Companion with service controls and authenticated proposal review; Command Prompt and PowerShell command runners
 - Provider-neutral agent runtime and Companion chat; live AI remains disabled and no paid model calls are made
 - SQLite-backed local Memory with FTS5 search (when available), record revisions, event/message history, integrity checks and owner-only maintenance
-- Current release: **Aster 1.2.12**; Android Companion **1.2.12** (version code **43**); Windows Companion remains **1.2.9** pending its 1.2.13 catch-up
+- Current Node package release: **1.2.12**. Android Companion: **1.2.15** (version code **46**), including Termux result handling, five complete visual themes, Light/Ash Dark variants, ten matching launcher icons and repaired Settings entry points. Windows Companion: **1.2.11** (latest recorded cross-platform release); the Android-only 1.2.12–1.2.15 changes do not imply a Windows version bump.
 - Discord token remains in a platform-local `.env`; Windows setup restricts its ACL to the current account
 
 ## Aster 1.2.12 — Android Companion redesign
