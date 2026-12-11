@@ -513,14 +513,6 @@ function startApiServer({
         if (!/^\d{17,20}$/.test(ownerId) || !config.authorisedUserIds?.includes(ownerId)) {
           return send(res, 403, { error: 'A configured, authorised Aster owner is required for Companion chat.' });
         }
-        const runtimeStatus = agentRuntime.getStatus();
-        if (!runtimeStatus.chatReady) {
-          return send(res, 503, {
-            status: 'unavailable',
-            error: runtimeStatus.chatUnavailableReason || 'Aster has no available free model right now.',
-            retryAfterSeconds: runtimeStatus.lastProviderFailure ? 30 : null
-          });
-        }
         const body = await readBody(req);
         const message = String(body.message || '').trim().slice(0, 12000);
         if (!message) return send(res, 400, { error: 'message is required.' });
@@ -532,6 +524,14 @@ function startApiServer({
         const channelId = String(body.channelId || sessionId);
         if (!/^[A-Za-z0-9_-]{1,80}$/.test(sessionId) || !/^[A-Za-z0-9_-]{1,80}$/.test(channelId)) {
           return send(res, 400, { error: 'Invalid Companion conversation session.' });
+        }
+        const runtimeStatus = agentRuntime.getStatus();
+        if (!runtimeStatus.chatReady) {
+          return send(res, 503, {
+            status: 'unavailable',
+            error: runtimeStatus.chatUnavailableReason || 'Aster has no available free model right now.',
+            retryAfterSeconds: runtimeStatus.lastProviderFailure ? 30 : null
+          });
         }
         const scope = { guildId, channelId, userId: ownerId };
         const result = await agentRuntime.respond({
