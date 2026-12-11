@@ -187,7 +187,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
     if (!active) return { status: 'disabled', reason: 'AI is not enabled. No provider request was made.', agentRole, context };
     if (!router || (typeof router.select !== 'function' && typeof router.selectCandidates !== 'function')) return { status: 'unavailable', reason: 'No approved free provider is configured.', agentRole, context };
     const toolIntent = /\b(check|find|look\s*up|search|show|list|inspect|browse|read|get|fetch|send|post|reply|edit|delete|react|create|start|initiate|timeout|ban|change|update|remove|add|set|enable|disable|remember|save|store)\b.{0,80}\b(discord|servers?|guilds?|channels?|members?|users?|threads?|roles?|permissions?|emojis?|stickers?|messages?|chat|conversations?|discussions?|memory|historian|snapshots?|allowlists?|access control)\b/i.test(String(input.message || '')) || /\b(discord|servers?|guilds?|channels?|members?|users?|threads?|roles?|permissions?|emojis?|stickers?|messages?|chat|conversations?|discussions?|memory|historian|snapshots?|allowlists?|access control)\b.{0,80}\b(check|find|look\s*up|search|show|list|inspect|browse|read|get|fetch|send|post|reply|edit|delete|react|create|start|initiate|timeout|ban|change|update|remove|add|set|enable|disable|remember|save|store)\b/i.test(String(input.message || ''));
-    const liveQuestionIntent = /\\b(who(?:['’]s| is| are)?\\s+(?:online|here|active|in the server)|who\\s+has\\s+which\\s+role|what(?:['’]s| is| are)?\\s+(?:online|active|in the server|the channels|the roles|the permissions|the member count|the latest messages|the recent events)|how many\\s+(?:members|channels|roles|messages)|show me\\s+(?:the server|the channels|the roles|the members|the latest)|what tools can you use|list your tools)\\b/i.test(String(input.message || ''));
+    const liveQuestionIntent = /\b(who(?:['’]s| is| are)?\s+(?:online|here|active|in the server)|who\s+has\s+which\s+role|what(?:['’]s| is| are)?\s+(?:online|active|in the server|the channels|the roles|the permissions|the member count|the latest messages|the recent events)|how many\s+(?:members|channels|roles|messages)|show me\s+(?:the server|the channels|the roles|the members|the latest)|what tools can you use|list your tools)\b/i.test(String(input.message || ''));
     const requiresTools = toolIntent || liveQuestionIntent;
     const needsMcpWrite = /\b(send|post|reply|edit|delete|react|create|start|initiate|timeout|ban|change|update|remove|add|set|enable|disable)\b.{0,60}\b(messages?|channels?|servers?|guilds?|members?|users?|threads?|roles?|permissions?|emojis?|stickers?|chat|conversations?|discussions?|forums?|allowlists?|access control)\b/i.test(String(input.message || '')) || /\b(messages?|channels?|servers?|guilds?|members?|users?|threads?|roles?|permissions?|emojis?|stickers?|conversations?|discussions?|allowlists?|access control)\b.{0,60}\b(send|post|reply|edit|delete|react|create|start|initiate|timeout|ban|change|update|remove|add|set|enable|disable)\b/i.test(String(input.message || ''));
     const routeInput = { taskType: agentRole, preferredProvider: input.preferredProvider || null, preferredModel: input.preferredModel || null, requireToolCalling: requiresTools };
@@ -236,7 +236,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           ? toolRegistry.list({ risk: 'read-only' }).filter(tool => !shouldHideTool(tool)).slice(0, 50)
           : [];
         if (needsMcpWrite && !hideEverything && (!mcpClient || mcpListFailure || mcpTools.length === 0)) {
-          throw Object.assign(new Error('Aster MCP write tools are not responding. Your message was not sent or saved.'), { code: 'MCP_UNAVAILABLE' });
+          throw Object.assign(new Error('Aster MCP write tools are not responding. Your message is saved, but the Discord action was not attempted.'), { code: 'MCP_UNAVAILABLE' });
         }
         const availableTools = mcpTools.length ? mcpTools : localTools;
         if (requiresTools && !hideEverything && availableTools.length === 0) {
@@ -345,7 +345,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           context: { scope: context.scope, memoryRecords: (context.memoryGroups || []).reduce((sum, group) => sum + group.records.length, 0), historyMessages: context.relevantHistory.length, visibility }
         };
       } catch (error) {
-        failures.push({ provider: selection.providerId, model: selection.modelId, reason: /^[A-Z0-9_-]{2,40}$/i.test(String(error?.code || '')) ? String(error.code) : 'request-failed', detail: String(error?.providerMessage || error?.message || '').replace(/Bearer\\s+[^\\s]+/gi, 'Bearer [REDACTED]').slice(0, 240) });
+        failures.push({ provider: selection.providerId, model: selection.modelId, reason: /^[A-Z0-9_-]{2,40}$/i.test(String(error?.code || '')) ? String(error.code) : 'request-failed', detail: String(error?.providerMessage || error?.message || '').replace(/Bearer\s+[^\s]+/gi, 'Bearer [REDACTED]').slice(0, 240) });
         if (['AI_DAILY_LIMIT', 'AI_RATE_LIMIT', 'AUTH_ERROR', 'PAID_ROUTE_BLOCKED', 'MCP_UNAVAILABLE'].includes(String(error?.code || ''))) break;
       }
     }
