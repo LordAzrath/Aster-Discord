@@ -25,7 +25,7 @@ After installation, open a new terminal and run `Aster.cmd setup`; launch **Aste
 - Windows desktop **Aster.exe** Companion with Home, Chat, Activity, Tools, Devices and Settings tabs, persistent visual themes, density and default-tab settings, service controls, file/clipboard/terminal tools, and authenticated proposal review; Command Prompt and PowerShell command runners
 - Provider-neutral agent runtime and Companion chat; live AI remains disabled and no paid model calls are made
 - SQLite-backed local Memory with FTS5 search (when available), record revisions, event/message history, integrity checks and owner-only maintenance
-- Coordinated release: **1.2.17** — Node package **1.2.17**, Android Companion **1.2.17** (version code **48**) and Windows Companion **1.2.17**. Windows has a native six-tab Companion, selectable themes and display modes, a one-command installer, Start Menu/desktop shortcuts, keyboard shortcuts, direct Dashboard and Memory Workspace entry points, and a first-class GitHub Release asset.
+- Coordinated release: **1.2.18** — Node package **1.2.18**, Android Companion **1.2.18** (version code **48**) and Windows Companion **1.2.18**. Windows has a native six-tab Companion, selectable themes and display modes, a one-command installer, Start Menu/desktop shortcuts, keyboard shortcuts, direct Dashboard and Memory Workspace entry points, and a first-class GitHub Release asset.
 - Discord token remains in a platform-local `.env`; Windows setup restricts its ACL to the current account
 
 ## Aster 1.2.12 — Android Companion redesign
