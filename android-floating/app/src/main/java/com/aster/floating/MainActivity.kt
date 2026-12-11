@@ -950,10 +950,10 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun sendAgentChat(message: String, sessionId: String, messageId: String, callback: (String?, String?) -> Unit) {
+    private fun sendAgentChat(message: String, sessionId: String, messageId: String, callback: (String?, String?, String?) -> Unit) {
         val token = companionApiToken()
         if (!token.matches(Regex("[a-f0-9]{64}"))) {
-            callback(null, "Connect the Companion API in Settings first.")
+            callback(null, "Connect the Companion API in Settings first.", null)
             return
         }
         Thread {
@@ -965,11 +965,21 @@ class MainActivity : Activity() {
                 )
                 if (code !in 200..299) {
                     val detail = try { JSONObject(response).optString("error", JSONObject(response).optString("message", "HTTP " + code)) } catch (_: Exception) { "HTTP " + code }
-                    null to detail
+                    Triple(null, detail, null)
                 } else {
                     val body = JSONObject(response)
-                    if (body.optString("status") == "complete") body.optString("reply").takeIf { it.isNotBlank() } to null
-                    else {
+                    if (body.optString("status") == "complete") {
+                        val model = body.optJSONObject("modelInfo")
+                        val modelLabel = model?.optString("modelLabel").orEmpty().ifBlank { model?.optString("model").orEmpty() }
+                        val role = model?.optString("agentRole").orEmpty()
+                        val verified = model?.optBoolean("modelVerified", false) == true
+                        val modelDisplay = listOf(
+                            modelLabel,
+                            role.takeIf { it.isNotBlank() },
+                            if (verified) "provider-confirmed" else "selected route"
+                        ).filterNotNull().filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }
+                        Triple(body.optString("reply").takeIf { it.isNotBlank() }, null, modelDisplay)
+                    } else {
                         val base = body.optString("error", body.optString("message", "Aster could not complete that request."))
                         val failures = body.optJSONArray("failures")
                         val details = if (failures != null) (0 until failures.length()).mapNotNull { index ->
@@ -983,9 +993,9 @@ class MainActivity : Activity() {
                     }
                 }
             } catch (error: Exception) {
-                null to ("Could not reach Aster. Confirm the bot is running. (" + error.javaClass.simpleName + ")")
+                Triple(null, "Could not reach Aster. Confirm the bot is running. (" + error.javaClass.simpleName + ")", null)
             }
-            runOnUiThread { callback(result.first, result.second) }
+            runOnUiThread { callback(result.first, result.second, result.third) }
         }.start()
     }
 
