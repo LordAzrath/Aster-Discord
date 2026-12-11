@@ -10,7 +10,7 @@ const { createAgentVisibilityStore } = require('../src/services/agent-visibility
 test('Hide Core and Hide Instructions control separate instruction layers', () => {
   const store = createAgentVisibilityStore();
   const source = {
-    systemInstructions: 'CORE LAYER\\n\\nSUPPLEMENTAL LAYER',
+    systemInstructions: 'CORE LAYER\n\nSUPPLEMENTAL LAYER',
     coreInstructions: 'CORE LAYER',
     identityInstructions: 'SUPPLEMENTAL LAYER',
     memoryGroups: [], conversation: [], relevantHistory: []
@@ -21,7 +21,7 @@ test('Hide Core and Hide Instructions control separate instruction layers', () =
   store.hide('instructions');
   assert.equal(store.apply(source).systemInstructions, 'CORE LAYER');
   store.show('instructions');
-  assert.equal(store.apply(source).systemInstructions, 'CORE LAYER\\n\\nSUPPLEMENTAL LAYER');
+  assert.equal(store.apply(source).systemInstructions, 'CORE LAYER\n\nSUPPLEMENTAL LAYER');
 });
 
 test('Hide and Show settings persist and never delete the hidden content', () => {
