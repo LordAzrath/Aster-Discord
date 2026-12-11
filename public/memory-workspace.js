@@ -201,7 +201,12 @@
     } catch (error) { $('mwEditStatus').textContent = error.message; }
   }
   button.addEventListener('click', () => { layout.hidden = true; layout.style.display = 'none'; view.hidden = false; view.style.display = 'block'; button.setAttribute('aria-pressed', 'true'); browse(); refreshQueue(); });
-  $('mwBack').addEventListener('click', () => { view.hidden = true; view.style.display = 'none'; layout.hidden = false; layout.style.display = ''; button.setAttribute('aria-pressed', 'false'); });
+  function showMemory() { layout.hidden = true; layout.style.display = 'none'; view.hidden = false; view.style.display = 'block'; button.setAttribute('aria-pressed', 'true'); browse(); refreshQueue(); }
+  function showDashboard() { view.hidden = true; view.style.display = 'none'; layout.hidden = false; layout.style.display = ''; button.setAttribute('aria-pressed', 'false'); }
+  button.addEventListener('click', showMemory);
+  $('mwBack').addEventListener('click', () => { showDashboard(); history.replaceState(null, '', location.pathname + location.search); });
+  if (location.hash === '#memory') showMemory();
+  window.addEventListener('hashchange', () => { if (location.hash === '#memory') showMemory(); else showDashboard(); });
   $('mwRefresh').addEventListener('click', browse);
   $('mwNew').addEventListener('click', () => showEditor(null));
   $('mwCancel').addEventListener('click', () => { $('mwEditor').hidden = true; });
