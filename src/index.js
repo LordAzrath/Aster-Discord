@@ -66,7 +66,7 @@ const idleThoughtScheduler = createIdleThoughtScheduler({
   ownerUserIds: config.ownerUserIds,
   idleAfterMs: 10 * 60 * 1000,
   intervalMs: 30 * 60 * 1000,
-  isBusy: () => agentTaskStore.getStatus().active > 0
+  isBusy: () => agentTaskStore.getStatus().active > 0 || passiveActivityInFlight
 });
 idleThoughtScheduler.start();
 const openRouterRuntime = createOpenRouterRuntime({
@@ -386,9 +386,10 @@ async function runPassiveActivity(triggerMessage = null) {
   const now = Date.now();
   if (passiveActivityInFlight || now - lastPassiveActivityAt < 30 * 60 * 1000) return { skipped: true };
   if (!client.isReady() || !agentRuntime?.getStatus?.().chatReady || !config.aiExternalProcessingEnabled || !config.ownerUserIds[0]) return { skipped: true };
-  if (agentTaskStore.getStatus().active > 0) return { skipped: true };
+  if (agentTaskStore.getStatus().active > 0 || idleThoughtScheduler.getStatus().inFlight) return { skipped: true };
   passiveActivityInFlight = true;
   lastPassiveActivityAt = now;
+  idleThoughtScheduler.notifyActivity();
   try {
     const ownerId = String(config.ownerUserIds[0]);
     const sessions = agentConversationStore.listSessions({ userId: ownerId, guildId: null });
