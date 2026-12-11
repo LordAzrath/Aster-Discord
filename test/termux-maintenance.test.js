@@ -252,6 +252,7 @@ test('App updater reuses the latest signed APK while Android source is unchanged
   assert.match(appUpdater, /ANDROID_TREE_SHA/);
   assert.match(appUpdater, /Reusing the existing signed APK build/);
   assert.match(appUpdater, /Android source changed since the last build/);
+  assert.match(appUpdater, /Not starting another identical APK build automatically/);
   assert.ok(appUpdater.includes('REQUEST_ID="$(date -u'));
   assert.ok(appUpdater.includes('--field "request_id=$REQUEST_ID"'));
   assert.match(appUpdater, /--event workflow_dispatch/);
