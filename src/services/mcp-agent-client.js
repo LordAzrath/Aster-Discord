@@ -21,6 +21,7 @@ function createMcpAgentClient({
   let startPromise = null;
   let toolsCache = null;
   let toolsCachedAt = 0;
+  let initialized = false;
   const pending = new Map();
 
   function rejectPending(error) {
@@ -32,7 +33,7 @@ function createMcpAgentClient({
   }
 
   function request(method, params = {}) {
-    if (!child || !child.stdin || child.exitCode !== null) {
+    if (!child || !child.stdin || child.exitCode !== null || (method !== 'initialize' && !initialized)) {
       return Promise.reject(new Error('Aster MCP process is not running.'));
     }
     const id = nextId++;
@@ -53,8 +54,8 @@ function createMcpAgentClient({
   }
 
   async function start() {
-    if (child && child.exitCode === null && child.stdin && !child.killed) return;
     if (startPromise) return startPromise;
+    if (child && child.exitCode === null && child.stdin && !child.killed && initialized) return;
     startPromise = (async () => {
       child = spawn(command, args, {
         cwd,
@@ -62,16 +63,19 @@ function createMcpAgentClient({
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true
       });
+      initialized = false;
       child.stderr.on('data', () => {
         // MCP diagnostics are intentionally not forwarded into chat or stdout.
       });
       child.on('error', (error) => {
         rejectPending(error);
         child = null;
+        initialized = false;
       });
       child.on('close', (code) => {
         rejectPending(new Error('Aster MCP process exited (' + code + ').'));
         child = null;
+        initialized = false;
         reader?.close();
         reader = null;
         toolsCache = null;
