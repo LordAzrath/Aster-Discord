@@ -132,6 +132,30 @@ async function main() {
   registerProposal('aster_add_reaction', 'Propose adding a Unicode or custom Discord emoji reaction to a message. Companion approval is required.', z.object({ channelId: id, messageId: id, emoji: z.string().min(1).max(100) }), () => '/api/v1/actions/reactions', (a) => a);
   registerProposal('aster_delete_own_message', 'Propose deleting a message authored by Aster. Companion requires a second destructive-action confirmation.', z.object({ channelId: id, messageId: id }), (a) => '/api/v1/actions/messages/' + a.messageId, (a) => ({ channelId: a.channelId }), 'DELETE');
 
+  server.registerTool('aster_request_structure_change', {
+    description: 'Request an owner-approved change to a server, channel, role or permission overwrite. Supported operations: create_channel, delete_channel, create_role, delete_role, edit_role, set_channel_permission, edit_server. This creates a pending approval and does not change Discord until the owner approves it. Discord bots cannot create or delete guilds.',
+    inputSchema: z.object({
+      guildId: id,
+      operation: z.enum(['create_channel', 'delete_channel', 'create_role', 'delete_role', 'edit_role', 'set_channel_permission', 'edit_server']),
+      channelId: id.optional(),
+      roleId: id.optional(),
+      name: z.string().max(100).optional(),
+      channelType: z.enum(['text', 'announcement', 'voice', 'category', 'forum']).optional(),
+      topic: z.string().max(1024).optional(),
+      parentId: id.optional(),
+      targetId: id.optional(),
+      targetType: z.enum(['role', 'member']).optional(),
+      permissions: z.record(z.string(), z.boolean()).optional(),
+      colour: z.number().int().min(0).max(16777215).optional(),
+      hoist: z.boolean().optional(),
+      mentionable: z.boolean().optional(),
+      description: z.string().max(120).optional()
+    }),
+    annotations: proposalAnnotations
+  }, async (args) => {
+    try { return output(await api('POST', '/api/v1/actions/structure', { input: args })); }
+    catch (error) { return failure(error); }
+  });
   server.registerTool('aster_list_tools', {
     description: 'List Aster’s registered local tools, their input schemas and risk classifications.',
     inputSchema: z.object({}),
