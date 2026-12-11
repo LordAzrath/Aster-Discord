@@ -11,7 +11,7 @@ function createOpenRouterRuntime({
   apiKey = '',
   externalProcessingEnabled = false,
   usageLedgerPath = path.join(process.cwd(), 'data', 'ai-usage.sqlite'),
-  dailyLimit = 1000,
+  dailyLimit = 40,
   perMinuteLimit = 15,
   fetchImpl = globalThis.fetch
 } = {}) {
@@ -58,7 +58,7 @@ function createOpenRouterRuntime({
       models: Object.values(AGENT_ROLES).map((role) => ({ role: role.id, modelId: role.model.id, pricingTier: role.model.pricingTier })),
       providerStatus: adapter ? adapter.getStatus() : null,
       quota: ledger ? ledger.getStatus() : {
-        dailyLimit: Math.max(1, Math.min(1000, Number(dailyLimit) || 1000)),
+        dailyLimit: Math.max(1, Math.min(50, Number(dailyLimit) || 40)),
         dailyUsed: 0,
         dailyRemaining: Math.max(0, Math.min(1000, Number(dailyLimit) || 1000)),
         perMinuteLimit: Math.max(1, Math.min(20, Number(perMinuteLimit) || 15)),
