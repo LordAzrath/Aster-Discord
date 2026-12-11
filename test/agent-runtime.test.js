@@ -49,6 +49,9 @@ test('enabled runtime calls the selected adapter and bounds output', async () =>
   assert.equal(result.provider, 'free-provider');
   assert.equal(received.model, 'free-model');
   assert.equal(received.messages[0].role, 'system');
+  assert.match(received.messages[0].content, /You are Aster/);
+  assert.match(received.messages[0].content, /core/);
+  assert.doesNotMatch(received.messages[0].content, /Flash|Specialist|Companion|Fallback|OpenRouter|model routing/i);
   assert.deepEqual(received.tools, []);
 });
 
