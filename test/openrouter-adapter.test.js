@@ -40,6 +40,7 @@ test('OpenRouter adapter sends only approved free models and returns bounded usa
   const body = JSON.parse(request.options.body);
   assert.equal(body.model, AGENT_ROLES.flash.model.id);
   assert.equal(body.stream, false);
+  assert.equal(body.max_tokens, 4096);
   assert.equal(body.provider.allow_fallbacks, true);
   assert.equal(Object.hasOwn(body, 'tools'), false);
   assert.equal(result.text, 'Aster response');
@@ -74,4 +75,24 @@ test('OpenRouter adapter sanitises provider errors and records failed attempts',
   );
   assert.equal(ledger.getStatus().dailyUsed, 1);
   assert.equal(adapter.getStatus().failures, 1);
+});
+
+
+test('OpenRouter adapter preserves safe provider diagnostics without leaking the API key', async (t) => {
+  const ledger = makeLedger(t);
+  const adapter = createOpenRouterAdapter({
+    apiKey: 'private-key-value',
+    usageLedger: ledger,
+    fetchImpl: async () => ({
+      ok: false, status: 400,
+      headers: { get: () => null },
+      json: async () => ({ error: { message: 'Invalid tool schema submitted with private-key-value' } })
+    })
+  });
+  await assert.rejects(
+    adapter.generate({ model: AGENT_ROLES.flash.model.id, messages: [{ role: 'user', content: 'Inspect the server.' }] }),
+    error => error.code === 'INVALID_REQUEST' && error.providerStatus === 400 &&
+      error.providerMessage.includes('Invalid tool schema') &&
+      !error.providerMessage.includes('private-key-value')
+  );
 });
