@@ -97,7 +97,7 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
       hidden: [...hidden].sort(),
       visible: SECTIONS.filter(item => !hidden.has(item)),
       hiddenFolders: [...hiddenFolders].sort(),
-      allHidden: hidden.size === SECTIONS.length && MEMORY_ROOTS.every(item => isFolderHidden(item))
+      allHidden: hidden.size === SECTIONS.length
     };
   }
 
