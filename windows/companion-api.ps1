@@ -55,10 +55,10 @@ $base = "http://127.0.0.1:8788/api/v1"
 
 function Invoke-AsterApi([string]$Method, [string]$Path, [object]$Body = $null) {
   if ($null -eq $Body) {
-    return Invoke-RestMethod -Uri ($base + $Path) -Headers $headers -Method $Method
+    return Invoke-RestMethod -Uri ($base + $Path) -Headers $headers -Method $Method -TimeoutSec 300
   }
   $json = ConvertTo-Json -InputObject $Body -Depth 12 -Compress
-  return Invoke-RestMethod -Uri ($base + $Path) -Headers $headers -Method $Method -ContentType "application/json" -Body $json
+  return Invoke-RestMethod -Uri ($base + $Path) -Headers $headers -Method $Method -ContentType "application/json" -Body $json -TimeoutSec 300
 }
 
 switch ($Command) {
@@ -84,8 +84,8 @@ switch ($Command) {
     if ([string]::IsNullOrWhiteSpace($ActionId)) {
       throw "Enter a message for Aster."
     }
-    if ($ActionId.Length -gt 12000) {
-      throw "Private chat messages are limited to 12,000 characters."
+    if ($ActionId.Length -gt 48000) {
+      throw "Private chat messages are limited to 48,000 characters."
     }
     $result = Invoke-AsterApi "POST" "/agent/chat" @{
       message = $ActionId
