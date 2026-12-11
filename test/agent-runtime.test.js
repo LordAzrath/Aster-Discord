@@ -52,12 +52,12 @@ test('enabled runtime calls the selected adapter and bounds output', async () =>
   assert.equal(received.messages[0].role, 'system');
   assert.match(received.messages[0].content, /You are Aster/);
   assert.match(received.messages[0].content, /core/);
-  assert.doesNotMatch(received.messages[0].content, /OpenRouter|model routing/i);
+  assert.match(received.messages[0].content, /CURRENT MODEL ROUTING/);\n  assert.match(received.messages[0].content, /free-model/);\n  assert.match(received.messages[0].content, /free-provider/);
   assert.match(received.messages[0].content, /ASTER MCP TOOL POLICY/);
   assert.deepEqual(received.tools, []);
 });
 
-test('ordinary conversation does not force MCP tool calling or attach the full tool catalogue', async () => {
+test('every new message freshly discovers and receives the full MCP catalogue, even ordinary conversation', async () => {
   let routeInput = null;
   let generated = null;
   const runtime = createAgentRuntime({
@@ -305,7 +305,7 @@ test('owner Hide All and Show commands alter only model context and preserve sav
 });
 
 
-test('Hide Memory and Hide History remove their MCP tools; Hide All removes every tool', async () => {
+test('Hide Memory and Hide History remove their MCP tools while protected instructions and safe tools remain', async () => {
   const root = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'aster-runtime-tools-'));
   const visibilityStore = createAgentVisibilityStore({ storagePath: require('node:path').join(root, 'visibility.json') });
   const captured = [];
@@ -346,7 +346,7 @@ test('Hide Memory and Hide History remove their MCP tools; Hide All removes ever
 
     visibilityStore.hide('all');
     await runtime.respond({ userId: OWNER, message: 'Inspect Discord server channels with all context hidden' });
-    assert.deepEqual(captured[2], []);
+    assert.ok(captured[2].includes('aster_send_message'));\n    assert.ok(!captured[2].includes('aster_search_server_memory'));\n    assert.ok(!captured[2].includes('aster_get_server_message_archive'));
   } finally {
     require('node:fs').rmSync(root, { recursive: true, force: true });
   }
