@@ -976,8 +976,8 @@ class MainActivity : Activity() {
                             val reason = item.optString("reason", "request-failed")
                             val detail = item.optString("detail")
                             model + ": " + reason + if (detail.isNotBlank()) " — " + detail else ""
-                        }.joinToString("\\n") else ""
-                        null to if (details.isNotBlank()) base + "\\n\\nDiagnostics:\\n" + details.take(1200) else base
+                        }.joinToString("\n") else ""
+                        null to if (details.isNotBlank()) base + "\n\nDiagnostics:\n" + details.take(1200) else base
                     }
                 }
             } catch (error: Exception) {
