@@ -428,8 +428,9 @@ function startApiServer({
     const isAgentChat = req.method === 'POST' && url.pathname === '/api/v1/agent/chat';
     const isIdentityControl = req.method === 'POST' && url.pathname.startsWith('/api/v1/identity/');
     const isMemoryMaintenance = req.method === 'POST' && url.pathname === '/api/v1/memory/optimize';
+    const isOwnerControl = (req.method === 'PUT' && url.pathname === '/api/v1/access-control') || (req.method === 'POST' && url.pathname === '/api/v1/agent/visibility');
     const isTaskControl = url.pathname.startsWith('/api/v1/agent/tasks/');
-    const requiredScope = (isAgentChat || isToolExecution || isIdentityControl || isMemoryMaintenance || isTaskControl || isActionPreview) ? 'read' : url.pathname.includes('/approve') ? 'approve'
+    const requiredScope = (isAgentChat || isToolExecution || isIdentityControl || isMemoryMaintenance || isTaskControl || isActionPreview || isOwnerControl) ? 'read' : url.pathname.includes('/approve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
         : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' || url.pathname === '/api/v1/tools/audit' ? 'review'
           : isWrite ? 'propose' : 'read';
