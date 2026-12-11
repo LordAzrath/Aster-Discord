@@ -82,6 +82,10 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
   assert.equal(writeTool.annotations.destructiveHint, false);
   assert.equal(writeTool.annotations.openWorldHint, false);
   assert.ok(names.includes('aster_health'));
+  assert.ok(names.includes('aster_get_core_instructions'));
+  assert.ok(names.includes('aster_memory_workspace'));
+  assert.ok(names.includes('aster_propose_memory_change'));
+  assert.ok(names.length <= 50, 'the complete MCP catalogue must fit the provider tool limit');
   assert.ok(names.includes('aster_send_message'));
   assert.ok(names.includes('aster_delete_own_message'));
   assert.ok(names.includes('aster_start_conversation'));
@@ -168,6 +172,26 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
   assert.equal(memoryStatus.error, undefined);
   const memorySearch = await rpc(12, 'tools/call', { name: 'aster_search_server_memory', arguments: { guildId: '12345678901234567', query: 'welcome' } });
   assert.equal(memorySearch.error, undefined);
+
+  const coreInstructions = await rpc(19, 'tools/call', { name: 'aster_get_core_instructions', arguments: {} });
+  assert.equal(coreInstructions.error, undefined);
+  const memoryWorkspace = await rpc(20, 'tools/call', {
+    name: 'aster_memory_workspace', arguments: { operation: 'list_records', scope: 'user', query: 'Aster preferences', limit: 20 }
+  });
+  assert.equal(memoryWorkspace.error, undefined);
+  const readerCatalogue = await rpc(21, 'tools/call', {
+    name: 'aster_memory_workspace', arguments: { operation: 'get_reader_catalogue' }
+  });
+  assert.equal(readerCatalogue.error, undefined);
+  const memoryProposal = await rpc(22, 'tools/call', {
+    name: 'aster_propose_memory_change',
+    arguments: { action: 'create', payload: { scope: 'misc', title: 'Test proposal', body: 'Pending only.' } }
+  });
+  assert.equal(memoryProposal.error, undefined);
+  assert.ok(requests.some(item => item.url === '/api/v1/memory/core-instructions'));
+  assert.ok(requests.some(item => item.url.startsWith('/api/v1/memory/records?scope=user&query=Aster')));
+  assert.ok(requests.some(item => item.url === '/api/v1/memory/reader/catalogue'));
+  assert.ok(requests.some(item => item.url === '/api/v1/memory/proposals' && JSON.parse(item.body).action === 'create'));
   const archiveSearch = await rpc(13, 'tools/call', { name: 'aster_search_server_messages', arguments: { guildId: '12345678901234567', query: 'hello' } });
   assert.equal(archiveSearch.error, undefined);
 
