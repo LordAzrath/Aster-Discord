@@ -584,7 +584,10 @@ class CompanionUi(
             transcript.addView(row)
         }
         if (!chatConnected()) {
-            addMessage("ASTER", "Connect the Companion API in Settings, then start Aster in Termux. Your OpenRouter key stays in Termux; it is not stored in this app.", false)
+            addMessage("ASTER", "The Companion has not been linked to Aster yet. Connect the local Companion API below, then make sure Aster is running in Termux. Your OpenRouter key stays in Termux; it is never stored in this app.", false)
+            page.addView(actionButton("Connect Companion API", true) {
+                actions["connectApi"]?.invoke()
+            }, matchWrap(dp(48)).apply { bottomMargin = dp(8) })
         } else {
             addMessage("ASTER", "I'm connected to the local Companion API. Send a message whenever you're ready.", false)
         }
