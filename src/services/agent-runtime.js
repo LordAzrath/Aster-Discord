@@ -164,11 +164,12 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
   async function respond(input = {}) {
     const rawMessage = String(input.message || '').trim().replace(/^aster[,:!]?\s+/i, '');
     const owner = ownerUserIds.map(String).includes(String(input.userId || ''));
-    const visibilityCommand = rawMessage.match(/^(hide|show)\s+(instructions|core|memory|history|conversation|all)$/i);
+    const visibilityCommand = rawMessage.match(/^(hide|show)\s+(instructions|core|memory|history|conversation|all|(?:servers?|users?|misc|archive)(?:\/[A-Za-z0-9 _.-]{1,100})?)$/i);
     if (visibilityCommand && owner && visibilityStore) {
       const action = visibilityCommand[1].toLowerCase();
       const section = visibilityCommand[2].toLowerCase();
-      const state = action === 'hide' ? visibilityStore.hide(section) : visibilityStore.show(section);
+      const isFolder = /^(?:servers?|users?|misc|archive)(?:\/|$)/i.test(section);
+      const state = action === 'hide' ? (isFolder ? visibilityStore.hideFolder(section) : visibilityStore.hide(section)) : (isFolder ? visibilityStore.showFolder(section) : visibilityStore.show(section));
       const name = section === 'all' ? 'all Aster-provided context' : section;
       return {
         status: 'complete',
@@ -205,13 +206,15 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           && selection.model.capabilities.some((capability) => ['tool-calling', 'tool-orchestration'].includes(capability));
         const hideEverything = visibility.hidden?.length >= 5;
         const hideMemory = visibility.hidden?.includes('memory');
-        const hideHistory = visibility.hidden?.includes('history');
+        const hideHistory = visibility.hidden?.includes('history') || (visibility.hiddenFolders || []).some(folder => folder === 'Archive');
+        const hiddenFolders = visibility.hiddenFolders || [];
         const shouldHideTool = (tool) => {
           const name = String(tool.name || '');
           if (hideEverything) return true;
           if ((hideMemory || hideHistory) && name === 'aster_list_tools') return true;
           if (hideMemory && /memory|historian|snapshot|event_history/i.test(name)) return true;
           if (hideHistory && /message_archive|search_server_messages|get_channel_messages|get_channel_message|active_threads|event_history|snapshot|historian/i.test(name)) return true;
+          if (hiddenFolders.includes('Servers') && name === 'aster_search_server_memory') return true;
           return false;
         };
         let mcpListFailure = null;
@@ -284,6 +287,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
             try {
               if (!toolName || !/^[A-Za-z0-9_-]{1,64}$/.test(String(call.id || ''))) throw new Error('This tool is not available to Aster.');
               const args = JSON.parse(String(call.arguments || '{}'));
+              if (toolName === 'aster_search_server_memory' && hiddenFolders.some(folder => folder === 'Servers/' + String(args.guildId || ''))) throw new Error('Memory access to this server folder is hidden from the model.');
               if (input.guildId && args.guildId && String(args.guildId) !== String(input.guildId)) {
                 throw new Error('This request cannot access a different Discord server.');
               }
