@@ -9,6 +9,7 @@ function classifyIncomingMessage({
   authorisedUserIds = [],
   allowedGuildIds = [],
   isMention = false,
+  hasAsterPrefix = false,
   isReplyToAster = false
 } = {}) {
   if (!ready) return { accepted: false, alert: false, reason: 'gateway-not-ready' };
@@ -18,6 +19,7 @@ function classifyIncomingMessage({
     return { accepted: true, alert: true, category: 'direct-message', reason: 'authorised-direct-message' };
   }
   if (!allowedGuildIds.includes(String(guildId))) return { accepted: false, alert: false, reason: 'server-not-allowlisted' };
+  if (hasAsterPrefix) return { accepted: true, alert: true, category: 'prefix', reason: 'aster-prefix' };
   if (isMention && isReplyToAster) return { accepted: true, alert: true, category: 'mention', reason: 'mention-and-reply' };
   if (isMention) return { accepted: true, alert: true, category: 'mention', reason: 'mention' };
   if (isReplyToAster) return { accepted: true, alert: true, category: 'reply', reason: 'reply-to-aster' };

@@ -81,23 +81,83 @@ async function main() {
   registerRead('aster_activity_summary', 'Read a privacy-limited activity summary without message bodies.', z.object({}), () => '/api/v1/activity');
   registerRead('aster_capabilities', 'List Aster API/MCP capabilities and write approval rules.', z.object({}), () => '/api/v1/capabilities');
 
-  const registerProposal = (name, description, schema, route, bodyBuilder, method = 'POST') => {
+  const registerDirect = (name, description, schema, type) => {
     server.registerTool(name, {
-      description: description + ' This creates a pending proposal; Aster Companion approval is required before Discord changes.',
+      description: description + ' Aster executes this immediately when Discord permissions and the server allowlist permit it; no owner prompt is required for routine actions.',
       inputSchema: schema,
-      annotations: proposalAnnotations
+      annotations: { readOnlyHint: false, destructiveHint: type === 'delete_own_message', idempotentHint: false, openWorldHint: false }
     }, async (args) => {
-      try { return output(await api(method, route(args), bodyBuilder(args))); } catch (error) { return failure(error); }
+      try { return output(await api('POST', '/api/v1/discord/actions', { type, input: args })); }
+      catch (error) { return failure(error); }
     });
   };
-  registerProposal('aster_send_message', 'Propose sending a message to an allowlisted channel.', z.object({ channelId: id, content: text.optional(), embeds: z.array(embed).min(1).max(5).optional() }), () => '/api/v1/actions/messages', (a) => a);
-  registerProposal('aster_reply_to_message', 'Propose replying to a specific Discord message.', z.object({ channelId: id, messageId: id, content: text.optional(), embeds: z.array(embed).min(1).max(5).optional() }), (a) => '/api/v1/actions/messages/' + a.messageId + '/replies', (a) => ({ channelId: a.channelId, content: a.content, embeds: a.embeds }));
-  registerProposal('aster_create_thread', 'Propose creating a public thread in an allowlisted text channel.', z.object({ channelId: id, name: z.string().min(1).max(100), content: text }), () => '/api/v1/actions/threads', (a) => a);
-  registerProposal('aster_create_forum_post', 'Propose creating a post in an allowlisted Forum channel.', z.object({ channelId: id, name: z.string().min(1).max(100), content: text }), (a) => '/api/v1/actions/forums/' + a.channelId + '/posts', (a) => ({ name: a.name, content: a.content }));
-  registerProposal('aster_edit_own_message', 'Propose editing a message authored by Aster.', z.object({ channelId: id, messageId: id, content: text }), (a) => '/api/v1/actions/messages/' + a.messageId, (a) => ({ channelId: a.channelId, content: a.content }), 'PATCH');
-  registerProposal('aster_add_reaction', 'Propose adding a Unicode or custom Discord emoji reaction to a message. Companion approval is required.', z.object({ channelId: id, messageId: id, emoji: z.string().min(1).max(100) }), () => '/api/v1/actions/reactions', (a) => a);
-  registerProposal('aster_delete_own_message', 'Propose deleting a message authored by Aster. Companion requires a second destructive-action confirmation.', z.object({ channelId: id, messageId: id }), (a) => '/api/v1/actions/messages/' + a.messageId, (a) => ({ channelId: a.channelId }), 'DELETE');
-
+  registerDirect('aster_send_message', 'Send a message or rich embed to an allowlisted channel.', z.object({ channelId: id, content: text.optional(), embeds: z.array(embed).min(1).max(5).optional() }), 'send_message');
+  server.registerTool('aster_start_conversation', {
+    description: 'Initiate a new conversation in an allowlisted Discord channel by posting an opening message. This sends immediately after live Discord permission checks; use only when the current task calls for Aster to start the conversation.',
+    inputSchema: z.object({ channelId: id, openingMessage: text }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+  }, async (args) => {
+    try { return output(await api('POST', '/api/v1/discord/actions', { type: 'send_message', input: { channelId: args.channelId, content: args.openingMessage } })); }
+    catch (error) { return failure(error); }
+  });
+  registerDirect('aster_reply_to_message', 'Reply to a message in an allowlisted channel.', z.object({ channelId: id, messageId: id, content: text.optional(), embeds: z.array(embed).min(1).max(5).optional() }), 'reply_to_message');
+  registerDirect('aster_create_thread', 'Create a public thread in an allowlisted text channel.', z.object({ channelId: id, name: z.string().min(1).max(100), content: text }), 'create_thread');
+  registerDirect('aster_create_forum_post', 'Create a post in an allowlisted Forum channel.', z.object({ channelId: id, name: z.string().min(1).max(100), content: text }), 'create_forum_post');
+  registerDirect('aster_edit_own_message', 'Edit a message authored by Aster.', z.object({ channelId: id, messageId: id, content: text }), 'edit_own_message');
+  registerDirect('aster_delete_own_message', 'Delete a message authored by Aster.', z.object({ channelId: id, messageId: id }), 'delete_own_message');
+  registerDirect('aster_add_reaction', 'Add a Unicode or custom emoji reaction to a message.', z.object({ channelId: id, messageId: id, emoji: z.string().min(1).max(100) }), 'add_reaction');
+  registerDirect('aster_timeout_member', 'Timeout a member for up to 5 minutes. Longer timeouts require owner approval.', z.object({ guildId: id, memberId: id, durationSeconds: z.number().int().min(1).max(300), reason: z.string().max(500).optional() }), 'timeout_member');
+  server.registerTool('aster_request_extended_timeout', {
+    description: 'Request an owner-approved member timeout longer than 5 minutes (maximum 28 days). This creates a pending approval; it does not timeout the member yet.',
+    inputSchema: z.object({ guildId: id, memberId: id, durationSeconds: z.number().int().min(301).max(2419200), reason: z.string().max(500).optional() }),
+    annotations: proposalAnnotations
+  }, async (args) => {
+    try { return output(await api('POST', '/api/v1/actions/moderation', { type: 'timeout_member', input: args })); }
+    catch (error) { return failure(error); }
+  });
+  server.registerTool('aster_request_ban_member', {
+    description: 'Request an owner-approved ban. This creates a pending approval; it does not ban the member yet.',
+    inputSchema: z.object({ guildId: id, memberId: id, reason: z.string().max(500).optional(), deleteMessageSeconds: z.number().int().min(0).max(604800).optional() }),
+    annotations: proposalAnnotations
+  }, async (args) => {
+    try { return output(await api('POST', '/api/v1/actions/moderation', { type: 'ban_member', input: args })); }
+    catch (error) { return failure(error); }
+  });
+  server.registerTool('aster_request_access_control_change', {
+    description: 'Request an owner-approved change to Aster Allowed Users and Allowed Servers. This never changes access immediately; it creates an expiring request for the configured owner to review in Companion → Approvals. The configured owner IDs must remain in Allowed Users.',
+    inputSchema: z.object({
+      authorisedUserIds: z.array(id).max(100),
+      allowedGuildIds: z.array(id).max(100)
+    }),
+    annotations: proposalAnnotations
+  }, async (args) => {
+    try { return output(await api('POST', '/api/v1/actions/access-control', { input: args })); }
+    catch (error) { return failure(error); }
+  });
+  server.registerTool('aster_request_structure_change', {
+    description: 'Request an owner-approved change to a server, channel, role or permission overwrite. Supported operations: create_channel, delete_channel, create_role, delete_role, edit_role, set_channel_permission, edit_server. This creates a pending approval and does not change Discord until the owner approves it. Discord bots cannot create or delete guilds.',
+    inputSchema: z.object({
+      guildId: id,
+      operation: z.enum(['create_channel', 'delete_channel', 'create_role', 'delete_role', 'edit_role', 'set_channel_permission', 'edit_server']),
+      channelId: id.optional(),
+      roleId: id.optional(),
+      name: z.string().max(100).optional(),
+      channelType: z.enum(['text', 'announcement', 'voice', 'category', 'forum']).optional(),
+      topic: z.string().max(1024).optional(),
+      parentId: id.optional(),
+      targetId: id.optional(),
+      targetType: z.enum(['role', 'member']).optional(),
+      permissions: z.record(z.string(), z.boolean()).optional(),
+      colour: z.number().int().min(0).max(16777215).optional(),
+      hoist: z.boolean().optional(),
+      mentionable: z.boolean().optional(),
+      description: z.string().max(120).optional()
+    }),
+    annotations: proposalAnnotations
+  }, async (args) => {
+    try { return output(await api('POST', '/api/v1/actions/structure', { input: args })); }
+    catch (error) { return failure(error); }
+  });
   server.registerTool('aster_list_tools', {
     description: 'List Aster’s registered local tools, their input schemas and risk classifications.',
     inputSchema: z.object({}),

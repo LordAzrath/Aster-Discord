@@ -16,7 +16,10 @@ function makeService() {
     createForumPost: async (value) => { calls.push(['createForumPost', value]); return { threadId: 'forum-1' }; },
     editOwnMessage: async (value) => { calls.push(['editOwnMessage', value]); return { messageId: value.messageId }; },
     deleteOwnMessage: async (value) => { calls.push(['deleteOwnMessage', value]); return { messageId: value.messageId }; },
-    addReaction: async (value) => { calls.push(['addReaction', value]); return { messageId: value.messageId }; }
+    addReaction: async (value) => { calls.push(['addReaction', value]); return { messageId: value.messageId }; },
+    timeoutMember: async (value) => { calls.push(['timeoutMember', value]); return { memberId: value.memberId }; },
+    banMember: async (value) => { calls.push(['banMember', value]); return { memberId: value.memberId }; },
+    executeStructuralAction: async (value) => { calls.push(['executeStructuralAction', value]); return { channelId: value.channelId || 'created-channel' }; }
   };
 }
 
@@ -158,4 +161,45 @@ test('write proposals are rate-limited per client and destination', () => {
     () => broker.propose({ client: 'mcp', type: 'send_message', input: { channelId, content: 'Ninth message' } }),
     /Per-destination write rate limit/
   );
+});
+
+
+test('extended timeouts, bans and structural changes remain pending until owner approval', async () => {
+  const service = makeService();
+  const broker = createApprovalBroker({ discordService: service });
+  const guildId = '34567890123456789';
+  const memberId = '45678901234567890';
+  const timeout = broker.propose({
+    client: 'mcp', type: 'timeout_member',
+    input: { guildId, memberId, durationSeconds: 900, reason: 'Repeated disruption' }
+  });
+  const ban = broker.propose({
+    client: 'mcp', type: 'ban_member',
+    input: { guildId, memberId, reason: 'Severe abuse' }
+  });
+  const structure = broker.propose({
+    client: 'mcp', type: 'structure_change',
+    input: { guildId, operation: 'create_channel', name: 'owner-approved-room', channelType: 'text' }
+  });
+  assert.equal(service.calls.length, 0);
+  assert.equal(broker.listPending().length, 3);
+  assert.equal(timeout.title, 'Extended member timeout');
+  assert.equal(ban.title, 'Ban member');
+  assert.equal(structure.title, 'Structural server change');
+
+  await broker.approve(timeout.id, { actor: 'owner-companion' });
+  await broker.approve(ban.id, { actor: 'owner-companion' });
+  await broker.approve(structure.id, { actor: 'owner-companion' });
+  assert.deepEqual(service.calls.map(item => item[0]), ['timeoutMember', 'banMember', 'executeStructuralAction']);
+  assert.equal(service.calls[0][1].durationSeconds, 900);
+  assert.equal(service.calls[2][1].operation, 'create_channel');
+});
+
+test('moderation and structural proposal validation rejects out-of-policy requests', () => {
+  const broker = createApprovalBroker({ discordService: makeService() });
+  const guildId = '34567890123456789';
+  const memberId = '45678901234567890';
+  assert.throws(() => broker.propose({ type: 'timeout_member', input: { guildId, memberId, durationSeconds: 300 } }), /longer than 5 minutes/);
+  assert.throws(() => broker.propose({ type: 'structure_change', input: { guildId, operation: 'delete_server' } }), /Unsupported structural operation/);
+  assert.throws(() => broker.propose({ type: 'structure_change', input: { guildId, operation: 'set_channel_permission', channelId, targetId: memberId, targetType: 'member', permissions: { Administrator: 'yes' } } }), /Invalid permission change/);
 });

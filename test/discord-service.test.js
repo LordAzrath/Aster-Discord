@@ -188,3 +188,27 @@ test('live action preview checks current channel permissions and message ownersh
   assert.equal(blocked.checks.find(item => item.name === 'Add Reactions').allowed, false);
   assert.equal(f.reactions.length, 0);
 });
+
+
+test('shared Discord service permits independent timeouts up to five minutes only', async () => {
+  const calls = [];
+  const guildId = '33333333333333333';
+  const memberId = '66666666666666666';
+  const actor = { permissions: { has: permission => permission === PermissionFlagsBits.ModerateMembers } };
+  const member = {
+    moderatable: true,
+    timeout: async (duration, reason) => { calls.push({ duration, reason }); },
+    communicationDisabledUntil: new Date('2026-12-11T18:00:00.000Z')
+  };
+  const guild = { members: { fetch: async id => id === 'aster-user' ? actor : member } };
+  const client = {
+    user: { id: 'aster-user' }, isReady: () => true,
+    guilds: { fetch: async () => guild }
+  };
+  const service = createDiscordService({ client, config: { allowedGuildIds: [guildId] } });
+  const result = await service.timeoutMember({ guildId, memberId, durationSeconds: 300, reason: 'Brief cooldown' });
+  assert.equal(result.durationSeconds, 300);
+  assert.equal(calls[0].duration, 300000);
+  await assert.rejects(() => service.timeoutMember({ guildId, memberId, durationSeconds: 301 }), /limited to 300 seconds/);
+  assert.equal(calls.length, 1);
+});

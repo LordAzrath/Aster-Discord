@@ -83,7 +83,7 @@ function createModelRouter({ registry, routes = {}, fallbacks = {} } = {}) {
     return [preferredProvider, configured, ...fallback].filter(Boolean).map((item) => typeof item === 'string' ? { providerId: item, modelId: null } : item);
   }
 
-  function selectCandidates({ taskType = 'general', preferredProvider = null, preferredModel = null } = {}) {
+  function selectCandidates({ taskType = 'general', preferredProvider = null, preferredModel = null, requireToolCalling = false } = {}) {
     const selected = [];
     const seen = new Set();
     const candidates = candidatesFor(taskType, preferredProvider);
@@ -97,6 +97,7 @@ function createModelRouter({ registry, routes = {}, fallbacks = {} } = {}) {
         ? adapter.models.find((item) => item.id === requestedModel && item.pricingTier === 'free')
         : adapter.models.find((item) => item.pricingTier === 'free');
       if (!model) continue;
+      if (requireToolCalling && !model.capabilities.some(capability => ['tool-calling', 'tool-orchestration'].includes(capability))) continue;
       const key = providerId + ':' + model.id;
       if (seen.has(key)) continue;
       seen.add(key);

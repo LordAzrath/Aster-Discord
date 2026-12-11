@@ -258,3 +258,30 @@ test('Memory ranking gradually discounts stale records while retaining them in s
   assert.ok(results.some(item=>item.id===old.id));
   assert.ok(results[0].scoreBreakdown.freshness>results[1].scoreBreakdown.freshness);
 });
+
+
+test('Memory Reader exposes owner-only folder navigation and paginated SQLite rows',t=>{
+  const {store}=fixture(t);
+  store.createRecord({id:'reader-server-record',scope:'server',guildId:GUILD,title:'Server folder record',body:'Server folder content.'},OWNER);
+  store.createRecord({id:'reader-user-record',scope:'user',userId:OWNER,title:'User folder record',body:'User folder content.'},OWNER);
+  store.createRecord({id:'reader-misc-record',scope:'misc',title:'Misc folder record',body:'Misc folder content.'},OWNER);
+  store.appendEvent('reader.test',{ok:true},{guildId:GUILD});
+  store.captureMessage({id:MESSAGE,guildId:GUILD,channelId:CHANNEL,content:'Reader archived message',author:{id:OWNER,username:'owner'},attachments:new Map(),embeds:[]});
+  const catalogue=store.readerFolders(OWNER);
+  assert.equal(catalogue.database.name,'aster-memory.sqlite');
+  assert.ok(catalogue.folders.some(folder=>folder.path==='Core'));
+  assert.ok(catalogue.folders.find(folder=>folder.path==='Servers').children.some(folder=>folder.path==='Servers/'+GUILD));
+  assert.ok(store.readerDatabases(OWNER).some(database=>database.name==='aster-memory.sqlite'&&database.tables.some(table=>table.name==='messages')));
+  assert.ok(store.readerTables(OWNER).some(table=>table.name==='messages'));
+  assert.ok(store.readerTables(OWNER).some(table=>table.name==='memory_records'));
+  assert.ok(store.readerFolder('Core',{},OWNER).entries.some(entry=>entry.name==='IDENTITY.md'));
+  assert.ok(store.readerFolder('Servers/'+GUILD,{},OWNER).entries.some(entry=>entry.id==='reader-server-record'));
+  assert.ok(store.readerFolder('Users/'+OWNER,{},OWNER).entries.some(entry=>entry.id==='reader-user-record'));
+  assert.ok(store.readerFolder('Misc',{},OWNER).entries.some(entry=>entry.id==='reader-misc-record'));
+  assert.ok(store.readerFolder('Archive/Events',{},OWNER).entries.some(entry=>entry.type==='reader.test'));
+  const table=store.readerTableRows('messages',{limit:10,offset:0},OWNER);
+  assert.ok(table.rows.some(row=>row.message_id===MESSAGE));
+  assert.throws(()=>store.readerTables('99999999999999999'),/configured Aster owner/);
+  assert.throws(()=>store.readerTableRows('users',{limit:10},OWNER),/not available/);
+  assert.throws(()=>store.readerFolder('../secrets',{},OWNER),/Invalid Memory folder/);
+});

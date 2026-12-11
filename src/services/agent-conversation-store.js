@@ -4,10 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 function createAgentConversationStore({
-  maxMessages = 40, maxSessions = 100, ttlMs = 0,
+  maxMessages = 1000, maxSessions = 100, ttlMs = 0,
   storagePath = null, now = () => Date.now()
 } = {}) {
-  const messagesPerSession = Math.max(2, Math.min(100, Number(maxMessages) || 40));
+  const messagesPerSession = Math.max(2, Math.min(1000, Number(maxMessages) || 1000));
   const sessionLimit = Math.max(1, Math.min(500, Number(maxSessions) || 100));
   const lifetime = Number(ttlMs) > 0 ? Math.max(60000, Math.min(365 * 24 * 60 * 60 * 1000, Number(ttlMs))) : 0;
   const filePath = storagePath ? path.resolve(storagePath) : null;
@@ -48,8 +48,9 @@ function createAgentConversationStore({
             .filter(item => item && ['user', 'assistant'].includes(item.role) && typeof item.content === 'string' && item.content.trim())
             .map(item => ({
               role: item.role,
-              content: item.content.replace(/\u0000/g, '').slice(0, 4000),
+              content: item.content.replace(/\u0000/g, '').slice(0, 12000),
               messageId: item.messageId ? String(item.messageId).slice(0, 80) : null,
+              deliveryStatus: item.deliveryStatus === 'pending' ? 'interrupted' : ['sent', 'failed', 'interrupted'].includes(item.deliveryStatus) ? item.deliveryStatus : 'sent',
               createdAt: item.createdAt ? new Date(item.createdAt).toISOString() : new Date(now()).toISOString(),
               source: String(item.source || 'companion').slice(0, 40)
             }));
@@ -87,7 +88,7 @@ function createAgentConversationStore({
     const target = scope(input);
     const role = String(input.role || 'user');
     if (!['user', 'assistant'].includes(role)) throw new Error('Conversation role must be user or assistant.');
-    const content = String(input.content || '').replace(/\u0000/g, '').slice(0, 4000);
+    const content = String(input.content || '').replace(/\u0000/g, '').slice(0, 12000);
     if (!content.trim()) throw new Error('Conversation message cannot be empty.');
     const messageId = input.messageId ? String(input.messageId).slice(0, 80) : null;
     let session = sessions.get(target.key);
@@ -102,6 +103,7 @@ function createAgentConversationStore({
     if (messageId && session.messages.some(item => item.messageId === messageId)) return get(input);
     session.messages.push({
       role, content, messageId,
+      deliveryStatus: ['pending', 'sent', 'failed', 'interrupted'].includes(input.deliveryStatus) ? input.deliveryStatus : 'sent',
       createdAt: input.createdAt ? new Date(input.createdAt).toISOString() : new Date(now()).toISOString(),
       source: String(input.source || 'companion').slice(0, 40)
     });
@@ -148,8 +150,26 @@ function createAgentConversationStore({
         createdAt: new Date(session.createdAt).toISOString(),
         updatedAt: new Date(session.updatedAt).toISOString(),
         messageCount: session.messages.length,
-        title: (session.messages.find(item => item.role === 'user')?.content || 'New conversation').slice(0, 100)
+        title: (session.messages.find(item => item.role === 'user')?.content || 'New conversation').slice(0, 100),
+        preview: (session.messages.at(-1)?.content || '').slice(0, 160),
+        lastRole: session.messages.at(-1)?.role || null
       }));
+  }
+
+  function setMessageStatus(input = {}, messageId, deliveryStatus) {
+    const target = scope(input);
+    const id = String(messageId || '');
+    const status = String(deliveryStatus || '');
+    if (!id || !['pending', 'sent', 'failed', 'interrupted'].includes(status)) throw new Error('A valid message ID and delivery status are required.');
+    const session = sessions.get(target.key);
+    if (!session) return false;
+    const message = session.messages.find(item => item.messageId === id);
+    if (!message) return false;
+    message.deliveryStatus = status;
+    session.updatedAt = now();
+    session.expiresAt = lifetime ? now() + lifetime : null;
+    persist();
+    return true;
   }
 
   function clear(input = {}) {
@@ -168,7 +188,7 @@ function createAgentConversationStore({
   }
 
   load();
-  return Object.freeze({ append, get, getSession, listSessions, clear, getStatus });
+  return Object.freeze({ append, get, getSession, listSessions, setMessageStatus, clear, getStatus });
 }
 
 module.exports = { createAgentConversationStore };

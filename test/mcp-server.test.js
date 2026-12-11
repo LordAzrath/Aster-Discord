@@ -8,7 +8,7 @@ const path = require('node:path');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
 
-test('MCP stdio registers read and proposal tools and never executes a write directly', async (t) => {
+test('MCP stdio exposes routine direct writes and owner-approved high-impact tools', async (t) => {
   const token = 'c'.repeat(64);
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-mcp-test-'));
   const credentialsPath = path.join(directory, 'api-credentials.json');
@@ -21,9 +21,10 @@ test('MCP stdio registers read and proposal tools and never executes a write dir
     req.on('data', (chunk) => { body += chunk; });
     req.on('end', () => {
       requests.push({ method: req.method, url: req.url, authorization: req.headers.authorization, body });
-      res.writeHead(req.url === '/api/v1/actions/messages' ? 202 : 200, { 'Content-Type': 'application/json' });
+      res.writeHead(req.url === '/api/v1/actions/structure' ? 202 : 200, { 'Content-Type': 'application/json' });
       if (req.url === '/api/v1/health') res.end(JSON.stringify({ ok: true, api: '1.1.0', gatewayConnected: true }));
-      else if (req.url === '/api/v1/actions/messages') res.end(JSON.stringify({ action: { id: '11111111-1111-4111-8111-111111111111', status: 'pending' } }));
+      else if (req.url === '/api/v1/actions/structure') res.end(JSON.stringify({ action: { id: '11111111-1111-4111-8111-111111111111', status: 'pending' }, approvalRequired: true }));
+      else if (req.url === '/api/v1/discord/actions') res.end(JSON.stringify({ executed: true, type: 'send_message' }));
       else res.end(JSON.stringify({ ok: true }));
     });
   });
@@ -83,22 +84,28 @@ test('MCP stdio registers read and proposal tools and never executes a write dir
   assert.ok(names.includes('aster_health'));
   assert.ok(names.includes('aster_send_message'));
   assert.ok(names.includes('aster_delete_own_message'));
+  assert.ok(names.includes('aster_start_conversation'));
+  assert.ok(names.includes('aster_timeout_member'));
+  assert.ok(names.includes('aster_request_extended_timeout'));
+  assert.ok(names.includes('aster_request_ban_member'));
+  assert.ok(names.includes('aster_request_structure_change'));
+  assert.ok(names.includes('aster_request_access_control_change'));
   for (const name of ['aster_memory_status', 'aster_search_server_memory', 'aster_get_server_event_history', 'aster_search_server_messages', 'aster_get_server_message_archive', 'aster_get_server_snapshot', 'aster_get_server_explorer', 'aster_list_guild_emojis', 'aster_list_guild_stickers', 'aster_get_channel_details', 'aster_get_channel_messages', 'aster_get_channel_message', 'aster_list_active_threads', 'aster_add_reaction']) assert.ok(names.includes(name), name);
 
   const health = await rpc(3, 'tools/call', { name: 'aster_health', arguments: {} });
   assert.equal(health.error, undefined);
   assert.match(health.result.content[0].text, /"gatewayConnected": true/);
 
-  const proposal = await rpc(4, 'tools/call', {
+  const directWrite = await rpc(4, 'tools/call', {
     name: 'aster_send_message',
-    arguments: { channelId: '12345678901234567', content: 'Approval required' }
+    arguments: { channelId: '12345678901234567', content: 'Aster can speak without a prompt from the owner.' }
   });
-  assert.equal(proposal.error, undefined);
-  assert.match(proposal.result.content[0].text, /pending/);
+  assert.equal(directWrite.error, undefined);
+  assert.match(directWrite.result.content[0].text, /executed/);
   assert.equal(requests.length, 2);
   assert.equal(requests[0].authorization, 'Bearer ' + token);
-  assert.equal(requests[1].url, '/api/v1/actions/messages');
-  assert.equal(requests.some((item) => /approve|discord/i.test(item.url)), false);
+  assert.equal(requests[1].url, '/api/v1/discord/actions');
+  assert.equal(requests.some((item) => /approve/.test(item.url)), false);
 
   const explorer = await rpc(5, 'tools/call', {
     name: 'aster_get_server_explorer', arguments: { guildId: '12345678901234567' }
@@ -133,8 +140,29 @@ test('MCP stdio registers read and proposal tools and never executes a write dir
     arguments: { channelId: '12345678901234567', messageId: '23456789012345678', emoji: '👍' }
   });
   assert.equal(reaction.error, undefined);
-  assert.ok(requests.some((item) => item.url === '/api/v1/actions/reactions'));
+  assert.ok(requests.some((item) => item.url === '/api/v1/discord/actions' && JSON.parse(item.body).type === 'add_reaction'));
 
+
+  const startConversation = await rpc(16, 'tools/call', {
+    name: 'aster_start_conversation',
+    arguments: { channelId: '12345678901234567', openingMessage: 'Aster is starting a discussion.' }
+  });
+  assert.equal(startConversation.error, undefined);
+  assert.ok(requests.some(item => item.url === '/api/v1/discord/actions' && JSON.parse(item.body).input.content === 'Aster is starting a discussion.'));
+
+  const structure = await rpc(17, 'tools/call', {
+    name: 'aster_request_structure_change',
+    arguments: { guildId: '12345678901234567', operation: 'create_channel', name: 'owner-review-room', channelType: 'text' }
+  });
+  assert.equal(structure.error, undefined);
+  assert.ok(requests.some(item => item.url === '/api/v1/actions/structure'));
+
+  const accessProposal = await rpc(18, 'tools/call', {
+    name: 'aster_request_access_control_change',
+    arguments: { authorisedUserIds: ['12345678901234567'], allowedGuildIds: ['23456789012345678'] }
+  });
+  assert.equal(accessProposal.error, undefined);
+  assert.ok(requests.some(item => item.url === '/api/v1/actions/access-control'));
 
   const memoryStatus = await rpc(11, 'tools/call', { name: 'aster_memory_status', arguments: {} });
   assert.equal(memoryStatus.error, undefined);

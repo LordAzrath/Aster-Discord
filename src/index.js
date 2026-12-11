@@ -27,6 +27,8 @@ const { createContextAssembler } = require('./services/context-assembler');
 const { createAgentRuntime } = require('./services/agent-runtime');
 const { createOpenRouterRuntime } = require('./services/openrouter-runtime');
 const { createAgentConversationStore } = require('./services/agent-conversation-store');
+const { createAgentVisibilityStore } = require('./services/agent-visibility-store');
+const { createAccessControlStore } = require('./services/access-control-store');
 const { createMcpAgentClient } = require('./services/mcp-agent-client');
 const { createIdentityProfile } = require('./services/identity-profile');
 const { createToolRegistry } = require('./services/tool-registry');
@@ -72,7 +74,8 @@ const openRouterRuntime = createOpenRouterRuntime({
   perMinuteLimit: config.aiPerMinuteRequestLimit
 });
 let agentRuntime = null;
-const agentConversationStore = createAgentConversationStore({ storagePath: path.join(__dirname, '..', 'data', 'agent-conversations.json'), maxSessions: 100, maxMessages: 40 });
+const agentConversationStore = createAgentConversationStore({ storagePath: path.join(__dirname, '..', 'data', 'agent-conversations.json'), maxSessions: 100, maxMessages: 1000 });
+const agentVisibilityStore = createAgentVisibilityStore({ storagePath: path.join(__dirname, '..', 'data', 'agent-visibility.json') });
 const mcpAgentClient = createMcpAgentClient({ args: [path.join(__dirname, 'mcp-server.js')], cwd: __dirname });
 console.log('Thought archive active with periodic checkpoints; idle generation disabled until an owner enables an approved provider.');
 console.log('Durable task journal initialised (' + agentTaskStore.getStatus().total + ' retained tasks; ' + agentTaskStore.getStatus().interrupted + ' require review).');
@@ -103,9 +106,10 @@ const client = new Client({
   partials: [Partials.Message, Partials.Channel, Partials.Reaction]
 });
 const discordService = createDiscordService({ client, config });
-const approvalBroker = createApprovalBroker({ discordService, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
+const accessControlStore = createAccessControlStore({ config, storagePath: path.join(__dirname, '..', 'data', 'access-control.json') });
+const approvalBroker = createApprovalBroker({ discordService, accessControlStore, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
 const toolRegistry = createToolRegistry({ memoryStore, historian, client, allowedGuildIds: config.allowedGuildIds });
-agentRuntime = createAgentRuntime({ contextAssembler, router: openRouterRuntime.router, toolRegistry, mcpClient: mcpAgentClient, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore });
+agentRuntime = createAgentRuntime({ contextAssembler, router: openRouterRuntime.router, toolRegistry, mcpClient: mcpAgentClient, visibilityStore: agentVisibilityStore, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore });
 if (config.aiEnabled && openRouterRuntime.router && config.ownerUserIds[0]) {
   agentRuntime.setEnabled(true, { actorId: config.ownerUserIds[0] });
 } else if (config.aiEnabled) {
@@ -411,7 +415,8 @@ client.on(Events.MessageCreate, async (message) => {
   }
 
   const isMention = message.mentions.users.has(client.user.id);
-  const decision = classifyIncomingMessage({ ...messageContext, isMention, isReplyToAster });
+  const hasAsterPrefix = /^aster(?:[,!:]|\s)/i.test(String(message.content || '').trim());
+  const decision = classifyIncomingMessage({ ...messageContext, isMention, hasAsterPrefix, isReplyToAster });
   const alert = decision.alert;
   const author = message.member?.displayName || message.author.username;
   const channelName = isDirectMessage ? 'Direct message' : (message.channel?.name || 'channel');
@@ -438,11 +443,22 @@ client.on(Events.MessageCreate, async (message) => {
   if (message.content && /^\\d{17,20}$/.test(String(message.author.id))) {
     try {
       const scope = { guildId: message.guild?.id || null, channelId: message.channel.id, userId: message.author.id };
-      agentConversationStore.append({ ...scope, role: 'user', content: message.content, messageId: message.id, source: 'discord' });
-      await agentRuntime.respond({
-        ...scope, message: message.content,
+      const prompt = String(message.content || '').replace(/^aster(?:[,!:])?\s*/i, '').trim();
+      if (!prompt) return;
+      agentConversationStore.append({ ...scope, role: 'user', content: prompt, messageId: message.id, source: 'discord' });
+      const response = await agentRuntime.respond({
+        ...scope, message: prompt,
         conversation: agentConversationStore.get(scope)
       });
+      if (response.status === 'complete' && response.text && typeof message.channel?.send === 'function') {
+        const output = String(response.text).slice(0, 12000);
+        for (let offset = 0; offset < output.length; offset += 1900) {
+          const sent = await message.channel.send({ content: output.slice(offset, offset + 1900), allowedMentions: { parse: [] } });
+          if (offset === 0) {
+            try { agentConversationStore.append({ ...scope, role: 'assistant', content: output, messageId: sent.id, source: 'agent-runtime' }); } catch {}
+          }
+        }
+      }
     } catch (error) {
       console.warn('Agent context preparation failed:', String(error?.message || error).slice(0, 180));
       eventEngine.publish({ source: 'agent', category: 'warning', severity: 'warning', title: 'Agent context unavailable', body: 'Aster could not prepare this conversation context. No model request was made.', dedupeKey: 'agent-context:' + message.id });
@@ -787,7 +803,7 @@ const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter
 const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, agentRuntime, agentConversationStore, identityProfile, convenienceKit, approvalBroker });
 let apiServer = { close() {} };
 try {
-  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, capabilityWorkspace, historian, memoryIntelligence, memoryMaintenance, agentRuntime, agentConversationStore, toolRegistry, identityProfile, thoughtArchive, convenienceKit, approvalBroker });
+  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, capabilityWorkspace, historian, memoryIntelligence, memoryMaintenance, agentRuntime, agentConversationStore, agentVisibilityStore, accessControlStore, toolRegistry, identityProfile, thoughtArchive, convenienceKit, approvalBroker });
   apiServer.ready.catch((error) => {
     console.error('Aster local API could not start:', error.message);
     eventEngine.publish({ source: 'runtime', category: 'warning', severity: 'warning', title: 'Aster API unavailable', body: 'The local API could not bind to its configured loopback port. The Discord bot and dashboard remain available.', dedupeKey: 'api-start-failed' });

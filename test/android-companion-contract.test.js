@@ -35,8 +35,8 @@ test('Android Companion exposes five complete visual themes and a separate brigh
   assert.doesNotMatch(ui, /private fun chooseAccent/);
   assert.doesNotMatch(ui, /private fun chooseAppIcon/);
   assert.match(ui, /fun styleCommandOutput/);
-  assert.match(gradle, /versionCode = 55/);
-  assert.match(gradle, /versionName = "1.3.2"/);
+  assert.match(gradle, /versionCode = 56/);
+  assert.match(gradle, /versionName = "1.3.3.0"/);
 });
 
 test('Android Companion theme and mode choices render real selectable buttons', () => {
@@ -109,4 +109,27 @@ test('Android Companion Chat uses the authenticated local agent API instead of a
   assert.match(ui, /New conversation/);
   assert.match(ui, /loadChatSession\(sessionId\)/);
   assert.match(activity, /90000/);
+  assert.match(activity, /checkAgentChatStatus/);
+  assert.match(ui, /checkChatStatus/);
+  assert.match(ui, /chat_draft_/);
+  assert.match(ui, /addTextChangedListener/);
+  assert.match(ui, /Search conversations/);
+  assert.match(ui, /AI availability/);
+  assert.doesNotMatch(ui, /I'm connected and ready\. This conversation will be saved locally/);
+  assert.doesNotMatch(ui, /addMessage\("ASTER", failure/);
+});
+
+
+test('Android Companion has separate Tasks and owner Approvals tabs with native access and visibility controls', () => {
+  const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
+  const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
+  assert.match(ui, /listOf\("Home", "Chat", "Activity", "Tools", "Devices", "Tasks", "Approvals", "Settings"\)/);
+  assert.match(ui, /private fun tasksPage\(\)/);
+  assert.match(ui, /private fun approvalsPage\(\)/);
+  assert.match(ui, /Manage Allowed Users and Servers/);
+  assert.match(ui, /Manage AI Visibility/);
+  assert.match(activity, /\/api\/v1\/access-control/);
+  assert.match(activity, /\/api\/v1\/agent\/visibility/);
+  assert.match(activity, /\/api\/v1\/actions\/pending/);
+  assert.match(activity, /Confirm permanent ban/);
 });

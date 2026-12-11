@@ -89,6 +89,22 @@ class MainActivity : Activity() {
             "connectApi" to { connectApi() },
             "resetApi" to { rotateApiConnection() },
             "pendingActions" to { showPendingActions() },
+            "tasks" to { showAgentTasks() },
+            "memoryReader" to { showMemoryReader() },
+            "accessControl" to { showAccessControl() },
+            "visibility" to { showAgentVisibility() },
+            "hideAll" to { setAgentVisibility("hide", "all") },
+            "showAll" to { setAgentVisibility("show", "all") },
+            "hideCore" to { setAgentVisibility("hide", "core") },
+            "showCore" to { setAgentVisibility("show", "core") },
+            "hideInstructions" to { setAgentVisibility("hide", "instructions") },
+            "showInstructions" to { setAgentVisibility("show", "instructions") },
+            "hideMemory" to { setAgentVisibility("hide", "memory") },
+            "showMemory" to { setAgentVisibility("show", "memory") },
+            "hideHistory" to { setAgentVisibility("hide", "history") },
+            "showHistory" to { setAgentVisibility("show", "history") },
+            "hideConversation" to { setAgentVisibility("hide", "conversation") },
+            "showConversation" to { setAgentVisibility("show", "conversation") },
             "connectAlerts" to { connectNativeAlerts() },
             "stopAlerts" to { stopCompanionNotificationPolling() },
             "testAlerts" to { runControl("notifications-test") },
@@ -104,9 +120,10 @@ class MainActivity : Activity() {
             runOperation = { operation, showOutput -> runControl(operation, showOutput) },
             actions = actions,
             chatConnected = { companionApiToken().matches(Regex("[a-f0-9]{64}")) },
-            sendChat = { message, sessionId, callback -> sendAgentChat(message, sessionId, callback) },
+            sendChat = { message, sessionId, messageId, callback -> sendAgentChat(message, sessionId, messageId, callback) },
             listChatSessions = { callback -> listAgentConversations(callback) },
-            loadChatSession = { sessionId, callback -> loadAgentConversation(sessionId, callback) }
+            loadChatSession = { sessionId, callback -> loadAgentConversation(sessionId, callback) },
+            checkChatStatus = { callback -> checkAgentChatStatus(callback) }
         )
         companionUi = ui
         setContentView(ui.build())
@@ -904,6 +921,19 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun checkAgentChatStatus(callback: (String?, String?) -> Unit) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { callback(null, "Connect the Companion API first."); return }
+        Thread {
+            val result = try { apiRequest("GET", "/api/v1/agent/status", token) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first == 200) callback(result.second, null)
+                else callback(null, "AI status check failed (HTTP " + result.first + ").")
+            }
+        }.start()
+    }
+
     private fun loadAgentConversation(sessionId: String, callback: (String?, String?) -> Unit) {
         if (!sessionId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { callback(null, "Invalid conversation identifier."); return }
         val token = companionApiToken()
@@ -919,7 +949,7 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun sendAgentChat(message: String, sessionId: String, callback: (String?, String?) -> Unit) {
+    private fun sendAgentChat(message: String, sessionId: String, messageId: String, callback: (String?, String?) -> Unit) {
         val token = companionApiToken()
         if (!token.matches(Regex("[a-f0-9]{64}"))) {
             callback(null, "Connect the Companion API in Settings first.")
@@ -929,7 +959,7 @@ class MainActivity : Activity() {
             val result = try {
                 val (code, response) = apiRequest(
                     "POST", "/api/v1/agent/chat", token,
-                    JSONObject().put("message", message).put("sessionId", sessionId),
+                    JSONObject().put("message", message).put("sessionId", sessionId).put("messageId", messageId),
                     90000
                 )
                 if (code !in 200..299) {
@@ -938,13 +968,319 @@ class MainActivity : Activity() {
                 } else {
                     val body = JSONObject(response)
                     if (body.optString("status") == "complete") body.optString("reply").takeIf { it.isNotBlank() } to null
-                    else null to body.optString("message", "Aster could not complete that request.")
+                    else {
+                        val base = body.optString("error", body.optString("message", "Aster could not complete that request."))
+                        val failures = body.optJSONArray("failures")
+                        val details = if (failures != null) (0 until failures.length()).mapNotNull { index ->
+                            val item = failures.optJSONObject(index) ?: return@mapNotNull null
+                            val model = item.optString("model", "model")
+                            val reason = item.optString("reason", "request-failed")
+                            val detail = item.optString("detail")
+                            model + ": " + reason + if (detail.isNotBlank()) " — " + detail else ""
+                        }.joinToString("\n") else ""
+                        null to if (details.isNotBlank()) base + "\n\nDiagnostics:\n" + details.take(1200) else base
+                    }
                 }
             } catch (error: Exception) {
                 null to ("Could not reach Aster. Confirm the bot is running. (" + error.javaClass.simpleName + ")")
             }
             runOnUiThread { callback(result.first, result.second) }
         }.start()
+    }
+
+    private fun showMemoryReader() {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { connectApi(); return }
+        Thread {
+            val result = try { apiRequest("GET", "/api/v1/memory/reader/catalogue", token) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first != 200) {
+                    AlertDialog.Builder(this).setTitle("Memory Reader unavailable")
+                        .setMessage("The owner-only SQLite reader could not open Memory. HTTP " + result.first + "\n" + result.second.take(400))
+                        .setPositiveButton("Retry") { _, _ -> showMemoryReader() }.setNegativeButton("Close", null).show()
+                    return@runOnUiThread
+                }
+                try {
+                    val root = JSONObject(result.second)
+                    val catalogue = root.optJSONObject("catalogue") ?: JSONObject()
+                    val folders = catalogue.optJSONArray("folders") ?: JSONArray()
+                    val databases = root.optJSONArray("databases") ?: JSONArray()
+                    val labels = ArrayList<String>()
+                    val targets = ArrayList<Pair<String, String>>()
+                    for (index in 0 until folders.length()) {
+                        val item = folders.getJSONObject(index)
+                        labels.add("📁 " + item.optString("name") + " · " + item.optInt("count") + " items")
+                        targets.add("folder" to item.optString("path"))
+                    }
+                    for (databaseIndex in 0 until databases.length()) {
+                        val database = databases.getJSONObject(databaseIndex)
+                        val databaseName = database.optString("name", "memory.sqlite")
+                        val tables = database.optJSONArray("tables") ?: JSONArray()
+                        if (tables.length() == 0) {
+                            labels.add("▣ " + databaseName + " · " + database.optString("error", "No readable tables"))
+                            targets.add("database-error" to databaseName)
+                        }
+                        for (tableIndex in 0 until tables.length()) {
+                            val item = tables.getJSONObject(tableIndex)
+                            labels.add("▤ " + databaseName + " / " + item.optString("name") + " · " + item.optInt("rowCount") + " rows")
+                            targets.add("table" to (databaseName + "|" + item.optString("name")))
+                        }
+                    }
+                    val title = "Memory Reader · SQLite files"
+                    AlertDialog.Builder(this).setTitle(title)
+                        .setItems(labels.toTypedArray()) { _, which ->
+                            val target = targets.getOrNull(which) ?: return@setItems
+                            if (target.first == "folder") readMemoryFolder(target.second)
+                            else if (target.first == "database-error") Toast.makeText(this, "No readable tables were found in " + target.second, Toast.LENGTH_LONG).show()
+                            else {
+                                val parts = target.second.split("|", limit = 2)
+                                if (parts.size == 2) readMemoryTable(parts[1], parts[0])
+                            }
+                        }
+                        .setNegativeButton("Close", null)
+                        .setNeutralButton("Refresh") { _, _ -> showMemoryReader() }
+                        .show()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Aster returned an unreadable Memory catalogue.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun readMemoryFolder(folder: String, offset: Int = 0) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { connectApi(); return }
+        val encoded = java.net.URLEncoder.encode(folder, "UTF-8")
+        Thread {
+            val result = try { apiRequest("GET", "/api/v1/memory/reader/folder?path=" + encoded + "&limit=50&offset=" + offset, token) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first != 200) {
+                    AlertDialog.Builder(this).setTitle(folder).setMessage("Could not open this folder. HTTP " + result.first + "\n" + result.second.take(300))
+                        .setPositiveButton("Close", null).show()
+                    return@runOnUiThread
+                }
+                try {
+                    val data = JSONObject(result.second)
+                    val entries = data.optJSONArray("entries") ?: JSONArray()
+                    val labels = Array(entries.length()) { index ->
+                        val item = entries.getJSONObject(index)
+                        when (item.optString("kind")) {
+                            "folder" -> "📁 " + item.optString("name", item.optString("path"))
+                            "document" -> "📄 " + item.optString("name", item.optString("title"))
+                            "memory-record" -> "▤ " + item.optString("title", item.optString("id"))
+                            else -> "▤ " + item.optString("title", item.optString("name", item.optString("id", "Record")))
+                        }
+                    }
+                    val dialog = AlertDialog.Builder(this).setTitle(folder + " · " + data.optInt("total") + " items")
+                        .setItems(labels) { _, which ->
+                            val item = entries.getJSONObject(which)
+                            val path = item.optString("path")
+                            if (item.optString("kind") == "folder" && path.isNotBlank()) readMemoryFolder(path)
+                            else {
+                                val details = item.toString(2).take(12000)
+                                AlertDialog.Builder(this).setTitle(item.optString("title", item.optString("name", item.optString("id", "Memory item"))))
+                                    .setMessage(details).setPositiveButton("Close", null)
+                                    .setNeutralButton("Copy") { _, _ -> copyText(details) }.show()
+                            }
+                        }.setNegativeButton("Back") { _, _ -> showMemoryReader() }
+                        .setNeutralButton(if (data.optBoolean("hasMore")) "Next page" else "Refresh") { _, _ ->
+                            if (data.optBoolean("hasMore")) readMemoryFolder(folder, offset + data.optInt("limit", 50))
+                            else readMemoryFolder(folder, offset)
+                        }
+                    dialog.show()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Aster returned an unreadable folder listing.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun readMemoryTable(table: String, database: String = "aster-memory.sqlite", offset: Int = 0) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { connectApi(); return }
+        Thread {
+            val result = try { apiRequest("GET", "/api/v1/memory/reader/table/" + table + "?database=" + java.net.URLEncoder.encode(database, "UTF-8") + "&limit=50&offset=" + offset, token) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first != 200) {
+                    AlertDialog.Builder(this).setTitle(table).setMessage("Could not read this SQLite table. HTTP " + result.first + "\n" + result.second.take(300))
+                        .setPositiveButton("Close", null).show()
+                    return@runOnUiThread
+                }
+                try {
+                    val data = JSONObject(result.second)
+                    val rows = data.optJSONArray("rows") ?: JSONArray()
+                    val labels = Array(rows.length()) { index ->
+                        val row = rows.getJSONObject(index)
+                        val title = when {
+                            row.has("title") -> row.optString("title")
+                            row.has("name") -> row.optString("name")
+                            row.has("id") -> row.optString("id")
+                            row.has("message_id") -> row.optString("message_id")
+                            row.has("record_id") -> row.optString("record_id")
+                            else -> "Row " + (offset + index + 1)
+                        }
+                        title.take(76)
+                    }
+                    AlertDialog.Builder(this).setTitle(table + " · " + data.optInt("total") + " rows")
+                        .setItems(labels) { _, which ->
+                            val details = rows.getJSONObject(which).toString(2).take(12000)
+                            AlertDialog.Builder(this).setTitle(table + " row " + (offset + which + 1))
+                                .setMessage(details).setPositiveButton("Close", null)
+                                .setNeutralButton("Copy") { _, _ -> copyText(details) }.show()
+                        }
+                        .setNegativeButton("Back") { _, _ -> showMemoryReader() }
+                        .setNeutralButton(if (data.optBoolean("hasMore")) "Next page" else "Refresh") { _, _ ->
+                            if (data.optBoolean("hasMore")) readMemoryTable(table, database, offset + data.optInt("limit", 50))
+                            else readMemoryTable(table, database, offset)
+                        }.show()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Aster returned an unreadable SQLite table.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun showAgentTasks() {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { connectApi(); return }
+        Thread {
+            val result = try { apiRequest("GET", "/api/v1/agent/tasks?limit=50&includeSnoozed=true", token) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first != 200) {
+                    AlertDialog.Builder(this).setTitle("Tasks unavailable").setMessage("Could not load Aster tasks. HTTP " + result.first)
+                        .setPositiveButton("Retry") { _, _ -> showAgentTasks() }.setNegativeButton("Close", null).show()
+                    return@runOnUiThread
+                }
+                try {
+                    val tasks = JSONObject(result.second).optJSONArray("tasks") ?: JSONArray()
+                    if (tasks.length() == 0) {
+                        AlertDialog.Builder(this).setTitle("Aster Tasks").setMessage("There are no saved tasks yet.")
+                            .setPositiveButton("Close", null).show()
+                        return@runOnUiThread
+                    }
+                    val items = Array(tasks.length()) { tasks.getJSONObject(it) }
+                    val labels = Array(items.size) { index ->
+                        val item = items[index]
+                        item.optString("title", item.optString("name", "Untitled task")) + " · " + item.optString("status", "unknown")
+                    }
+                    AlertDialog.Builder(this).setTitle("Aster Tasks")
+                        .setItems(labels) { _, which ->
+                            val item = items[which]
+                            val detail = item.toString(2).take(5000)
+                            AlertDialog.Builder(this).setTitle(item.optString("title", "Task"))
+                                .setMessage(detail).setPositiveButton("Close", null).show()
+                        }.setNegativeButton("Close", null).setNeutralButton("Refresh") { _, _ -> showAgentTasks() }.show()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Aster returned an unreadable task list.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun showAccessControl() {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { connectApi(); return }
+        Thread {
+            val result = try { apiRequest("GET", "/api/v1/access-control", token) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first != 200) {
+                    AlertDialog.Builder(this).setTitle("Access control unavailable")
+                        .setMessage("Owner access is required. HTTP " + result.first + "\n" + result.second.take(300))
+                        .setPositiveButton("Close", null).show()
+                    return@runOnUiThread
+                }
+                try {
+                    val data = JSONObject(result.second)
+                    val users = EditText(this).apply {
+                        hint = "Discord user IDs, comma or newline separated"
+                        setText((data.optJSONArray("authorisedUserIds") ?: JSONArray()).let { array -> (0 until array.length()).joinToString(", ") { array.optString(it) } })
+                        minLines = 2; maxLines = 5; setTextColor(Color.WHITE)
+                    }
+                    val guilds = EditText(this).apply {
+                        hint = "Discord server IDs, comma or newline separated"
+                        setText((data.optJSONArray("allowedGuildIds") ?: JSONArray()).let { array -> (0 until array.length()).joinToString(", ") { array.optString(it) } })
+                        minLines = 2; maxLines = 5; setTextColor(Color.WHITE)
+                    }
+                    val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 4) }
+                    form.addView(android.widget.TextView(this).apply { text = "Allowed Users"; setTextColor(Color.WHITE) })
+                    form.addView(users)
+                    form.addView(android.widget.TextView(this).apply { text = "Allowed Servers"; setTextColor(Color.WHITE); setPadding(0, 12, 0, 0) })
+                    form.addView(guilds)
+                    AlertDialog.Builder(this).setTitle("Aster Access Control").setView(form)
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Save") { _, _ ->
+                            fun parse(input: String) = input.split(',', '\n', '\r', ' ', '\t').map { it.trim() }.filter { it.isNotEmpty() }
+                            val body = JSONObject().put("authorisedUserIds", JSONArray(parse(users.text.toString())))
+                                .put("allowedGuildIds", JSONArray(parse(guilds.text.toString())))
+                            Thread {
+                                val saved = try { apiRequest("PUT", "/api/v1/access-control", token, body) }
+                                    catch (error: Exception) { 0 to error.javaClass.simpleName }
+                                runOnUiThread {
+                                    if (saved.first in 200..299) {
+                                        Toast.makeText(this, "Allowed Users and Servers updated.", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        AlertDialog.Builder(this).setTitle("Access settings not saved")
+                                            .setMessage("Aster rejected the change. HTTP " + saved.first + "\n" + saved.second.take(500))
+                                            .setPositiveButton("Close", null).show()
+                                    }
+                                }
+                            }.start()
+                        }.show()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Aster returned unreadable access settings.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun setAgentVisibility(action: String, section: String) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { connectApi(); return }
+        val body = JSONObject().put("action", action).put("section", section)
+        Thread {
+            val result = try { apiRequest("POST", "/api/v1/agent/visibility", token, body) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first in 200..299) {
+                    Toast.makeText(this, action.replaceFirstChar { it.uppercase() } + " " + section.replaceFirstChar { it.uppercase() } + " applied. Saved data was not deleted.", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(this, "Could not change AI visibility (HTTP " + result.first + ").", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun showAgentVisibility() {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { connectApi(); return }
+        val choices = arrayOf(
+            "Hide Instructions", "Show Instructions", "Hide Core", "Show Core",
+            "Hide Memory", "Show Memory", "Hide History", "Show History",
+            "Hide Conversation", "Show Conversation", "Hide Servers", "Show Servers",
+            "Hide Users", "Show Users", "Hide Misc", "Show Misc", "Hide Archive", "Show Archive",
+            "Hide All", "Show All"
+        )
+        AlertDialog.Builder(this).setTitle("AI Context Visibility")
+            .setItems(choices) { _, which ->
+                val parts = choices[which].split(" ", limit = 2)
+                val body = JSONObject().put("action", parts[0].lowercase()).put("section", parts[1].lowercase())
+                Thread {
+                    val result = try { apiRequest("POST", "/api/v1/agent/visibility", token, body) }
+                        catch (error: Exception) { 0 to error.javaClass.simpleName }
+                    runOnUiThread {
+                        if (result.first in 200..299) {
+                            Toast.makeText(this, choices[which] + " applied. Saved content was not deleted.", Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(this, "Could not change AI visibility (HTTP " + result.first + ").", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }.start()
+            }.setNegativeButton("Close", null).show()
     }
 
     private fun showPendingActions() {
@@ -999,10 +1335,22 @@ class MainActivity : Activity() {
 
     private fun showActionDetails(action: JSONObject) {
         val isDelete = action.optString("type") == "delete_own_message"
+        val isBan = action.optString("type") == "ban_member"
+        val isModeration = action.optString("type") in setOf("timeout_member", "ban_member")
         val message = buildString {
             append("Requested by: ").append(action.optString("client")).append("\n")
             append("Destination: ").append(action.optString("targetName", action.optString("targetId"))).append("\n")
-            append("Channel ID: ").append(action.optString("targetId")).append("\n")
+            if (action.optString("type") == "access_control_change") {
+                append("Scope: Allowed Users and Allowed Servers\n")
+            } else if (isModeration) {
+                append("Server ID: ").append(action.optString("guildId")).append("\n")
+                append("Member ID: ").append(action.optString("memberId", action.optString("targetId"))).append("\n")
+            } else if (action.optString("type") == "structure_change") {
+                append("Server ID: ").append(action.optString("guildId")).append("\n")
+                if (action.optString("channelId").isNotBlank()) append("Channel ID: ").append(action.optString("channelId")).append("\n")
+                if (action.optString("roleId").isNotBlank()) append("Role ID: ").append(action.optString("roleId")).append("\n")
+                append("Operation: ").append(action.optString("operation")).append("\n")
+            } else append("Channel ID: ").append(action.optString("targetId")).append("\n")
             if (action.optString("messageId").isNotBlank()) append("Message: ").append(action.optString("messageId")).append("\n")
             append("Expires: ").append(action.optString("expiresAt")).append("\n\n")
             append(action.optString("preview", "(No preview)"))
@@ -1010,11 +1358,15 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle(action.optString("title", "Aster action")).setMessage(message)
             .setNegativeButton("Reject") { _, _ -> resolvePendingAction(action, false) }
             .setNeutralButton("Back", null)
-            .setPositiveButton(if (isDelete) "Review deletion" else "Approve") { _, _ ->
+            .setPositiveButton(if (isDelete) "Review deletion" else if (isBan) "Review ban" else "Approve") { _, _ ->
                 if (isDelete) {
                     AlertDialog.Builder(this).setTitle("Confirm permanent deletion")
                         .setMessage("This permanently deletes the Aster-authored Discord message and cannot be undone.\n\nMessage ID: " + action.optString("messageId"))
                         .setNegativeButton("Cancel", null).setPositiveButton("Delete permanently") { _, _ -> resolvePendingAction(action, true) }.show()
+                } else if (isBan) {
+                    AlertDialog.Builder(this).setTitle("Confirm permanent ban")
+                        .setMessage("This will ban the selected member from the server. Check the member and server IDs carefully.\n\n" + message)
+                        .setNegativeButton("Cancel", null).setPositiveButton("Approve ban") { _, _ -> resolvePendingAction(action, true) }.show()
                 } else {
                     AlertDialog.Builder(this).setTitle("Approve this action?")
                         .setMessage("Aster will perform exactly the action shown above. This approval can be used only once.")
@@ -1082,6 +1434,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        if (::companionUi.isInitialized) companionUi.saveDraftNow()
         if (::webView.isInitialized) webView.onPause()
         super.onPause()
     }

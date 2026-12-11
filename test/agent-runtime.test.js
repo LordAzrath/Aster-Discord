@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createAgentRuntime } = require('../src/services/agent-runtime');
+const { createAgentVisibilityStore } = require('../src/services/agent-visibility-store');
 
 const OWNER = '12345678901234567';
 const contextAssembler = { assemble: () => ({ systemInstructions: 'core', memoryGroups: [], conversation: [], relevantHistory: [], scope: {}, query: 'hello', trustBoundary: 'untrusted' }) };
@@ -54,6 +55,29 @@ test('enabled runtime calls the selected adapter and bounds output', async () =>
   assert.doesNotMatch(received.messages[0].content, /OpenRouter|model routing/i);
   assert.match(received.messages[0].content, /ASTER MCP TOOL POLICY/);
   assert.deepEqual(received.tools, []);
+});
+
+test('ordinary conversation does not force MCP tool calling or attach the full tool catalogue', async () => {
+  let routeInput = null;
+  let generated = null;
+  const runtime = createAgentRuntime({
+    contextAssembler,
+    ownerUserIds: [OWNER],
+    mcpClient: { async listTools() { throw new Error('Should not start MCP for ordinary chat.'); } },
+    router: { selectCandidates(input) {
+      routeInput = input;
+      return [{
+        providerId: 'free', modelId: 'flash', model: { id: 'flash', capabilities: [] },
+        adapter: { async generate(input) { generated = input; return { text: 'Hey, what’s up?', toolCalls: [] }; } }
+      }];
+    } }
+  });
+  runtime.setEnabled(true, { actorId: OWNER });
+  const result = await runtime.respond({ userId: OWNER, message: 'Hi' });
+  assert.equal(result.status, 'complete');
+  assert.equal(routeInput.requireToolCalling, false);
+  assert.deepEqual(generated.tools, []);
+  assert.doesNotMatch(generated.messages[0].content, /AVAILABLE ASTER MCP TOOLS|No MCP tools are available/);
 });
 
 test('agent runtime retries once through the free fallback and reports total failure', async () => {
@@ -222,7 +246,7 @@ test('Specialist receives the complete MCP catalogue and calls tools through the
         assert.ok(input.tools.some(item => item.function.name === 'aster_get_server_explorer'));
         assert.ok(input.tools.some(item => item.function.name === 'aster_send_message'));
         assert.match(input.messages[0].content, /AVAILABLE ASTER MCP TOOLS/);
-        assert.match(input.messages[0].content, /Companion review/);
+        assert.match(input.messages[0].content, /Companion → Approvals/);
         return { text: '', toolCalls: [{ id: 'mcp-call-1', name: 'aster_get_server_explorer', arguments: JSON.stringify({ guildId: '12345678901234567' }) }] };
       }
       assert.ok(input.messages.some(item => item.role === 'tool' && item.tool_call_id === 'mcp-call-1'));
@@ -238,4 +262,164 @@ test('Specialist receives the complete MCP catalogue and calls tools through the
   assert.equal(calls[0].name, 'aster_get_server_explorer');
   assert.equal(calls[0].args.guildId, '12345678901234567');
   assert.ok(firstRequest);
+});
+
+
+test('owner Hide All and Show commands alter only model context and preserve saved data', async () => {
+  const root = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'aster-runtime-visibility-'));
+  const visibilityStore = createAgentVisibilityStore({ storagePath: require('node:path').join(root, 'visibility.json') });
+  let request = null;
+  const runtime = createAgentRuntime({
+    contextAssembler: { assemble: () => ({
+      systemInstructions: 'PROTECTED SYSTEM INSTRUCTIONS',
+      memoryGroups: [{ kind: 'owner', records: [{ id: 'saved', body: 'PRIVATE SAVED MEMORY' }] }],
+      conversation: [{ role: 'user', content: 'PRIVATE ACTIVE CHAT' }],
+      relevantHistory: [{ content: 'PRIVATE ARCHIVED HISTORY' }],
+      scope: {}, query: 'hello', trustBoundary: 'untrusted'
+    }) },
+    visibilityStore,
+    ownerUserIds: [OWNER],
+    router: { select: () => ({
+      providerId: 'free', modelId: 'flash', model: { id: 'flash', capabilities: ['tool-calling'] },
+      adapter: { async generate(input) { request = input; return { text: 'Still here.', toolCalls: [] }; }
+    }) }
+  });
+  try {
+    runtime.setEnabled(true, { actorId: OWNER });
+    const hidden = await runtime.respond({ userId: OWNER, message: 'Aster Hide All' });
+    assert.equal(hidden.status, 'complete');
+    assert.equal(visibilityStore.getStatus().allHidden, true);
+    const result = await runtime.respond({ userId: OWNER, message: 'Say hello' });
+    assert.equal(result.status, 'complete');
+    assert.doesNotMatch(request.messages[0].content, /PROTECTED SYSTEM INSTRUCTIONS|ASTER CORE IDENTITY|Handle everyday requests/);
+    assert.doesNotMatch(request.messages[1].content, /PRIVATE SAVED MEMORY|PRIVATE ACTIVE CHAT|PRIVATE ARCHIVED HISTORY/);
+    assert.match(request.messages[1].content, /"memoryGroups":\[\]/);
+    assert.match(request.messages[1].content, /"conversation":\[\]/);
+    const shown = await runtime.respond({ userId: OWNER, message: 'Aster Show All' });
+    assert.equal(shown.status, 'complete');
+    assert.equal(visibilityStore.getStatus().allHidden, false);
+    assert.equal(visibilityStore.getStatus().hidden.length, 0);
+  } finally {
+    require('node:fs').rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test('Hide Memory and Hide History remove their MCP tools; Hide All removes every tool', async () => {
+  const root = require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'aster-runtime-tools-'));
+  const visibilityStore = createAgentVisibilityStore({ storagePath: require('node:path').join(root, 'visibility.json') });
+  const captured = [];
+  const mcpClient = {
+    async listTools() {
+      return [
+        { name: 'aster_search_server_memory', description: 'Search Memory', inputSchema: { type: 'object' } },
+        { name: 'aster_get_server_message_archive', description: 'Read archived messages', inputSchema: { type: 'object' } },
+        { name: 'aster_send_message', description: 'Send a message', inputSchema: { type: 'object' } },
+        { name: 'aster_list_tools', description: 'List tools', inputSchema: { type: 'object' } }
+      ];
+    },
+    async callTool() { return { ok: true }; }
+  };
+  const runtime = createAgentRuntime({
+    contextAssembler,
+    visibilityStore,
+    mcpClient,
+    ownerUserIds: [OWNER],
+    router: { select: () => ({
+      providerId: 'free', modelId: 'flash', model: { id: 'flash', capabilities: ['tool-calling'] },
+      adapter: { async generate(input) { captured.push(input.tools.map(item => item.function.name)); return { text: 'Ready.', toolCalls: [] }; } }
+    }) }
+  });
+  try {
+    runtime.setEnabled(true, { actorId: OWNER });
+    visibilityStore.hide('memory');
+    await runtime.respond({ userId: OWNER, message: 'Read server Memory and inspect message archive' });
+    assert.ok(!captured[0].includes('aster_search_server_memory'));
+    assert.ok(!captured[0].includes('aster_list_tools'));
+    assert.ok(captured[0].includes('aster_get_server_message_archive'));
+    assert.ok(captured[0].includes('aster_send_message'));
+
+    visibilityStore.hide('history');
+    await runtime.respond({ userId: OWNER, message: 'Search server Memory and archived message history' });
+    assert.ok(!captured[1].includes('aster_get_server_message_archive'));
+    assert.ok(captured[1].includes('aster_send_message'));
+
+    visibilityStore.hide('all');
+    await runtime.respond({ userId: OWNER, message: 'Inspect Discord server channels with all context hidden' });
+    assert.deepEqual(captured[2], []);
+  } finally {
+    require('node:fs').rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test('every Aster role requests an MCP-capable model, not just Specialist', async () => {
+  for (const role of ['flash', 'specialist', 'companion', 'fallback']) {
+    let routeInput = null;
+    const runtime = createAgentRuntime({
+      contextAssembler,
+      ownerUserIds: [OWNER],
+      router: {
+        selectCandidates(input) {
+          routeInput = input;
+          return [{
+            providerId: 'free', modelId: role + '-model',
+            model: { id: role + '-model', capabilities: ['tool-calling'] },
+            adapter: { async generate() { return { text: 'Ready.', toolCalls: [] }; } }
+          }];
+        }
+      }
+    });
+    runtime.setEnabled(true, { actorId: OWNER });
+    const result = await runtime.respond({ userId: OWNER, agentRole: role, message: 'Inspect the Discord server channels.' });
+    assert.equal(result.status, 'complete');
+    assert.equal(result.agentRole, role);
+    assert.equal(routeInput.requireToolCalling, true, role + ' must receive an MCP-capable model');
+  }
+});
+
+
+test('MCP-dependent writes fail visibly and do not call a model when the local MCP catalogue is unavailable', async () => {
+  let modelCalls = 0;
+  const router = {
+    selectCandidates: () => [{
+      providerId: 'free', modelId: 'flash:free',
+      model: { id: 'flash:free', capabilities: ['tool-calling'] },
+      adapter: { async generate() { modelCalls++; return { text: 'I sent it.', toolCalls: [] }; } }
+    }]
+  };
+  const runtime = createAgentRuntime({
+    contextAssembler,
+    router,
+    mcpClient: { async listTools() { throw new Error('private MCP startup detail'); } },
+    ownerUserIds: [OWNER]
+  });
+  runtime.setEnabled(true, { actorId: OWNER });
+  const result = await runtime.respond({ userId: OWNER, message: 'Send a message to general.' });
+  assert.equal(result.status, 'failed');
+  assert.equal(result.failures[0].reason, 'MCP_UNAVAILABLE');
+  assert.match(result.reason, /not responding/);
+  assert.equal(modelCalls, 0);
+  assert.equal(runtime.getStatus().chatReady, true);
+  assert.equal(runtime.getStatus().lastProviderFailure.failures[0].reason, 'MCP_UNAVAILABLE');
+});
+
+
+test('MCP-dependent reads do not hallucinate results when no MCP catalogue is available', async () => {
+  let modelCalls = 0;
+  const runtime = createAgentRuntime({
+    contextAssembler,
+    router: { selectCandidates: () => [{
+      providerId: 'free', modelId: 'specialist:free',
+      model: { id: 'specialist:free', capabilities: ['tool-calling'] },
+      adapter: { async generate() { modelCalls++; return { text: 'I inspected the server.', toolCalls: [] }; } }
+    }] },
+    mcpClient: { async listTools() { return []; } },
+    ownerUserIds: [OWNER]
+  });
+  runtime.setEnabled(true, { actorId: OWNER });
+  const result = await runtime.respond({ userId: OWNER, message: 'Inspect the Discord server channels.' });
+  assert.equal(result.status, 'failed');
+  assert.equal(result.failures[0].reason, 'MCP_UNAVAILABLE');
+  assert.equal(modelCalls, 0);
 });

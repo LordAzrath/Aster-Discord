@@ -27,6 +27,21 @@ test('AI usage ledger persists counts across restarts and enforces the daily cei
   }
 });
 
+test('default and configured daily allowance supports up to 1,000 requests', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-ai-default-quota-'));
+  try {
+    const defaultLedger = createAiUsageLedger({ filePath: path.join(root, 'default.sqlite') });
+    assert.equal(defaultLedger.getStatus().dailyLimit, 1000);
+    defaultLedger.close();
+
+    const cappedLedger = createAiUsageLedger({ filePath: path.join(root, 'capped.sqlite'), dailyLimit: 5000 });
+    assert.equal(cappedLedger.getStatus().dailyLimit, 1000);
+    cappedLedger.close();
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('AI usage ledger enforces the per-minute ceiling and rejects paid model IDs', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-ai-minute-'));
   let current = new Date('2026-12-11T12:00:10.000Z');

@@ -70,3 +70,42 @@ test('Companion conversations persist across store recreation and can be browsed
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test('default Companion history retains up to 1,000 messages', () => {
+  const store = createAgentConversationStore();
+  const scope = { userId: USER, channelId: 'long-companion-chat' };
+  for (let index = 0; index < 1005; index++) store.append({ ...scope, content: 'message-' + index });
+  const messages = store.get(scope);
+  assert.equal(messages.length, 1000);
+  assert.equal(messages[0].content, 'message-5');
+  assert.equal(messages.at(-1).content, 'message-1004');
+});
+
+
+test('pending chat messages survive restarts as interrupted and can be retried without duplication', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-chat-delivery-'));
+  const storagePath = path.join(root, 'agent-conversations.json');
+  const scope = { userId: USER, channelId: 'retryable-chat' };
+  try {
+    const first = createAgentConversationStore({ storagePath });
+    first.append({ ...scope, role: 'user', messageId: 'stable-message-id', content: 'Keep this even if generation fails.', deliveryStatus: 'pending' });
+    const reopened = createAgentConversationStore({ storagePath });
+    assert.equal(reopened.get(scope)[0].deliveryStatus, 'interrupted');
+    reopened.setMessageStatus(scope, 'stable-message-id', 'pending');
+    reopened.setMessageStatus(scope, 'stable-message-id', 'failed');
+    reopened.append({ ...scope, role: 'user', messageId: 'stable-message-id', content: 'This duplicate must not be added.', deliveryStatus: 'pending' });
+    assert.equal(reopened.get(scope).length, 1);
+    assert.equal(reopened.get(scope)[0].content, 'Keep this even if generation fails.');
+    assert.equal(reopened.get(scope)[0].deliveryStatus, 'failed');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('chat message content supports the full 12,000-character API allowance', () => {
+  const store = createAgentConversationStore();
+  const content = 'x'.repeat(12000);
+  const messages = store.append({ userId: USER, channelId: 'long-message', content });
+  assert.equal(messages[0].content.length, 12000);
+});

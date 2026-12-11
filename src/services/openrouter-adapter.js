@@ -79,7 +79,7 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
           'Content-Type': 'application/json',
           'X-Title': 'Aster'
         },
-        body: JSON.stringify({ model: modelId, messages: cleanMessages, ...(cleanTools.length ? { tools: cleanTools, tool_choice: 'auto' } : {}), provider: { allow_fallbacks: false }, max_tokens: 1024, stream: false }),
+        body: JSON.stringify({ model: modelId, messages: cleanMessages, ...(cleanTools.length ? { tools: cleanTools, tool_choice: 'auto' } : {}), provider: { allow_fallbacks: true }, max_tokens: 4096, stream: false }),
         signal: AbortSignal.timeout(Math.max(1000, Math.min(120000, Number(timeoutMs) || 45000)))
       });
       let payload = null;
@@ -87,17 +87,24 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
       if (!response.ok) {
         failures++;
         const retryAfter = Number(response.headers?.get?.('retry-after'));
+        const providerMessage = String(payload?.error?.message || payload?.message || payload?.error?.metadata?.raw || '').replaceAll(secret, '[REDACTED]').replace(/Bearer\s+[^\s]+/gi, 'Bearer [REDACTED]').replace(/(key|token|secret)[=: ]+[^\s,;]+/gi, '$1=[REDACTED]').slice(0, 240);
         const code = response.status === 429 ? 'RATE_LIMIT'
           : response.status === 401 || response.status === 403 ? 'AUTH_ERROR'
             : response.status === 402 ? 'PAID_ROUTE_BLOCKED'
-              : 'PROVIDER_ERROR';
+              : response.status === 404 ? 'MODEL_NOT_FOUND'
+                : response.status === 400 ? 'INVALID_REQUEST'
+                  : response.status >= 500 ? 'PROVIDER_UNAVAILABLE'
+                    : 'PROVIDER_ERROR';
         throw safeError(
           response.status === 429 ? 'OpenRouter rate limit reached.'
             : response.status === 402 ? 'OpenRouter rejected the request as a paid route; Aster will not pay or switch to a paid model.'
               : response.status === 401 || response.status === 403 ? 'OpenRouter authentication failed. Check the API key.'
-                : 'OpenRouter could not complete the request.',
+                : response.status === 404 ? 'OpenRouter could not find the selected free model or route.'
+                  : response.status === 400 ? 'OpenRouter rejected the request format or tool schema.'
+                    : response.status >= 500 ? 'OpenRouter or the selected model provider is temporarily unavailable.'
+                      : 'OpenRouter could not complete the request.',
           code,
-          Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfterSeconds: Math.min(3600, retryAfter) } : {}
+          { providerStatus: response.status, ...(providerMessage ? { providerMessage } : {}), ...(Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfterSeconds: Math.min(3600, retryAfter) } : {}) }
         );
       }
       const message = payload?.choices?.[0]?.message;

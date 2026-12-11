@@ -35,3 +35,10 @@ test('message router alerts on mentions and replies but not ordinary channel mes
     accepted: true, alert: false, category: 'message', reason: 'message-not-addressed-to-aster'
   });
 });
+
+
+test('message router recognises the Aster text prefix as an addressed message', () => {
+  assert.deepEqual(classifyIncomingMessage({ ...base, hasAsterPrefix: true }), {
+    accepted: true, alert: true, category: 'prefix', reason: 'aster-prefix'
+  });
+});

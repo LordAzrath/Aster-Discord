@@ -11,6 +11,8 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -34,9 +36,10 @@ class CompanionUi(
     private val runOperation: (String, Boolean) -> Unit,
     private val actions: Map<String, () -> Unit>,
     private val chatConnected: () -> Boolean,
-    private val sendChat: (String, String, (String?, String?) -> Unit) -> Unit,
+    private val sendChat: (String, String, String, (String?, String?) -> Unit) -> Unit,
     private val listChatSessions: ((String?, String?) -> Unit) -> Unit,
-    private val loadChatSession: (String, (String?, String?) -> Unit) -> Unit
+    private val loadChatSession: (String, (String?, String?) -> Unit) -> Unit,
+    private val checkChatStatus: ((String?, String?) -> Unit) -> Unit
 ) {
     private val prefs = activity.getSharedPreferences("aster_companion_ui", Context.MODE_PRIVATE)
     private var bg = Color.rgb(17, 27, 39)
@@ -54,9 +57,11 @@ class CompanionUi(
     private lateinit var headerTitle: TextView
     private lateinit var headerSubtitle: TextView
     private lateinit var pageHost: FrameLayout
-    private val tabNames = listOf("Home", "Chat", "Activity", "Tools", "Devices", "Settings")
-    private val tabMarks = listOf("⌂", "✦", "◷", "⌘", "▣", "⚙")
+    private val tabNames = listOf("Home", "Chat", "Activity", "Tools", "Devices", "Tasks", "Approvals", "Settings")
+    private val tabMarks = listOf("⌂", "✦", "◷", "⌘", "▣", "✓", "!", "⚙")
     private var selectedTab = 0
+    private var activeChatInput: EditText? = null
+    private var activeChatSessionId: String? = null
     private var pendingToolSearch = ""
     private var activitySearchQuery = ""
     private var activityOutcomeFilter = "all"
@@ -201,6 +206,16 @@ class CompanionUi(
         }
     }
 
+    fun saveDraftNow() {
+        val input = activeChatInput ?: return
+        val sessionId = activeChatSessionId ?: return
+        val key = "chat_draft_" + sessionId
+        val draft = input.text?.toString().orEmpty()
+        val editor = prefs.edit()
+        if (draft.isBlank()) editor.remove(key) else editor.putString(key, draft)
+        editor.commit()
+    }
+
     fun refreshVisiblePage() {
         if (::pageHost.isInitialized) showTab(selectedTab)
     }
@@ -245,7 +260,12 @@ class CompanionUi(
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val keyboardVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+            // The Activity uses adjustResize. Let Android resize the chat viewport
+            // for the IME; adding the keyboard height as root padding double-counts
+            // the inset and can push the composer underneath the keyboard.
             view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            (view as? ViewGroup)?.getChildAt(2)?.visibility = if (keyboardVisible) View.GONE else View.VISIBLE
             insets
         }
         val header = LinearLayout(activity).apply {
@@ -268,7 +288,7 @@ class CompanionUi(
         pageHost = FrameLayout(activity)
         root.addView(pageHost, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(buildNavigation(), LinearLayout.LayoutParams(-1, dp(68)))
-        val savedTab = prefs.getInt("default_tab", 0).coerceIn(0, 5)
+        val savedTab = prefs.getInt("default_tab", 0).coerceIn(0, 7)
         showTab(savedTab)
         return root
     }
@@ -316,9 +336,10 @@ class CompanionUi(
     }
 
     private fun showTab(index: Int) {
+        if (selectedTab == 1) saveDraftNow()
         refreshThemeColors()
         activeScrollView?.let { scrollPositions[selectedTab] = it.scrollY }
-        selectedTab = index.coerceIn(0, 5)
+        selectedTab = index.coerceIn(0, 7)
         headerTitle.text = tabNames[selectedTab].uppercase()
         headerSubtitle.text = when (selectedTab) {
             0 -> "YOUR ASTER CONTROL CENTRE"
@@ -326,6 +347,8 @@ class CompanionUi(
             2 -> "OPERATIONS AND HISTORY"
             3 -> "COMMANDS AND UTILITIES"
             4 -> "ANDROID AND TERMUX"
+            5 -> "AGENT TASKS"
+            6 -> "OWNER APPROVAL CENTRE"
             else -> "COMPANION PREFERENCES"
         }
         pageHost.removeAllViews()
@@ -335,6 +358,8 @@ class CompanionUi(
             2 -> activityPage()
             3 -> toolsPage()
             4 -> devicesPage()
+            5 -> tasksPage()
+            6 -> approvalsPage()
             else -> settingsPage()
         }
         pageHost.addView(page, FrameLayout.LayoutParams(-1, -1))
@@ -560,12 +585,72 @@ class CompanionUi(
             setPadding(dp(16), dp(2), dp(16), dp(8))
         }
         val sessionId = currentChatSessionId()
-        val chatHeader = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(8)) }
-        val titleBlock = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        val draftKey = "chat_draft_" + sessionId
+        val messageIdKey = "chat_message_id_" + sessionId
+        activeChatSessionId = sessionId
+        var modelReady = false
+        var sending = false
+        var composerInput: EditText? = null
+        var sendButton: Button? = null
+
+        val chatHeader = LinearLayout(activity).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        val titleBlock = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
         titleBlock.addView(label("Aster", 17f, text, true))
-        titleBlock.addView(label(if (chatConnected()) "Private local conversation · saved on this device" else "Connect Aster API from Settings", 10f, muted, false))
+        val statusRow = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
+        val statusDot = label("●", 10f, warning, true)
+        val statusText = label(if (chatConnected()) "Checking AI availability…" else "Companion API not connected", 10f, muted, false)
+        statusRow.addView(statusDot)
+        statusRow.addView(statusText.apply { setPadding(dp(5), 0, 0, 0) })
+        titleBlock.addView(statusRow)
         chatHeader.addView(titleBlock)
-        chatHeader.addView(smallAction("☷", "Conversation history") {
+
+        fun setChatAvailability(ready: Boolean, reason: String = "") {
+            modelReady = ready
+            statusDot.text = if (ready) "●" else "!"
+            statusDot.setTextColor(if (ready) success else error)
+            statusText.text = if (ready) reason.ifBlank { "Ready · free models" } else reason.ifBlank { "AI unavailable" }
+            statusText.setTextColor(if (ready) success else error)
+            composerInput?.isEnabled = chatConnected() && !sending
+            sendButton?.isEnabled = ready && !sending
+        }
+        fun refreshChatStatus() {
+            if (!chatConnected()) {
+                setChatAvailability(false, "Companion API not connected")
+                return
+            }
+            statusText.text = "Checking AI availability…"
+            statusText.setTextColor(muted)
+            statusDot.text = "◌"
+            statusDot.setTextColor(warning)
+            checkChatStatus { response, failure ->
+                activity.runOnUiThread {
+                    if (response == null) {
+                        setChatAvailability(false, failure ?: "AI status unavailable")
+                    } else {
+                        try {
+                            val root = JSONObject(response)
+                            val runtime = root.optJSONObject("runtime")
+                            val ready = root.optBoolean("chatReady", runtime?.optBoolean("chatReady", false) ?: false)
+                            val reason = root.optString(
+                                "chatUnavailableReason",
+                                runtime?.optString("chatUnavailableReason", "No suitable free model is ready.") ?: "No suitable free model is ready."
+                            )
+                            setChatAvailability(ready, reason)
+                        } catch (_: Exception) {
+                            setChatAvailability(false, "AI status could not be read")
+                        }
+                    }
+                }
+            }
+        }
+        chatHeader.addView(smallAction("↻", "Check AI availability") { refreshChatStatus() })
+        chatHeader.addView(smallAction("☷", "Your conversations") {
             if (!chatConnected()) {
                 Toast.makeText(activity, "Connect the Companion API first.", Toast.LENGTH_LONG).show()
                 return@smallAction
@@ -578,29 +663,115 @@ class CompanionUi(
                     }
                     try {
                         val conversations = JSONObject(response).optJSONArray("conversations") ?: JSONArray()
-                        if (conversations.length() == 0) {
-                            AlertDialog.Builder(activity).setTitle("Conversation history")
-                                .setMessage("No saved conversations yet. Your chats will appear here automatically.")
-                                .setPositiveButton("Close", null).show()
-                            return@runOnUiThread
+                        val items = ArrayList<JSONObject>()
+                        for (index in 0 until conversations.length()) items.add(conversations.getJSONObject(index))
+
+                        var dialogHolder: AlertDialog? = null
+                        val panel = LinearLayout(activity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(16), dp(8), dp(16), dp(8))
                         }
-                        val items = Array(conversations.length()) { index -> conversations.getJSONObject(index) }
-                        val labels = Array(items.size) { index ->
-                            val item = items[index]
-                            val title = item.optString("title", "Conversation").replace("\n", " ").take(56)
-                            val count = item.optInt("messageCount", 0)
-                            title + "  ·  " + count + " messages"
+                        val newChat = actionButton("＋  New chat", true) {
+                            prefs.edit().putString("chat_session_id", "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")).apply()
+                            dialogHolder?.dismiss()
+                            refreshVisiblePage()
                         }
-                        AlertDialog.Builder(activity).setTitle("Conversation history")
-                            .setItems(labels) { _, which ->
-                                prefs.edit().putString("chat_session_id", items[which].optString("sessionId")).apply()
-                                refreshVisiblePage()
+                        panel.addView(newChat, matchWrap(dp(48)).apply { bottomMargin = dp(10) })
+                        val search = EditText(activity).apply {
+                            hint = "Search conversations"
+                            setSingleLine(true)
+                            textSize = 14f
+                            setTextColor(this@CompanionUi.text)
+                            setHintTextColor(muted)
+                            background = rounded(surface, outline, 12)
+                            setPadding(dp(12), dp(8), dp(12), dp(8))
+                        }
+                        panel.addView(search, matchWrap(dp(46)).apply { bottomMargin = dp(8) })
+                        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+                        val scroll = ScrollView(activity).apply {
+                            isFillViewport = true
+                            addView(list, ViewGroup.LayoutParams(-1, -2))
+                        }
+                        panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(390)))
+                        fun renderConversations(query: String = "") {
+                            list.removeAllViews()
+                            val needle = query.trim().lowercase()
+                            val matches = items.filter { item ->
+                                val title = item.optString("title", "New conversation")
+                                needle.isEmpty() || title.lowercase().contains(needle) || item.optString("preview").lowercase().contains(needle)
                             }
+                            if (matches.isEmpty()) {
+                                list.addView(label(if (items.isEmpty()) "No saved conversations yet. Start a new chat above." else "No conversations match that search.", 12f, muted, false).apply {
+                                    setPadding(dp(8), dp(16), dp(8), dp(16))
+                                })
+                            }
+                            val todayStart = java.util.Calendar.getInstance().apply {
+                                set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+                                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                            }.timeInMillis
+                            val grouped = matches.groupBy { item ->
+                                val updated = try {
+                                    java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
+                                        timeZone = java.util.TimeZone.getTimeZone("UTC")
+                                    }.parse(item.optString("updatedAt"))?.time ?: 0L
+                                } catch (_: Exception) { 0L }
+                                when {
+                                    updated >= todayStart -> "Today"
+                                    updated >= todayStart - 86400000L -> "Yesterday"
+                                    updated >= todayStart - 7L * 86400000L -> "Previous 7 days"
+                                    else -> "Older"
+                                }
+                            }
+                            listOf("Today", "Yesterday", "Previous 7 days", "Older").forEach { groupName ->
+                                val groupItems = grouped[groupName].orEmpty()
+                                if (groupItems.isNotEmpty()) {
+                                    list.addView(section(groupName))
+                                    for (item in groupItems) {
+                                        val id = item.optString("sessionId")
+                                        val selected = id == sessionId
+                                        val row = LinearLayout(activity).apply {
+                                            orientation = LinearLayout.VERTICAL
+                                            setPadding(dp(13), dp(11), dp(13), dp(11))
+                                            background = rounded(if (selected) surfaceAlt else surface, outline, 12)
+                                            isClickable = true
+                                            isFocusable = true
+                                        }
+                                        row.addView(label(item.optString("title", "New conversation").replace("\n", " ").take(90), 13f, text, true))
+                                        val date = item.optString("updatedAt").replace("T", " ").take(16)
+                                        val current = if (selected) " · Current" else ""
+                                        row.addView(label(item.optInt("messageCount", 0).toString() + " messages · " + date + current, 10f, muted, false).apply {
+                                            setPadding(0, dp(4), 0, 0)
+                                        })
+                                        row.setOnClickListener {
+                                            saveDraftNow()
+                                            prefs.edit().putString("chat_session_id", id).commit()
+                                            dialogHolder?.dismiss()
+                                            refreshVisiblePage()
+                                        }
+                                        list.addView(row, matchWrap().apply { bottomMargin = dp(6) })
+                                    }
+                                }
+                            }
+                        }
+                        renderConversations()
+                        search.addTextChangedListener(object : TextWatcher {
+                            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                                renderConversations(s?.toString().orEmpty())
+                            }
+                            override fun afterTextChanged(s: Editable?) {}
+                        })
+                        dialogHolder = AlertDialog.Builder(activity)
+                            .setTitle("Your conversations")
+                            .setView(panel)
                             .setNegativeButton("Close", null)
-                            .setNeutralButton("New chat") { _, _ ->
-                                prefs.edit().putString("chat_session_id", "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")).apply()
-                                refreshVisiblePage()
-                            }.show()
+                            .create()
+                        dialogHolder?.show()
+                        dialogHolder?.window?.apply {
+                            setBackgroundDrawableResource(android.R.color.transparent)
+                            setLayout(dp(320), ViewGroup.LayoutParams.MATCH_PARENT)
+                            setGravity(Gravity.START)
+                        }
                     } catch (_: Exception) {
                         Toast.makeText(activity, "Aster returned an unreadable conversation list.", Toast.LENGTH_LONG).show()
                     }
@@ -611,7 +782,7 @@ class CompanionUi(
             prefs.edit().putString("chat_session_id", "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")).apply()
             refreshVisiblePage()
         })
-        page.addView(chatHeader, LinearLayout.LayoutParams(-1, dp(54)))
+        page.addView(chatHeader, LinearLayout.LayoutParams(-1, dp(58)))
 
         val conversationScroll = ScrollView(activity).apply {
             isFillViewport = true
@@ -622,7 +793,7 @@ class CompanionUi(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(4), dp(8), dp(4), dp(12))
         }
-        fun addMessage(who: String, message: String, mine: Boolean) {
+        fun addMessage(who: String, message: String, mine: Boolean, deliveryStatus: String = "sent"): TextView? {
             val bubble = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(9), dp(12), dp(9))
@@ -630,20 +801,24 @@ class CompanionUi(
             }
             bubble.addView(label(who, 10f, accent, true))
             bubble.addView(label(message, 13f, text, false).apply { setPadding(0, dp(4), 0, 0) })
+            val delivery = if (mine && deliveryStatus in setOf("pending", "failed", "interrupted")) label(
+                when (deliveryStatus) { "pending" -> "Sending…"; "failed" -> "Not sent · retry below"; else -> "Interrupted · retry below" },
+                9f, if (deliveryStatus == "pending") warning else error, false
+            ).apply { setPadding(0, dp(5), 0, 0) } else null
+            delivery?.let { bubble.addView(it) }
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = if (mine) Gravity.END else Gravity.START
                 setPadding(dp(2), dp(4), dp(2), dp(4))
             }
-            row.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply { width = (activity.resources.displayMetrics.widthPixels * 0.78f).toInt() })
+            row.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply {
+                width = (activity.resources.displayMetrics.widthPixels * 0.78f).toInt()
+            })
             transcript.addView(row)
+            return delivery
         }
-        if (!chatConnected()) {
-            addMessage("ASTER", "The Companion has not been linked to Aster yet. Connect the local Companion API below, then make sure Aster is running in Termux. Your OpenRouter key stays in Termux; it is never stored in this app.", false)
-            page.addView(actionButton("Connect Companion API", true) {
-                actions["connectApi"]?.invoke()
-            }, matchWrap(dp(48)).apply { bottomMargin = dp(8) })
-        } else {
+
+        if (chatConnected()) {
             loadChatSession(sessionId) { response, failure ->
                 activity.runOnUiThread {
                     if (response != null) {
@@ -653,18 +828,30 @@ class CompanionUi(
                             for (index in 0 until messages.length()) {
                                 val item = messages.getJSONObject(index)
                                 val mine = item.optString("role") == "user"
-                                addMessage(if (mine) "YOU" else "ASTER", item.optString("content"), mine)
+                                addMessage(if (mine) "YOU" else "ASTER", item.optString("content"), mine, item.optString("deliveryStatus", "sent"))
                             }
-                            if (messages.length() == 0) addMessage("ASTER", "I'm connected and ready. This conversation will be saved locally so you can return to it later.", false)
-                            conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
+                            val savedDraft = prefs.getString(draftKey, "").orEmpty()
+                            if (messages.length() >= 2 && savedDraft.isNotBlank()) {
+                                val last = messages.getJSONObject(messages.length() - 1)
+                                val previous = messages.getJSONObject(messages.length() - 2)
+                                if (last.optString("role") == "assistant" && previous.optString("role") == "user" && previous.optString("content") == savedDraft) {
+                                    prefs.edit().remove(draftKey).remove(messageIdKey).apply()
+                                }
+                            }
+                            if (messages.length() > 0) conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
                         } catch (_: Exception) {
-                            addMessage("ASTER", "I couldn't read this saved conversation. Your other conversations remain untouched.", false)
+                            setChatAvailability(false, "Saved conversation could not be read")
                         }
                     } else {
-                        addMessage("ASTER", failure ?: "Conversation history could not be loaded.", false)
+                        setChatAvailability(false, failure ?: "Conversation history unavailable")
                     }
                 }
             }
+        } else {
+            page.addView(actionButton("Connect Companion API", true) {
+                actions["connectApi"]?.invoke()
+            }, matchWrap(dp(48)).apply { bottomMargin = dp(8) })
+            setChatAvailability(false, "Companion API not connected")
         }
         conversationScroll.addView(transcript, FrameLayout.LayoutParams(-1, -2))
         page.addView(conversationScroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -675,47 +862,82 @@ class CompanionUi(
             background = rounded(surface, outline, 18)
         }
         val input = EditText(activity).apply {
-            hint = if (chatConnected()) "Message Aster…" else "Connect the Companion API first"
+            hint = "Message Aster…"
             setHintTextColor(muted)
             setTextColor(this@CompanionUi.text)
             textSize = 14f
-            isEnabled = chatConnected()
+            isEnabled = false
             background = null
             minLines = 2
             maxLines = 5
             setPadding(dp(4), dp(4), dp(4), dp(4))
+            setText(prefs.getString(draftKey, "").orEmpty())
+            setSelection(text?.length ?: 0)
         }
+        composerInput = input
+        activeChatInput = input
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val draft = s?.toString().orEmpty()
+                if (draft.isBlank()) prefs.edit().remove(draftKey).apply()
+                else prefs.edit().putString(draftKey, draft).apply()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
         composer.addView(input, matchWrap())
+
         val composerRow = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
-        composerRow.addView(label("Private local connection · free-only provider policy", 9f, muted, false), LinearLayout.LayoutParams(0, -2, 1f))
-        var sendButton: Button? = null
+        composerRow.addView(label("Drafts save automatically · free-only model routing", 9f, muted, false), LinearLayout.LayoutParams(0, -2, 1f))
         val send = actionButton("↑", true) {
             val message = input.text?.toString()?.trim().orEmpty()
-            if (message.isEmpty()) return@actionButton
-            if (!chatConnected()) {
-                Toast.makeText(activity, "Connect the Companion API in Settings first.", Toast.LENGTH_LONG).show()
+            if (message.isEmpty() || sending) return@actionButton
+            if (!modelReady) {
+                refreshChatStatus()
                 return@actionButton
             }
-            input.setText("")
+            sending = true
             input.isEnabled = false
             sendButton?.isEnabled = false
-            addMessage("YOU", message, true)
-            addMessage("ASTER", "Thinking…", false)
-            sendChat(message, sessionId) { reply, failure ->
-                val last = transcript.getChildAt(transcript.childCount - 1) as? ViewGroup
-                if (last != null) transcript.removeView(last)
-                if (reply != null) addMessage("ASTER", reply, false)
-                else addMessage("ASTER", failure ?: "Aster could not complete that request.", false)
-                input.isEnabled = true
-                sendButton?.isEnabled = true
-                conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
+            val messageId = prefs.getString(messageIdKey, null)?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,80}")) }
+                ?: java.util.UUID.randomUUID().toString().replace("-", "").also { prefs.edit().putString(messageIdKey, it).commit() }
+            val deliveryLabel = addMessage("YOU", message, true, "pending")
+            val thinking = label("Aster is thinking…", 11f, muted, false).apply {
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+            }
+            transcript.addView(thinking)
+            conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
+            sendChat(message, sessionId, messageId) { reply, failure ->
+                transcript.removeView(thinking)
+                sending = false
+                if (reply != null) {
+                    deliveryLabel?.text = "Sent"
+                    deliveryLabel?.setTextColor(success)
+                    addMessage("ASTER", reply, false)
+                    if (input.text?.toString()?.trim() == message) {
+                        input.setText("")
+                        prefs.edit().remove(draftKey).remove(messageIdKey).apply()
+                    }
+                    setChatAvailability(true)
+                    conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
+                } else {
+                    deliveryLabel?.text = "Not sent · retry below"
+                    deliveryLabel?.setTextColor(error)
+                    setChatAvailability(true, (failure ?: "Free model unavailable") + " · draft kept; tap Send to retry")
+                    input.isEnabled = chatConnected()
+                    sendButton?.isEnabled = true
+                }
             }
         }
         sendButton = send
-        send.isEnabled = chatConnected()
+        send.isEnabled = false
         composerRow.addView(send, LinearLayout.LayoutParams(dp(48), dp(48)))
         composer.addView(composerRow)
-        page.addView(composer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(4) })
+        page.addView(composer, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(8)
+            bottomMargin = dp(4)
+        })
+        if (chatConnected()) refreshChatStatus()
         return page
     }
 
@@ -868,8 +1090,9 @@ class CompanionUi(
         content.addView(tools, matchWrap())
         val entries = listOf(
             "Commands" to listOf(Triple("Run Aster", "start", "Start the bot service"), Triple("Stop Aster", "stop", "Stop the bot service"), Triple("Restart Aster", "restart", "Restart the bot service"), Triple("Status", "status", "Check actual service state"), Triple("Update project", "update", "Pull updates and install dependencies"), Triple("Update Companion", "app-update", "Build and install the Android app"), Triple("Health check", "health", "Run health diagnostics"), Triple("Diagnose", "doctor", "Inspect common setup issues"), Triple("Logs", "logs", "View recent service logs"), Triple("Maintenance", "maintenance", "Run safe maintenance")),
-            "Discord and approvals" to listOf(Triple("Pending actions", "pending", "Review owner approval requests"), Triple("Local dashboard", "dashboard", "Open Discord dashboard"), Triple("Convenience controls", "convenience", "Open aliases, favourites and reaction presets"), Triple("Discord utilities", "discord-utils", "Open timestamp, mention and message-link tools")),
-            "Memory and tasks" to listOf(Triple("Memory workspace", "memory", "Open the existing Memory workspace"), Triple("Task workspace", "tasks", "Open Aster task management")),
+            "Discord and approvals" to listOf(Triple("Pending actions", "pending", "Open the owner approval centre"), Triple("Local dashboard", "dashboard", "Open Discord dashboard"), Triple("Convenience controls", "convenience", "Open aliases, favourites and reaction presets"), Triple("Discord utilities", "discord-utils", "Open timestamp, mention and message-link tools")),
+            "Memory and tasks" to listOf(Triple("Memory Reader", "memory-reader", "Browse Memory folders and inspect the SQLite database"), Triple("Memory workspace", "memory", "Open the existing Memory workspace"), Triple("Task workspace", "tasks", "Open the native Tasks tab")),
+            "AI context visibility" to listOf(Triple("Hide All", "hide-all", "Hide all Aster-provided context and MCP tools from the model"), Triple("Show All", "show-all", "Restore all AI context and tools"), Triple("Hide Core", "hide-core", "Hide Core identity instructions"), Triple("Show Core", "show-core", "Restore Core identity instructions"), Triple("Hide Instructions", "hide-instructions", "Hide supplemental instructions"), Triple("Show Instructions", "show-instructions", "Restore supplemental instructions"), Triple("Hide Memory", "hide-memory", "Hide Memory and Historian context and tools"), Triple("Show Memory", "show-memory", "Restore Memory and Historian context and tools"), Triple("Hide History", "hide-history", "Hide archived message and event history"), Triple("Show History", "show-history", "Restore archived message and event history"), Triple("Hide Conversation", "hide-conversation", "Hide the active chat transcript"), Triple("Show Conversation", "show-conversation", "Restore the active chat transcript")),
             "Shortcuts and setup" to listOf(Triple("Install shortcuts", "shortcuts", "Refresh Termux and widget shortcuts"), Triple("Companion setup", "setup", "Reconnect Termux integration")),
             "Terminal and files" to listOf(Triple("Terminal", "terminal", "Run an owner-entered command"), Triple("Choose files", "files", "Inspect selected file metadata"), Triple("Index folder", "index", "Index immediate folder metadata"), Triple("Browse indexed folder", "browse-index", "Review saved folder metadata"), Triple("Clipboard", "clipboard", "View clipboard while foregrounded")),
             "Notifications" to listOf(Triple("Notification inbox", "inbox", "Review available notifications"), Triple("Connect alerts", "connect-alerts", "Start notification polling"), Triple("Test alerts", "test-alerts", "Test notification delivery"), Triple("Stop alerts", "stop-alerts", "Stop notification polling"))
@@ -935,8 +1158,22 @@ class CompanionUi(
         when (id) {
             "update" -> actions["confirmUpdate"]?.invoke()
             "app-update" -> actions["confirmAppUpdate"]?.invoke()
-            "pending" -> actions["pendingActions"]?.invoke()
-            "dashboard", "memory", "tasks", "convenience", "discord-utils" -> actions["browser"]?.invoke()
+            "pending" -> showTab(6)
+            "tasks" -> showTab(5)
+            "memory-reader" -> actions["memoryReader"]?.invoke()
+            "hide-all" -> actions["hideAll"]?.invoke()
+            "show-all" -> actions["showAll"]?.invoke()
+            "hide-core" -> actions["hideCore"]?.invoke()
+            "show-core" -> actions["showCore"]?.invoke()
+            "hide-instructions" -> actions["hideInstructions"]?.invoke()
+            "show-instructions" -> actions["showInstructions"]?.invoke()
+            "hide-memory" -> actions["hideMemory"]?.invoke()
+            "show-memory" -> actions["showMemory"]?.invoke()
+            "hide-history" -> actions["hideHistory"]?.invoke()
+            "show-history" -> actions["showHistory"]?.invoke()
+            "hide-conversation" -> actions["hideConversation"]?.invoke()
+            "show-conversation" -> actions["showConversation"]?.invoke()
+            "dashboard", "memory", "convenience", "discord-utils" -> actions["browser"]?.invoke()
             "shortcuts" -> runOperation("shortcuts", true)
             "setup" -> runOperation("setup", true)
             "terminal" -> actions["terminal"]?.invoke()
@@ -1038,6 +1275,14 @@ class CompanionUi(
         notifications.addView(actionButton("Stop alerts", false) { actions["stopAlerts"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         notifications.addView(actionButton("Notification access settings", false) { actions["notificationAccess"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         content.addView(notifications, matchWrap())
+        val access = card(content, "Access Control", "Manage the servers and users Aster is allowed to work with.")
+        access.addView(label("Only the configured owner can change these lists. Owner IDs are protected against accidental lockout.", 12f, muted, false))
+        access.addView(actionButton("Manage Allowed Users and Servers", false) { actions["accessControl"]?.invoke() }, matchWrap(dp(48)))
+        content.addView(access, matchWrap())
+        val aiVisibility = card(content, "AI Context Visibility", "Hide context from the model temporarily without deleting saved content.")
+        aiVisibility.addView(label("Use the Discord shortcuts “Aster Hide Core”, “Aster Hide Instructions”, “Aster Hide Memory” or “Aster Hide All”. Show restores the selected context.", 12f, muted, false))
+        aiVisibility.addView(actionButton("Manage AI Visibility", false) { actions["visibility"]?.invoke() }, matchWrap(dp(48)))
+        content.addView(aiVisibility, matchWrap())
         val androidTools = card(content, "Android Integrations", "Optional capabilities are never treated as mandatory.")
         addStatusRow(androidTools, "Shizuku", if (activity.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api") != null) "Installed" else "Not detected", muted)
         val termuxGuiInstalled = try { activity.packageManager.getPackageInfo("com.termux.gui", 0); true } catch (_: Exception) { false }
@@ -1081,6 +1326,25 @@ class CompanionUi(
         return scroll
     }
 
+    private fun tasksPage(): View {
+        val (scroll, content) = scrollPage()
+        val tasks = card(content, "Agent Tasks", "Persistent work assigned to Aster, with checkpoints, notes and status history.")
+        tasks.addView(label("Open the task list to inspect active, paused, completed and interrupted work. Tasks remain separate from approval requests.", 12f, muted, false))
+        tasks.addView(actionButton("Open Tasks", true) { actions["tasks"]?.invoke() }, matchWrap(dp(48)))
+        content.addView(tasks, matchWrap())
+        return scroll
+    }
+
+    private fun approvalsPage(): View {
+        val (scroll, content) = scrollPage()
+        val approvals = card(content, "Owner Approval Centre", "High-impact actions wait here until you approve or reject them.")
+        approvals.addView(label("Examples: bans, timeouts longer than five minutes, and changes to servers, channels, roles or permissions. Routine messages and reactions execute after live Discord permission checks.", 12f, muted, false))
+        approvals.addView(actionButton("Review Pending Requests", true) { actions["pendingActions"]?.invoke() }, matchWrap(dp(48)))
+        approvals.addView(actionButton("Refresh Requests", false) { actions["pendingActions"]?.invoke() }, matchWrap(dp(48)))
+        content.addView(approvals, matchWrap())
+        return scroll
+    }
+
     private fun settingsPage(): View {
         val (scroll, content) = scrollPage()
         val appearance = card(content, "Visual Identity", "Choose a complete Aster look, then set its brightness separately.")
@@ -1096,7 +1360,7 @@ class CompanionUi(
         appearance.addView(divider())
         appearance.addView(settingRow("Home card sizes", "Compact / Comfortable / Expanded", "Adjust individual Home card spacing") { showCardSizeEditor() })
         appearance.addView(divider())
-        appearance.addView(settingRow("Default opening tab", tabNames[prefs.getInt("default_tab", 0).coerceIn(0, 5)], "Choose where Aster opens") { chooseDefaultTab() })
+        appearance.addView(settingRow("Default opening tab", tabNames[prefs.getInt("default_tab", 0).coerceIn(0, 7)], "Choose where Aster opens") { chooseDefaultTab() })
         content.addView(appearance, matchWrap())
         val notifications = card(content, "Notifications", "Notification delivery preferences.")
         notifications.addView(settingRow("Notification access", if (notificationListenerEnabled()) "Enabled" else "Optional", "Open Android notification-listener settings") { actions["notificationAccess"]?.invoke() })
@@ -1172,7 +1436,7 @@ class CompanionUi(
     private fun chooseDefaultTab() {
         val values = tabNames.toTypedArray()
         AlertDialog.Builder(activity).setTitle("Default opening tab")
-            .setSingleChoiceItems(values, prefs.getInt("default_tab", 0).coerceIn(0, 5)) { dialog, which ->
+            .setSingleChoiceItems(values, prefs.getInt("default_tab", 0).coerceIn(0, 7)) { dialog, which ->
                 prefs.edit().putInt("default_tab", which).apply()
                 dialog.dismiss()
                 Toast.makeText(activity, "Default opening tab saved.", Toast.LENGTH_SHORT).show()

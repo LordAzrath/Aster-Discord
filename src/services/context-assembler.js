@@ -37,7 +37,8 @@ function createContextAssembler({ memoryStore, identityProfile = null, limits = 
     });
     const identityInstructions = identityProfile && typeof identityProfile.buildInstructions === 'function'
       ? identityProfile.buildInstructions({ guildId: safeGuildId, taskType }) : '';
-    const systemInstructions = [String(memory.systemInstructions || ''), identityInstructions].filter(Boolean).join('\n\n');
+    const coreInstructions = String(memory.systemInstructions || '');
+    const systemInstructions = [coreInstructions, identityInstructions].filter(Boolean).join('\n\n');
     const systemInstructionChars = JSON.stringify({ role: 'system', content: systemInstructions }).length;
     let remaining = Math.max(0, budget - systemInstructionChars - 6); // Reserve all three output arrays.
 
@@ -111,6 +112,8 @@ function createContextAssembler({ memoryStore, identityProfile = null, limits = 
       schemaVersion: 1,
       scope: { guildId: safeGuildId, userId: safeUserId, channelId: safeChannelId },
       systemInstructions,
+      coreInstructions,
+      identityInstructions,
       memoryGroups,
       conversation: current,
       relevantHistory: history,

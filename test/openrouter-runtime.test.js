@@ -21,7 +21,7 @@ test('OpenRouter runtime stays unavailable until external-processing consent and
   noKey.close();
 });
 
-test('OpenRouter runtime routes each primary role to its free model and shares the free fallback', (t) => {
+test('OpenRouter runtime routes each primary role across all four tool-capable free models', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-openrouter-runtime-'));
   let runtime = null;
   t.after(() => {
@@ -39,7 +39,10 @@ test('OpenRouter runtime routes each primary role to its free model and shares t
     const selected = runtime.router.select({ taskType: roleId });
     assert.equal(selected.modelId, AGENT_ROLES[roleId].model.id);
     const candidates = runtime.router.selectCandidates({ taskType: roleId });
-    assert.equal(candidates[1].modelId, AGENT_ROLES.fallback.model.id);
+    assert.equal(candidates.length, 4);
+    assert.deepEqual(new Set(candidates.map(item => item.modelId)), new Set(Object.values(AGENT_ROLES).map(item => item.model.id)));
+    assert.ok(candidates.every(item => item.model.capabilities.some(capability => ['tool-calling', 'tool-orchestration'].includes(capability))));
+    assert.equal(runtime.router.selectCandidates({ taskType: roleId, requireToolCalling: true }).length, 4);
   }
   assert.equal(runtime.getStatus().quota.dailyRemaining, 40);
 });

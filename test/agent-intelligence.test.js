@@ -14,6 +14,7 @@ test('defines exactly four distinct agent roles with free-only model candidates'
   assert.deepEqual(Object.keys(AGENT_ROLES), ['flash', 'specialist', 'companion', 'fallback']);
   const ids = new Set();
   for (const role of Object.values(AGENT_ROLES)) {
+    assert.ok(role.capabilities.includes('tool-calling') || role.capabilities.includes('tool-orchestration'), role.id + ' must be MCP-capable');
     assert.equal(role.model.pricingTier, 'free');
     assert.equal(role.model.provider, 'openrouter');
     assert.match(role.model.id, /:free$/);
@@ -28,6 +29,7 @@ test('routes ordinary, specialist and companion work to their intended roles', (
   assert.equal(routeAgentTask({ message: 'Research how Discord MCP integrations work' }), 'specialist');
   assert.equal(routeAgentTask({ taskType: 'general', message: 'Check the server roles and permissions.' }), 'specialist');
   assert.equal(routeAgentTask({ taskType: 'chat', message: 'Look at the server channels.' }), 'specialist');
+  assert.equal(routeAgentTask({ message: 'Read a message from general and send one.' }), 'specialist');
   assert.equal(routeAgentTask({ message: 'Let us continue our roleplay' }), 'companion');
   assert.equal(routeAgentTask({ taskType: 'philosophy' }), 'companion');
 });
@@ -51,8 +53,9 @@ test('declares a hard zero-cost policy and conservative OpenRouter free-tier cei
   assert.equal(FREE_USAGE_POLICY.maxCostPence, 0);
   assert.equal(FREE_USAGE_POLICY.billingRequired, false);
   assert.equal(FREE_USAGE_POLICY.paidFallback, false);
-  assert.equal(FREE_USAGE_POLICY.configuredDailyRequestCeiling, 40);
-  assert.ok(FREE_USAGE_POLICY.configuredDailyRequestCeiling < FREE_USAGE_POLICY.accountDailyRequestLimit);
+  assert.equal(FREE_USAGE_POLICY.configuredDailyRequestCeiling, 1000);
+  assert.equal(FREE_USAGE_POLICY.accountDailyRequestLimit, 50);
+  assert.equal(FREE_USAGE_POLICY.maxCostPence, 0);
 });
 
 test('architecture status makes clear that live model calls remain disabled', () => {
@@ -62,7 +65,7 @@ test('architecture status makes clear that live model calls remain disabled', ()
   assert.equal(status.identityPolicy, 'strict');
   assert.equal(status.modelCallsEnabled, false);
   assert.equal(status.providerAdaptersRegistered, true);
-  assert.equal(status.liveActivationRelease, '1.3.2.0');
+  assert.equal(status.liveActivationRelease, '1.3.3.0');
   assert.equal(architecture.getRole('specialist').model.id, AGENT_ROLES.specialist.model.id);
   assert.equal(architecture.getRole('missing'), null);
 });

@@ -10,11 +10,12 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, agentConversationStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, convenienceKit = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, agentConversationStore = null, agentVisibilityStore = null, accessControlStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, convenienceKit = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
   credentials = null,
+  accessFilePath = path.join(__dirname, '..', 'data', 'access-control.json'),
   approvalBroker = null
 } = {}) {
   if (!client || !config || !discordService) throw new TypeError('client, config and discordService are required.');
@@ -378,7 +379,8 @@ function startApiServer({
     eventEngine?.publish?.({
       source: 'api', category: 'diagnostic', severity: 'warning',
       title: 'Aster action awaiting approval',
-      body: proposal.title + ' requested for ' + proposal.targetName + '. Review it in Companion → Actions.',
+      body: proposal.title + ' requested for ' + proposal.targetName + '. Review it in Companion → Approvals.',
+      notify: true,
       dedupeKey: 'api-action:' + proposal.id
     });
   }
@@ -426,8 +428,9 @@ function startApiServer({
     const isAgentChat = req.method === 'POST' && url.pathname === '/api/v1/agent/chat';
     const isIdentityControl = req.method === 'POST' && url.pathname.startsWith('/api/v1/identity/');
     const isMemoryMaintenance = req.method === 'POST' && url.pathname === '/api/v1/memory/optimize';
+    const isOwnerControl = (req.method === 'PUT' && url.pathname === '/api/v1/access-control') || (req.method === 'POST' && url.pathname === '/api/v1/agent/visibility');
     const isTaskControl = url.pathname.startsWith('/api/v1/agent/tasks/');
-    const requiredScope = (isAgentChat || isToolExecution || isIdentityControl || isMemoryMaintenance || isTaskControl || isActionPreview) ? 'read' : url.pathname.includes('/approve') ? 'approve'
+    const requiredScope = (isAgentChat || isToolExecution || isIdentityControl || isMemoryMaintenance || isTaskControl || isActionPreview || isOwnerControl) ? 'read' : url.pathname.includes('/approve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
         : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' || url.pathname === '/api/v1/tools/audit' ? 'review'
           : isWrite ? 'propose' : 'read';
@@ -478,8 +481,11 @@ function startApiServer({
         return send(res, 404, { error: 'Unknown identity endpoint.' });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/agent/status') {
+        const runtime = agentRuntime?.getStatus?.() || { enabled: false, mode: 'unavailable', modelCallsEnabled: false, chatReady: false, chatUnavailableReason: 'The agent runtime is unavailable.' };
         return send(res, 200, {
-          runtime: agentRuntime?.getStatus?.() || { enabled: false, mode: 'unavailable', modelCallsEnabled: false },
+          runtime,
+          chatReady: Boolean(runtime.chatReady),
+          chatUnavailableReason: runtime.chatUnavailableReason || null,
           conversations: agentConversationStore?.getStatus?.() || { available: false }
         });
       }
@@ -501,7 +507,7 @@ function startApiServer({
         return conversation ? send(res, 200, conversation) : send(res, 404, { error: 'Conversation not found.' });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/agent/chat') {
-        if (!agentRuntime || !agentConversationStore) return send(res, 503, { error: 'The local agent runtime is unavailable.' });
+        if (!agentRuntime || !agentConversationStore) return send(res, 503, { status: 'unavailable', error: 'The local agent runtime is unavailable.' });
         if (!/^companion(?:Windows)?$/i.test(clientName)) return send(res, 403, { error: 'Agent chat is available only to an authenticated Aster Companion.' });
         const ownerId = String(config.ownerUserIds?.[0] || '');
         if (!/^\d{17,20}$/.test(ownerId) || !config.authorisedUserIds?.includes(ownerId)) {
@@ -519,23 +525,53 @@ function startApiServer({
         if (!/^[A-Za-z0-9_-]{1,80}$/.test(sessionId) || !/^[A-Za-z0-9_-]{1,80}$/.test(channelId)) {
           return send(res, 400, { error: 'Invalid Companion conversation session.' });
         }
-        const scope = { guildId, channelId, userId: ownerId };
-        agentConversationStore.append({ ...scope, role: 'user', content: message, source: 'companion' });
-        const result = await agentRuntime.respond({
-          ...scope, message, conversation: agentConversationStore.get(scope)
-        });
-        if (result.status === 'complete' && result.text) {
-          agentConversationStore.append({ ...scope, role: 'assistant', content: result.text, source: 'agent-runtime' });
+        const runtimeStatus = agentRuntime.getStatus();
+        if (!runtimeStatus.chatReady) {
+          return send(res, 503, {
+            status: 'unavailable',
+            error: runtimeStatus.chatUnavailableReason || 'Aster has no available free model right now.',
+            retryAfterSeconds: runtimeStatus.lastProviderFailure ? 30 : null
+          });
         }
+        const scope = { guildId, channelId, userId: ownerId };
+        const messageId = String(body.messageId || crypto.randomUUID().replace(/-/g, ''));
+        if (!/^[A-Za-z0-9_-]{1,80}$/.test(messageId)) return send(res, 400, { error: 'Invalid chat message ID.' });
+        const assistantMessageId = 'assistant-' + messageId;
+        const existing = agentConversationStore.get(scope);
+        const cachedReply = existing.find(item => item.messageId === assistantMessageId);
+        if (cachedReply) return send(res, 200, { status: 'complete', reply: cachedReply.content, sessionId, messageId, deduplicated: true });
+
+        const priorConversation = existing.filter(item => item.messageId !== messageId && item.messageId !== assistantMessageId);
+        agentConversationStore.append({ ...scope, role: 'user', content: message, messageId, deliveryStatus: 'pending', source: 'companion' });
+        agentConversationStore.setMessageStatus(scope, messageId, 'pending');
+        let result;
+        try {
+          result = await agentRuntime.respond({ ...scope, message, conversation: priorConversation });
+        } catch (error) {
+          agentConversationStore.setMessageStatus(scope, messageId, 'failed');
+          return send(res, 503, {
+            status: 'unavailable', messageId,
+            error: 'Aster could not complete this message. It has been saved in the conversation and can be retried.',
+            detail: String(error?.message || 'runtime-error').replace(/Bearer\s+[^\s]+/gi, 'Bearer [REDACTED]').replace(/(key|token|secret)[=: ]+[^\s,;]+/gi, '$1=[REDACTED]').slice(0, 240)
+          });
+        }
+        if (result.status !== 'complete' || !result.text) {
+          agentConversationStore.setMessageStatus(scope, messageId, 'failed');
+          return send(res, 503, {
+            status: 'unavailable',
+            messageId,
+            error: result.reason || 'Aster could not reach a suitable free model. Your message has been saved and can be retried.',
+            failures: (result.failures || []).map(item => ({ model: item.model, reason: item.reason, detail: item.detail, providerStatus: item.providerStatus })),
+            retryAfterSeconds: 30
+          });
+        }
+        agentConversationStore.setMessageStatus(scope, messageId, 'sent');
+        agentConversationStore.append({ ...scope, role: 'assistant', content: result.text, messageId: assistantMessageId, deliveryStatus: 'sent', source: 'agent-runtime' });
         return send(res, 200, {
-          status: result.status,
-          reply: result.status === 'complete' ? result.text : null,
-          message: result.status === 'disabled'
-            ? 'Aster chat is connected, but its AI provider is not configured. No model request was made.'
-            : result.status === 'unavailable'
-              ? 'No approved free AI provider is available. No paid fallback will be used.'
-              : result.reason || null,
+          status: 'complete',
+          reply: result.text,
           sessionId,
+          messageId,
           context: result.context ? {
             scope: result.context.scope,
             memoryRecords: (result.context.memoryGroups || []).reduce((count, group) => count + group.records.length, 0),
@@ -546,6 +582,57 @@ function startApiServer({
       }
       const ownerCompanion = /^companion(?:Windows)?$/i.test(clientName)
         && /^\d{17,20}$/.test(identityOwnerId) && config.authorisedUserIds?.includes(identityOwnerId);
+      if (url.pathname === '/api/v1/access-control') {
+        if (!ownerCompanion) return send(res, 403, { error: 'Access-control settings require the authenticated configured owner in Aster Companion.' });
+        if (!accessControlStore) return send(res, 503, { error: 'Access-control settings are unavailable.' });
+        if (req.method === 'GET') return send(res, 200, accessControlStore.get());
+        if (req.method === 'PUT') {
+          const body = await readBody(req);
+          return send(res, 200, accessControlStore.update(body));
+        }
+        return send(res, 405, { error: 'Use GET or PUT for access-control settings.' });
+      }
+      if (url.pathname === '/api/v1/agent/visibility') {
+        if (!ownerCompanion) return send(res, 403, { error: 'AI visibility settings require the authenticated configured owner in Aster Companion.' });
+        if (!agentVisibilityStore) return send(res, 503, { error: 'AI visibility settings are unavailable.' });
+        if (req.method === 'GET') return send(res, 200, agentVisibilityStore.getStatus());
+        if (req.method === 'POST') {
+          const body = await readBody(req);
+          const section = String(body.section || '').toLowerCase();
+          const folder = String(body.folder || '').trim();
+          const action = String(body.action || '').toLowerCase();
+          if (!['hide', 'show'].includes(action)) return send(res, 400, { error: 'action must be hide or show.' });
+          const sectionRoot = section.split('/')[0];
+          const folderPath = folder || (['server', 'servers', 'user', 'users', 'misc', 'archive'].includes(sectionRoot) ? section : '');
+          const result = folderPath
+            ? (action === 'hide' ? agentVisibilityStore.hideFolder(folderPath) : agentVisibilityStore.showFolder(folderPath))
+            : (action === 'hide' ? agentVisibilityStore.hide(section) : agentVisibilityStore.show(section));
+          return send(res, 200, { updated: true, ...result, note: 'Visibility changes affect AI context only; saved content is not deleted.' });
+        }
+        return send(res, 405, { error: 'Use GET or POST for AI visibility settings.' });
+      }
+      if (url.pathname.startsWith('/api/v1/memory/reader')) {
+        if (!ownerCompanion) return send(res, 403, { error: 'Memory Reader requires the authenticated configured owner in Aster Companion.' });
+        if (!memoryStore || typeof memoryStore.readerFolders !== 'function') return send(res, 503, { error: 'The SQLite Memory Reader is unavailable.' });
+        if (req.method !== 'GET') return send(res, 405, { error: 'Memory Reader is read-only; use GET requests.' });
+        if (url.pathname === '/api/v1/memory/reader/catalogue') {
+          return send(res, 200, { catalogue: memoryStore.readerFolders(identityOwnerId), databases: memoryStore.readerDatabases(identityOwnerId) });
+        }
+        if (url.pathname === '/api/v1/memory/reader/folder') {
+          const folder = String(url.searchParams.get('path') || '');
+          const limit = Number(url.searchParams.get('limit') || 50);
+          const offset = Number(url.searchParams.get('offset') || 0);
+          return send(res, 200, memoryStore.readerFolder(folder, { limit, offset }, identityOwnerId));
+        }
+        const tableMatch = url.pathname.match(/^\/api\/v1\/memory\/reader\/table\/([A-Za-z0-9_]+)$/);
+        if (tableMatch) {
+          const limit = Number(url.searchParams.get('limit') || 50);
+          const offset = Number(url.searchParams.get('offset') || 0);
+          const database = String(url.searchParams.get('database') || 'aster-memory.sqlite');
+          return send(res, 200, memoryStore.readerTableRows(tableMatch[1], { limit, offset, database }, identityOwnerId));
+        }
+        return send(res, 404, { error: 'Unknown Memory Reader endpoint.' });
+      }
       if (isActionPreview) {
         if (!ownerCompanion) return send(res, 403, { error: 'Action previews require an authenticated owner in Aster Companion.' });
         const body = await readBody(req);
@@ -1003,9 +1090,10 @@ function startApiServer({
           reads: ['health', 'status', 'memory-status', 'memory-search', 'server-event-history', 'server-message-archive', 'server-snapshots', 'discord-status', 'guilds', 'guild-explorer', 'channels', 'channel-details', 'roles', 'emojis', 'stickers', 'channel-permissions', 'guild-member-by-id', 'enriched-message-history', 'single-message', 'active-threads', 'activity', 'capabilities'],
           toolRegistry: toolRegistry?.list?.().map(item => ({ name: item.name, risk: item.risk, category: item.category })) || [],
           memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
-          writes: ['send-message', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message'],
-          writeMode: 'approval-required', approvalSurface: 'Aster Companion',
-          deferred: ['moderation', 'role-management-writes', 'permission-modification', 'bulk-member-listing', 'arbitrary-shell', 'filesystem']
+          writes: ['direct-message-send', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message', 'timeout-up-to-5-minutes'],
+          ownerApproval: ['ban-member', 'timeout-over-5-minutes', 'create-delete-edit-channel', 'create-delete-edit-role', 'permission-overwrites', 'server-settings', 'allowed-users-and-servers'],
+          writeMode: 'routine-actions-execute-after-live-permission-checks; structural-changes-bans-and-timeouts-over-5-minutes-require-owner-approval', approvalSurface: 'Aster Companion → Approvals',
+          deferred: ['create-delete-discord-guilds (not supported by Discord bots)', 'bulk-member-listing', 'arbitrary-shell', 'filesystem']
         });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/actions/pending') return send(res, 200, { actions: broker.listPending() });
@@ -1023,6 +1111,53 @@ function startApiServer({
         return send(res, 200, { id: guild.id, name: guild.name, memberCount: guild.memberCount, description: guild.description || null });
       }
 
+      if (req.method === 'POST' && url.pathname === '/api/v1/discord/actions') {
+        const body = await readBody(req);
+        const type = String(body.type || '');
+        const input = body.input && typeof body.input === 'object' && !Array.isArray(body.input) ? body.input : {};
+        let result;
+        if (type === 'send_message') result = await discordService.sendMessage({ ...input, payload: { content: input.content, embeds: input.embeds } });
+        else if (type === 'reply_to_message') result = await discordService.sendMessage({ ...input, payload: { content: input.content, embeds: input.embeds }, replyToMessageId: input.messageId });
+        else if (type === 'add_reaction') result = await discordService.addReaction(input);
+        else if (type === 'edit_own_message') result = await discordService.editOwnMessage(input);
+        else if (type === 'delete_own_message') result = await discordService.deleteOwnMessage(input);
+        else if (type === 'create_thread') result = await discordService.createThread(input);
+        else if (type === 'create_forum_post') result = await discordService.createForumPost(input);
+        else if (type === 'timeout_member') result = await discordService.timeoutMember(input);
+        else return send(res, 400, { error: 'This Discord action is not available for direct execution.' });
+        const safeResult = {
+          id: result?.id || result?.messageId || result?.threadId || result?.channelId || result?.roleId || result?.memberId || null,
+          messageId: result?.messageId || result?.id || null,
+          channelId: result?.channelId || result?.channel?.id || input.channelId || null,
+          guildId: result?.guildId || result?.guild?.id || input.guildId || null,
+          name: result?.name || null,
+          emoji: result?.emoji || null,
+          durationSeconds: result?.durationSeconds || null,
+          timeoutUntil: result?.timeoutUntil || null
+        };
+        eventEngine?.publish?.({ source: 'agent', category: 'diagnostic', severity: 'info', title: 'Aster completed a Discord action', body: type.replaceAll('_', ' ') + ' completed in an allowlisted server.', notify: false, dedupeKey: 'agent-write:' + type + ':' + String(safeResult.messageId || safeResult.id || Date.now()) });
+        return send(res, 200, { executed: true, type, result: safeResult });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/v1/actions/access-control') {
+        const body = await readBody(req);
+        const proposal = broker.propose({ client: clientName, type: 'access_control_change', input: body.input || {}, idempotencyKey: req.headers['idempotency-key'] || '' });
+        publishPendingAction(proposal);
+        return send(res, 202, { action: proposal, approvalRequired: true });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/v1/actions/structure') {
+        const body = await readBody(req);
+        const proposal = broker.propose({ client: clientName, type: 'structure_change', input: body.input || {}, idempotencyKey: req.headers['idempotency-key'] || '' });
+        publishPendingAction(proposal);
+        return send(res, 202, { action: proposal, approvalRequired: true });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/v1/actions/moderation') {
+        const body = await readBody(req);
+        const type = String(body.type || '');
+        if (!['timeout_member', 'ban_member'].includes(type)) return send(res, 400, { error: 'Unsupported moderation proposal.' });
+        const proposal = broker.propose({ client: clientName, type, input: body.input || {}, idempotencyKey: req.headers['idempotency-key'] || '' });
+        publishPendingAction(proposal);
+        return send(res, 202, { action: proposal, approvalRequired: true });
+      }
       if (req.method === 'POST' && url.pathname.startsWith('/api/v1/actions/')) {
         const body = await readBody(req);
         let type, input;

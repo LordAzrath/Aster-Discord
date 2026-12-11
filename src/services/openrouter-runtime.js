@@ -11,7 +11,7 @@ function createOpenRouterRuntime({
   apiKey = '',
   externalProcessingEnabled = false,
   usageLedgerPath = path.join(process.cwd(), 'data', 'ai-usage.sqlite'),
-  dailyLimit = 40,
+  dailyLimit = 1000,
   perMinuteLimit = 15,
   fetchImpl = globalThis.fetch
 } = {}) {
@@ -33,10 +33,13 @@ function createOpenRouterRuntime({
     registry.register(adapter);
     const routes = {};
     const fallbacks = {};
-    for (const [roleId, role] of Object.entries(AGENT_ROLES)) {
+    const roleEntries = Object.entries(AGENT_ROLES);
+    for (const [roleId, role] of roleEntries) {
       if (roleId === 'fallback') continue;
       routes[roleId] = { providerId: 'openrouter', modelId: role.model.id };
-      fallbacks[roleId] = [{ providerId: 'openrouter', modelId: AGENT_ROLES.fallback.model.id }];
+      fallbacks[roleId] = roleEntries
+        .filter(([candidateId]) => candidateId !== roleId)
+        .map(([, candidate]) => ({ providerId: 'openrouter', modelId: candidate.model.id }));
     }
     router = createModelRouter({ registry, routes, fallbacks });
   }
@@ -55,9 +58,9 @@ function createOpenRouterRuntime({
       models: Object.values(AGENT_ROLES).map((role) => ({ role: role.id, modelId: role.model.id, pricingTier: role.model.pricingTier })),
       providerStatus: adapter ? adapter.getStatus() : null,
       quota: ledger ? ledger.getStatus() : {
-        dailyLimit: Math.max(1, Math.min(50, Number(dailyLimit) || 40)),
+        dailyLimit: Math.max(1, Math.min(1000, Number(dailyLimit) || 1000)),
         dailyUsed: 0,
-        dailyRemaining: Math.max(1, Math.min(50, Number(dailyLimit) || 40)),
+        dailyRemaining: Math.max(0, Math.min(1000, Number(dailyLimit) || 1000)),
         perMinuteLimit: Math.max(1, Math.min(20, Number(perMinuteLimit) || 15)),
         minuteUsed: 0,
         minuteRemaining: Math.max(1, Math.min(20, Number(perMinuteLimit) || 15)),
