@@ -303,7 +303,7 @@ internal sealed class CompanionForm : Form
             themeSelect.SelectedItem="Minimal";modeSelect.SelectedItem="Ash Dark";densitySelect.SelectedItem="Comfortable";defaultTabSelect.SelectedItem="Home";
             keepInTray.Checked=false;notifyNewActions.Checked=true;SavePreferences();return Task.CompletedTask;
         });
-        AddButton(flow,"Check Companion version",()=>{Append("Aster Windows Companion 1.2.17");return Task.CompletedTask;});
+        AddButton(flow,"Check Companion version",()=>{Append("Aster Windows Companion " + (typeof(Program).Assembly.GetName().Version?.ToString() ?? "unknown"));return Task.CompletedTask;});
     }
 
     private static Control Labeled(string title, Control control)

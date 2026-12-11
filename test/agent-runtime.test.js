@@ -353,8 +353,8 @@ test('Hide Memory and Hide History remove their MCP tools; Hide All removes ever
 });
 
 
-test('every Aster role requests an MCP-capable model, not just Specialist', async () => {
-  for (const role of ['flash', 'specialist', 'companion', 'fallback']) {
+test('every primary Aster role requests an MCP-capable model; Fallback remains a failover candidate', async () => {
+  for (const role of ['flash', 'specialist', 'companion']) {
     let routeInput = null;
     const runtime = createAgentRuntime({
       contextAssembler,

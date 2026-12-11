@@ -410,14 +410,14 @@ test('Companion updater distinguishes runner allocation failures from build fail
   assert.match(updater, /No APK was downloaded or installed/);
 });
 
-test('Aster 1.3.3.0 Android release metadata preserves independent platform versions', () => {
+test('Aster 1.3.3.1 coordinated release metadata preserves independent platform versions', () => {
   const packageInfo = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const gradle = fs.readFileSync(path.join(root, 'android-floating/app/build.gradle.kts'), 'utf8');
   const windows = fs.readFileSync(path.join(root, 'windows/Companion.csproj'), 'utf8');
-  assert.equal(packageInfo.version, '1.3.3');
-  assert.match(gradle, /versionCode = 56/);
-  assert.match(gradle, /versionName = "1.3.3.0"/);
-  assert.ok(windows.includes('<Version>1.3.2</Version>'));
+  assert.equal(packageInfo.version, '1.3.3.1');
+  assert.match(gradle, /versionCode = 57/);
+  assert.match(gradle, /versionName = "1.3.3.1"/);
+  assert.ok(windows.includes('<Version>1.3.3.1</Version>'));
 });
 
 
