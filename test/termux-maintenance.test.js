@@ -425,7 +425,7 @@ test('AI diagnostics report missing opt-ins without displaying the OpenRouter se
   const script = path.join(root, 'scripts/aster-ai-diagnostics.js');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-ai-diagnostics-'));
   const envFile = path.join(temp, '.env');
-  fs.writeFileSync(envFile, 'AI_PROVIDER=openrouter\\nOPENROUTER_API_KEY=private-openrouter-key\\nAI_ENABLED=false\\nAI_EXTERNAL_PROCESSING_ENABLED=false\\n');
+  fs.writeFileSync(envFile, 'AI_PROVIDER=openrouter\nOPENROUTER_API_KEY=private-openrouter-key\nAI_ENABLED=false\nAI_EXTERNAL_PROCESSING_ENABLED=false\n');
   try {
     const result = spawnSync(process.execPath, [script, envFile], { encoding: 'utf8', env: process.env });
     assert.equal(result.status, 0);
