@@ -77,14 +77,14 @@ function routeAgentTask({ taskType = '', message = '', requestedRole = null } = 
     return requestedRole;
   }
   const text = String(message || '').toLowerCase();
-  if (/\\b(roleplay|role-play|act as|in character|character dialogue|rp)\\b/.test(text)) return 'companion';
+  if (/\b(roleplay|role-play|act as|in character|character dialogue|rp)\b/.test(text)) return 'companion';
   if (/\b(mcp|discord|research|investigate|integration|server management|api architecture|tool orchestration|servers?|guild|channel|member|permissions?|roles?|threads?|forums?|emojis?|stickers?|reactions?|message history|historian|server explorer|archive|snapshot|memory search|server status)\b/.test(text)) return 'specialist';
   const task = normaliseTask(taskType);
   for (const [role, taskTypes] of Object.entries(TASK_ROLE_RULES)) {
     if (taskTypes.includes(task)) return role;
   }
-  if (/\\b(philosophy|philosophical|empathy|feelings|comfort|memory update|remember this)\\b/.test(text)) return 'companion';
-  if (/\\b(deeply analyse|deep analysis|complex plan|architecture decision)\\b/.test(text)) return 'specialist';
+  if (/\b(philosophy|philosophical|empathy|feelings|comfort|memory update|remember this)\b/.test(text)) return 'companion';
+  if (/\b(deeply analyse|deep analysis|complex plan|architecture decision)\b/.test(text)) return 'specialist';
   return 'flash';
 }
 
