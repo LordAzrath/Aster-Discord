@@ -94,9 +94,9 @@ test('Windows Companion mirrors Android navigation and has persistent appearance
   assert.match(ui,/Display density/);assert.match(ui,/defaultTab/);
   assert.match(ui,/companion-settings\.json/);
   assert.match(ui,/ApplySelectedTheme/);assert.match(ui,/SavePreferences/);
-  assert.match(project,/<Version>1\.2\.17<\/Version>/);
-  assert.match(readme,/Coordinated release: \*\*1\.2\.17\*\*/);
-  assert.match(doc,/Aster on Windows — 1\.2\.17/);
+  assert.match(project,/<Version>1\.2\.18<\/Version>/);
+  assert.match(readme,/Coordinated release: \*\*1\.2\.18\*\*/);
+  assert.match(doc,/Aster on Windows — 1\.2\.18/);
 });
 
 test('Windows Tools tab dispatches Windows equivalents for Android local utilities',()=>{
@@ -111,9 +111,9 @@ test('Windows Tools tab dispatches Windows equivalents for Android local utiliti
 
 test('Windows release workflow publishes the coordinated 1.2.18 release',()=>{
   const workflow=read('.github/workflows/windows-companion.yml');
-  assert.match(workflow,/contains\(github\.event\.head_commit\.message, '1\.2\.17'\)/);
-  assert.match(workflow,/tag_name: v1\.2\.17/);
-  assert.match(workflow,/name: Aster 1\.2\.17/);
+  assert.match(workflow,/contains\(github\.event\.head_commit\.message, '1\.2\.18'\)/);
+  assert.match(workflow,/tag_name: v1\.2\.18/);
+  assert.match(workflow,/name: Aster 1\.2\.18/);
 });
 
 test('Windows Home exposes Android-style Open, Run, Update and Update App shortcuts',()=>{
