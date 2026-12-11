@@ -42,7 +42,7 @@ const ROLE_ID = '56789012345678901';
     reactions: { cache: new Map([['reaction-1', { count: 4, me: true, emoji: { id: null, name: '👍', animated: false } }]]) },
     components: [{ type: 1, components: [{ type: 2, style: 5, label: 'Open link', disabled: false, url: 'https://example.com' }] }]
   };
-function harness({ agentRuntimeOverride = null } = {}) {
+function harness({ agentRuntimeOverride = null, providerRuntimeOverride = null } = {}) {
   const calls = [];
   const memoryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-api-memory-'));
   const memoryStore = createMemoryStore({ root: memoryRoot, ownerUserIds: [MEMBER_ID] });
@@ -132,7 +132,7 @@ function harness({ agentRuntimeOverride = null } = {}) {
   const api = startApiServer({
     client, config, discordService,
     getActivity: () => [{ source: 'discord', category: 'mention', severity: 'info', content: 'private body', time: '2026-12-08T00:00:00Z' }],
-    memoryStore, agentRuntime, agentConversationStore, agentVisibilityStore, accessControlStore, approvalBroker, toolRegistry, identityProfile,
+    memoryStore, agentRuntime, providerRuntime: providerRuntimeOverride, agentConversationStore, agentVisibilityStore, accessControlStore, approvalBroker, toolRegistry, identityProfile,
     accessFilePath: path.join(memoryRoot, 'access-control.json'),
     credentials: {
       mcp: { token: MCP_TOKEN, scopes: ['read', 'propose'] },
@@ -153,6 +153,30 @@ async function setup(t, options = {}) {
   return { ...h, base, mcp: { Authorization: 'Bearer ' + MCP_TOKEN }, rest: { Authorization: 'Bearer ' + REST_TOKEN }, companion: { Authorization: 'Bearer ' + COMPANION_TOKEN }, windowsCompanion: { Authorization: 'Bearer ' + WINDOWS_COMPANION_TOKEN } };
 }
 
+
+test('OpenRouter connection test is available only to the authenticated owner Companion', async (t) => {
+  let calls = 0;
+  const h = await setup(t, {
+    providerRuntimeOverride: {
+      getStatus: () => ({ provider: 'openrouter', apiKeyConfigured: true }),
+      async testConnection() { calls++; return { connected: true, provider: 'openrouter' }; }
+    }
+  });
+  const tested = await fetch(h.base + '/api/v1/agent/provider-test', {
+    method: 'POST',
+    headers: { ...h.companion, 'Content-Type': 'application/json' },
+    body: '{}'
+  });
+  assert.equal(tested.status, 200);
+  assert.equal((await tested.json()).connected, true);
+  const denied = await fetch(h.base + '/api/v1/agent/provider-test', {
+    method: 'POST',
+    headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: '{}'
+  });
+  assert.equal(denied.status, 403);
+  assert.equal(calls, 1);
+});
 
 test('Companion agent chat refuses unavailable AI and does not save orphaned messages', async (t) => {
   const h = await setup(t);
