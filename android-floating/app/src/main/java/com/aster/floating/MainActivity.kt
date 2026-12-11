@@ -967,7 +967,18 @@ class MainActivity : Activity() {
                 } else {
                     val body = JSONObject(response)
                     if (body.optString("status") == "complete") body.optString("reply").takeIf { it.isNotBlank() } to null
-                    else null to body.optString("error", body.optString("message", "Aster could not complete that request."))
+                    else {
+                        val base = body.optString("error", body.optString("message", "Aster could not complete that request."))
+                        val failures = body.optJSONArray("failures")
+                        val details = if (failures != null) (0 until failures.length()).mapNotNull { index ->
+                            val item = failures.optJSONObject(index) ?: return@mapNotNull null
+                            val model = item.optString("model", "model")
+                            val reason = item.optString("reason", "request-failed")
+                            val detail = item.optString("detail")
+                            model + ": " + reason + if (detail.isNotBlank()) " — " + detail else ""
+                        }.joinToString("\\n") else ""
+                        null to if (details.isNotBlank()) base + "\\n\\nDiagnostics:\\n" + details.take(1200) else base
+                    }
                 }
             } catch (error: Exception) {
                 null to ("Could not reach Aster. Confirm the bot is running. (" + error.javaClass.simpleName + ")")
