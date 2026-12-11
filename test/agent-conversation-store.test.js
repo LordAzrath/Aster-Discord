@@ -63,7 +63,10 @@ test('Companion conversations persist across store recreation and can be browsed
     const reopened = createAgentConversationStore({ storagePath, maxSessions: 10, maxMessages: 10 });
     assert.deepEqual(reopened.get(scope).map(item => item.content), ['Keep this conversation.', 'I will keep it locally.']);
     assert.equal(reopened.listSessions({ userId: USER, guildId: null }).length, 2);
-    assert.equal(reopened.getSession(scope).title, 'Keep this conversation.');\n    assert.equal(reopened.get(scope)[1].modelInfo.model, 'actual/model:free');\n    assert.equal(reopened.get(scope)[1].modelInfo.provider, 'Actual Provider');\n    assert.equal(reopened.get(scope)[1].modelInfo.apiKey, undefined);
+    assert.equal(reopened.getSession(scope).title, 'Keep this conversation.');
+    assert.equal(reopened.get(scope)[1].modelInfo.model, 'actual/model:free');
+    assert.equal(reopened.get(scope)[1].modelInfo.provider, 'Actual Provider');
+    assert.equal(reopened.get(scope)[1].modelInfo.apiKey, undefined);
     assert.match(reopened.getStatus().persistence, /retained across Aster restarts/);
     assert.throws(() => reopened.listSessions({ userId: 'not-an-id' }), /valid user ID/);
   } finally {
