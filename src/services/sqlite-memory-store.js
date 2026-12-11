@@ -305,6 +305,113 @@ function createMemoryStore({root=process.env.ASTER_MEMORY_DIR||path.join(__dirna
     const snapshot=get('SELECT captured_at,reason FROM guild_snapshots WHERE guild_id=? ORDER BY captured_at DESC,rowid DESC LIMIT 1',id);
     return {events:{total:Number(e.total||0),distinctTypes:Number(e.distinctTypes||0),firstAt:e.firstAt||null,latestAt:e.latestAt||null},messages:{revisions:Number(m.revisions||0),distinctMessages:Number(m.distinctMessages||0),deleteMarkers:Number(m.deleteMarkers||0),firstAt:m.firstAt||null,latestAt:m.latestAt||null},snapshot:snapshot?{capturedAt:snapshot.captured_at,reason:snapshot.reason}:null};
   }
+  const READER_TABLES=Object.freeze(['core_documents','memory_records','memory_record_revisions','memory_record_links','events','messages','message_revisions','guild_snapshots','app_settings','maintenance_log','memory_records_fts','messages_fts','message_revisions_fts']);
+  function requireReaderOwner(actorId){requireOwner(actorId);}
+  function readerTables(actorId){
+    ensureInitialized();requireReaderOwner(actorId);
+    return READER_TABLES.filter(table=>get("SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name=?",table)).map(table=>{
+      const columns=all('PRAGMA table_info("'+table+'")').map(column=>({name:column.name,type:column.type||'',primaryKey:Boolean(column.pk)}));
+      const count=Number(get('SELECT COUNT(*) AS count FROM "'+table+'"')?.count||0);
+      return {name:table,columns,rowCount:count};
+    });
+  }
+  function readerTableRows(tableName,{limit=50,offset=0}={},actorId){
+    ensureInitialized();requireReaderOwner(actorId);
+    const table=String(tableName||'');
+    if(!READER_TABLES.includes(table)||!get("SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name=?",table))throw new Error('That SQLite table is not available in Memory Reader.');
+    const safeLimit=Math.max(1,Math.min(100,Number(limit)||50));
+    const safeOffset=Math.max(0,Math.min(1000000,Number(offset)||0));
+    const columns=all('PRAGMA table_info("'+table+'")').map(column=>({name:column.name,type:column.type||'',primaryKey:Boolean(column.pk)}));
+    const total=Number(get('SELECT COUNT(*) AS count FROM "'+table+'"')?.count||0);
+    const rows=all('SELECT * FROM "'+table+'" ORDER BY rowid DESC LIMIT ? OFFSET ?',safeLimit,safeOffset).map(row=>{
+      const value={};
+      for(const [key,item] of Object.entries(row)){
+        if(key.endsWith('_json')&&typeof item==='string'){try{value[key.slice(0,-5)]=JSON.parse(item);continue;}catch{}}
+        value[key]=typeof item==='bigint'?item.toString():item;
+      }
+      return value;
+    });
+    return {table,columns,rows,total,limit:safeLimit,offset:safeOffset,hasMore:safeOffset+rows.length<total};
+  }
+  function readerFolders(actorId){
+    ensureInitialized();requireReaderOwner(actorId);
+    const servers=all("SELECT guild_id,MAX(CASE WHEN type='server' THEN title ELSE NULL END) AS title,MAX(updated_at) AS updated_at FROM memory_records WHERE scope='server' AND status='active' GROUP BY guild_id ORDER BY title,guild_id").map(row=>({path:'Servers/'+row.guild_id,name:row.title||('Server '+row.guild_id),id:row.guild_id,updatedAt:row.updated_at}));
+    const users=all("SELECT user_id,MAX(CASE WHEN type='user-profile' THEN title ELSE NULL END) AS title,MAX(updated_at) AS updated_at FROM memory_records WHERE scope='user' AND status='active' GROUP BY user_id ORDER BY title,user_id").map(row=>({path:'Users/'+row.user_id,name:row.title||('User '+row.user_id),id:row.user_id,updatedAt:row.updated_at}));
+    const counts={
+      core:Number(get('SELECT COUNT(*) AS count FROM core_documents')?.count||0),
+      servers:Number(get("SELECT COUNT(*) AS count FROM memory_records WHERE scope='server' AND status='active'")?.count||0),
+      users:Number(get("SELECT COUNT(*) AS count FROM memory_records WHERE scope='user' AND status='active'")?.count||0),
+      misc:Number(get("SELECT COUNT(*) AS count FROM memory_records WHERE scope='misc' AND status='active'")?.count||0),
+      events:Number(get('SELECT COUNT(*) AS count FROM events')?.count||0),
+      messages:Number(get('SELECT COUNT(*) AS count FROM messages')?.count||0),
+      snapshots:Number(get('SELECT COUNT(*) AS count FROM guild_snapshots')?.count||0),
+      revisions:Number(get('SELECT COUNT(*) AS count FROM message_revisions')?.count||0)+Number(get('SELECT COUNT(*) AS count FROM memory_record_revisions')?.count||0)
+    };
+    return {
+      database:{name:path.basename(dbPath),path:dbPath,bytes:fs.statSync(dbPath).size,schemaVersion:SCHEMA_VERSION},
+      folders:[
+        {path:'Core',name:'Core',kind:'protected',count:counts.core},
+        {path:'Servers',name:'Servers',kind:'folder',count:counts.servers,children:servers},
+        {path:'Users',name:'Users',kind:'folder',count:counts.users,children:users},
+        {path:'Misc',name:'Misc',kind:'folder',count:counts.misc},
+        {path:'Archive',name:'Archive',kind:'folder',count:counts.events+counts.messages+counts.snapshots+counts.revisions,children:[
+          {path:'Archive/Events',name:'Events',count:counts.events},
+          {path:'Archive/Messages',name:'Messages',count:counts.messages},
+          {path:'Archive/Snapshots',name:'Snapshots',count:counts.snapshots},
+          {path:'Archive/Revisions',name:'Revisions',count:counts.revisions}
+        ]}
+      ],
+      counts
+    };
+  }
+  function readerFolder(folderPath,{limit=50,offset=0}={},actorId){
+    ensureInitialized();requireReaderOwner(actorId);
+    const folder=String(folderPath||'').replace(/\\/g,'/').split('/').map(x=>x.trim()).filter(Boolean);
+    if(!folder.length||folder.length>2||folder.some(x=>x==='.'||x==='..'||!/^[A-Za-z0-9 _.-]{1,100}$/.test(x)))throw new Error('Invalid Memory folder path.');
+    const root=['Core','Servers','Users','Misc','Archive'].find(x=>x.toLowerCase()===folder[0].toLowerCase());
+    if(!root)throw new Error('Unknown Memory folder.');
+    folder[0]=root;
+    const key=folder.join('/');
+    const safeLimit=Math.max(1,Math.min(100,Number(limit)||50));
+    const safeOffset=Math.max(0,Math.min(1000000,Number(offset)||0));
+    const page=(rows)=>({path:key,entries:rows.slice(safeOffset,safeOffset+safeLimit),total:rows.length,limit:safeLimit,offset:safeOffset,hasMore:safeOffset+safeLimit<rows.length});
+    if(key==='Core'){
+      const rows=all('SELECT id,content,updated_at FROM core_documents ORDER BY id').map(row=>({id:row.id,name:row.id,title:row.id,kind:'document',updatedAt:row.updated_at,body:row.content}));
+      return page(rows);
+    }
+    if(key==='Servers'||key==='Users'||key==='Archive')return {path:key,entries:readerFolders(actorId).folders.find(item=>item.path===key)?.children||[],total:(readerFolders(actorId).folders.find(item=>item.path===key)?.children||[]).length,limit:safeLimit,offset:safeOffset,hasMore:false};
+    if(root==='Servers'){
+      const id=folder[1];
+      if(!/^\d{17,20}$/.test(id))throw new Error('Choose a valid server folder ID.');
+      const rows=all("SELECT id,title,type,scope,guild_id,user_id,confidence,source,status,body,created_at,updated_at,revision FROM memory_records WHERE scope='server' AND guild_id=? ORDER BY updated_at DESC,id",id).map(row=>({...row,folder:key,kind:'memory-record'}));
+      return page(rows);
+    }
+    if(root==='Users'){
+      const id=folder[1];
+      if(!/^\d{17,20}$/.test(id))throw new Error('Choose a valid user folder ID.');
+      const rows=all("SELECT id,title,type,scope,guild_id,user_id,confidence,source,status,body,created_at,updated_at,revision FROM memory_records WHERE scope='user' AND user_id=? ORDER BY updated_at DESC,id",id).map(row=>({...row,folder:key,kind:'memory-record'}));
+      return page(rows);
+    }
+    if(key==='Misc'){
+      const rows=all("SELECT id,title,type,scope,guild_id,user_id,confidence,source,status,body,created_at,updated_at,revision FROM memory_records WHERE scope='misc' ORDER BY updated_at DESC,id").map(row=>({...row,folder:key,kind:'memory-record'}));
+      return page(rows);
+    }
+    const archiveTable=folder[1];
+    const tableMap={Events:'events',Messages:'messages',Snapshots:'guild_snapshots',Revisions:'message_revisions'};
+    const table=tableMap[archiveTable];
+    if(!table)throw new Error('Choose Events, Messages, Snapshots or Revisions inside Archive.');
+    if(archiveTable==='Revisions'){
+      const messageRows=all('SELECT id,message_id,guild_id,channel_id,action,author_json,content,created_at,edited_at,recorded_at FROM message_revisions ORDER BY recorded_at DESC LIMIT 5000').map(row=>({kind:'message-revision',...row,author:parseJson(row.author_json)}));
+      const memoryRows=all('SELECT record_id,revision,snapshot_json,created_at FROM memory_record_revisions ORDER BY created_at DESC LIMIT 5000').map(row=>({kind:'memory-revision',...row,snapshot:parseJson(row.snapshot_json)}));
+      return page([...messageRows,...memoryRows].sort((a,b)=>String(b.recorded_at||b.created_at).localeCompare(String(a.recorded_at||a.created_at))));
+    }
+    const rows=all('SELECT * FROM "'+table+'" ORDER BY rowid DESC LIMIT 5000').map(row=>{
+      const value={...row};
+      for(const [column,item] of Object.entries(value))if(column.endsWith('_json')&&typeof item==='string'){try{value[column.slice(0,-5)]=JSON.parse(item);delete value[column];}catch{}}
+      return value;
+    });
+    return page(rows);
+  }
   function getStatus(){
     ensureInitialized();const count=Number(get("SELECT count(*) AS count FROM memory_records WHERE status='active'")?.count||0),events=Number(get('SELECT count(*) AS count FROM events')?.count||0),messages=Number(get('SELECT count(*) AS count FROM messages')?.count||0),snapshots=Number(get('SELECT count(*) AS count FROM guild_snapshots')?.count||0),bytes=fs.statSync(dbPath).size;
     const guilds=Number(get('SELECT count(DISTINCT guild_id) AS count FROM (SELECT guild_id FROM events UNION SELECT guild_id FROM messages UNION SELECT guild_id FROM guild_snapshots)')?.count||0);
@@ -312,6 +419,6 @@ function createMemoryStore({root=process.env.ASTER_MEMORY_DIR||path.join(__dirna
   }
   function close(){if(closed||!db)return;db.close();closed=true;}
   ensureInitialized();
-  return Object.freeze({root:memoryRoot,dirs,initialize:ensureInitialized,isOwner:id=>owners.has(String(id)),getCoreInstructions,buildContext,createRecord,updateRecord,archiveRecord,restoreRecord,moveRecord,linkRecords,rebuildCatalogue,getRecord,listRecords,search,getRecordHistory,appendEvent,captureMessage,captureDeletion,captureMember,captureGuildSnapshot,getEventHistory,getMessageHistory,searchMessages,getSnapshot,getHistorianStats,getStatus,getSetting,setSetting,deleteSetting,verifyIntegrity,optimize,close});
+  return Object.freeze({root:memoryRoot,dirs,initialize:ensureInitialized,isOwner:id=>owners.has(String(id)),getCoreInstructions,buildContext,createRecord,updateRecord,archiveRecord,restoreRecord,moveRecord,linkRecords,rebuildCatalogue,getRecord,listRecords,search,getRecordHistory,appendEvent,captureMessage,captureDeletion,captureMember,captureGuildSnapshot,getEventHistory,getMessageHistory,searchMessages,getSnapshot,getHistorianStats,readerTables,readerTableRows,readerFolders,readerFolder,getStatus,getSetting,setSetting,deleteSetting,verifyIntegrity,optimize,close});
 }
 module.exports={createMemoryStore,DEFAULT_CORE,SCHEMA_VERSION,safeId,redactMessageContent};
