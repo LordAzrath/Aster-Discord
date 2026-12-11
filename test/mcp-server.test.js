@@ -183,6 +183,10 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
     name: 'aster_memory_workspace', arguments: { operation: 'get_reader_catalogue' }
   });
   assert.equal(readerCatalogue.error, undefined);
+  const duplicates = await rpc(23, 'tools/call', {
+    name: 'aster_memory_workspace', arguments: { operation: 'find_duplicates', scope: 'misc' }
+  });
+  assert.equal(duplicates.error, undefined);
   const memoryProposal = await rpc(22, 'tools/call', {
     name: 'aster_propose_memory_change',
     arguments: { action: 'create', payload: { scope: 'misc', title: 'Test proposal', body: 'Pending only.' } }
@@ -191,6 +195,7 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
   assert.ok(requests.some(item => item.url === '/api/v1/memory/core-instructions'));
   assert.ok(requests.some(item => item.url.startsWith('/api/v1/memory/records?scope=user&query=Aster')));
   assert.ok(requests.some(item => item.url === '/api/v1/memory/reader/catalogue'));
+  assert.ok(requests.some(item => item.url === '/api/v1/memory/duplicates?scope=misc'));
   assert.ok(requests.some(item => item.url === '/api/v1/memory/proposals' && JSON.parse(item.body).action === 'create'));
   const archiveSearch = await rpc(13, 'tools/call', { name: 'aster_search_server_messages', arguments: { guildId: '12345678901234567', query: 'hello' } });
   assert.equal(archiveSearch.error, undefined);
