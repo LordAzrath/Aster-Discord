@@ -1,4 +1,14 @@
-# Aster on Windows
+# Aster on Windows — 1.2.16
+
+**[Download the latest Windows Companion](https://github.com/LordAzrath/Aster-Discord/releases/latest)**. One-command install from PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/LordAzrath/Aster-Discord/main/scripts/install-windows.ps1 | iex
+```
+
+The installer downloads the portable Windows release, installs to `%LOCALAPPDATA%\\Programs\\Aster`, adds the folder to the current user's PATH, and creates Start Menu and desktop shortcuts. Existing `.env`, `data`, `logs` and `Memory` are preserved on update. Open a new terminal and run `Aster.cmd setup` for first-time configuration.
+
+The Windows Companion includes native service controls, update, backup, diagnostics, logs, private chat, activity mode, Memory maintenance, pending-action approvals, tray support, plus direct **Dashboard** and **Memory Workspace** buttons. The shared browser surfaces contain the Discord explorer, messages/reactions/rich composition, forum/thread tools, access controls, identity profiles, notifications and Memory curation. Windows uses native process controls and tray notifications; Android-only Termux, Shizuku, notification channels, Quick Settings and home-screen widgets remain specific to Android.
 
 Aster 1.1.8 hardens the shared REST API and MCP transport. Aster 1.1.7 improved the Windows desktop Companion with optional tray residency and privacy-preserving approval notifications; Aster 1.1.6 introduced the Windows runtime while retaining the Android/Termux implementation. Both platforms use the same Node.js bot, local REST API, MCP stdio server, dashboard, Discord allowlists and approval broker.
 
