@@ -98,6 +98,43 @@ test('duplicate detection flags same-title conflicts and merge requires review w
   assert.equal(older.id === newer.id, false);
 });
 
+test('Memory Workspace exposes every durable mutation through owner-review proposals', (t) => {
+  const { workspace } = fixture(t);
+  const first = workspace.create({ scope: 'misc', title: 'Project notes', body: 'Original note.' }, OWNER);
+  const second = workspace.create({ scope: 'misc', title: 'Related notes', body: 'Related note.' }, OWNER);
+
+  const copyProposal = workspace.propose({ action: 'copy', recordId: first.id, payload: { title: 'Copied project notes' } }, OWNER);
+  const copied = workspace.review(copyProposal.id, 'approve', OWNER).result;
+  assert.equal(copied.copiedFrom, first.id);
+
+  const linkProposal = workspace.propose({ action: 'link', recordId: first.id, payload: { relatedIds: [second.id] } }, OWNER);
+  workspace.review(linkProposal.id, 'approve', OWNER);
+  assert.equal(workspace.get(first.id, OWNER).related[0].id, second.id);
+
+  const metadataProposal = workspace.propose({ action: 'metadata', recordId: first.id, payload: { bookmarked: true, category: 'Project' } }, OWNER);
+  workspace.review(metadataProposal.id, 'approve', OWNER);
+  assert.equal(workspace.getMetadata(first.id, OWNER).bookmarked, true);
+  assert.equal(workspace.getMetadata(first.id, OWNER).category, 'Project');
+
+  const annotationProposal = workspace.propose({ action: 'annotate', recordId: first.id, payload: { note: 'Owner reviewed this note.' } }, OWNER);
+  workspace.review(annotationProposal.id, 'approve', OWNER);
+  assert.equal(workspace.getMetadata(first.id, OWNER).annotations[0].text, 'Owner reviewed this note.');
+
+  const collectionProposal = workspace.propose({ action: 'create_collection', payload: { scope: 'misc', name: 'Project archive' } }, OWNER);
+  const collection = workspace.review(collectionProposal.id, 'approve', OWNER).result;
+  const membershipProposal = workspace.propose({
+    action: 'update_collection',
+    payload: { collectionId: collection.id, action: 'add', recordId: first.id }
+  }, OWNER);
+  workspace.review(membershipProposal.id, 'approve', OWNER);
+  assert.ok(workspace.listCollections({ scope: 'misc' }, OWNER).find(item => item.id === collection.id).recordIds.includes(first.id));
+
+  workspace.archive(second.id, OWNER);
+  const restoreProposal = workspace.propose({ action: 'restore', recordId: second.id, payload: {} }, OWNER);
+  workspace.review(restoreProposal.id, 'approve', OWNER);
+  assert.ok(workspace.get(second.id, OWNER));
+});
+
 test('Memory merges cannot cross server or user privacy scopes', (t) => {
   const { workspace } = fixture(t);
   const server = workspace.create({ scope: 'server', guildId: GUILD_A, title: 'Server detail', body: 'Server only.' }, OWNER);
