@@ -194,7 +194,11 @@ test('API requires a valid scoped bearer credential', async (t) => {
   assert.equal(health.status, 200);
   assert.equal((await health.json()).api, packageInfo.version);
   const status = await fetch(base + '/api/v1/status', { headers: mcp });
-  assert.equal((await status.json()).version, packageInfo.version);
+  const statusBody = await status.json();
+  assert.equal(statusBody.version, packageInfo.version);
+  assert.equal(statusBody.aiEnabled, false);
+  assert.equal(statusBody.aiConfigured, false);
+  assert.equal(statusBody.aiStatus, 'disabled');
 });
 
 test('API serves OpenAPI and interactive docs without exposing credentials', async (t) => {
