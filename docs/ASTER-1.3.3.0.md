@@ -67,7 +67,7 @@ The Aster prefix now addresses the bot in allowlisted Discord servers. Aster sen
 
 ## Model routing and test quota
 
-The Companion chat archive retains up to **1,000 messages per conversation**. This is separate from model request quotas. Aster's local model-request cap defaults to **40 requests per UTC day**, can be configured up to 50, and is read from `AI_DAILY_REQUEST_LIMIT`; the local per-minute cap defaults to 15. OpenRouter's account-side free quota applies independently. No paid inference or paid fallback is enabled.
+The Companion chat archive retains up to **1,000 messages per conversation**. This is separate from model request quotas. Aster's local model-request cap defaults to **1,000 requests per UTC day**, can be configured up to 1,000, and is read from `AI_DAILY_REQUEST_LIMIT`; the local per-minute cap defaults to 15. OpenRouter's account-side free quota applies independently. No paid inference or paid fallback is enabled.
 
 ## Data and update notes
 
