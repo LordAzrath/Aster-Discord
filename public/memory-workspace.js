@@ -17,7 +17,7 @@
   view.style.cssText = 'margin:18px auto;max-width:1180px;padding:20px;border:1px solid var(--line,#334155);border-radius:16px;background:var(--panel,#101827);color:var(--text,#e5e7eb)';
   view.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-      <div><h2 style="margin:0">Memory Workspace</h2><p class="muted">Browse and curate Aster's local SQLite knowledge. Explicit owner memory cues appear here as review proposals; nothing is promoted automatically. All changes are owner-only and stay on this device.</p></div>
+      <div><h2 style="margin:0">Memory Workspace <span class="muted">· Aster 1.2.16</span></h2><p class="muted">Browse and curate Aster's local SQLite knowledge. Explicit owner memory cues appear here as review proposals; nothing is promoted automatically. All changes are owner-only and stay on this device.</p></div>
       <button type="button" class="btn secondary" id="mwBack">Back to dashboard</button>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:16px 0">
@@ -200,8 +200,7 @@
       }
     } catch (error) { $('mwEditStatus').textContent = error.message; }
   }
-  button.addEventListener('click', () => { layout.hidden = true; layout.style.display = 'none'; view.hidden = false; view.style.display = 'block'; button.setAttribute('aria-pressed', 'true'); browse(); refreshQueue(); });
-  function showMemory() { layout.hidden = true; layout.style.display = 'none'; view.hidden = false; view.style.display = 'block'; button.setAttribute('aria-pressed', 'true'); browse(); refreshQueue(); }
+  function showMemory() { if (location.hash !== '#memory') history.replaceState(null, '', location.pathname + location.search + '#memory'); layout.hidden = true; layout.style.display = 'none'; view.hidden = false; view.style.display = 'block'; button.setAttribute('aria-pressed', 'true'); browse(); refreshQueue(); }
   function showDashboard() { view.hidden = true; view.style.display = 'none'; layout.hidden = false; layout.style.display = ''; button.setAttribute('aria-pressed', 'false'); }
   button.addEventListener('click', showMemory);
   $('mwBack').addEventListener('click', () => { showDashboard(); history.replaceState(null, '', location.pathname + location.search); });
