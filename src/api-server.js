@@ -559,7 +559,7 @@ function startApiServer({
           const validList = value => Array.isArray(value) && value.length <= 100 && value.every(id => typeof id === 'string' && /^\\d{17,20}$/.test(id)) && new Set(value).size === value.length;
           if (!validList(users) || !validList(guilds)) return send(res, 400, { error: 'Allowed Users and Allowed Servers must be arrays of up to 100 unique valid Discord IDs.' });
           if (!config.ownerUserIds.every(id => users.includes(String(id)))) return send(res, 400, { error: 'Every configured owner must remain in Allowed Users to prevent owner lockout.' });
-          const payload = JSON.stringify({ authorisedUserIds: users, allowedGuildIds: guilds }, null, 2) + '\\n';
+          const payload = JSON.stringify({ authorisedUserIds: users, allowedGuildIds: guilds }, null, 2) + '\n';
           const directory = path.dirname(accessFilePath);
           fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
           const temporary = accessFilePath + '.tmp-' + process.pid;
