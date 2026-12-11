@@ -73,7 +73,7 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
       if (!SECTIONS.includes(key)) throw new Error('Unknown AI context section or Memory folder. Use Instructions, Core, Memory, History, Conversation, All, Servers, Users, Misc or Archive.');
       if (isHidden) hidden.add(key); else hidden.delete(key);
       if (key === 'core') setFolder('Core', isHidden, false);
-      if (key === 'memory') MEMORY_ROOTS.forEach(item => setFolder(item, isHidden, false));
+
     }
     persist();
     return getStatus();
