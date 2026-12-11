@@ -610,7 +610,7 @@ test('dashboard Memory controls copy, compare and selectively export explicit re
   assert.equal(invalid.status, 400);
 });
 
-test('dashboard is responsive and branded for coordinated 1.3.1 Android and Windows release',()=>{
+test('dashboard is responsive and branded for coordinated 1.3.1.1 Android and Windows release',()=>{
  const root=path.resolve(__dirname,'..');
  const html=fs.readFileSync(path.join(root,'public/dashboard.html'),'utf8');
  const css=fs.readFileSync(path.join(root,'public/dashboard.css'),'utf8');
