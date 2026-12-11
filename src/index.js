@@ -413,6 +413,7 @@ async function runPassiveActivity(triggerMessage = null) {
     const text = String(result?.text || '').trim();
     if (result?.status === 'complete' && text && !/\[\[NO_ACTION\]\]/i.test(text) && latest) {
       agentConversationStore.append({ ...scope, role: 'assistant', content: text, messageId: 'passive-' + now, source: 'passive-activity' });
+      eventEngine.publish({ source: 'companion', category: 'companion', severity: 'info', title: 'Aster sent a Companion follow-up', body: text.slice(0, 1200), notify: true, dedupeKey: 'companion-passive:' + now });
     }
     return { status: result?.status || 'unavailable', companionMessageSaved: Boolean(text && latest && !/\[\[NO_ACTION\]\]/i.test(text)) };
   } catch (error) {
