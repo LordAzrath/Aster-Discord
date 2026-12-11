@@ -602,6 +602,16 @@ function startApiServer({
           reply: result.text,
           sessionId,
           messageId,
+          modelInfo: result.modelInfo || {
+            provider: result.provider || null,
+            providerVerified: false,
+            model: result.model || null,
+            modelLabel: result.modelLabel || result.model || null,
+            modelVerified: result.modelVerified === true,
+            agentRole: result.agentRole || null,
+            fallbackUsed: false,
+            source: 'selected-route'
+          },
           context: result.context ? {
             scope: result.context.scope,
             memoryRecords: (result.context.memoryGroups || []).reduce((count, group) => count + group.records.length, 0),
