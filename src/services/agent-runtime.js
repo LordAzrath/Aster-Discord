@@ -177,7 +177,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
       return {
         status: 'complete',
         agentRole: 'specialist',
-        text: 'Done. ' + name.charAt(0).toUpperCase() + name.slice(1) + (action === 'hide' ? ' is now hidden from the model.' : ' is visible to the model again.') +
+        text: 'Done. ' + name.charAt(0).toUpperCase() + name.slice(1) + (action === 'hide' ? ' reference data is now hidden from the model; protected instructions and tool definitions remain available.' : ' reference data is visible to the model again.') +
           '\n\nCurrent visibility: ' + state.visible.join(', ') + (state.hidden.length ? '; hidden: ' + state.hidden.join(', ') : '; nothing hidden.') +
           '\n\nThis changes only what is supplied to the AI. It does not delete or modify saved instructions, Memory, or conversation records.',
         visibility: state
