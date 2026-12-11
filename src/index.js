@@ -288,8 +288,15 @@ client.on(Events.MessageReactionRemove, async (reaction, user) => {
 // Persistent server history. Captures are restricted to configured allowlisted guilds.
 function archiveGuildEvent(type, guild, payload, source = 'gateway') {
   if (!guild?.id || !config.allowedGuildIds.includes(String(guild.id))) return;
-  try { memoryStore.appendEvent(type, payload, { guildId: guild.id, source }); }
-  catch (error) { console.warn('Could not archive ' + type + ':', error.message); }
+  try {
+    memoryStore.appendEvent(type, payload, { guildId: guild.id, source });
+    void runPassiveActivity({
+      guild: { id: guild.id, name: guild.name },
+      channel: { id: 'guild-event-' + guild.id, name: 'server activity' },
+      author: { username: 'Aster event monitor' },
+      content: type + ': ' + JSON.stringify(payload).slice(0, 1600)
+    });
+  } catch (error) { console.warn('Could not archive ' + type + ':', error.message); }
 }
 client.on(Events.MessageUpdate, async (_oldMessage, newMessage) => {
   try {
