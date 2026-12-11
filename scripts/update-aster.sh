@@ -27,7 +27,7 @@ trap cleanup_lock EXIT
 echo "=== Aster Update ==="
 command -v node >/dev/null 2>&1 || { echo "Node.js is not installed."; exit 1; }
 if ! node -e "const [major,minor]=process.versions.node.split('.').map(Number);process.exit(major>22||(major===22&&minor>=13)?0:1)"; then
-  echo "Aster 1.2.12 requires Node.js 22.13 or newer for its built-in SQLite engine. Update Node.js, then retry."
+  echo "Aster requires Node.js 22.13 or newer for its built-in SQLite engine. Update Node.js, then retry."
   exit 1
 fi
 

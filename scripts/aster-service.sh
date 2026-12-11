@@ -89,7 +89,7 @@ start_aster() {
   rm -f "$PID_FILE"
   [ -f "$ROOT/.env" ] || { echo "Missing $ROOT/.env. Configure the Discord token locally first."; return 1; }
   command -v node >/dev/null 2>&1 || { echo "Node.js is not installed."; return 1; }
-  if ! node -e "const [major,minor]=process.versions.node.split('.').map(Number);process.exit(major>22||(major===22&&minor>=13)?0:1)"; then echo "Aster 1.2.12 requires Node.js 22.13 or newer for built-in SQLite."; return 1; fi
+  if ! node -e "const [major,minor]=process.versions.node.split('.').map(Number);process.exit(major>22||(major===22&&minor>=13)?0:1)"; then echo "Aster requires Node.js 22.13 or newer for built-in SQLite."; return 1; fi
   [ -f "$ROOT/src/index.js" ] || { echo "Aster entry point is missing: $ROOT/src/index.js"; return 1; }
   [ -d "$ROOT/node_modules" ] || { echo "Dependencies are missing. Run Update first."; return 1; }
   if [ -f "$LOG_FILE" ]; then
