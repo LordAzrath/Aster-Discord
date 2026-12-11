@@ -40,6 +40,7 @@ test('OpenRouter adapter sends only approved free models and returns bounded usa
   const body = JSON.parse(request.options.body);
   assert.equal(body.model, AGENT_ROLES.flash.model.id);
   assert.equal(body.stream, false);
+  assert.equal(body.provider.allow_fallbacks, true);
   assert.equal(Object.hasOwn(body, 'tools'), false);
   assert.equal(result.text, 'Aster response');
   assert.deepEqual(result.usage, { promptTokens: 12, completionTokens: 8, totalTokens: 20 });
