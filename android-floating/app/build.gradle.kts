@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.2.17: Android settings controls and responsive layout
+// 1.2.18: Android settings controls and responsive layout
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 48
-        versionName = "1.2.17"
+        versionCode = 49
+        versionName = "1.2.18"
     }
 
     signingConfigs {
