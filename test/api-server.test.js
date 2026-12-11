@@ -154,12 +154,13 @@ async function setup(t) {
 }
 
 
-test('Companion agent chat prepares scoped context without making model calls while disabled', async (t) => {
+test('Companion agent chat refuses unavailable AI and does not save orphaned messages', async (t) => {
   const h = await setup(t);
   const status = await fetch(h.base + '/api/v1/agent/status', { headers: h.companion });
   assert.equal(status.status, 200);
   const statusBody = await status.json();
   assert.equal(statusBody.runtime.modelCallsEnabled, false);
+  assert.equal(statusBody.chatReady, false);
   assert.equal(statusBody.conversations.persistence, 'session-only');
 
   const response = await fetch(h.base + '/api/v1/agent/chat', {
@@ -167,13 +168,12 @@ test('Companion agent chat prepares scoped context without making model calls wh
     headers: { ...h.companion, 'Content-Type': 'application/json' },
     body: JSON.stringify({ message: 'Help me plan an RP server', sessionId: 'rp-planning', guildId: GUILD_ID })
   });
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 503);
   const body = await response.json();
-  assert.equal(body.status, 'disabled');
-  assert.equal(body.reply, null);
-  assert.match(body.message, /No model request was made/);
-  assert.equal(body.context.scope.guildId, GUILD_ID);
-  assert.equal(h.agentConversationStore.get({ userId: MEMBER_ID, guildId: GUILD_ID, channelId: 'rp-planning' }).length, 1);
+  assert.equal(body.status, 'unavailable');
+  assert.match(body.error, /AI is disabled/);
+  assert.equal(body.reply, undefined);
+  assert.equal(h.agentConversationStore.get({ userId: MEMBER_ID, guildId: GUILD_ID, channelId: 'rp-planning' }).length, 0);
 });
 
 test('Agent chat rejects non-Companion credentials and non-allowlisted guilds', async (t) => {
