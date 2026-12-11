@@ -218,7 +218,7 @@ internal sealed class CompanionForm : Form
         actions.Columns.Add("Preview",500);
         actions.Dock = DockStyle.Fill;
         var logHeading = new Label { Text = "Companion operation output", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold",10) };
-        output.Dock = DockStyle.Fill;
+        output.Dock = DockStyle.None;
         layout.Controls.Add(actionsBar,0,0);
         layout.Controls.Add(actions,0,1);
         var logPanel = new Panel { Dock = DockStyle.Fill };
@@ -433,10 +433,33 @@ internal sealed class CompanionForm : Form
     {
         if(command=="dashboard"){Process.Start(new ProcessStartInfo("http://127.0.0.1:8787"){UseShellExecute=true});return;}
         if(command=="memory-workspace"){Process.Start(new ProcessStartInfo("http://127.0.0.1:8787/#memory"){UseShellExecute=true});return;}
+        if(command=="app-update"){Process.Start(new ProcessStartInfo("https://github.com/LordAzrath/Aster-Discord/releases/latest"){UseShellExecute=true});return;}
         if(command=="logs"){var log=Path.Combine(root,"logs","aster.out.log");Append(File.Exists(log)?await File.ReadAllTextAsync(log):"No logs yet.");return;}
+        if(command=="terminal"){Process.Start(new ProcessStartInfo("powershell.exe","-NoLogo -NoExit -Command Set-Location -LiteralPath '"+root.Replace("'","''")+"'"){UseShellExecute=true});return;}
+        if(command=="files"){
+            using var picker=new OpenFileDialog{Title="Choose a file to inspect",CheckFileExists=true};
+            if(picker.ShowDialog(this)==DialogResult.OK){var info=new FileInfo(picker.FileName);Append("Selected file: "+info.FullName+"\r\nSize: "+info.Length+" bytes\r\nModified: "+info.LastWriteTime);}
+            return;
+        }
+        if(command=="index"){
+            using var picker=new FolderBrowserDialog{Description="Choose a folder to remember in Aster Companion"};
+            if(picker.ShowDialog(this)==DialogResult.OK){preferences["indexedFolder"]=picker.SelectedPath;Directory.CreateDirectory(Path.GetDirectoryName(preferencesPath)!);File.WriteAllText(preferencesPath,JsonSerializer.Serialize(preferences,new JsonSerializerOptions{WriteIndented=true}));Append("Folder saved for quick access: "+picker.SelectedPath);}
+            return;
+        }
+        if(command=="browse-index"){
+            var folder=Preference("indexedFolder","");
+            if(string.IsNullOrWhiteSpace(folder)||!Directory.Exists(folder)){Append("No saved folder is available. Use Index folder first.");return;}
+            OpenPath(folder);return;
+        }
+        if(command=="clipboard"){var value=Clipboard.ContainsText()?Clipboard.GetText():"The Windows clipboard does not currently contain text.";Append(value);return;}
+        if(command=="inbox"||command=="actions"||command=="connect-alerts"){await RefreshActions();return;}
+        if(command=="test-alerts"){trayIcon.ShowBalloonTip(4000,"Aster Companion","This is a local Windows tray notification test.",ToolTipIcon.Info);Append("Windows tray notification test sent.");return;}
+        if(command=="stop-alerts"){pollTimer.Stop();Append("Pending-action polling paused.");return;}
+        if(command=="health")command="doctor";
+        if(command=="memory")command="memory-workspace";
         var script=Path.Combine(root,"windows","aster.ps1");
         if(!File.Exists(script)){Append("Aster scripts are missing. Extract the complete Windows package.");return;}
-        if(command=="setup"){Append("Run Aster.cmd setup in Command Prompt or PowerShell for hidden token input.");return;}
+        if(command=="setup"){await OpenSetup();return;}
         var result=await RunPowerShell(script,command);
         Append("> Aster "+command+"\r\n"+result.Output+"\r\n"+result.Error+"\r\nExit code: "+result.Code);
     }
@@ -477,11 +500,11 @@ internal sealed class CompanionForm : Form
             if(result.Code!=0){Append("Private chat failed: "+result.Error);return;}
             using var json=JsonDocument.Parse(result.Output);
             string Get(string key)=>json.RootElement.TryGetProperty(key,out var value)&&value.ValueKind!=JsonValueKind.Null?value.ToString():"";
-            Append("YOU: "+message);
+            AppendChat("YOU: "+message);
             var reply=Get("reply");
             var statusMessage=Get("message");
-            Append(reply.Length>0?"ASTER: "+reply:"ASTER: "+(statusMessage.Length>0?statusMessage:"Message received; no model response is configured."));
-            if(Get("status")=="disabled")Append("No model request was made. AI remains disabled.");
+            AppendChat(reply.Length>0?"ASTER: "+reply:"ASTER: "+(statusMessage.Length>0?statusMessage:"Message received; no model response is configured."));
+            if(Get("status")=="disabled")AppendChat("No model request was made. AI remains disabled.");
             chatInput.Clear();
         }catch(Exception ex){Append("Could not read Aster's chat response: "+ex.Message);}
         finally{chatInput.Enabled=true;chatInput.Focus();}
@@ -578,6 +601,13 @@ internal sealed class CompanionForm : Form
             return;
         }
         pollTimer.Stop();pollTimer.Dispose();trayIcon.Visible=false;trayIcon.Dispose();
+    }
+
+    private void AppendChat(string text)
+    {
+        if(chatTranscript.IsDisposed)return;
+        if(chatTranscript.InvokeRequired)chatTranscript.BeginInvoke(new Action(()=>chatTranscript.AppendText(text+Environment.NewLine+Environment.NewLine)));
+        else chatTranscript.AppendText(text+Environment.NewLine+Environment.NewLine);
     }
 
     private void Append(string text)
