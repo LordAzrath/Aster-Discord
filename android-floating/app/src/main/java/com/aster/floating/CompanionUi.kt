@@ -34,7 +34,9 @@ class CompanionUi(
     private val runOperation: (String, Boolean) -> Unit,
     private val actions: Map<String, () -> Unit>,
     private val chatConnected: () -> Boolean,
-    private val sendChat: (String, String, (String?, String?) -> Unit) -> Unit
+    private val sendChat: (String, String, (String?, String?) -> Unit) -> Unit,
+    private val listChatSessions: (((String?, String?) -> Unit) -> Unit),
+    private val loadChatSession: (String, (String?, String?) -> Unit) -> Unit
 ) {
     private val prefs = activity.getSharedPreferences("aster_companion_ui", Context.MODE_PRIVATE)
     private var bg = Color.rgb(17, 27, 39)
@@ -544,25 +546,78 @@ class CompanionUi(
         parent.addView(card, matchWrap())
     }
 
+    private fun currentChatSessionId(): String {
+        val saved = prefs.getString("chat_session_id", null)
+        if (!saved.isNullOrBlank() && saved.matches(Regex("[A-Za-z0-9_-]{1,80}"))) return saved
+        val created = "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")
+        prefs.edit().putString("chat_session_id", created).apply()
+        return created
+    }
+
     private fun chatPage(): View {
         val page = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(2), dp(16), dp(8))
         }
-        val sessionId = "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")
+        val sessionId = currentChatSessionId()
         val chatHeader = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(8)) }
         val titleBlock = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
         titleBlock.addView(label("Aster", 17f, text, true))
-        titleBlock.addView(label(if (chatConnected()) "Local API credential saved" else "Connect Aster API from Settings", 10f, muted, false))
+        titleBlock.addView(label(if (chatConnected()) "Private local conversation · saved on this device" else "Connect Aster API from Settings", 10f, muted, false))
         chatHeader.addView(titleBlock)
+        chatHeader.addView(smallAction("☷", "Conversation history") {
+            if (!chatConnected()) {
+                Toast.makeText(activity, "Connect the Companion API first.", Toast.LENGTH_LONG).show()
+                return@smallAction
+            }
+            listChatSessions { response, failure ->
+                activity.runOnUiThread {
+                    if (response == null) {
+                        Toast.makeText(activity, failure ?: "Could not load conversation history.", Toast.LENGTH_LONG).show()
+                        return@runOnUiThread
+                    }
+                    try {
+                        val conversations = JSONObject(response).optJSONArray("conversations") ?: JSONArray()
+                        if (conversations.length() == 0) {
+                            AlertDialog.Builder(activity).setTitle("Conversation history")
+                                .setMessage("No saved conversations yet. Your chats will appear here automatically.")
+                                .setPositiveButton("Close", null).show()
+                            return@runOnUiThread
+                        }
+                        val items = Array(conversations.length()) { index -> conversations.getJSONObject(index) }
+                        val labels = Array(items.size) { index ->
+                            val item = items[index]
+                            val title = item.optString("title", "Conversation").replace("\\n", " ").take(56)
+                            val count = item.optInt("messageCount", 0)
+                            title + "  ·  " + count + " messages"
+                        }
+                        AlertDialog.Builder(activity).setTitle("Conversation history")
+                            .setItems(labels) { _, which ->
+                                prefs.edit().putString("chat_session_id", items[which].optString("sessionId")).apply()
+                                refreshVisiblePage()
+                            }
+                            .setNegativeButton("Close", null)
+                            .setNeutralButton("New chat") { _, _ ->
+                                prefs.edit().putString("chat_session_id", "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")).apply()
+                                refreshVisiblePage()
+                            }.show()
+                    } catch (_: Exception) {
+                        Toast.makeText(activity, "Aster returned an unreadable conversation list.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        })
         chatHeader.addView(smallAction("＋", "New conversation") {
-            AlertDialog.Builder(activity).setTitle("New conversation")
-                .setMessage("A new conversation starts when you reopen the Chat tab.")
-                .setPositiveButton("Understood", null).show()
+            prefs.edit().putString("chat_session_id", "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")).apply()
+            refreshVisiblePage()
         })
         page.addView(chatHeader, LinearLayout.LayoutParams(-1, dp(54)))
 
-        val conversationScroll = ScrollView(activity).apply { isFillViewport = true; clipToPadding = false }
+        val conversationScroll = ScrollView(activity).apply {
+            isFillViewport = true
+            clipToPadding = false
+            isSmoothScrollingEnabled = true
+        }
         val transcript = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(4), dp(8), dp(4), dp(12))
@@ -589,7 +644,27 @@ class CompanionUi(
                 actions["connectApi"]?.invoke()
             }, matchWrap(dp(48)).apply { bottomMargin = dp(8) })
         } else {
-            addMessage("ASTER", "I'm connected to the local Companion API. Send a message whenever you're ready.", false)
+            loadChatSession(sessionId) { response, failure ->
+                activity.runOnUiThread {
+                    if (response != null) {
+                        try {
+                            val messages = JSONObject(response).optJSONArray("messages") ?: JSONArray()
+                            transcript.removeAllViews()
+                            for (index in 0 until messages.length()) {
+                                val item = messages.getJSONObject(index)
+                                val mine = item.optString("role") == "user"
+                                addMessage(if (mine) "YOU" else "ASTER", item.optString("content"), mine)
+                            }
+                            if (messages.length() == 0) addMessage("ASTER", "I'm connected and ready. This conversation will be saved locally so you can return to it later.", false)
+                            conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
+                        } catch (_: Exception) {
+                            addMessage("ASTER", "I couldn't read this saved conversation. Your other conversations remain untouched.", false)
+                        }
+                    } else {
+                        addMessage("ASTER", failure ?: "Conversation history could not be loaded.", false)
+                    }
+                }
+            }
         }
         conversationScroll.addView(transcript, FrameLayout.LayoutParams(-1, -2))
         page.addView(conversationScroll, LinearLayout.LayoutParams(-1, 0, 1f))
