@@ -10,11 +10,12 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, agentConversationStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, convenienceKit = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, agentConversationStore = null, agentVisibilityStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, convenienceKit = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
   credentials = null,
+  accessFilePath = path.join(__dirname, '..', 'data', 'access-control.json'),
   approvalBroker = null
 } = {}) {
   if (!client || !config || !discordService) throw new TypeError('client, config and discordService are required.');
@@ -378,7 +379,7 @@ function startApiServer({
     eventEngine?.publish?.({
       source: 'api', category: 'diagnostic', severity: 'warning',
       title: 'Aster action awaiting approval',
-      body: proposal.title + ' requested for ' + proposal.targetName + '. Review it in Companion → Actions.',
+      body: proposal.title + ' requested for ' + proposal.targetName + '. Review it in Companion → Approvals.',
       dedupeKey: 'api-action:' + proposal.id
     });
   }
@@ -545,7 +546,49 @@ function startApiServer({
         });
       }
       const ownerCompanion = /^companion(?:Windows)?$/i.test(clientName)
-        && /^\d{17,20}$/.test(identityOwnerId) && config.authorisedUserIds?.includes(identityOwnerId);
+        && /^\\d{17,20}$/.test(identityOwnerId) && config.authorisedUserIds?.includes(identityOwnerId);
+      if (url.pathname === '/api/v1/access-control') {
+        if (!ownerCompanion) return send(res, 403, { error: 'Access-control settings require the authenticated configured owner in Aster Companion.' });
+        if (req.method === 'GET') return send(res, 200, { authorisedUserIds: [...config.authorisedUserIds], allowedGuildIds: [...config.allowedGuildIds] });
+        if (req.method === 'PUT') {
+          const body = await readBody(req);
+          const users = body.authorisedUserIds ?? body.allowedUserIds;
+          const guilds = body.allowedGuildIds;
+          const validList = value => Array.isArray(value) && value.length <= 100 && value.every(id => typeof id === 'string' && /^\\d{17,20}$/.test(id)) && new Set(value).size === value.length;
+          if (!validList(users) || !validList(guilds)) return send(res, 400, { error: 'Allowed Users and Allowed Servers must be arrays of up to 100 unique valid Discord IDs.' });
+          if (!config.ownerUserIds.every(id => users.includes(String(id)))) return send(res, 400, { error: 'Every configured owner must remain in Allowed Users to prevent owner lockout.' });
+          const payload = JSON.stringify({ authorisedUserIds: users, allowedGuildIds: guilds }, null, 2) + '\\n';
+          const directory = path.dirname(accessFilePath);
+          fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+          const temporary = accessFilePath + '.tmp-' + process.pid;
+          try {
+            fs.writeFileSync(temporary, payload, { encoding: 'utf8', mode: 0o600 });
+            try { fs.chmodSync(temporary, 0o600); } catch {}
+            fs.renameSync(temporary, accessFilePath);
+            config.authorisedUserIds.splice(0, config.authorisedUserIds.length, ...users);
+            config.allowedGuildIds.splice(0, config.allowedGuildIds.length, ...guilds);
+            return send(res, 200, { updated: true, authorisedUserIds: [...config.authorisedUserIds], allowedGuildIds: [...config.allowedGuildIds], note: 'Changes apply immediately and persist across restarts.' });
+          } catch (error) {
+            try { fs.unlinkSync(temporary); } catch {}
+            throw error;
+          }
+        }
+        return send(res, 405, { error: 'Use GET or PUT for access-control settings.' });
+      }
+      if (url.pathname === '/api/v1/agent/visibility') {
+        if (!ownerCompanion) return send(res, 403, { error: 'AI visibility settings require the authenticated configured owner in Aster Companion.' });
+        if (!agentVisibilityStore) return send(res, 503, { error: 'AI visibility settings are unavailable.' });
+        if (req.method === 'GET') return send(res, 200, agentVisibilityStore.getStatus());
+        if (req.method === 'POST') {
+          const body = await readBody(req);
+          const section = String(body.section || '').toLowerCase();
+          const action = String(body.action || '').toLowerCase();
+          if (!['hide', 'show'].includes(action)) return send(res, 400, { error: 'action must be hide or show.' });
+          const result = action === 'hide' ? agentVisibilityStore.hide(section) : agentVisibilityStore.show(section);
+          return send(res, 200, { updated: true, ...result, note: 'Visibility changes affect AI context only; saved content is not deleted.' });
+        }
+        return send(res, 405, { error: 'Use GET or POST for AI visibility settings.' });
+      }
       if (isActionPreview) {
         if (!ownerCompanion) return send(res, 403, { error: 'Action previews require an authenticated owner in Aster Companion.' });
         const body = await readBody(req);
@@ -1023,6 +1066,31 @@ function startApiServer({
         return send(res, 200, { id: guild.id, name: guild.name, memberCount: guild.memberCount, description: guild.description || null });
       }
 
+      if (req.method === 'POST' && url.pathname === '/api/v1/discord/actions') {
+        const body = await readBody(req);
+        const type = String(body.type || '');
+        const input = body.input && typeof body.input === 'object' && !Array.isArray(body.input) ? body.input : {};
+        let result;
+        if (type === 'send_message') result = await discordService.sendMessage(input);
+        else if (type === 'reply_to_message') result = await discordService.sendMessage({ ...input, replyToMessageId: input.messageId });
+        else if (type === 'add_reaction') result = await discordService.addReaction(input);
+        else if (type === 'edit_own_message') result = await discordService.editOwnMessage(input);
+        else if (type === 'delete_own_message') result = await discordService.deleteOwnMessage(input);
+        else if (type === 'create_thread') result = await discordService.createThread(input);
+        else if (type === 'create_forum_post') result = await discordService.createForumPost(input);
+        else if (type === 'timeout_member') result = await discordService.timeoutMember(input);
+        else return send(res, 400, { error: 'This Discord action is not available for direct execution.' });
+        eventEngine?.publish?.({ source: 'agent', category: 'diagnostic', severity: 'info', title: 'Aster completed a Discord action', body: type.replaceAll('_', ' ') + ' completed in an allowlisted server.', notify: false, dedupeKey: 'agent-write:' + type + ':' + String(result?.messageId || result?.threadId || result?.memberId || Date.now()) });
+        return send(res, 200, { executed: true, type, result });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/v1/actions/moderation') {
+        const body = await readBody(req);
+        const type = String(body.type || '');
+        if (!['timeout_member', 'ban_member'].includes(type)) return send(res, 400, { error: 'Unsupported moderation proposal.' });
+        const proposal = broker.propose({ client: clientName, type, input: body.input || {}, idempotencyKey: req.headers['idempotency-key'] || '' });
+        publishPendingAction(proposal);
+        return send(res, 202, { action: proposal, approvalRequired: true });
+      }
       if (req.method === 'POST' && url.pathname.startsWith('/api/v1/actions/')) {
         const body = await readBody(req);
         let type, input;
