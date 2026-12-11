@@ -100,29 +100,80 @@ class CompanionUi(
         applyLauncherIcon(style, if (light) "Light" else "Dark")
     }
 
+    private fun showChoiceButtons(
+        title: String,
+        description: String,
+        options: List<String>,
+        selected: String,
+        onSelect: (String) -> Unit
+    ) {
+        val choices = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(8), dp(4), dp(4))
+        }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle(title)
+            .setMessage(description)
+            .setView(choices)
+            .setNegativeButton("Cancel", null)
+            .create()
+        options.forEach { option ->
+            val selectedOption = option == selected
+            val button = Button(activity).apply {
+                text = (if (selectedOption) "✓  " else "     ") + option
+                textSize = 14f
+                isAllCaps = false
+                gravity = Gravity.CENTER_VERTICAL
+                setTextColor(this@CompanionUi.text)
+                backgroundTintList = null
+                background = rounded(if (selectedOption) surfaceAlt else surface, if (selectedOption) accent else outline, 12)
+                stateListAnimator = null
+                minHeight = dp(50)
+                minimumHeight = dp(50)
+                setPadding(dp(16), dp(6), dp(16), dp(6))
+                setOnClickListener {
+                    dialog.dismiss()
+                    onSelect(option)
+                }
+            }
+            choices.addView(button, LinearLayout.LayoutParams(-1, dp(50)).apply {
+                bottomMargin = dp(7)
+            })
+        }
+        dialog.show()
+        dialog.window?.setLayout((activity.resources.displayMetrics.widthPixels * 0.88f).toInt(), -2)
+    }
+
     private fun chooseThemeStyle() {
-        val values = arrayOf("Minimal", "Celestial", "Fantasy", "Aurora", "Ember")
-        val current = values.indexOf(prefs.getString("theme_style", "Minimal")).coerceAtLeast(0)
-        AlertDialog.Builder(activity).setTitle("Choose visual theme")
-            .setMessage("Each theme has its own artwork, colour identity and matching app icon. Brightness is controlled separately.")
-            .setSingleChoiceItems(values, current) { dialog, which ->
-                val selected = values[which]
-                prefs.edit().putString("theme_style", selected).apply()
-                dialog.dismiss()
-                showTab(5)
-            }.setNegativeButton("Cancel", null).show()
+        val values = listOf("Minimal", "Celestial", "Fantasy", "Aurora", "Ember")
+        val current = prefs.getString("theme_style", "Minimal") ?: "Minimal"
+        showChoiceButtons(
+            "Visual theme",
+            "Choose a complete Aster identity. The palette, surfaces and launcher artwork all change together.",
+            values,
+            current
+        ) { selected ->
+            prefs.edit().putString("theme_style", selected).apply()
+            refreshThemeColors()
+            showTab(5)
+            Toast.makeText(activity, "$selected theme applied.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun chooseThemeMode() {
-        val values = arrayOf("Light", "Ash Dark")
-        val current = if (prefs.getString("theme_mode", "Dark") == "Light") 0 else 1
-        AlertDialog.Builder(activity).setTitle("Display mode")
-            .setMessage("Light uses a bright, crisp surface. Ash Dark uses deep, softened charcoal tones. Each mode has a matching launcher icon.")
-            .setSingleChoiceItems(values, current) { dialog, which ->
-                prefs.edit().putString("theme_mode", if (which == 0) "Light" else "Dark").apply()
-                dialog.dismiss()
-                showTab(5)
-            }.setNegativeButton("Cancel", null).show()
+        val values = listOf("Light", "Ash Dark")
+        val current = if (prefs.getString("theme_mode", "Dark") == "Light") "Light" else "Ash Dark"
+        showChoiceButtons(
+            "Display mode",
+            "Choose the brightness treatment for the selected visual theme.",
+            values,
+            current
+        ) { selected ->
+            prefs.edit().putString("theme_mode", if (selected == "Light") "Light" else "Dark").apply()
+            refreshThemeColors()
+            showTab(5)
+            Toast.makeText(activity, "$selected mode applied.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun applyLauncherIcon(preset: String, mode: String) {
@@ -963,7 +1014,7 @@ class CompanionUi(
         privacy.addView(settingRow("Clipboard", "Foreground only", "Read clipboard only when explicitly opened") { actions["clipboard"]?.invoke() })
         content.addView(privacy, matchWrap())
         val app = card(content, "Application", "Aster Companion Android release.")
-        addStatusRow(app, "Companion version", "1.2.15", text)
+        addStatusRow(app, "Companion version", "1.2.17", text)
         addStatusRow(app, "Android API", Build.VERSION.SDK_INT.toString(), muted)
         app.addView(actionButton("Check for Companion update", false) { actions["confirmAppUpdate"]?.invoke() }, matchWrap(dp(48)))
         app.addView(actionButton("Open project dashboard", false) { actions["browser"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
@@ -1266,28 +1317,40 @@ class CompanionUi(
     }
 
     private fun settingRow(title: String, value: String, detail: String, click: () -> Unit): View {
-        // Keep the entire row tappable, but also expose a clearly visible,
-        // independently clickable control. This avoids relying on a subtle
-        // LinearLayout touch target for important settings on smaller screens.
+        // A single, full-width touch target avoids nested click listeners and
+        // prevents the old title/value/Open-button row from squeezing on phones.
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            minimumHeight = dp(64)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            minimumHeight = dp(66)
             background = rounded(surfaceAlt, outline, 12)
             isClickable = true
             isFocusable = true
-            contentDescription = title + ". " + value + ". " + detail
+            contentDescription = "$title. $value. $detail. Activate to change."
             setOnClickListener { performUiAction(click) }
         }
-        val top = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
+        val top = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         top.addView(label(title, 13f, text, true), LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(label(value, 11f, accent, true))
-        top.addView(
-            actionButton("Open", false, click),
-            LinearLayout.LayoutParams(-2, dp(42)).apply { marginStart = dp(8) }
-        )
+        val current = label(value, 11f, accent, true).apply {
+            isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            maxWidth = (activity.resources.displayMetrics.widthPixels * 0.30f).toInt()
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        }
+        top.addView(current, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
+        top.addView(label("›", 22f, muted, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(7), 0, 0, 0)
+        }, LinearLayout.LayoutParams(-2, -2))
         row.addView(top)
-        row.addView(label(detail, 10f, muted, false))
+        row.addView(label(detail, 10f, muted, false).apply {
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(0, dp(3), 0, 0)
+        })
         return row
     }
 
