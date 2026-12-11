@@ -57,6 +57,12 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
     return false;
   }
 
+  function clearFolderTree(root) {
+    for (const folder of [...hiddenFolders]) {
+      if (folder === root || folder.startsWith(root + '/')) hiddenFolders.delete(folder);
+    }
+  }
+
   function set(section, isHidden) {
     const key = String(section || '').trim().toLowerCase();
     if (key === 'all') {
@@ -72,7 +78,9 @@ function createAgentVisibilityStore({ storagePath = null } = {}) {
     } else {
       if (!SECTIONS.includes(key)) throw new Error('Unknown AI context section or Memory folder. Use Instructions, Core, Memory, History, Conversation, All, Servers, Users, Misc or Archive.');
       if (isHidden) hidden.add(key); else hidden.delete(key);
-      if (key === 'core') setFolder('Core', isHidden, false);
+      if (!isHidden && key === 'core') clearFolderTree('Core');
+      if (!isHidden && key === 'memory') MEMORY_ROOTS.forEach(clearFolderTree);
+      if (!isHidden && key === 'history') clearFolderTree('Archive');
 
     }
     persist();

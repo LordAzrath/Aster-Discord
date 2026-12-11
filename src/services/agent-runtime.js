@@ -345,7 +345,12 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           context: { scope: context.scope, memoryRecords: (context.memoryGroups || []).reduce((sum, group) => sum + group.records.length, 0), historyMessages: context.relevantHistory.length, visibility }
         };
       } catch (error) {
-        failures.push({ provider: selection.providerId, model: selection.modelId, reason: /^[A-Z0-9_-]{2,40}$/i.test(String(error?.code || '')) ? String(error.code) : 'request-failed', detail: String(error?.providerMessage || error?.message || '').replace(/Bearer\s+[^\s]+/gi, 'Bearer [REDACTED]').slice(0, 240) });
+        failures.push({
+          provider: selection.providerId,
+          model: selection.modelId,
+          reason: /^[A-Z0-9_-]{2,40}$/i.test(String(error?.code || '')) ? String(error.code) : 'request-failed',
+          ...(Number.isInteger(error?.providerStatus) && error.providerStatus >= 100 && error.providerStatus <= 599 ? { providerStatus: error.providerStatus } : {})
+        });
         if (['AI_DAILY_LIMIT', 'AI_RATE_LIMIT', 'AUTH_ERROR', 'PAID_ROUTE_BLOCKED', 'MCP_UNAVAILABLE'].includes(String(error?.code || ''))) break;
       }
     }

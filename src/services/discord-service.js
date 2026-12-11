@@ -187,7 +187,7 @@ function createDiscordService({ client, config } = {}) {
     };
     const requireSnowflake = (value, label) => {
       const id = String(value || '');
-      if (!/^\\d{17,20}$/.test(id)) throw new Error(label + ' must be a valid Discord ID.');
+      if (!/^\d{17,20}$/.test(id)) throw new Error(label + ' must be a valid Discord ID.');
       return id;
     };
     const permissionMap = PermissionFlagsBits;
@@ -301,7 +301,7 @@ function createDiscordService({ client, config } = {}) {
     const id = String(guildId || ''), targetId = String(memberId || ''), duration = Number(durationSeconds);
     if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
     if (!config.allowedGuildIds.includes(id)) throw new Error('This server is not allowlisted.');
-    if (!/^\\d{17,20}$/.test(targetId)) throw new Error('A valid Discord member ID is required.');
+    if (!/^\d{17,20}$/.test(targetId)) throw new Error('A valid Discord member ID is required.');
     if (!Number.isInteger(duration) || duration < 1 || duration > 300) throw new Error('Independent timeouts are limited to 300 seconds. Longer timeouts require owner approval.');
     const guild = await client.guilds.fetch(id);
     const [actor, member] = await Promise.all([guild.members.fetch(client.user.id), guild.members.fetch(targetId)]);
@@ -315,7 +315,7 @@ function createDiscordService({ client, config } = {}) {
     const id = String(guildId || ''), targetId = String(memberId || '');
     if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
     if (!config.allowedGuildIds.includes(id)) throw new Error('This server is not allowlisted.');
-    if (!/^\\d{17,20}$/.test(targetId)) throw new Error('A valid Discord member ID is required.');
+    if (!/^\d{17,20}$/.test(targetId)) throw new Error('A valid Discord member ID is required.');
     const guild = await client.guilds.fetch(id);
     const actor = await guild.members.fetch(client.user.id);
     if (!actor.permissions.has(PermissionFlagsBits.BanMembers)) throw new Error('Aster needs Ban Members permission.');

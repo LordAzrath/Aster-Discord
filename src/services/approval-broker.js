@@ -109,7 +109,7 @@ function validateAction(type, input) {
   } else if (type === 'access_control_change') {
     const users = data.authorisedUserIds ?? data.allowedUserIds;
     const guilds = data.allowedGuildIds;
-    const validList = value => Array.isArray(value) && value.length <= 100 && value.every(id => typeof id === 'string' && /^\\d{17,20}$/.test(id)) && new Set(value).size === value.length;
+    const validList = value => Array.isArray(value) && value.length <= 100 && value.every(id => typeof id === 'string' && /^\d{17,20}$/.test(id)) && new Set(value).size === value.length;
     if (!validList(users) || !validList(guilds)) throw new Error('Allowed Users and Allowed Servers must be arrays of up to 100 unique valid Discord IDs.');
     data.authorisedUserIds = [...users];
     data.allowedGuildIds = [...guilds];

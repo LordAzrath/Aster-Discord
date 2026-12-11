@@ -10,7 +10,7 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, agentConversationStore = null, agentVisibilityStore = null, accessControlStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, convenienceKit = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, providerRuntime = null, agentConversationStore = null, agentVisibilityStore = null, accessControlStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, convenienceKit = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -428,7 +428,7 @@ function startApiServer({
     const isAgentChat = req.method === 'POST' && url.pathname === '/api/v1/agent/chat';
     const isIdentityControl = req.method === 'POST' && url.pathname.startsWith('/api/v1/identity/');
     const isMemoryMaintenance = req.method === 'POST' && url.pathname === '/api/v1/memory/optimize';
-    const isOwnerControl = (req.method === 'PUT' && url.pathname === '/api/v1/access-control') || (req.method === 'POST' && url.pathname === '/api/v1/agent/visibility');
+    const isOwnerControl = (req.method === 'PUT' && url.pathname === '/api/v1/access-control') || (req.method === 'POST' && (url.pathname === '/api/v1/agent/visibility' || url.pathname === '/api/v1/agent/provider-test'));
     const isTaskControl = url.pathname.startsWith('/api/v1/agent/tasks/');
     const requiredScope = (isAgentChat || isToolExecution || isIdentityControl || isMemoryMaintenance || isTaskControl || isActionPreview || isOwnerControl) ? 'read' : url.pathname.includes('/approve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
@@ -482,12 +482,32 @@ function startApiServer({
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/agent/status') {
         const runtime = agentRuntime?.getStatus?.() || { enabled: false, mode: 'unavailable', modelCallsEnabled: false, chatReady: false, chatUnavailableReason: 'The agent runtime is unavailable.' };
+        const provider = providerRuntime?.getStatus?.() || null;
+        const chatUnavailableReason = !config.aiEnabled ? 'AI is disabled because AI_ENABLED is not true in the local .env file.'
+          : !config.aiExternalProcessingEnabled ? 'AI is disabled because AI_EXTERNAL_PROCESSING_ENABLED is not true. Enable it only if you consent to sending chat context to OpenRouter.'
+            : !config.openRouterApiKey ? 'OpenRouter is not configured: OPENROUTER_API_KEY is missing from the local .env file.'
+              : provider?.reason === 'unsupported-provider' ? 'The configured AI provider is not supported. Set AI_PROVIDER=openrouter.'
+                : !runtime.chatReady ? (runtime.chatUnavailableReason || 'No suitable free model is ready.')
+                  : null;
         return send(res, 200, {
           runtime,
+          provider,
+          configuration: {
+            provider: config.aiProvider,
+            aiEnabled: Boolean(config.aiEnabled),
+            externalProcessingEnabled: Boolean(config.aiExternalProcessingEnabled),
+            apiKeyConfigured: Boolean(config.openRouterApiKey)
+          },
           chatReady: Boolean(runtime.chatReady),
-          chatUnavailableReason: runtime.chatUnavailableReason || null,
+          chatUnavailableReason,
           conversations: agentConversationStore?.getStatus?.() || { available: false }
         });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/v1/agent/provider-test') {
+        if (!ownerCompanion) return send(res, 403, { error: 'OpenRouter connection tests require the authenticated configured owner in Aster Companion.' });
+        if (!providerRuntime || typeof providerRuntime.testConnection !== 'function') return send(res, 503, { connected: false, error: 'Provider diagnostics are unavailable.' });
+        const result = await providerRuntime.testConnection();
+        return send(res, result.connected ? 200 : 502, result);
       }
       const conversationListPath = '/api/v1/agent/conversations';
       const conversationPrefix = conversationListPath + '/';
@@ -529,7 +549,7 @@ function startApiServer({
         if (!runtimeStatus.chatReady) {
           return send(res, 503, {
             status: 'unavailable',
-            error: runtimeStatus.chatUnavailableReason || 'Aster has no available free model right now.',
+            error: !config.aiEnabled ? 'AI is disabled because AI_ENABLED is not true in the local .env file.' : !config.aiExternalProcessingEnabled ? 'AI is disabled because AI_EXTERNAL_PROCESSING_ENABLED is not true.' : !config.openRouterApiKey ? 'OpenRouter is not configured: OPENROUTER_API_KEY is missing.' : runtimeStatus.chatUnavailableReason || 'Aster has no available free model right now.',
             retryAfterSeconds: runtimeStatus.lastProviderFailure ? 30 : null
           });
         }

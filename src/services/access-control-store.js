@@ -10,7 +10,7 @@ function createAccessControlStore({ config, storagePath = path.join(process.cwd(
   const file = path.resolve(storagePath);
 
   function validateList(value, label) {
-    if (!Array.isArray(value) || value.length > 100 || value.some(id => typeof id !== 'string' || !/^\\d{17,20}$/.test(id)) || new Set(value).size !== value.length) {
+    if (!Array.isArray(value) || value.length > 100 || value.some(id => typeof id !== 'string' || !/^\d{17,20}$/.test(id)) || new Set(value).size !== value.length) {
       throw new Error(label + ' must be an array of up to 100 unique valid Discord IDs.');
     }
     return [...value];

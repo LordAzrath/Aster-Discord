@@ -142,6 +142,49 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
     }
   }
 
+  async function testConnection() {
+    let response;
+    try {
+      response = await fetchImpl('https://openrouter.ai/api/v1/key', {
+        method: 'GET',
+        headers: { Authorization: 'Bearer ' + secret, Accept: 'application/json' },
+        signal: AbortSignal.timeout(Math.max(1000, Math.min(30000, Number(timeoutMs) || 15000)))
+      });
+    } catch (error) {
+      throw safeError(
+        error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'OpenRouter connection test timed out.' : 'Could not reach OpenRouter.',
+        error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK_ERROR'
+      );
+    }
+    let payload = null;
+    try { payload = await response.json(); } catch {}
+    if (!response.ok) {
+      const code = response.status === 401 || response.status === 403 ? 'AUTH_ERROR'
+        : response.status === 429 ? 'RATE_LIMIT'
+          : response.status >= 500 ? 'PROVIDER_UNAVAILABLE' : 'PROVIDER_ERROR';
+      throw safeError(
+        response.status === 401 || response.status === 403 ? 'OpenRouter rejected this API key. Check that the key is active and copied correctly.'
+          : response.status === 429 ? 'OpenRouter rate-limited the connection test. Try again shortly.'
+            : response.status >= 500 ? 'OpenRouter is temporarily unavailable.'
+              : 'OpenRouter could not validate the API key.',
+        code,
+        { providerStatus: response.status }
+      );
+    }
+    const data = payload?.data && typeof payload.data === 'object' ? payload.data : {};
+    return {
+      connected: true,
+      provider: 'openrouter',
+      label: typeof data.label === 'string' ? data.label.slice(0, 80) : null,
+      usage: Number.isFinite(Number(data.usage)) ? Number(data.usage) : null,
+      limit: Number.isFinite(Number(data.limit)) ? Number(data.limit) : null,
+      limitRemaining: Number.isFinite(Number(data.limit_remaining)) ? Number(data.limit_remaining) : null,
+      freeTier: data.is_free_tier === true,
+      checkedAt: new Date().toISOString(),
+      note: 'Key validation only; no model inference was requested and no Aster AI quota was consumed.'
+    };
+  }
+
   return Object.freeze({
     id: 'openrouter',
     name: 'OpenRouter',
@@ -151,6 +194,7 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
     models: MODEL_CATALOGUE,
     capabilities: ['chat-completions', 'free-models'],
     generate,
+    testConnection,
     getStatus: () => Object.freeze({
       ready: true,
       provider: 'openrouter',

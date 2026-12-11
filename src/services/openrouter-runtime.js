@@ -70,11 +70,33 @@ function createOpenRouterRuntime({
     });
   }
 
+  async function testConnection() {
+    if (!adapter) {
+      return {
+        connected: false,
+        reason,
+        message: reason === 'external-processing-disabled' ? 'External processing consent is disabled. Set AI_EXTERNAL_PROCESSING_ENABLED=true only if you consent to sending chat context to OpenRouter.'
+          : reason === 'missing-api-key' ? 'OPENROUTER_API_KEY is missing from the local .env file.'
+            : 'The configured AI provider is not supported by this build.'
+      };
+    }
+    try {
+      return await adapter.testConnection();
+    } catch (error) {
+      return {
+        connected: false,
+        reason: /^[A-Z0-9_-]{2,40}$/i.test(String(error?.code || '')) ? String(error.code) : 'CONNECTION_FAILED',
+        message: String(error?.message || 'OpenRouter connection test failed.').slice(0, 240),
+        providerStatus: Number.isInteger(error?.providerStatus) ? error.providerStatus : null
+      };
+    }
+  }
+
   function close() {
     if (ledger) ledger.close();
   }
 
-  return Object.freeze({ router, getStatus, close });
+  return Object.freeze({ router, getStatus, testConnection, close });
 }
 
 module.exports = { createOpenRouterRuntime };
