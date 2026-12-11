@@ -1048,6 +1048,12 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun copyText(value: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Aster Memory", value))
+        Toast.makeText(this, "Copied to clipboard.", Toast.LENGTH_SHORT).show()
+    }
+
     private fun readMemoryFolder(folder: String, offset: Int = 0) {
         val token = companionApiToken()
         if (!token.matches(Regex("[a-f0-9]{64}"))) { connectApi(); return }
