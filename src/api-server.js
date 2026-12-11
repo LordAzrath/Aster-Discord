@@ -552,7 +552,7 @@ function startApiServer({
           return send(res, 503, {
             status: 'unavailable', messageId,
             error: 'Aster could not complete this message. It has been saved in the conversation and can be retried.',
-            detail: String(error?.message || 'runtime-error').replace(/Bearer\\s+[^\\s]+/gi, 'Bearer [REDACTED]').replace(/(key|token|secret)[=: ]+[^\\s,;]+/gi, '$1=[REDACTED]').slice(0, 240)
+            detail: String(error?.message || 'runtime-error').replace(/Bearer\s+[^\s]+/gi, 'Bearer [REDACTED]').replace(/(key|token|secret)[=: ]+[^\s,;]+/gi, '$1=[REDACTED]').slice(0, 240)
           });
         }
         if (result.status !== 'complete' || !result.text) {
