@@ -186,3 +186,55 @@ test('task reflections require owner authority and terminal task status', () => 
   assert.match(notes[0].content, /Check permissions first/);
   assert.throws(() => runtime.recordTaskReflection('task-1', { improvement: 'More checks' }, { actorId: '22345678901234567' }), /authenticated configured owner/);
 });
+
+
+test('Specialist receives the complete MCP catalogue and calls tools through the local MCP client', async () => {
+  const calls = [];
+  let generation = 0;
+  const mcpClient = {
+    async listTools() {
+      return [{
+        name: 'aster_get_server_explorer',
+        description: 'Explore an allowlisted Discord server.',
+        inputSchema: { type: 'object', additionalProperties: false, required: ['guildId'], properties: { guildId: { type: 'string' } } }
+      }, {
+        name: 'aster_send_message',
+        description: 'Create a Companion-approved message proposal.',
+        inputSchema: { type: 'object', additionalProperties: false, required: ['channelId', 'content'], properties: { channelId: { type: 'string' }, content: { type: 'string' } } }
+      }];
+    },
+    async callTool(name, args) {
+      calls.push({ name, args });
+      return { action: { status: 'pending', approvalRequired: true } };
+    }
+  };
+  let firstRequest = null;
+  const router = { select: () => ({
+    providerId: 'free-provider',
+    modelId: 'specialist-model',
+    model: { id: 'specialist-model', capabilities: ['tool-orchestration'] },
+    adapter: { async generate(input) {
+      generation++;
+      if (generation === 1) {
+        firstRequest = input;
+        assert.equal(input.tools.length, 2);
+        assert.ok(input.tools.some(item => item.function.name === 'aster_get_server_explorer'));
+        assert.ok(input.tools.some(item => item.function.name === 'aster_send_message'));
+        assert.match(input.messages[0].content, /AVAILABLE ASTER MCP TOOLS/);
+        assert.match(input.messages[0].content, /Companion review/);
+        return { text: '', toolCalls: [{ id: 'mcp-call-1', name: 'aster_get_server_explorer', arguments: JSON.stringify({ guildId: '12345678901234567' }) }] };
+      }
+      assert.ok(input.messages.some(item => item.role === 'tool' && item.tool_call_id === 'mcp-call-1'));
+      return { text: 'I checked the live server using Aster MCP.', toolCalls: [] };
+    } }
+  }) };
+  const runtime = createAgentRuntime({ contextAssembler, router, mcpClient, ownerUserIds: [OWNER] });
+  runtime.setEnabled(true, { actorId: OWNER });
+  const result = await runtime.respond({ message: 'Inspect the Discord server roles and channels.', userId: OWNER });
+  assert.equal(result.status, 'complete');
+  assert.equal(result.agentRole, 'specialist');
+  assert.equal(result.toolCalls, 1);
+  assert.equal(calls[0].name, 'aster_get_server_explorer');
+  assert.equal(calls[0].args.guildId, '12345678901234567');
+  assert.ok(firstRequest);
+});
