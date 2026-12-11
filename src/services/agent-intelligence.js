@@ -63,9 +63,9 @@ const FREE_USAGE_POLICY = Object.freeze({
   freeModelSuffixRequired: ':free',
   accountDailyRequestLimit: 50,
   accountRequestsPerMinuteLimit: 20,
-  configuredDailyRequestCeiling: 40,
+  configuredDailyRequestCeiling: 1000,
   configuredPerMinuteRequestCeiling: 15,
-  note: 'The local ceiling intentionally reserves capacity below the provider account limit. It must be enforced with persistent, shared usage accounting before live activation.'
+  note: 'Aster local test ceiling is 1,000 model requests per UTC day. OpenRouter account-side free-tier quotas still apply; this does not increase provider allowance.'
 });
 
 function normaliseTask(value) {
@@ -78,7 +78,7 @@ function routeAgentTask({ taskType = '', message = '', requestedRole = null } = 
   }
   const text = String(message || '').toLowerCase();
   if (/\b(roleplay|role-play|act as|in character|character dialogue|rp)\b/.test(text)) return 'companion';
-  if (/\b(mcp|discord|research|investigate|integration|server management|api architecture|tool orchestration|servers?|guild|channel|member|permissions?|roles?|threads?|forums?|emojis?|stickers?|reactions?|message history|historian|server explorer|archive|snapshot|memory search|server status)\b/.test(text)) return 'specialist';
+  if (/\\b(mcp|discord|research|investigate|integration|server management|api architecture|tool orchestration|servers?|guild|channel|member|permissions?|roles?|threads?|forums?|emojis?|stickers?|reactions?|message history|historian|server explorer|archive|snapshot|memory search|server status)\\b/.test(text) || /\\b(read|fetch|search|get|find|send|post|reply|edit|delete|react)\\b.{0,40}\\b(messages?|channels?|servers?|guilds?|members?|threads?|roles?|permissions?)\\b/i.test(text) || /\\b(messages?|channels?|servers?|guilds?|members?|threads?|roles?|permissions?)\\b.{0,40}\\b(read|fetch|search|get|find|send|post|reply|edit|delete|react)\\b/i.test(text)) return 'specialist';
   const task = normaliseTask(taskType);
   for (const [role, taskTypes] of Object.entries(TASK_ROLE_RULES)) {
     if (taskTypes.includes(task)) return role;
