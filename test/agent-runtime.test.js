@@ -400,5 +400,6 @@ test('MCP-dependent writes fail visibly and do not call a model when the local M
   assert.equal(result.failures[0].reason, 'MCP_UNAVAILABLE');
   assert.match(result.reason, /not responding/);
   assert.equal(modelCalls, 0);
-  assert.match(runtime.getStatus().chatUnavailableReason, /MCP tools are not responding/);
+  assert.equal(runtime.getStatus().chatReady, true);
+  assert.equal(runtime.getStatus().lastProviderFailure.failures[0].reason, 'MCP_UNAVAILABLE');
 });
