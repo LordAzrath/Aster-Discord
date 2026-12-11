@@ -434,9 +434,10 @@ function startApiServer({
     const isAgentChat = req.method === 'POST' && url.pathname === '/api/v1/agent/chat';
     const isIdentityControl = req.method === 'POST' && url.pathname.startsWith('/api/v1/identity/');
     const isMemoryMaintenance = req.method === 'POST' && url.pathname === '/api/v1/memory/optimize';
+    const isMemoryManagement = req.method === 'POST' && url.pathname === '/api/v1/memory/manage';
     const isOwnerControl = (req.method === 'PUT' && url.pathname === '/api/v1/access-control') || (req.method === 'POST' && (url.pathname === '/api/v1/agent/visibility' || url.pathname === '/api/v1/agent/provider-test'));
     const isTaskControl = url.pathname.startsWith('/api/v1/agent/tasks/');
-    const requiredScope = (isAgentChat || isToolExecution || isIdentityControl || isMemoryMaintenance || isTaskControl || isActionPreview || isOwnerControl) ? 'read' : url.pathname.includes('/approve') ? 'approve'
+    const requiredScope = (isAgentChat || isToolExecution || isIdentityControl || isMemoryMaintenance || isMemoryManagement || isTaskControl || isActionPreview || isOwnerControl) ? 'read' : url.pathname.includes('/approve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
         : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' || url.pathname === '/api/v1/tools/audit' ? 'review'
           : isWrite ? 'propose' : 'read';
@@ -462,6 +463,28 @@ function startApiServer({
           coreInstructions: memoryStore.getCoreInstructions(),
           identityInstructions: identityProfile?.buildInstructions?.({ taskType: 'general' }) || ''
         });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/v1/memory/manage') {
+        if (clientName !== 'mcp' || !ownerMemoryClient) return send(res, 403, { error: 'Direct Memory management requires the authenticated internal MCP owner identity.' });
+        if (!memoryWorkspace) return send(res, 503, { error: 'Memory Workspace is unavailable.' });
+        const body = await readBody(req);
+        const action = String(body.action || '');
+        const recordId = String(body.recordId || '');
+        const payload = body.payload && typeof body.payload === 'object' && !Array.isArray(body.payload) ? body.payload : {};
+        if (action === 'create') {
+          return send(res, 201, { record: memoryWorkspace.create(payload, identityOwnerId), applied: true, requiresOwnerReview: false });
+        }
+        if (!recordId) return send(res, 400, { error: 'recordId is required for this Memory action.' });
+        if (action === 'update') {
+          return send(res, 200, { record: memoryWorkspace.update(recordId, payload, identityOwnerId), applied: true, requiresOwnerReview: false });
+        }
+        if (action === 'delete' || action === 'archive') {
+          return send(res, 200, { record: memoryWorkspace.archive(recordId, identityOwnerId), deleted: true, archived: true, recoverable: true, requiresOwnerReview: false });
+        }
+        if (action === 'restore') {
+          return send(res, 200, { record: memoryWorkspace.restore(recordId, identityOwnerId), restored: true, requiresOwnerReview: false });
+        }
+        return send(res, 400, { error: 'Supported direct Memory actions are create, update, delete/archive and restore.' });
       }
       if (url.pathname === '/api/v1/memory/proposals') {
         if (!ownerMemoryClient) return send(res, 403, { error: 'Memory proposals require the configured owner identity.' });
