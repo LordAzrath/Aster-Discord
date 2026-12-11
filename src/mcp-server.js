@@ -81,15 +81,6 @@ async function main() {
   registerRead('aster_activity_summary', 'Read a privacy-limited activity summary without message bodies.', z.object({}), () => '/api/v1/activity');
   registerRead('aster_capabilities', 'List Aster API/MCP capabilities and write approval rules.', z.object({}), () => '/api/v1/capabilities');
 
-  const registerProposal = (name, description, schema, route, bodyBuilder, method = 'POST') => {
-    server.registerTool(name, {
-      description: description + ' This creates a pending proposal; Aster Companion approval is required before Discord changes.',
-      inputSchema: schema,
-      annotations: proposalAnnotations
-    }, async (args) => {
-      try { return output(await api(method, route(args), bodyBuilder(args))); } catch (error) { return failure(error); }
-    });
-  };
   const registerDirect = (name, description, schema, type) => {
     server.registerTool(name, {
       description: description + ' Aster executes this immediately when Discord permissions and the server allowlist permit it; no owner prompt is required for routine actions.',
