@@ -792,6 +792,13 @@ function startApiServer({
         }
         return send(res, 404, { error: 'Unknown capability workspace route.' });
       }
+      if (req.method === 'GET' && url.pathname === '/api/v1/memory/duplicates') {
+        if (!ownerMemoryClient) return send(res, 403, { error: 'Memory duplicate detection requires the configured owner identity.' });
+        if (!memoryWorkspace) return send(res, 503, { error: 'Memory Workspace is unavailable.' });
+        const scope = String(url.searchParams.get('scope') || 'misc');
+        const guildId = url.searchParams.get('guildId') || undefined;
+        return send(res, 200, { candidates: memoryWorkspace.findDuplicates({ scope, guildId }, identityOwnerId) });
+      }
       if (['/api/v1/memory/bookmarks', '/api/v1/memory/categories', '/api/v1/memory/aliases', '/api/v1/memory/collections'].includes(url.pathname) || /^\/api\/v1\/memory\/collections\/[a-f0-9-]{36}\/(?:add|remove)$/i.test(url.pathname)) {
         if (!ownerMemoryClient) return send(res, 403, { error: 'Memory Workspace operations require the configured owner identity.' });
         if (!memoryWorkspace) return send(res, 503, { error: 'Memory workspace is unavailable.' });
