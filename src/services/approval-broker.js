@@ -171,8 +171,8 @@ function describe(type, data) {
   };
   return {
     title: labels[type] || (type === 'timeout_member' ? 'Extended member timeout' : type === 'ban_member' ? 'Ban member' : type === 'structure_change' ? 'Structural server change' : type === 'access_control_change' ? 'Change Aster access control' : 'Discord action'),
-    targetId: data.channelId || data.roleId || data.memberId || data.guildId,
-    targetName: data.targetName || (data.guildId ? (data.guildId + (data.memberId ? ' / member ' + data.memberId : '')) : data.channelId || data.memberId),
+    targetId: data.channelId || data.roleId || data.memberId || data.guildId || (type === 'access_control_change' ? 'access-control' : null),
+    targetName: data.targetName || (type === 'access_control_change' ? 'Aster Allowed Users and Servers' : data.guildId ? (data.guildId + (data.memberId ? ' / member ' + data.memberId : '')) : data.channelId || data.memberId),
     preview: type === 'access_control_change' ? 'Requested Allowed Users and Allowed Servers:\n' + JSON.stringify({ authorisedUserIds: data.authorisedUserIds, allowedGuildIds: data.allowedGuildIds }, null, 2).slice(0, 1600)
       : type === 'structure_change' ? 'Operation: ' + data.operation + '\n' + JSON.stringify(data).slice(0, 1600)
       : type === 'delete_own_message' ? 'Delete message ' + data.messageId
