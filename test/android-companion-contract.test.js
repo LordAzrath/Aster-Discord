@@ -35,8 +35,8 @@ test('Android Companion exposes five complete visual themes and a separate brigh
   assert.doesNotMatch(ui, /private fun chooseAccent/);
   assert.doesNotMatch(ui, /private fun chooseAppIcon/);
   assert.match(ui, /fun styleCommandOutput/);
-  assert.match(gradle, /versionCode = 53/);
-  assert.match(gradle, /versionName = "1.3.1.1"/);
+  assert.match(gradle, /versionCode = 54/);
+  assert.match(gradle, /versionName = "1.3.1.2"/);
 });
 
 test('Android Companion theme and mode choices render real selectable buttons', () => {
@@ -94,4 +94,13 @@ test('Android Companion has no floating overlay feature or permission', () => {
   assert.doesNotMatch(ui, /Open floating dashboard|Overlay permission|Open overlay settings/);
   assert.doesNotMatch(activity, /startFloatingDashboard|Floating overlay|Overlay settings/);
   assert.equal(fs.existsSync(path.join(root, 'android-floating/app/src/main/java/com/aster/floating/FloatingDashboardService.kt')), false);
+});
+
+test('Android Companion Chat uses the authenticated local agent API instead of a placeholder', () => {
+  const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
+  const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
+  assert.match(ui, /sendChat\(message, sessionId\)/);
+  assert.doesNotMatch(ui, /planned 1\.3\.x release|Provider connection required|isFocusable = false/);
+  assert.match(activity, /api\/v1\/agent\/chat/);
+  assert.match(activity, /90000/);
 });

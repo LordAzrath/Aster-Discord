@@ -23,15 +23,18 @@ test('OpenRouter runtime stays unavailable until external-processing consent and
 
 test('OpenRouter runtime routes each primary role to its free model and shares the free fallback', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-openrouter-runtime-'));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const runtime = createOpenRouterRuntime({
+  let runtime = null;
+  t.after(() => {
+    runtime?.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  runtime = createOpenRouterRuntime({
     apiKey: 'test-key',
     externalProcessingEnabled: true,
     usageLedgerPath: path.join(root, 'usage.sqlite'),
     fetchImpl: async () => { throw new Error('network should not be called by route selection'); }
   });
-  t.after(() => runtime.close());
-  assert.equal(runtime.getStatus().ready, true);
+    assert.equal(runtime.getStatus().ready, true);
   for (const roleId of ['flash', 'specialist', 'companion']) {
     const selected = runtime.router.select({ taskType: roleId });
     assert.equal(selected.modelId, AGENT_ROLES[roleId].model.id);

@@ -242,6 +242,9 @@ test('Termux updater reads Y/N from its controlling terminal when launched by th
   assert.match(updater, /Update cancelled; nothing was changed/);
   assert.match(updater, /git stash push --include-untracked/);
   assert.match(updater, /git pull --ff-only origin main/);
+  assert.match(updater, /pre-update-/);
+  assert.match(updater, /tar -tzf/);
+  assert.match(updater, /Verified local \.env\/data\/Memory paths remain present/);
 });
 
 test('App updater reuses the latest signed APK while Android source is unchanged', () => {
@@ -326,6 +329,11 @@ test('Update asks before proceeding and preserves local files while applying the
     fs.unlinkSync(path.join(project, 'deleted-local.txt'));
     fs.writeFileSync(path.join(project, 'local-only.txt'), 'keep me\n');
     fs.writeFileSync(path.join(project, 'package-lock.json'), '{"local":true}\n');
+    fs.writeFileSync(path.join(project, '.env'), 'OPENROUTER_API_KEY=private-test-value\n');
+    fs.mkdirSync(path.join(project, 'data'), { recursive: true });
+    fs.mkdirSync(path.join(project, 'Memory'), { recursive: true });
+    fs.writeFileSync(path.join(project, 'data', 'memory.sqlite'), 'private-memory-db');
+    fs.writeFileSync(path.join(project, 'Memory', 'core.md'), 'private-memory-core');
 
     fs.writeFileSync(path.join(fakeBin, 'node'), '#!/bin/sh\n[ "$1" = "-e" ] && exit 0\nexit 0\n');
     fs.writeFileSync(path.join(fakeBin, 'npm'), '#!/bin/sh\nexit 0\n');
@@ -349,6 +357,11 @@ test('Update asks before proceeding and preserves local files while applying the
     assert.equal(fs.existsSync(path.join(project, 'deleted-local.txt')), false, 'a locally deleted tracked file must stay deleted');
     assert.equal(fs.readFileSync(path.join(project, 'local-only.txt'), 'utf8'), 'keep me\n');
     assert.equal(fs.readFileSync(path.join(project, 'package-lock.json'), 'utf8'), '{"local":true}\n');
+    assert.equal(fs.readFileSync(path.join(project, '.env'), 'utf8'), 'OPENROUTER_API_KEY=private-test-value\n');
+    assert.equal(fs.readFileSync(path.join(project, 'data', 'memory.sqlite'), 'utf8'), 'private-memory-db');
+    assert.equal(fs.readFileSync(path.join(project, 'Memory', 'core.md'), 'utf8'), 'private-memory-core');
+    assert.match(accepted.stdout, /Private config and Memory backup verified/);
+    assert.match(accepted.stdout, /Verified local \.env\/data\/Memory paths remain present/);
     assert.equal(fs.readFileSync(path.join(project, 'release-file.txt'), 'utf8'), 'new release file\n');
     assert.equal(git(project, ['stash', 'list']), '');
 
@@ -396,14 +409,13 @@ test('Companion updater distinguishes runner allocation failures from build fail
   assert.match(updater, /No APK was downloaded or installed/);
 });
 
-test('Aster 1.3.1 release metadata is coordinated across Node, Android and Windows', () => {
+test('Aster 1.3.1.2 Android patch release metadata preserves independent platform versions', () => {
   const packageInfo = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const gradle = fs.readFileSync(path.join(root, 'android-floating/app/build.gradle.kts'), 'utf8');
   const windows = fs.readFileSync(path.join(root, 'windows/Companion.csproj'), 'utf8');
-  assert.equal(packageInfo.version, '1.3.1');
-  assert.match(gradle, /versionCode = 53/);
-  assert.match(gradle, /versionName = "1.3.1.1"/);
-  assert.ok(windows.includes('<Version>1.3.1.1</Version>'));
+  assert.match(gradle, /versionCode = 54/);
+  assert.match(gradle, /versionName = "1.3.1.2"/);
+  assert.ok(windows.includes('<Version>1.3.1.2</Version>'));
 });
 
 

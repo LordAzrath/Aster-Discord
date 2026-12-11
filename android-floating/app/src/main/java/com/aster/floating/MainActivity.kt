@@ -102,7 +102,9 @@ class MainActivity : Activity() {
             activity = this,
             statusView = status,
             runOperation = { operation, showOutput -> runControl(operation, showOutput) },
-            actions = actions
+            actions = actions,
+            chatConnected = { companionApiToken().matches(Regex("[a-f0-9]{64}")) },
+            sendChat = { message, sessionId, callback -> sendAgentChat(message, sessionId, callback) }
         )
         companionUi = ui
         setContentView(ui.build())
@@ -867,11 +869,11 @@ class MainActivity : Activity() {
     private fun companionApiToken(): String =
         AsterSecretStore.get(this, "companion_api_token").orEmpty()
 
-    private fun apiRequest(method: String, path: String, token: String, body: JSONObject? = null): Pair<Int, String> {
+    private fun apiRequest(method: String, path: String, token: String, body: JSONObject? = null, readTimeoutMs: Int = 5000): Pair<Int, String> {
         val connection = (java.net.URL("http://127.0.0.1:8788" + path).openConnection() as java.net.HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 3000
-            readTimeout = 5000
+            readTimeout = readTimeoutMs
             useCaches = false
             setRequestProperty("Authorization", "Bearer " + token)
             setRequestProperty("Accept", "application/json")
@@ -885,6 +887,34 @@ class MainActivity : Activity() {
             val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(16000) }.orEmpty()
             code to response
         } finally { connection.disconnect() }
+    }
+
+    private fun sendAgentChat(message: String, sessionId: String, callback: (String?, String?) -> Unit) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) {
+            callback(null, "Connect the Companion API in Settings first.")
+            return
+        }
+        Thread {
+            val result = try {
+                val (code, response) = apiRequest(
+                    "POST", "/api/v1/agent/chat", token,
+                    JSONObject().put("message", message).put("sessionId", sessionId),
+                    90000
+                )
+                if (code !in 200..299) {
+                    val detail = try { JSONObject(response).optString("error", JSONObject(response).optString("message", "HTTP " + code)) } catch (_: Exception) { "HTTP " + code }
+                    null to detail
+                } else {
+                    val body = JSONObject(response)
+                    if (body.optString("status") == "complete") body.optString("reply").takeIf { it.isNotBlank() } to null
+                    else null to body.optString("message", "Aster could not complete that request.")
+                }
+            } catch (error: Exception) {
+                null to ("Could not reach Aster. Confirm the bot is running. (" + error.javaClass.simpleName + ")")
+            }
+            runOnUiThread { callback(result.first, result.second) }
+        }.start()
     }
 
     private fun showPendingActions() {
