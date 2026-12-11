@@ -972,10 +972,13 @@ class MainActivity : Activity() {
                         val model = body.optJSONObject("modelInfo")
                         val modelLabel = model?.optString("modelLabel").orEmpty().ifBlank { model?.optString("model").orEmpty() }
                         val role = model?.optString("agentRole").orEmpty()
+                        val provider = model?.optString("provider").orEmpty()
+                        val providerVerified = model?.optBoolean("providerVerified", false) == true
                         val verified = model?.optBoolean("modelVerified", false) == true
                         val modelDisplay = listOf(
                             modelLabel,
                             role.takeIf { it.isNotBlank() },
+                            provider.takeIf { providerVerified && it.isNotBlank() }?.let { "via " + it },
                             if (verified) "model-confirmed" else "selected route"
                         ).filterNotNull().filter { it.isNotBlank() }.joinToString(" · ").takeIf { it.isNotBlank() }
                         Triple(body.optString("reply").takeIf { it.isNotBlank() }, null, modelDisplay)
