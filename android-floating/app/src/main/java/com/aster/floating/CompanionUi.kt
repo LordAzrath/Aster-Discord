@@ -646,6 +646,7 @@ class CompanionUi(
                         val items = ArrayList<JSONObject>()
                         for (index in 0 until conversations.length()) items.add(conversations.getJSONObject(index))
 
+                        var dialogHolder: AlertDialog? = null
                         val panel = LinearLayout(activity).apply {
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(16), dp(8), dp(16), dp(8))
@@ -672,7 +673,6 @@ class CompanionUi(
                             addView(list, ViewGroup.LayoutParams(-1, -2))
                         }
                         panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(390)))
-                        var dialogHolder: AlertDialog? = null
                         fun renderConversations(query: String = "") {
                             list.removeAllViews()
                             val needle = query.trim().lowercase()
@@ -792,7 +792,6 @@ class CompanionUi(
                     }
                 }
             }
-            refreshChatStatus()
         } else {
             page.addView(actionButton("Connect Companion API", true) {
                 actions["connectApi"]?.invoke()
