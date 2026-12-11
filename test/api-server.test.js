@@ -727,7 +727,7 @@ test('MCP can request Allowed Users and Servers changes but only the owner can a
 });
 
 
-test('MCP can read protected Core instructions and the full owner Memory Workspace but can only propose durable changes', async (t) => {
+test('MCP can read protected Core instructions and directly manage ordinary owner Memory without review', async (t) => {
   const h = await setup(t);
   const core = await fetch(h.base + '/api/v1/memory/core-instructions', { headers: h.mcp });
   assert.equal(core.status, 200);
