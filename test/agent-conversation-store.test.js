@@ -103,9 +103,9 @@ test('pending chat messages survive restarts as interrupted and can be retried w
   }
 });
 
-test('chat message content supports the full 12,000-character API allowance', () => {
+test('chat message content supports the full 48,000-character API allowance', () => {
   const store = createAgentConversationStore();
-  const content = 'x'.repeat(12000);
+  const content = 'x'.repeat(48000);
   const messages = store.append({ userId: USER, channelId: 'long-message', content });
-  assert.equal(messages[0].content.length, 12000);
+  assert.equal(messages[0].content.length, 48000);
 });
