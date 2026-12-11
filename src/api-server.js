@@ -1079,8 +1079,18 @@ function startApiServer({
         else if (type === 'create_forum_post') result = await discordService.createForumPost(input);
         else if (type === 'timeout_member') result = await discordService.timeoutMember(input);
         else return send(res, 400, { error: 'This Discord action is not available for direct execution.' });
-        eventEngine?.publish?.({ source: 'agent', category: 'diagnostic', severity: 'info', title: 'Aster completed a Discord action', body: type.replaceAll('_', ' ') + ' completed in an allowlisted server.', notify: false, dedupeKey: 'agent-write:' + type + ':' + String(result?.messageId || result?.threadId || result?.memberId || Date.now()) });
-        return send(res, 200, { executed: true, type, result });
+        const safeResult = {
+          id: result?.id || result?.messageId || result?.threadId || result?.channelId || result?.roleId || result?.memberId || null,
+          messageId: result?.messageId || result?.id || null,
+          channelId: result?.channelId || result?.channel?.id || input.channelId || null,
+          guildId: result?.guildId || result?.guild?.id || input.guildId || null,
+          name: result?.name || null,
+          emoji: result?.emoji || null,
+          durationSeconds: result?.durationSeconds || null,
+          timeoutUntil: result?.timeoutUntil || null
+        };
+        eventEngine?.publish?.({ source: 'agent', category: 'diagnostic', severity: 'info', title: 'Aster completed a Discord action', body: type.replaceAll('_', ' ') + ' completed in an allowlisted server.', notify: false, dedupeKey: 'agent-write:' + type + ':' + String(safeResult.messageId || safeResult.id || Date.now()) });
+        return send(res, 200, { executed: true, type, result: safeResult });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/actions/access-control') {
         const body = await readBody(req);
