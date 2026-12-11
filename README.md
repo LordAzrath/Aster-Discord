@@ -2,6 +2,18 @@
 
 Aster is an independent Discord bot and local control centre for Android and Windows. The same Node.js bot, REST API, MCP stdio server, dashboard and approval broker run on both platforms. Android uses Termux and Aster Companion; Windows includes Command Prompt and PowerShell commands plus a desktop Companion executable.
 
+## Download Aster for Windows
+
+**[Download the latest Windows Companion](https://github.com/LordAzrath/Aster-Discord/releases/latest)** · [Windows installation guide](docs/WINDOWS.md)
+
+One-command install from PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/LordAzrath/Aster-Discord/main/scripts/install-windows.ps1 | iex
+```
+
+After installation, open a new terminal and run `Aster.cmd setup`; launch **Aster Companion** from the Start Menu or desktop shortcut.
+
 ## Current status
 
 - Discord Gateway bot with `/aster ping` and `/aster about`
@@ -9,16 +21,16 @@ Aster is an independent Discord bot and local control centre for Android and Win
 - Browse the latest 30 messages from readable channels in allowlisted servers
 - Send messages and reply to selected Discord messages
 - Manage authorised Discord user IDs and allowed servers from the local dashboard
-- Android app named **Aster Companion App**, with six native tabs (Home, Chat, Activity, Tools, Devices and Settings), configurable Home cards and an optional dashboard/overlay
+- Android app named **Aster Companion App**, with six native tabs (Home, Chat, Activity, Tools, Devices and Settings), configurable Home cards and the full dashboard (floating overlay removed)
 - Windows desktop **Aster.exe** Companion with service controls and authenticated proposal review; Command Prompt and PowerShell command runners
 - Provider-neutral agent runtime and Companion chat; live AI remains disabled and no paid model calls are made
 - SQLite-backed local Memory with FTS5 search (when available), record revisions, event/message history, integrity checks and owner-only maintenance
-- Current Node package release: **1.2.12**. Android Companion: **1.2.15** (version code **46**), including Termux result handling, five complete visual themes, Light/Ash Dark variants, ten matching launcher icons and repaired Settings entry points. Windows Companion: **1.2.11** (latest recorded cross-platform release); the Android-only 1.2.12–1.2.15 changes do not imply a Windows version bump.
+- Coordinated release: **1.2.16** — Node package **1.2.16**, Android Companion **1.2.16** (version code **47**) and Windows Companion **1.2.16**. Windows has a one-command installer, Start Menu/desktop shortcuts, direct Dashboard and Memory Workspace entry points, and a first-class GitHub Release asset.
 - Discord token remains in a platform-local `.env`; Windows setup restricts its ACL to the current account
 
 ## Aster 1.2.12 — Android Companion redesign
 
-- Replaces the dashboard-first Android app with six persistent native tabs: Home, Chat, Activity, Tools, Devices and Settings. Windows Companion is unchanged in this release and is scheduled to catch up in 1.2.13.
+- Replaces the dashboard-first Android app with six persistent native tabs: Home, Chat, Activity, Tools, Devices and Settings. Windows Companion now provides direct access to the shared Dashboard and Memory Workspace, in addition to native controls, chat, tray and approvals.
 - Home is a configurable control centre with persistent card visibility, ordering, per-card sizing, quick-action selection, display density and a configurable opening tab. Aster Status remains visible and distinguishes fresh process state from unknown/stale information.
 - Chat has its own chatbot-style screen and explicitly reports that no AI provider is connected. It does not fabricate responses; AI provider integration remains in 1.3.x.
 - Activity provides bounded local operation history, search, outcome/type filters and source metadata. It remains separate from security audit records.
