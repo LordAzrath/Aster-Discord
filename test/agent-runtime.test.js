@@ -328,3 +328,29 @@ test('Hide Memory and Hide History remove their MCP tools; Hide All removes ever
     require('node:fs').rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test('every Aster role requests an MCP-capable model, not just Specialist', async () => {
+  for (const role of ['flash', 'specialist', 'companion', 'fallback']) {
+    let routeInput = null;
+    const runtime = createAgentRuntime({
+      contextAssembler,
+      ownerUserIds: [OWNER],
+      router: {
+        selectCandidates(input) {
+          routeInput = input;
+          return [{
+            providerId: 'free', modelId: role + '-model',
+            model: { id: role + '-model', capabilities: ['tool-calling'] },
+            adapter: { async generate() { return { text: 'Ready.', toolCalls: [] }; } }
+          }];
+        }
+      }
+    });
+    runtime.setEnabled(true, { actorId: OWNER });
+    const result = await runtime.respond({ userId: OWNER, agentRole: role, message: 'A simple greeting.' });
+    assert.equal(result.status, 'complete');
+    assert.equal(result.agentRole, role);
+    assert.equal(routeInput.requireToolCalling, true, role + ' must receive an MCP-capable model');
+  }
+});
