@@ -109,6 +109,14 @@ test('Android Companion Chat uses the authenticated local agent API instead of a
   assert.match(ui, /New conversation/);
   assert.match(ui, /loadChatSession\(sessionId\)/);
   assert.match(activity, /90000/);
+  assert.match(activity, /checkAgentChatStatus/);
+  assert.match(ui, /checkChatStatus/);
+  assert.match(ui, /chat_draft_/);
+  assert.match(ui, /addTextChangedListener/);
+  assert.match(ui, /Search conversations/);
+  assert.match(ui, /AI availability/);
+  assert.doesNotMatch(ui, /I'm connected and ready\. This conversation will be saved locally/);
+  assert.doesNotMatch(ui, /addMessage\("ASTER", failure/);
 });
 
 
