@@ -114,7 +114,8 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
       requests,
       failures,
       billingRequired: false,
-      paidFallback: false
+      paidFallback: false,
+      quota: usageLedger.getStatus()
     })
   });
 }
