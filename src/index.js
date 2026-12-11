@@ -74,7 +74,7 @@ const openRouterRuntime = createOpenRouterRuntime({
   perMinuteLimit: config.aiPerMinuteRequestLimit
 });
 let agentRuntime = null;
-const agentConversationStore = createAgentConversationStore({ storagePath: path.join(__dirname, '..', 'data', 'agent-conversations.json'), maxSessions: 100, maxMessages: 40 });
+const agentConversationStore = createAgentConversationStore({ storagePath: path.join(__dirname, '..', 'data', 'agent-conversations.json'), maxSessions: 100, maxMessages: 200 });
 const agentVisibilityStore = createAgentVisibilityStore({ storagePath: path.join(__dirname, '..', 'data', 'agent-visibility.json') });
 const mcpAgentClient = createMcpAgentClient({ args: [path.join(__dirname, 'mcp-server.js')], cwd: __dirname });
 console.log('Thought archive active with periodic checkpoints; idle generation disabled until an owner enables an approved provider.');
