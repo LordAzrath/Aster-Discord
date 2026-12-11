@@ -63,7 +63,8 @@ function createProviderRegistry() {
       id: adapter.id, name: adapter.name, version: adapter.version,
       pricingTier: adapter.pricingTier, costPolicy: { ...adapter.costPolicy },
       capabilities: [...adapter.capabilities],
-      models: adapter.models.map((model) => ({ ...model }))
+      models: adapter.models.map((model) => ({ ...model })),
+      status: adapter.getStatus()
     };
   }
 
@@ -108,7 +109,7 @@ function createModelRouter({ registry, routes = {}, fallbacks = {} } = {}) {
     return selectCandidates(input)[0] || null;
   }
 
-  return Object.freeze({ select, selectCandidates });
+  return Object.freeze({ select, selectCandidates, getStatus: () => ({ providerCount: registry.size(), providers: registry.list() }) });
 }
 
 module.exports = { validateProviderAdapter, createProviderRegistry, createModelRouter };
