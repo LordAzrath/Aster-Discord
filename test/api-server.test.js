@@ -780,3 +780,28 @@ test('Companion chat saves the user message before generation and retries the sa
   assert.equal((await duplicate.json()).deduplicated, true);
   assert.equal(calls, 2);
 });
+
+
+test('Companion chat accepts 48,000 characters and rejects oversized messages without truncation', async (t) => {
+  const runtime = {
+    getStatus: () => ({ chatReady: true, modelCallsEnabled: true }),
+    async respond(input) {
+      assert.equal(input.message.length, 48000);
+      return { status: 'complete', text: 'Accepted.' };
+    }
+  };
+  const h = await setup(t, { agentRuntimeOverride: runtime });
+  const send = message => fetch(h.base + '/api/v1/agent/chat', {
+    method: 'POST',
+    headers: { ...h.companion, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, sessionId: 'long-message-session', messageId: 'long-message-id' })
+  });
+  const accepted = await send('x'.repeat(48000));
+  assert.equal(accepted.status, 200);
+  assert.equal((await accepted.json()).reply, 'Accepted.');
+  assert.equal(h.agentConversationStore.get({ userId: MEMBER_ID, channelId: 'long-message-session' })[0].content.length, 48000);
+
+  const oversized = await send('x'.repeat(48001));
+  assert.equal(oversized.status, 413);
+  assert.match((await oversized.json()).error, /48,000 characters/);
+});
