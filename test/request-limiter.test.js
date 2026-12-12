@@ -19,10 +19,10 @@ test('per-client request limiter accepts 500 requests per rolling minute and rej
   assert.equal(limiter.consume('windows-companion').allowed, true);
 });
 
-test('daily request allowance is 10000 across minute windows and resets at UTC midnight', () => {
+test('daily request allowance is 100000 across minute windows and resets at UTC midnight', () => {
   let time = Date.UTC(2026, 11, 12, 0, 0, 0);
   const limiter = createRequestLimiter({ now: () => time });
-  for (let index = 0; index < 10000; index++) {
+  for (let index = 0; index < 100000; index++) {
     if (index > 0 && index % 500 === 0) time += 60001;
     const result = limiter.consume('companion');
     assert.equal(result.allowed, true, 'request ' + (index + 1) + ' should be allowed');
@@ -31,7 +31,7 @@ test('daily request allowance is 10000 across minute windows and resets at UTC m
   const limited = limiter.consume('companion');
   assert.equal(limited.allowed, false);
   assert.equal(limited.reason, 'daily');
-  assert.equal(limited.dailyUsed, 10000);
+  assert.equal(limited.dailyUsed, 100000);
   time = Date.UTC(2026, 11, 13, 0, 0, 0);
   assert.equal(limiter.consume('companion').allowed, true);
 });
