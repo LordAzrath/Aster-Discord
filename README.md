@@ -56,7 +56,7 @@ Every high-impact action creates a single-use owner approval in Companion, with 
 
 Passive autonomy is event-driven rather than a fixed five-minute follow-up loop. Aster batches incoming events, explicitly decides whether there is a worthwhile action, and selects its next decision interval between 3 and 30 minutes. No-action is a normal outcome; malformed or non-structured decisions fail closed and do not create a Companion message. The Companion Activity page now exposes both runtime and maintenance logs, matching the browser dashboard's two-log view.
 
-Free-model inference is limited locally to 20 requests per rolling minute and 50 per UTC day. Authenticated Companion API clients retain their separate 500-request rolling-minute and 10,000-request daily allowance. These are local ceilings only: upstream OpenRouter and Discord quotas remain independent.
+Free-model inference is limited locally to 20 requests per rolling minute and 50 per UTC day. Authenticated Companion API clients retain their separate 500-request rolling-minute and 100,000-request daily allowance. These are local ceilings only: upstream OpenRouter and Discord quotas remain independent.
 
 ## What Aster does
 
