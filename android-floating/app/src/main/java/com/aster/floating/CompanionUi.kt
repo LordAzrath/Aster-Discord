@@ -42,7 +42,11 @@ class CompanionUi(
     private val loadChatSession: (String, (String?, String?) -> Unit) -> Unit,
     private val renameChatSession: (String, String, (String?, String?) -> Unit) -> Unit,
     private val forkChatSession: (String, String, String, (String?, String?) -> Unit) -> Unit,
-    private val checkChatStatus: ((String?, String?) -> Unit) -> Unit
+    private val checkChatStatus: ((String?, String?) -> Unit) -> Unit,
+    private val loadPendingActions: ((String?, JSONArray?) -> Unit) -> Unit,
+    private val loadAgentTasks: ((String?, JSONArray?) -> Unit) -> Unit,
+    private val reviewApproval: (JSONObject) -> Unit,
+    private val rejectApproval: (JSONObject) -> Unit
 ) {
     private val prefs = activity.getSharedPreferences("aster_companion_ui", Context.MODE_PRIVATE)
     private var bg = Color.rgb(17, 27, 39)
@@ -78,7 +82,7 @@ class CompanionUi(
             click()
         } catch (error: Exception) {
             recordActivity(activity, "Companion UI action", false, "Could not complete: " + error.javaClass.simpleName)
-            Toast.makeText(activity, "Action failed (" + error.javaClass.simpleName + "). Check Activity or Devices for details.", Toast.LENGTH_LONG).show()
+            CompanionFeedback.show(activity, "Action failed (" + error.javaClass.simpleName + "). Check Activity or Devices for details.", Toast.LENGTH_LONG)
         }
     }
 
@@ -168,7 +172,7 @@ class CompanionUi(
             prefs.edit().putString("theme_style", selected).apply()
             refreshThemeColors()
             showTab(5)
-            Toast.makeText(activity, "$selected theme applied.", Toast.LENGTH_SHORT).show()
+            CompanionFeedback.show(activity, "$selected theme applied.", Toast.LENGTH_SHORT)
         }
     }
 
@@ -184,7 +188,7 @@ class CompanionUi(
             prefs.edit().putString("theme_mode", if (selected == "Light") "Light" else "Dark").apply()
             refreshThemeColors()
             showTab(5)
-            Toast.makeText(activity, "$selected mode applied.", Toast.LENGTH_SHORT).show()
+            CompanionFeedback.show(activity, "$selected mode applied.", Toast.LENGTH_SHORT)
         }
     }
 
@@ -341,6 +345,8 @@ class CompanionUi(
             item.background = if (active) rounded(surfaceAlt, Color.TRANSPARENT, 12) else null
         }
     }
+
+    fun openTab(index: Int) { showTab(index.coerceIn(0, 7)) }
 
     private fun showTab(index: Int) {
         if (selectedTab == 1) saveDraftNow()
@@ -667,13 +673,13 @@ class CompanionUi(
         chatHeader.addView(smallAction("⚡", "Test OpenRouter connection") { actions["testProvider"]?.invoke() })
         chatHeader.addView(smallAction("☷", "Chats") {
             if (!chatConnected()) {
-                Toast.makeText(activity, "Connect the Companion API first.", Toast.LENGTH_LONG).show()
+                CompanionFeedback.show(activity, "Connect the Companion API first.", Toast.LENGTH_LONG)
                 return@smallAction
             }
             listChatSessions { response, failure ->
                 activity.runOnUiThread {
                     if (response == null) {
-                        Toast.makeText(activity, failure ?: "Could not load conversation history.", Toast.LENGTH_LONG).show()
+                        CompanionFeedback.show(activity, failure ?: "Could not load conversation history.", Toast.LENGTH_LONG)
                         return@runOnUiThread
                     }
                     try {
@@ -779,14 +785,14 @@ class CompanionUi(
                                                             .setNegativeButton("Cancel", null)
                                                             .setPositiveButton("Save") { _, _ ->
                                                                 renameChatSession(id, titleInput.text.toString()) { _, failure ->
-                                                                    if (failure != null) Toast.makeText(activity, failure, Toast.LENGTH_LONG).show()
-                                                                    else { item.put("title", titleInput.text.toString().trim()); renderConversations(search.text.toString()); Toast.makeText(activity, "Conversation renamed.", Toast.LENGTH_SHORT).show() }
+                                                                    if (failure != null) CompanionFeedback.show(activity, failure, Toast.LENGTH_LONG)
+                                                                    else { item.put("title", titleInput.text.toString().trim()); renderConversations(search.text.toString()); CompanionFeedback.show(activity, "Conversation renamed.", Toast.LENGTH_SHORT) }
                                                                 }
                                                             }.show()
                                                     } else if (choice == 1) {
                                                         val newId = "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")
                                                         forkChatSession(id, newId, ("Continuation: " + currentTitle).take(100)) { _, failure ->
-                                                            if (failure != null) Toast.makeText(activity, failure, Toast.LENGTH_LONG).show()
+                                                            if (failure != null) CompanionFeedback.show(activity, failure, Toast.LENGTH_LONG)
                                                             else { prefs.edit().putString("chat_session_id", newId).commit(); dialogHolder?.dismiss(); refreshVisiblePage() }
                                                         }
                                                     }
@@ -817,7 +823,7 @@ class CompanionUi(
                             setGravity(Gravity.START)
                         }
                     } catch (_: Exception) {
-                        Toast.makeText(activity, "Aster returned an unreadable conversation list.", Toast.LENGTH_LONG).show()
+                        CompanionFeedback.show(activity, "Aster returned an unreadable conversation list.", Toast.LENGTH_LONG)
                     }
                 }
             }
@@ -879,90 +885,6 @@ class CompanionUi(
             ).filterNotNull().joinToString(" · ").takeIf { it.isNotBlank() }
         }
 
-        val transcriptCacheKey = "chat_transcript_cache_" + sessionId
-        val transcriptCacheOrderKey = "chat_transcript_cache_order"
-
-        fun rememberTranscriptCache() {
-            val previous = prefs.getString(transcriptCacheOrderKey, "").orEmpty()
-                .split(',').filter { it.isNotBlank() && it != sessionId }
-            val retained = (listOf(sessionId) + previous).take(5)
-            val editor = prefs.edit().putString(transcriptCacheOrderKey, retained.joinToString(","))
-            previous.filter { it !in retained }.forEach { editor.remove("chat_transcript_cache_" + it) }
-            editor.apply()
-        }
-
-        fun persistTranscriptCache(messages: JSONArray) {
-            var cached = JSONArray()
-            val start = maxOf(0, messages.length() - 30)
-            for (index in start until messages.length()) {
-                val item = messages.optJSONObject(index) ?: continue
-                val role = item.optString("role")
-                if (role != "user" && role != "assistant") continue
-                val entry = JSONObject()
-                    .put("role", role)
-                    .put("content", item.optString("content").take(12000))
-                    .put("messageId", item.optString("messageId").ifBlank { "archive-" + index + "-" + item.optString("createdAt") })
-                    .put("deliveryStatus", item.optString("deliveryStatus", "sent"))
-                    .put("createdAt", item.optString("createdAt"))
-                modelDisplay(item.optJSONObject("modelInfo"))?.let { entry.put("modelInfo", it) }
-                cached.put(entry)
-            }
-            while (cached.length() > 1 && cached.toString().length > 256000) {
-                val trimmed = JSONArray()
-                for (index in 1 until cached.length()) trimmed.put(cached.get(index))
-                cached = trimmed
-            }
-            prefs.edit().putString(transcriptCacheKey, cached.toString()).apply()
-            rememberTranscriptCache()
-        }
-
-        fun appendTranscriptCache(role: String, content: String, messageId: String, deliveryStatus: String, modelInfo: String? = null) {
-            val existing = try { JSONArray(prefs.getString(transcriptCacheKey, "[]")) } catch (_: Exception) { JSONArray() }
-            val next = JSONArray()
-            for (index in 0 until existing.length()) {
-                val item = existing.optJSONObject(index) ?: continue
-                if (item.optString("role") == role && item.optString("messageId") == messageId) continue
-                next.put(item)
-            }
-            val entry = JSONObject()
-                .put("role", role)
-                .put("content", content.take(12000))
-                .put("messageId", messageId)
-                .put("deliveryStatus", deliveryStatus)
-                .put("createdAt", java.time.Instant.now().toString())
-            if (!modelInfo.isNullOrBlank()) entry.put("modelInfo", modelInfo)
-            next.put(entry)
-            var cached = next
-            while (cached.length() > 30 || (cached.length() > 1 && cached.toString().length > 256000)) {
-                val trimmed = JSONArray()
-                for (index in 1 until cached.length()) trimmed.put(cached.get(index))
-                cached = trimmed
-            }
-            prefs.edit().putString(transcriptCacheKey, cached.toString()).commit()
-            rememberTranscriptCache()
-        }
-
-        fun restoreTranscriptCache() {
-            val raw = prefs.getString(transcriptCacheKey, null) ?: return
-            try {
-                val cached = JSONArray(raw)
-                for (index in 0 until cached.length()) {
-                    val item = cached.optJSONObject(index) ?: continue
-                    val mine = item.optString("role") == "user"
-                    addMessage(
-                        if (mine) "YOU" else "ASTER",
-                        item.optString("content"),
-                        mine,
-                        item.optString("deliveryStatus", "sent"),
-                        item.optString("modelInfo").takeIf { it.isNotBlank() }
-                    )
-                }
-                if (cached.length() > 0) conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
-            } catch (_: Exception) {
-                prefs.edit().remove(transcriptCacheKey).commit()
-            }
-        }
-
         fun pollPendingConversation() {
             loadChatSession(sessionId) { latest, _ ->
                 if (latest != null) {
@@ -976,14 +898,12 @@ class CompanionUi(
                 }
             }
         }
-        restoreTranscriptCache()
         if (chatConnected()) {
             loadChatSession(sessionId) { response, failure ->
                 activity.runOnUiThread {
                     if (response != null) {
                         try {
                             val messages = JSONObject(response).optJSONArray("messages") ?: JSONArray()
-                            persistTranscriptCache(messages)
                             transcript.removeAllViews()
                             for (index in 0 until messages.length()) {
                                 val item = messages.getJSONObject(index)
@@ -1010,8 +930,7 @@ class CompanionUi(
                     } else {
                         val isNewSession = prefs.getBoolean("chat_session_new_" + sessionId, false)
                         if (!(isNewSession && failure?.contains("HTTP 404") == true)) {
-                            val hasLocalCopy = prefs.getString(transcriptCacheKey, null)?.isNotBlank() == true
-                            setChatAvailability(false, (failure ?: "Conversation history unavailable.") + if (hasLocalCopy) " Showing the locally cached transcript." else " The saved transcript was not cleared.")
+                            setChatAvailability(false, failure ?: "Conversation history unavailable. The saved transcript was not cleared.")
                         }
                     }
                 }
@@ -1071,9 +990,7 @@ class CompanionUi(
             sendButton?.isEnabled = false
             val messageId = prefs.getString(messageIdKey, null)?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,80}")) }
                 ?: java.util.UUID.randomUUID().toString().replace("-", "").also { prefs.edit().putString(messageIdKey, it).commit() }
-            appendTranscriptCache("user", message, messageId, "pending")
-            transcript.removeAllViews()
-            restoreTranscriptCache()
+            val deliveryLabel = addMessage("YOU", message, true, "pending")
             val thinking = label("Aster is thinking…", 11f, muted, false).apply {
                 setPadding(dp(8), dp(8), dp(8), dp(8))
             }
@@ -1083,10 +1000,9 @@ class CompanionUi(
                 transcript.removeView(thinking)
                 sending = false
                 if (reply != null) {
-                    appendTranscriptCache("user", message, messageId, "sent")
-                    appendTranscriptCache("assistant", reply, messageId + "-assistant", "sent", modelInfo)
-                    transcript.removeAllViews()
-                    restoreTranscriptCache()
+                    deliveryLabel?.text = "Sent"
+                    deliveryLabel?.setTextColor(success)
+                    addMessage("ASTER", reply, false, modelInfo = modelInfo)
                     prefs.edit().remove("chat_session_new_" + sessionId).apply()
                     if (input.text?.toString()?.trim() == message) {
                         input.setText("")
@@ -1095,9 +1011,8 @@ class CompanionUi(
                     setChatAvailability(true)
                     conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
                 } else {
-                    appendTranscriptCache("user", message, messageId, "failed")
-                    transcript.removeAllViews()
-                    restoreTranscriptCache()
+                    deliveryLabel?.text = "Not sent · retry below"
+                    deliveryLabel?.setTextColor(error)
                     setChatAvailability(true, (failure ?: "Model unavailable") + " · draft kept; tap Send to retry")
                     input.isEnabled = chatConnected()
                     sendButton?.isEnabled = true
@@ -1400,7 +1315,7 @@ class CompanionUi(
         if (!favourites.add(id)) favourites.remove(id)
         prefs.edit().putStringSet("favourite_tools", favourites).apply()
         showTab(3)
-        Toast.makeText(activity, if (favourites.contains(id)) "Tool added to favourites." else "Tool removed from favourites.", Toast.LENGTH_SHORT).show()
+        CompanionFeedback.show(activity, if (favourites.contains(id)) "Tool added to favourites." else "Tool removed from favourites.", Toast.LENGTH_SHORT)
     }
 
     private fun devicesPage(): View {
@@ -1495,7 +1410,7 @@ class CompanionUi(
         addStatusRow(services, "API credential", if (apiCredentialSaved) "Stored securely" else "Not configured", if (apiCredentialSaved) success else warning)
         services.addView(actionButton("Check Aster process", true) { runOperation("status", false) }, matchWrap(dp(48)))
         services.addView(actionButton("Connect Companion API", false) { actions["connectApi"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
-        services.addView(actionButton("Review pending approvals", false) { actions["pendingActions"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
+
         services.addView(actionButton("Export diagnostic summary", false) { shareDeviceDiagnostics() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         content.addView(services, matchWrap())
         return scroll
@@ -1504,20 +1419,105 @@ class CompanionUi(
     private fun tasksPage(): View {
         val (scroll, content) = scrollPage()
         val tasks = card(content, "Agent Tasks", "Persistent work assigned to Aster, with checkpoints, notes and status history.")
-        tasks.addView(label("Open the task list to inspect active, paused, completed and interrupted work. Tasks remain separate from approval requests.", 12f, muted, false))
-        tasks.addView(actionButton("Open Tasks", true) { actions["tasks"]?.invoke() }, matchWrap(dp(48)))
+        tasks.addView(label("Active, paused, completed and interrupted work appears here. Tasks remain separate from approval requests.", 12f, muted, false))
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        tasks.addView(list, matchWrap())
+        tasks.addView(smallAction("↻", "Refresh tasks") { renderTasks(list) }.apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(42))
+        })
         content.addView(tasks, matchWrap())
+        renderTasks(list)
         return scroll
+    }
+
+    private fun renderTasks(list: LinearLayout) {
+        list.removeAllViews()
+        list.addView(label("Loading tasks…", 11f, muted, false), matchWrap())
+        loadAgentTasks { failure, tasks ->
+            activity.runOnUiThread {
+                list.removeAllViews()
+                if (failure != null) {
+                    list.addView(label(failure, 12f, warning, false), matchWrap())
+                    list.addView(actionButton("Connect Companion API", false) { actions["connectApi"]?.invoke() }, matchWrap(dp(44)))
+                    return@runOnUiThread
+                }
+                if (tasks == null || tasks.length() == 0) {
+                    list.addView(label("No saved tasks yet.", 12f, muted, false), matchWrap())
+                    return@runOnUiThread
+                }
+                for (index in 0 until tasks.length()) {
+                    val task = tasks.optJSONObject(index) ?: continue
+                    val title = task.optString("title", task.optString("name", "Untitled task"))
+                    val state = task.optString("status", "unknown").replace('-', ' ').uppercase()
+                    val priority = task.optInt("priority", 3)
+                    val item = card(list, title, "$state  ·  Priority $priority")
+                    val goal = task.optString("goal")
+                    if (goal.isNotBlank()) item.addView(label(goal, 11f, muted, false))
+                    val steps = task.optJSONArray("steps") ?: JSONArray()
+                    if (steps.length() > 0) {
+                        item.addView(label("CHECKPOINTS", 9f, accentSecondary, true))
+                        for (stepIndex in 0 until minOf(steps.length(), 6)) {
+                            val step = steps.optJSONObject(stepIndex) ?: continue
+                            val stepState = step.optString("status", "pending").replace('-', ' ')
+                            item.addView(label((if (stepState == "completed") "✓  " else "•  ") + step.optString("title", "Step") + " · " + stepState, 10f, if (stepState == "completed") success else muted, false))
+                        }
+                        if (steps.length() > 6) item.addView(label("+ ${steps.length() - 6} more checkpoints", 9f, muted, false))
+                    }
+                    task.optString("resultSummary").takeIf { it.isNotBlank() }?.let { item.addView(label(it, 10f, muted, false)) }
+                    item.addView(label("Updated " + task.optString("updatedAt", "unknown"), 9f, muted, false))
+                    list.addView(item, matchWrap())
+                }
+            }
+        }
     }
 
     private fun approvalsPage(): View {
         val (scroll, content) = scrollPage()
         val approvals = card(content, "Owner Approval Centre", "High-impact actions wait here until you approve or reject them.")
-        approvals.addView(label("Examples: bans, timeouts longer than five minutes, and changes to servers, channels, roles or permissions. Routine messages and reactions execute after live Discord permission checks.", 12f, muted, false))
-        approvals.addView(actionButton("Review Pending Requests", true) { actions["pendingActions"]?.invoke() }, matchWrap(dp(48)))
-        approvals.addView(actionButton("Refresh Requests", false) { actions["pendingActions"]?.invoke() }, matchWrap(dp(48)))
+        approvals.addView(label("Pending requests are shown below with their exact previews. Every approval is single-use and rechecks permissions before execution.", 12f, muted, false))
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        approvals.addView(list, matchWrap())
+        approvals.addView(smallAction("↻", "Refresh approvals") { renderApprovals(list) }.apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(42))
+        })
         content.addView(approvals, matchWrap())
+        renderApprovals(list)
         return scroll
+    }
+
+    private fun renderApprovals(list: LinearLayout) {
+        list.removeAllViews()
+        list.addView(label("Loading pending approvals…", 11f, muted, false), matchWrap())
+        loadPendingActions { failure, actionsList ->
+            activity.runOnUiThread {
+                list.removeAllViews()
+                if (failure != null) {
+                    list.addView(label(failure, 12f, warning, false), matchWrap())
+                    list.addView(actionButton("Connect Companion API", false) { actions["connectApi"]?.invoke() }, matchWrap(dp(44)))
+                    return@runOnUiThread
+                }
+                if (actionsList == null || actionsList.length() == 0) {
+                    list.addView(label("Nothing is waiting for approval.", 12f, muted, false), matchWrap())
+                    return@runOnUiThread
+                }
+                for (index in 0 until actionsList.length()) {
+                    val action = actionsList.optJSONObject(index) ?: continue
+                    val title = action.optString("title", action.optString("type", "Discord action"))
+                    val target = action.optString("targetName", action.optString("targetId", "Unknown target"))
+                    val item = card(list, title, target + "  ·  Requested by " + action.optString("client", "local client"))
+                    item.addView(label(action.optString("preview", "No preview was supplied."), 10f, muted, false))
+                    item.addView(label("Expires " + action.optString("expiresAt", "soon"), 9f, warning, false))
+                    val controls = LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    controls.addView(actionButton("Review & Approve", true) { reviewApproval(action) }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
+                    controls.addView(actionButton("Reject", false) { rejectApproval(action) }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(5) })
+                    item.addView(controls)
+                    list.addView(item, matchWrap())
+                }
+            }
+        }
     }
 
     private fun settingsPage(): View {
@@ -1581,7 +1581,7 @@ class CompanionUi(
                 val limit = options[which].toInt()
                 prefs.edit().putInt("retention", limit).apply()
                 dialog.dismiss()
-                Toast.makeText(activity, "Inbox retention set to " + limit + " items.", Toast.LENGTH_SHORT).show()
+                CompanionFeedback.show(activity, "Inbox retention set to " + limit + " items.", Toast.LENGTH_SHORT)
             }.setNegativeButton("Cancel", null).show()
     }
 
@@ -1614,7 +1614,7 @@ class CompanionUi(
             .setSingleChoiceItems(values, prefs.getInt("default_tab", 0).coerceIn(0, 7)) { dialog, which ->
                 prefs.edit().putInt("default_tab", which).apply()
                 dialog.dismiss()
-                Toast.makeText(activity, "Default opening tab saved.", Toast.LENGTH_SHORT).show()
+                CompanionFeedback.show(activity, "Default opening tab saved.", Toast.LENGTH_SHORT)
                 showTab(5)
             }.setNegativeButton("Cancel", null).show()
     }
@@ -1681,7 +1681,7 @@ class CompanionUi(
                     .putString("home_card_order", JSONArray(defaults).toString())
                     .apply()
                 showTab(0)
-                Toast.makeText(activity, "Default Home layout restored.", Toast.LENGTH_SHORT).show()
+                CompanionFeedback.show(activity, "Default Home layout restored.", Toast.LENGTH_SHORT)
             }
             .setPositiveButton("Save") { _, _ ->
                 val enabled = selected.filter { names.containsKey(it) }.toMutableSet().apply { add("status") }
@@ -1690,7 +1690,7 @@ class CompanionUi(
                     .putString("home_card_order", JSONArray(ordered).toString())
                     .apply()
                 showTab(0)
-                Toast.makeText(activity, "Home cards and order saved.", Toast.LENGTH_SHORT).show()
+                CompanionFeedback.show(activity, "Home cards and order saved.", Toast.LENGTH_SHORT)
             }.show()
     }
 
@@ -1735,7 +1735,7 @@ class CompanionUi(
                 setOnCheckedChangeListener { button, checked ->
                     if (checked && selected.size >= 8 && !selected.contains(id)) {
                         button.isChecked = false
-                        Toast.makeText(activity, "Home supports up to eight quick actions.", Toast.LENGTH_SHORT).show()
+                        CompanionFeedback.show(activity, "Home supports up to eight quick actions.", Toast.LENGTH_SHORT)
                     } else if (checked) {
                         selected.add(id)
                     } else {
@@ -1753,12 +1753,12 @@ class CompanionUi(
             .setNeutralButton("Restore defaults") { _, _ ->
                 prefs.edit().putStringSet("quick_actions", defaults).apply()
                 showTab(0)
-                Toast.makeText(activity, "Default quick actions restored.", Toast.LENGTH_SHORT).show()
+                CompanionFeedback.show(activity, "Default quick actions restored.", Toast.LENGTH_SHORT)
             }
             .setPositiveButton("Save") { _, _ ->
                 prefs.edit().putStringSet("quick_actions", selected).apply()
                 showTab(0)
-                Toast.makeText(activity, "Quick actions saved.", Toast.LENGTH_SHORT).show()
+                CompanionFeedback.show(activity, "Quick actions saved.", Toast.LENGTH_SHORT)
             }.show()
     }
 
@@ -1774,7 +1774,7 @@ class CompanionUi(
                         prefs.edit().putString(key, sizes[which]).apply()
                         dialog.dismiss()
                         showTab(0)
-                        Toast.makeText(activity, cards[index] + " size saved.", Toast.LENGTH_SHORT).show()
+                        CompanionFeedback.show(activity, cards[index] + " size saved.", Toast.LENGTH_SHORT)
                     }.setNegativeButton("Cancel", null).show()
             }.setNegativeButton("Close", null).show()
     }
@@ -1788,7 +1788,7 @@ class CompanionUi(
                 prefs.all.keys.filter { it.startsWith("home_card_size_") }.forEach { editor.remove(it) }
                 editor.apply()
                 showTab(5)
-                Toast.makeText(activity, "Default layout restored.", Toast.LENGTH_SHORT).show()
+                CompanionFeedback.show(activity, "Default layout restored.", Toast.LENGTH_SHORT)
             }.show()
     }
 
@@ -1799,7 +1799,7 @@ class CompanionUi(
             .setPositiveButton("Clear history") { _, _ ->
                 prefs.edit().remove("activity").apply()
                 showTab(2)
-                Toast.makeText(activity, "Local activity history cleared.", Toast.LENGTH_SHORT).show()
+                CompanionFeedback.show(activity, "Local activity history cleared.", Toast.LENGTH_SHORT)
             }.show()
     }
 
@@ -1977,7 +1977,7 @@ class CompanionUi(
     private fun copyText(value: String) {
         val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Aster activity", value))
-        Toast.makeText(activity, "Copied to clipboard.", Toast.LENGTH_SHORT).show()
+        CompanionFeedback.show(activity, "Copied to clipboard.", Toast.LENGTH_SHORT)
     }
 
     private fun readActivity(): List<JSONObject> {

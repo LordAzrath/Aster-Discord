@@ -1222,8 +1222,8 @@ function startApiServer({
           toolRegistry: toolRegistry?.list?.().map(item => ({ name: item.name, risk: item.risk, category: item.category })) || [],
           memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
           writes: ['direct-message-send', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message', 'timeout-up-to-5-minutes'],
-          ownerApproval: ['ban-member', 'timeout-over-5-minutes', 'create-delete-edit-channel', 'create-delete-edit-role', 'permission-overwrites', 'server-settings', 'allowed-users-and-servers'],
-          writeMode: 'routine-actions-execute-after-live-permission-checks; structural-changes-bans-and-timeouts-over-5-minutes-require-owner-approval', approvalSurface: 'Aster Companion → Approvals',
+          ownerApproval: ['kick-member', 'ban-member', 'unban-member', 'timeout-over-5-minutes', 'clear-timeout', 'purge-selected-messages', 'member-nickname', 'member-role-assignment', 'voice-moderation', 'create-delete-edit-channel', 'create-delete-edit-role', 'permission-overwrites', 'server-settings', 'allowed-users-and-servers'],
+          writeMode: 'routine-actions-execute-after-live-permission-checks; member-moderation-bans-kicks-unbans-purges-role-permission-channel-and-server-changes-require-owner-approval', approvalSurface: 'Aster Companion → Approvals',
           deferred: ['create-delete-discord-guilds (not supported by Discord bots)', 'bulk-member-listing', 'arbitrary-shell', 'filesystem']
         });
       }
@@ -1254,7 +1254,11 @@ function startApiServer({
         else if (type === 'delete_own_message') result = await discordService.deleteOwnMessage(input);
         else if (type === 'create_thread') result = await discordService.createThread(input);
         else if (type === 'create_forum_post') result = await discordService.createForumPost(input);
-        else if (type === 'timeout_member') result = await discordService.timeoutMember(input);
+        else if (type === 'timeout_member') {
+          const duration = Number(input.durationSeconds);
+          if (!Number.isInteger(duration) || duration < 1 || duration > 300) return send(res, 400, { error: 'Direct timeouts are limited to 1–300 seconds; longer timeouts require owner approval.' });
+          result = await discordService.timeoutMember(input);
+        }
         else return send(res, 400, { error: 'This Discord action is not available for direct execution.' });
         const safeResult = {
           id: result?.id || result?.messageId || result?.threadId || result?.channelId || result?.roleId || result?.memberId || null,
@@ -1284,7 +1288,7 @@ function startApiServer({
       if (req.method === 'POST' && url.pathname === '/api/v1/actions/moderation') {
         const body = await readBody(req);
         const type = String(body.type || '');
-        if (!['timeout_member', 'ban_member'].includes(type)) return send(res, 400, { error: 'Unsupported moderation proposal.' });
+        if (!['timeout_member', 'ban_member', 'kick_member', 'unban_member', 'clear_timeout_member', 'purge_messages', 'set_member_nickname', 'member_role_change', 'voice_member_action'].includes(type)) return send(res, 400, { error: 'Unsupported moderation proposal.' });
         const proposal = broker.propose({ client: clientName, type, input: body.input || {}, idempotencyKey: req.headers['idempotency-key'] || '' });
         publishPendingAction(proposal);
         return send(res, 202, { action: proposal, approvalRequired: true });

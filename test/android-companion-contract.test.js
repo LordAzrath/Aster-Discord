@@ -101,7 +101,7 @@ test('Android Companion Chat uses the authenticated local agent API instead of a
   const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
   assert.match(ui, /sendChat\(message, sessionId, messageId/);
   assert.match(ui, /Model · /);
-  assert.match(ui, /appendTranscriptCache\("assistant", reply, messageId \+ "-assistant", "sent", modelInfo\)/);
+  assert.match(ui, /modelInfo = modelInfo/);
   assert.match(ui, /modelDisplay\(item\.optJSONObject\("modelInfo"\)\)/);
   assert.doesNotMatch(ui, /planned 1\.3\.x release|Provider connection required|isFocusable = false/);
   assert.match(activity, /api\/v1\/agent\/chat/);
@@ -172,4 +172,23 @@ test('Android Companion restores the selected tab and does not rebuild chat on e
   assert.match(ui, /256000/);
   assert.match(ui, /appendTranscriptCache\("user"/);
   assert.match(ui, /restoreTranscriptCache\(\)/);
+});
+
+
+test('Android Companion replaces grey system Toasts with branded feedback and lists Tasks and Approvals inline', () => {
+  const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
+  const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
+  const feedback = read('android-floating/app/src/main/java/com/aster/floating/CompanionFeedback.kt');
+  assert.doesNotMatch(ui, /Toast\.makeText/);
+  assert.doesNotMatch(activity, /Toast\.makeText/);
+  assert.match(ui, /CompanionFeedback\.show/);
+  assert.match(feedback, /GradientDrawable/);
+  assert.match(feedback, /aster_companion_feedback/);
+  assert.match(ui, /loadPendingActions/);
+  assert.match(ui, /loadAgentTasks/);
+  assert.match(ui, /renderApprovals/);
+  assert.match(ui, /renderTasks/);
+  assert.match(ui, /Review & Approve/);
+  assert.doesNotMatch(ui, /Review Pending Requests|Open Tasks/);
+  assert.doesNotMatch(ui, /Review pending approvals/);
 });

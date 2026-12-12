@@ -16,6 +16,19 @@ Aster has two explicit four-model profiles. Use the Termux Widget shortcuts **Mo
 - Architect 2 has hard local limits of **$1/day**, **$10/month**, and **$0.50 per request** by default. Configure `AI_PAID_DAILY_BUDGET_USD`, `AI_PAID_MONTHLY_BUDGET_USD` and `AI_PAID_MAX_REQUEST_USD` in `.env` to change them. Setting any limit to zero disables paid model calls.
 - Profile switching is explicit. Aster never silently changes profiles or falls back from a paid profile to a different model tier. The provider may route between providers serving the same selected model.
 
+## Approval and moderation controls
+
+The Android Companion now renders pending approvals directly as cards in the Approvals tab, with the exact target, preview, expiry and review/reject controls visible in the list. Tasks are likewise listed in the Tasks tab with status and checkpoints; neither page relies on a single button that opens a separate list dialog. Button feedback uses a branded in-app surface instead of Android's default grey Toast.
+
+Aster's owner-approved moderation catalogue now covers:
+- Kick, ban, unban, timeout and clear timeout.
+- Delete an exact selected set of up to 100 messages (Discord may skip messages older than 14 days).
+- Change or clear a member nickname; add/remove a member role.
+- Mute/unmute, deafen/undeafen, move and disconnect voice members.
+- Create, edit and delete channels; create, edit and delete roles; edit channel permission overwrites; update supported server settings.
+
+Every high-impact moderation and structural change creates a single-use owner approval in Companion. Aster rechecks the server allowlist, Discord permissions and role hierarchy at execution time. Routine timeouts remain capped at five minutes. Discord does not let bots create or delete servers, and complete member listing requires the privileged Server Members Intent.
+
 ## What Aster does
 
 - **Discord bot:** connects to Discord, provides slash commands and works only within explicitly allowlisted servers and authorised owner accounts.

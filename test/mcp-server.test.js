@@ -163,6 +163,32 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
   assert.equal(structure.error, undefined);
   assert.ok(requests.some(item => item.url === '/api/v1/actions/structure'));
 
+  const kickProposal = await rpc(26, 'tools/call', {
+    name: 'aster_request_kick_member',
+    arguments: { guildId: '12345678901234567', memberId: '23456789012345678', reason: 'Rule violation' }
+  });
+  assert.equal(kickProposal.error, undefined);
+  const purgeProposal = await rpc(27, 'tools/call', {
+    name: 'aster_request_purge_messages',
+    arguments: { guildId: '12345678901234567', channelId: '34567890123456789', messageIds: ['45678901234567890'] }
+  });
+  assert.equal(purgeProposal.error, undefined);
+  const roleProposal = await rpc(28, 'tools/call', {
+    name: 'aster_request_member_role_change',
+    arguments: { guildId: '12345678901234567', memberId: '23456789012345678', roleId: '56789012345678901', operation: 'add' }
+  });
+  assert.equal(roleProposal.error, undefined);
+  assert.ok(requests.some(item => item.url === '/api/v1/actions/moderation' && JSON.parse(item.body).type === 'kick_member'));
+  assert.ok(requests.some(item => item.url === '/api/v1/actions/moderation' && JSON.parse(item.body).type === 'purge_messages'));
+  assert.ok(requests.some(item => item.url === '/api/v1/actions/moderation' && JSON.parse(item.body).type === 'member_role_change'));
+
+  const editChannelProposal = await rpc(29, 'tools/call', {
+    name: 'aster_request_structure_change',
+    arguments: { guildId: '12345678901234567', operation: 'edit_channel', channelId: '34567890123456789', name: 'new-rules', slowmodeSeconds: 15 }
+  });
+  assert.equal(editChannelProposal.error, undefined);
+  assert.ok(requests.some(item => item.url === '/api/v1/actions/structure' && JSON.parse(item.body).input.operation === 'edit_channel'));
+
   const accessProposal = await rpc(18, 'tools/call', {
     name: 'aster_request_access_control_change',
     arguments: { authorisedUserIds: ['12345678901234567'], allowedGuildIds: ['23456789012345678'] }

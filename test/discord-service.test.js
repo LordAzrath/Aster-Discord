@@ -190,7 +190,7 @@ test('live action preview checks current channel permissions and message ownersh
 });
 
 
-test('shared Discord service permits independent timeouts up to five minutes only', async () => {
+test('shared Discord service permits approved timeouts up to 28 days', async () => {
   const calls = [];
   const guildId = '33333333333333333';
   const memberId = '66666666666666666';
@@ -206,9 +206,81 @@ test('shared Discord service permits independent timeouts up to five minutes onl
     guilds: { fetch: async () => guild }
   };
   const service = createDiscordService({ client, config: { allowedGuildIds: [guildId] } });
-  const result = await service.timeoutMember({ guildId, memberId, durationSeconds: 300, reason: 'Brief cooldown' });
-  assert.equal(result.durationSeconds, 300);
-  assert.equal(calls[0].duration, 300000);
-  await assert.rejects(() => service.timeoutMember({ guildId, memberId, durationSeconds: 301 }), /limited to 300 seconds/);
+  const result = await service.timeoutMember({ guildId, memberId, durationSeconds: 2419200, reason: 'Approved timeout' });
+  assert.equal(result.durationSeconds, 2419200);
+  assert.equal(calls[0].duration, 2419200000);
+  await assert.rejects(() => service.timeoutMember({ guildId, memberId, durationSeconds: 2419201 }), /between 1 second and 28 days/);
   assert.equal(calls.length, 1);
+});
+
+
+test('Discord moderation service covers kicks, unbans, timeout removal, exact purges, nicknames, roles and voice actions', async () => {
+  const guildId = '33333333333333333';
+  const memberId = '44444444444444444';
+  const roleId = '55555555555555555';
+  const channelId = '66666666666666666';
+  const voiceId = '77777777777777777';
+  const calls = [];
+  const actor = {
+    permissions: { has: () => true },
+    roles: { highest: { position: 20 } }
+  };
+  const member = {
+    kickable: true, moderatable: true, manageable: true,
+    kick: async reason => calls.push(['kick', reason]),
+    timeout: async (duration, reason) => calls.push(['timeout', duration, reason]),
+    setNickname: async (nickname, reason) => calls.push(['nickname', nickname, reason]),
+    roles: {
+      highest: { position: 2 },
+      add: async (role, reason) => calls.push(['role-add', role.id, reason]),
+      remove: async (role, reason) => calls.push(['role-remove', role.id, reason])
+    },
+    voice: {
+      channelId: voiceId,
+      setMute: async (value, reason) => calls.push(['mute', value, reason]),
+      setDeaf: async (value, reason) => calls.push(['deafen', value, reason]),
+      setChannel: async (channel, reason) => calls.push(['move', channel.id, reason]),
+      disconnect: async reason => calls.push(['disconnect', reason])
+    }
+  };
+  const role = { id: roleId, guild: { id: guildId }, position: 3, managed: false };
+  const channel = {
+    id: channelId, guildId,
+    bulkDelete: async (ids, filterOld) => { calls.push(['purge', ids, filterOld]); return { size: ids.length - 1 }; },
+    edit: async (patch, reason) => calls.push(['channel-edit', patch, reason])
+  };
+  const destination = { id: voiceId, guildId, isVoiceBased: () => true };
+  const guild = {
+    members: { fetch: async id => id === 'aster-user' ? actor : member },
+    roles: { fetch: async () => role },
+    channels: { fetch: async id => id === voiceId ? destination : channel },
+    bans: { remove: async (id, reason) => calls.push(['unban', id, reason]) }
+  };
+  const client = { user: { id: 'aster-user' }, isReady: () => true, guilds: { fetch: async () => guild } };
+  const service = createDiscordService({ client, config: { allowedGuildIds: [guildId] } });
+  await service.kickMember({ guildId, memberId, reason: 'Rules' });
+  await service.unbanMember({ guildId, userId: memberId });
+  await service.clearMemberTimeout({ guildId, memberId });
+  const ids = ['88888888888888888', '99999999999999999'];
+  const purge = await service.purgeMessages({ guildId, channelId, messageIds: ids });
+  assert.equal(purge.deleted, 1);
+  await service.setMemberNickname({ guildId, memberId, nickname: 'New Nick' });
+  await service.changeMemberRole({ guildId, memberId, roleId, operation: 'add' });
+  await service.changeMemberRole({ guildId, memberId, roleId, operation: 'remove' });
+  await service.applyVoiceAction({ guildId, memberId, operation: 'mute' });
+  await service.applyVoiceAction({ guildId, memberId, operation: 'deafen' });
+  await service.applyVoiceAction({ guildId, memberId, operation: 'move', channelId: voiceId });
+  await service.applyVoiceAction({ guildId, memberId, operation: 'disconnect' });
+  await service.executeStructuralAction({ guildId, operation: 'edit_channel', channelId, name: 'new-name', slowmodeSeconds: 30 });
+  assert.deepEqual(calls.map(item => item[0]), ['kick', 'unban', 'timeout', 'purge', 'nickname', 'role-add', 'role-remove', 'mute', 'deafen', 'move', 'disconnect', 'channel-edit']);
+  assert.deepEqual(calls[3][1], ids);
+  assert.equal(calls[3][2], true);
+  assert.equal(calls[11][1].name, 'new-name');
+  assert.equal(calls[11][1].rateLimitPerUser, 30);
+});
+
+test('Discord moderation service rejects unallowlisted guilds and protected role hierarchy', async () => {
+  const client = { user: { id: 'aster-user' }, isReady: () => true, guilds: { fetch: async () => { throw new Error('must not fetch'); } } };
+  const service = createDiscordService({ client, config: { allowedGuildIds: [] } });
+  await assert.rejects(service.kickMember({ guildId: '33333333333333333', memberId: '44444444444444444' }), /not allowlisted/);
 });

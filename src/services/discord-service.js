@@ -229,6 +229,33 @@ function createDiscordService({ client, config } = {}) {
       await channel.delete('Owner-approved Aster structural action');
       return { operation, guildId, channelId, deleted: true };
     }
+    if (operation === 'edit_channel') {
+      requirePermission(PermissionFlagsBits.ManageChannels, 'Manage Channels');
+      const channelId = requireSnowflake(input.channelId, 'channelId');
+      const channel = await guild.channels.fetch(channelId);
+      if (!channel || channel.guildId !== guildId) throw new Error('Channel is not in the selected server.');
+      const patch = {};
+      if (input.name !== undefined) {
+        const name = String(input.name).trim();
+        if (!name || name.length > 100) throw new Error('Channel name must contain 1–100 characters.');
+        patch.name = name;
+      }
+      if (input.topic !== undefined) patch.topic = String(input.topic).slice(0, 1024);
+      if (input.nsfw !== undefined) patch.nsfw = Boolean(input.nsfw);
+      if (input.slowmodeSeconds !== undefined) {
+        const seconds = Number(input.slowmodeSeconds);
+        if (!Number.isInteger(seconds) || seconds < 0 || seconds > 21600) throw new Error('Channel slowmode must be between 0 and 21,600 seconds.');
+        patch.rateLimitPerUser = seconds;
+      }
+      if (input.parentId !== undefined) {
+        const parent = await guild.channels.fetch(requireSnowflake(input.parentId, 'parentId'));
+        if (!parent || parent.type !== ChannelType.GuildCategory) throw new Error('parentId must identify a category in this server.');
+        patch.parent = parent.id;
+      }
+      if (!Object.keys(patch).length) throw new Error('No channel changes were supplied.');
+      await channel.edit(patch, 'Owner-approved Aster channel edit');
+      return { operation, guildId, channelId, updated: Object.keys(patch) };
+    }
     if (operation === 'create_role') {
       requirePermission(PermissionFlagsBits.ManageRoles, 'Manage Roles');
       const name = String(input.name || '').trim();
@@ -297,12 +324,124 @@ function createDiscordService({ client, config } = {}) {
     throw new Error('Unsupported structural operation. Discord bots cannot create or delete servers; a human must create a server and install Aster.');
   }
 
+  async function kickMember({ guildId, memberId, reason = 'Owner-approved Aster moderation action' }) {
+    const id = String(guildId || ''), targetId = String(memberId || '');
+    if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
+    if (!config.allowedGuildIds.includes(id)) throw new Error('This server is not allowlisted.');
+    if (!/^\d{17,20}$/.test(targetId)) throw new Error('A valid Discord member ID is required.');
+    const guild = await client.guilds.fetch(id);
+    const [actor, member] = await Promise.all([guild.members.fetch(client.user.id), guild.members.fetch(targetId)]);
+    if (!actor.permissions.has(PermissionFlagsBits.KickMembers)) throw new Error('Aster needs Kick Members permission.');
+    if (!member.kickable) throw new Error('Discord role hierarchy or member status prevents Aster from kicking this user.');
+    await member.kick(String(reason || 'Aster moderation action').slice(0, 500));
+    return { guildId: id, memberId: targetId, kicked: true };
+  }
+
+  async function unbanMember({ guildId, userId, reason = 'Owner-approved Aster moderation action' }) {
+    const id = String(guildId || ''), targetId = String(userId || '');
+    if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
+    if (!config.allowedGuildIds.includes(id)) throw new Error('This server is not allowlisted.');
+    if (!/^\d{17,20}$/.test(targetId)) throw new Error('A valid Discord user ID is required.');
+    const guild = await client.guilds.fetch(id);
+    const actor = await guild.members.fetch(client.user.id);
+    if (!actor.permissions.has(PermissionFlagsBits.BanMembers)) throw new Error('Aster needs Ban Members permission.');
+    await guild.bans.remove(targetId, String(reason || 'Aster moderation action').slice(0, 500));
+    return { guildId: id, userId: targetId, unbanned: true };
+  }
+
+  async function clearMemberTimeout({ guildId, memberId, reason = 'Owner-approved Aster moderation action' }) {
+    const id = String(guildId || ''), targetId = String(memberId || '');
+    if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
+    if (!config.allowedGuildIds.includes(id)) throw new Error('This server is not allowlisted.');
+    if (!/^\d{17,20}$/.test(targetId)) throw new Error('A valid Discord member ID is required.');
+    const guild = await client.guilds.fetch(id);
+    const [actor, member] = await Promise.all([guild.members.fetch(client.user.id), guild.members.fetch(targetId)]);
+    if (!actor.permissions.has(PermissionFlagsBits.ModerateMembers)) throw new Error('Aster needs Moderate Members permission.');
+    if (!member.moderatable) throw new Error('Discord role hierarchy or member status prevents Aster from changing this timeout.');
+    await member.timeout(null, String(reason || 'Aster moderation action').slice(0, 500));
+    return { guildId: id, memberId: targetId, timeoutCleared: true };
+  }
+
+  async function purgeMessages({ guildId, channelId, messageIds, reason = 'Owner-approved Aster message purge' }) {
+    const id = String(guildId || ''), targetChannelId = String(channelId || '');
+    if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
+    if (!config.allowedGuildIds.includes(id)) throw new Error('This server is not allowlisted.');
+    if (!/^\d{17,20}$/.test(targetChannelId) || !Array.isArray(messageIds) || messageIds.length < 1 || messageIds.length > 100 || messageIds.some(value => !/^\d{17,20}$/.test(String(value)))) throw new Error('Purge requires 1–100 exact Discord message IDs.');
+    if (new Set(messageIds).size !== messageIds.length) throw new Error('Purge message IDs must be unique.');
+    const guild = await client.guilds.fetch(id);
+    const actor = await guild.members.fetch(client.user.id);
+    if (!actor.permissions.has(PermissionFlagsBits.ManageMessages)) throw new Error('Aster needs Manage Messages permission.');
+    const channel = await guild.channels.fetch(targetChannelId);
+    if (!channel || channel.guildId !== id || typeof channel.bulkDelete !== 'function') throw new Error('The target must be a message channel in the selected server.');
+    const deleted = await channel.bulkDelete(messageIds, true);
+    return { guildId: id, channelId: targetChannelId, requested: messageIds.length, deleted: deleted.size, skipped: messageIds.length - deleted.size, reason: String(reason || '').slice(0, 500) };
+  }
+
+  async function setMemberNickname({ guildId, memberId, nickname = null, reason = 'Owner-approved Aster nickname change' }) {
+    const id = String(guildId || ''), targetId = String(memberId || '');
+    if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
+    if (!config.allowedGuildIds.includes(id)) throw new Error('This server is not allowlisted.');
+    if (!/^\d{17,20}$/.test(targetId)) throw new Error('A valid Discord member ID is required.');
+    if (nickname !== null && (typeof nickname !== 'string' || nickname.length > 32)) throw new Error('Nickname must be empty or contain at most 32 characters.');
+    const guild = await client.guilds.fetch(id);
+    const [actor, member] = await Promise.all([guild.members.fetch(client.user.id), guild.members.fetch(targetId)]);
+    if (!actor.permissions.has(PermissionFlagsBits.ManageNicknames)) throw new Error('Aster needs Manage Nicknames permission.');
+    if (!member.manageable) throw new Error('Discord role hierarchy or member status prevents Aster from changing this nickname.');
+    await member.setNickname(nickname && nickname.trim() ? nickname.trim() : null, String(reason || 'Aster nickname change').slice(0, 500));
+    return { guildId: id, memberId: targetId, nickname: nickname || null };
+  }
+
+  async function changeMemberRole({ guildId, memberId, roleId, operation, reason = 'Owner-approved Aster member role change' }) {
+    const id = String(guildId || ''), targetId = String(memberId || ''), targetRoleId = String(roleId || '');
+    if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
+    if (!config.allowedGuildIds.includes(id)) throw new Error('This server is not allowlisted.');
+    if (!/^\d{17,20}$/.test(targetId) || !/^\d{17,20}$/.test(targetRoleId)) throw new Error('Valid Discord member and role IDs are required.');
+    if (!['add', 'remove'].includes(operation)) throw new Error('Role operation must be add or remove.');
+    const guild = await client.guilds.fetch(id);
+    const [actor, member, role] = await Promise.all([guild.members.fetch(client.user.id), guild.members.fetch(targetId), guild.roles.fetch(targetRoleId)]);
+    if (!actor.permissions.has(PermissionFlagsBits.ManageRoles)) throw new Error('Aster needs Manage Roles permission.');
+    if (!role || role.guild.id !== id || role.managed || role.id === guild.id) throw new Error('This role cannot be assigned or removed by Aster.');
+    if (!actor.roles.highest || actor.roles.highest.position <= role.position) throw new Error('The target role must be below Aster’s highest role.');
+    if (!member.manageable) throw new Error('Discord role hierarchy or member status prevents Aster from changing this member’s roles.');
+    if (operation === 'add') await member.roles.add(role, String(reason || 'Aster role assignment').slice(0, 500));
+    else await member.roles.remove(role, String(reason || 'Aster role removal').slice(0, 500));
+    return { guildId: id, memberId: targetId, roleId: targetRoleId, operation };
+  }
+
+  async function applyVoiceAction({ guildId, memberId, operation, channelId = null, reason = 'Owner-approved Aster voice moderation' }) {
+    const id = String(guildId || ''), targetId = String(memberId || '');
+    if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
+    if (!config.allowedGuildIds.includes(id)) throw new Error('This server is not allowlisted.');
+    if (!/^\d{17,20}$/.test(targetId)) throw new Error('A valid Discord member ID is required.');
+    const guild = await client.guilds.fetch(id);
+    const [actor, member] = await Promise.all([guild.members.fetch(client.user.id), guild.members.fetch(targetId)]);
+    if (!member.manageable) throw new Error('Discord role hierarchy or member status prevents Aster from moderating this voice member.');
+    const auditReason = String(reason || 'Aster voice moderation').slice(0, 500);
+    if (operation === 'mute' || operation === 'unmute') {
+      if (!actor.permissions.has(PermissionFlagsBits.MuteMembers)) throw new Error('Aster needs Mute Members permission.');
+      await member.voice.setMute(operation === 'mute', auditReason);
+    } else if (operation === 'deafen' || operation === 'undeafen') {
+      if (!actor.permissions.has(PermissionFlagsBits.DeafenMembers)) throw new Error('Aster needs Deafen Members permission.');
+      await member.voice.setDeaf(operation === 'deafen', auditReason);
+    } else if (operation === 'move' || operation === 'disconnect') {
+      if (!actor.permissions.has(PermissionFlagsBits.MoveMembers)) throw new Error('Aster needs Move Members permission.');
+      if (!member.voice.channelId) throw new Error('The selected member is not connected to a voice channel.');
+      if (operation === 'disconnect') await member.voice.disconnect(auditReason);
+      else {
+        const destination = await guild.channels.fetch(String(channelId || ''));
+        if (!destination || destination.guildId !== id || !destination.isVoiceBased()) throw new Error('The destination must be a voice channel in the selected server.');
+        await member.voice.setChannel(destination, auditReason);
+      }
+    } else throw new Error('Unsupported voice moderation operation.');
+    return { guildId: id, memberId: targetId, operation, channelId: member.voice.channelId || null };
+  }
+
   async function timeoutMember({ guildId, memberId, durationSeconds, reason = 'Aster moderation action' }) {
     const id = String(guildId || ''), targetId = String(memberId || ''), duration = Number(durationSeconds);
     if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
     if (!config.allowedGuildIds.includes(id)) throw new Error('This server is not allowlisted.');
     if (!/^\d{17,20}$/.test(targetId)) throw new Error('A valid Discord member ID is required.');
-    if (!Number.isInteger(duration) || duration < 1 || duration > 300) throw new Error('Independent timeouts are limited to 300 seconds. Longer timeouts require owner approval.');
+    if (!Number.isInteger(duration) || duration < 1 || duration > 2419200) throw new Error('Timeout duration must be between 1 second and 28 days.');
     const guild = await client.guilds.fetch(id);
     const [actor, member] = await Promise.all([guild.members.fetch(client.user.id), guild.members.fetch(targetId)]);
     if (!actor.permissions.has(PermissionFlagsBits.ModerateMembers)) throw new Error('Aster needs Moderate Members permission.');
@@ -345,7 +484,8 @@ function createDiscordService({ client, config } = {}) {
 
   return Object.freeze({
     allowedChannel, getChannelInfo, previewChannelPermission, previewAction, previewRoleHierarchy, sendMessage, addReaction, editOwnMessage, deleteOwnMessage,
-    createThread, createForumPost, executeStructuralAction, timeoutMember, banMember
+    createThread, createForumPost, executeStructuralAction, timeoutMember, banMember,
+    kickMember, unbanMember, clearMemberTimeout, purgeMessages, setMemberNickname, changeMemberRole, applyVoiceAction
   });
 }
 

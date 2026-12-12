@@ -29,3 +29,16 @@
 2. Companion: run `Update App` and install the signed 1.3.3.11 APK over the existing installation.
 3. Do not uninstall the Companion or clear app storage. Existing `.env`, Memory, conversations, credentials and preferences remain in place.
 4. Reinstall Termux shortcuts with `Shortcuts` to add **Model** and **Model Switch**.
+
+## Approval fixes and Companion interface
+- Pending approvals now load directly into the Approvals tab as inline cards with requester, target, exact preview, expiry, review/approve and reject actions.
+- Tasks now load directly into the Tasks tab with status, goal, priority and checkpoint progress; no separate "Open Tasks" dialog is required.
+- Approval completion refreshes the inline list rather than opening a second modal list. Destructive message/channel/role deletions, bans, kicks and exact-message purges receive a second confirmation.
+- All in-app button feedback uses a themed, animated Companion feedback surface instead of Android's default grey Toast box.
+
+## Discord moderation coverage
+- Added owner-approved kick, unban, clear-timeout, exact-message purge, nickname changes, member role add/remove and voice mute/deafen/move/disconnect requests.
+- Added channel editing (name, topic, NSFW flag, slowmode and category parent) alongside the existing create/delete channel, role management, permission overwrite and server-setting proposals.
+- Added MCP tools and authenticated API routes for the moderation proposals. The model can discover and request these capabilities; the bot never bypasses owner approval for high-impact actions.
+- Execution rechecks allowlisted guild membership, the bot's live Discord permissions and role hierarchy. Direct timeouts remain capped at five minutes; longer timeouts require approval.
+- Discord limits remain explicit: bots cannot create or delete guilds; bulk member listing requires the privileged Server Members Intent; bulk deletion may skip messages older than 14 days.
