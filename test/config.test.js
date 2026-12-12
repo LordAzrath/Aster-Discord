@@ -47,3 +47,22 @@ test('malformed or structurally invalid access-control files fail closed', () =>
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('legacy 15-per-minute default is upgraded to 60 while custom limits remain respected', () => {
+  const keys = ['DISCORD_APPLICATION_ID', 'AI_PER_MINUTE_REQUEST_LIMIT', 'ALLOWED_USER_IDS', 'OWNER_USER_IDS', 'ALLOWED_GUILD_IDS'];
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  try {
+    process.env.DISCORD_APPLICATION_ID = '12345678901234567';
+    process.env.AI_PER_MINUTE_REQUEST_LIMIT = '15';
+    assert.equal(require('../src/config').loadConfig().aiPerMinuteRequestLimit, 60);
+    process.env.AI_PER_MINUTE_REQUEST_LIMIT = '30';
+    assert.equal(require('../src/config').loadConfig().aiPerMinuteRequestLimit, 30);
+    process.env.AI_PER_MINUTE_REQUEST_LIMIT = '120';
+    assert.equal(require('../src/config').loadConfig().aiPerMinuteRequestLimit, 60);
+  } finally {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  }
+});

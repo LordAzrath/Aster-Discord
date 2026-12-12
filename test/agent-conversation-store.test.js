@@ -164,3 +164,15 @@ test('unrecoverable conversation archive fails closed without overwriting either
     assert.equal(fs.readFileSync(storagePath + '.bak', 'utf8'), '{ damaged backup');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('cross-session retrieval stays within the same user and server and excludes the active chat', () => {
+  const store = createAgentConversationStore({ maxSessions: 10, maxMessages: 20 });
+  store.append({ userId: USER, channelId: 'active-chat', role: 'user', content: 'We are now discussing a different topic.' });
+  store.append({ userId: USER, channelId: 'old-chat', role: 'user', content: 'Veyr prince is the imperial heir.' });
+  store.append({ userId: '32345678901234567', channelId: 'private-chat', role: 'user', content: 'Veyr secret belonging to another user.' });
+  store.append({ userId: USER, guildId: GUILD, channelId: 'server-chat', role: 'user', content: 'Veyr server-only discussion.' });
+  const found = store.searchMessages({ userId: USER, guildId: null, excludeChannelId: 'active-chat', query: 'Veyr prince', limit: 10 });
+  assert.equal(found.length, 1);
+  assert.equal(found[0].sessionId, 'old-chat');
+  assert.match(found[0].content, /imperial heir/);
+});
