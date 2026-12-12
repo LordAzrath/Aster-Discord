@@ -89,6 +89,7 @@ test('Architect 2 defines four distinct paid frontier OpenRouter models', () => 
     'openai/gpt-6.2-astra'
   ]);
   assert.ok(Object.values(roles).every(role => role.model.pricingTier === 'paid'));
+  assert.ok(Object.values(roles).every(role => role.capabilities.includes('tool-calling')));
   assert.equal(new Set(Object.values(roles).map(role => role.model.id)).size, 4);
   const architecture = createAgentIntelligenceArchitecture({ profileId: 'architect2' });
   assert.equal(architecture.getStatus().profileName, 'Architect 2');

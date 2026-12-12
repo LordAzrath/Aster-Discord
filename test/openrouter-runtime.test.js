@@ -70,6 +70,7 @@ test('Architect 2 routes coordinator, specialist, companion and flash to four ap
   for (const [role, modelId] of Object.entries(expected)) {
     assert.equal(runtime.router.select({ taskType: role }).modelId, modelId);
     assert.equal(runtime.router.selectCandidates({ taskType: role }).length, 4);
+    assert.equal(runtime.router.selectCandidates({ taskType: role, requireToolCalling: true })[0].modelId, modelId);
     assert.ok(runtime.router.selectCandidates({ taskType: role }).every(item => item.model.pricingTier === 'paid'));
   }
   const status = runtime.getStatus();
