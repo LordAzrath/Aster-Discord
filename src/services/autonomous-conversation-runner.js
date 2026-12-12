@@ -19,12 +19,17 @@ function safeWrite(filePath, value) {
 
 function requestedDuration(message) {
   const text = String(message || '');
-  const match = text.match(/\b(?:for|over|during)\s+(\d{1,2})\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/i);
-  if (!match) return 0;
-  const amount = Number(match[1]);
-  const unit = match[2].toLowerCase();
-  const multiplier = unit.startsWith('h') ? 3600000 : unit.startsWith('m') ? 60000 : 1000;
-  return Math.max(0, Math.min(MAX_DURATION_MS, amount * multiplier));
+  const match = text.match(/\b(?:for|over|during|next|the next)\s+(\d{1,2})\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\b/i);
+  if (match) {
+    const amount = Number(match[1]);
+    const unit = match[2].toLowerCase();
+    const multiplier = unit.startsWith('h') ? 3600000 : unit.startsWith('m') ? 60000 : 1000;
+    return Math.max(0, Math.min(MAX_DURATION_MS, amount * multiplier));
+  }
+  const vague = text.match(/\b(?:for|the next|next)\s+(a few|few|several|a couple of|couple of)\s+(seconds?|minutes?)\b/i);
+  if (!vague) return 0;
+  const amount = /couple/.test(vague[1]) ? 2 : /few/.test(vague[1]) ? 3 : 5;
+  return amount * (vague[2].startsWith('minute') ? 60000 : 1000);
 }
 
 function createAutonomousConversationRunner({ storagePath, respond, append, now = () => Date.now(), intervalMs = TICK_MS } = {}) {
