@@ -103,6 +103,14 @@ function createAgentOrchestrator({ router, maxParallel = 2 } = {}) {
     }
   }
 
+  async function requestHelp({ question, task = '', initialRole = 'flash' } = {}) {
+    return coordinate({
+      message: 'The active ' + initialRole + ' model requests additional assistance. Original task: ' + String(task || '').slice(0, 6000) + '\\nSpecific help requested: ' + String(question || '').slice(0, 4000),
+      taskType: 'model-assistance',
+      initialRole
+    });
+  }
+
   async function review({ message, draft, role } = {}) {
     const coordinator = select('fallback');
     if (!coordinator) return { reviewed: false, accepted: true, reason: 'Coordinator unavailable.' };
@@ -140,7 +148,7 @@ function createAgentOrchestrator({ router, maxParallel = 2 } = {}) {
     });
   }
 
-  return Object.freeze({ coordinate, review, getStatus });
+  return Object.freeze({ coordinate, requestHelp, review, getStatus });
 }
 
 module.exports = { createAgentOrchestrator, parsePlan };
