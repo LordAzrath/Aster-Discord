@@ -169,10 +169,8 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     const nodeMajor = Number(String(process.versions.node || '0').split('.')[0]);
     if (nodeMajor < 25) throw new Error('JavaScript execution is disabled on this Node.js version because it cannot enforce the no-network permission. Node.js 25 or newer is required.');
     if (ext === '.py') {
-      // Python is intentionally fail-closed until an OS-level sandbox is available.
-      const sandbox = process.env.ASTER_PYTHON_SANDBOX || '';
-      if (!sandbox) throw new Error('Python execution is disabled because this device has no configured OS-level sandbox. You can still create, edit and inspect .py files.');
-      throw new Error('The configured Python sandbox is not supported by this build.');
+      // Python is intentionally fail-closed until this build has a supported OS-level sandbox adapter.
+      throw new Error('Python execution is disabled until a supported OS-level sandbox adapter is available. You can still create, edit and inspect .py files.');
     }
     const args = [
       '--permission',
