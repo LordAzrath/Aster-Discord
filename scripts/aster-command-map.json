@@ -662,23 +662,6 @@
         "current model",
         "which model"
       ]
-    },
-    {
-      "command": "model-switch",
-      "synonyms": [
-        "switchmodel",
-        "togglemodel",
-        "changemodel",
-        "modeltoggle",
-        "switchprofile"
-      ],
-      "orientations": [
-        "model switch",
-        "switch model",
-        "change model",
-        "toggle model",
-        "switch model profile"
-      ]
     }
   ]
 }
