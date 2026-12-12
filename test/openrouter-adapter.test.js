@@ -223,5 +223,5 @@ test('paid request reservation remains conservative when OpenRouter omits token 
   const result = await adapter.generate({ model: model.id, messages: [{ role: 'user', content: 'Keep the reservation.' }] });
   assert.ok(result.usage.estimatedCostUsd > 0);
   assert.equal(result.usage.actualCostUsd, result.usage.estimatedCostUsd);
-  assert.equal(ledger.getStatus().dailyPaidSpendUsd, result.usage.estimatedCostUsd);
+  assert.equal(ledger.getStatus().dailyPaidSpendUsd, Number(result.usage.estimatedCostUsd.toFixed(6)));
 });

@@ -11,7 +11,8 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
   const owners = new Set(ownerUserIds.map(String));
   const outputLimit = Math.max(100, Math.min(50000, Number(maxOutputChars) || 12000));
   const taskTemplates = taskStore ? createTaskTemplates({ taskStore }) : null;
-  const orchestrator = router ? createAgentOrchestrator({ router, maxParallel: 2 }) : null;
+  const coordinatorModelIds = ['flash', 'specialist', 'companion', 'fallback'].map(roleId => intelligence.getRole?.(roleId)?.model?.id).filter(Boolean);
+  const orchestrator = router ? createAgentOrchestrator({ router, maxParallel: 2, allowedCoordinatorModelIds: coordinatorModelIds }) : null;
   let active = false;
   let lastProviderFailure = null;
   let lastModelSelection = null;

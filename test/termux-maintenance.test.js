@@ -55,7 +55,7 @@ test('every registered command has at least three true synonyms and unique alias
       aliases.set(key, entry.command);
     }
   }
-  assert.equal(commandMap.commands.length, 32);
+  assert.equal(commandMap.commands.length, 34);
 });
 
 test('every canonical command has a concrete dispatcher handler', () => {

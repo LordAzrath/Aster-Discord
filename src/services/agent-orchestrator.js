@@ -20,8 +20,9 @@ function parsePlan(text, fallbackRole) {
   };
 }
 
-function createAgentOrchestrator({ router, maxParallel = 2 } = {}) {
+function createAgentOrchestrator({ router, maxParallel = 2, allowedCoordinatorModelIds = [] } = {}) {
   const parallelLimit = Math.max(0, Math.min(2, Number(maxParallel) || 0));
+  const coordinatorModelAllowlist = new Set((Array.isArray(allowedCoordinatorModelIds) ? allowedCoordinatorModelIds : []).map(String).filter(Boolean));
   let coordinatorCalls = 0;
   let helperCalls = 0;
   let reviewCalls = 0;
@@ -30,8 +31,9 @@ function createAgentOrchestrator({ router, maxParallel = 2 } = {}) {
 
   function select(role) {
     if (!router || typeof router.selectCandidates !== 'function') return null;
-    const selected = router.selectCandidates({ taskType: role, requireToolCalling: false })?.[0] || null;
-    return selected;
+    const candidates = router.selectCandidates({ taskType: role, requireToolCalling: false }) || [];
+    if (role === 'fallback' && coordinatorModelAllowlist.size) return candidates.find(item => coordinatorModelAllowlist.has(String(item?.model?.id || item?.modelId || ''))) || null;
+    return candidates[0] || null;
   }
 
   async function coordinate({ message, taskType = 'general', initialRole = 'flash', requestedRole = null } = {}) {

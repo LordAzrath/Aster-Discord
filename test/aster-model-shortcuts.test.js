@@ -25,8 +25,8 @@ test('Termux shortcut installer exposes Model and Model Switch widgets', () => {
   assert.match(installer, /write_shortcut "Model" Model/);
   assert.match(installer, /write_shortcut "Model Switch" Model Switch/);
   const script = read('scripts/aster-model-profile.js');
-  assert.match(script, /Architect 1/);
-  assert.match(script, /Architect 2/);
+  assert.match(script, /current\.profile\.name/);
+  assert.match(script, /profile\.roles/);
   assert.match(script, /dailyBudgetUsd/);
   assert.match(script, /monthlyBudgetUsd/);
   assert.match(script, /inputUsdPerMillion/);
