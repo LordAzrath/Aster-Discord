@@ -87,6 +87,9 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
   assert.ok(names.includes('aster_memory_workspace'));
   assert.ok(names.includes('aster_propose_memory_change'));
   assert.ok(names.includes('aster_manage_memory'));
+  assert.ok(names.includes('aster_code_files'));
+  assert.ok(names.includes('aster_code_propose'));
+  assert.equal(tools.result.tools.find(item => item.name === 'aster_code_propose').annotations.readOnlyHint, false);
   assert.ok(names.length <= 50, 'the complete MCP catalogue must fit the provider tool limit');
   assert.ok(names.includes('aster_send_message'));
   assert.ok(names.includes('aster_delete_own_message'));
@@ -99,6 +102,20 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
   assert.ok(names.includes('aster_request_access_control_change'));
   for (const name of ['aster_memory_status', 'aster_search_server_memory', 'aster_get_server_event_history', 'aster_search_server_messages', 'aster_get_server_message_archive', 'aster_get_server_snapshot', 'aster_get_server_explorer', 'aster_list_guild_emojis', 'aster_list_guild_stickers', 'aster_get_channel_details', 'aster_get_channel_messages', 'aster_get_channel_message', 'aster_list_active_threads', 'aster_add_reaction']) assert.ok(names.includes(name), name);
 
+  const codeList = await rpc(30, 'tools/call', { name: 'aster_code_files', arguments: {} });
+  assert.equal(codeList.error, undefined);
+  assert.ok(requests.some(item => item.method === 'GET' && item.url === '/api/v1/code/files'));
+  const codeRead = await rpc(32, 'tools/call', { name: 'aster_code_files', arguments: { name: 'draft.txt' } });
+  assert.equal(codeRead.error, undefined);
+  assert.ok(requests.some(item => item.method === 'GET' && item.url === '/api/v1/code/files/draft.txt'));
+
+  const codeProposal = await rpc(31, 'tools/call', {
+    name: 'aster_code_propose',
+    arguments: { operation: 'create', name: 'draft.txt', content: 'owner-approved file' }
+  });
+  assert.equal(codeProposal.error, undefined);
+  assert.ok(requests.some(item => item.method === 'POST' && item.url === '/api/v1/code/proposals' && JSON.parse(item.body).operation === 'create'));
+
   const health = await rpc(3, 'tools/call', { name: 'aster_health', arguments: {} });
   assert.equal(health.error, undefined);
   assert.match(health.result.content[0].text, /"gatewayConnected": true/);
@@ -109,9 +126,9 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
   });
   assert.equal(directWrite.error, undefined);
   assert.match(directWrite.result.content[0].text, /executed/);
-  assert.equal(requests.length, 2);
-  assert.equal(requests[0].authorization, 'Bearer ' + token);
-  assert.equal(requests[1].url, '/api/v1/discord/actions');
+  const directWriteRequest = requests.find(item => item.url === '/api/v1/discord/actions');
+  assert.ok(directWriteRequest);
+  assert.equal(directWriteRequest.authorization, 'Bearer ' + token);
   assert.equal(requests.some((item) => /approve/.test(item.url)), false);
 
   const explorer = await rpc(5, 'tools/call', {

@@ -49,7 +49,10 @@ class CompanionUi(
     private val createAgentTask: (String, String, (String?, String?) -> Unit) -> Unit,
     private val resumeAgentTask: (String, (String?, String?) -> Unit) -> Unit,
     private val reviewApproval: (JSONObject) -> Unit,
-    private val rejectApproval: (JSONObject) -> Unit
+    private val rejectApproval: (JSONObject) -> Unit,
+    private val loadCodeFiles: ((String?, JSONArray?) -> Unit) -> Unit,
+    private val readCodeFile: (String, (String?, String?) -> Unit) -> Unit,
+    private val proposeCodeAction: (String, String, String?, (String?, JSONObject?) -> Unit) -> Unit
 ) {
     private val prefs = activity.getSharedPreferences("aster_companion_ui", Context.MODE_PRIVATE)
     private var bg = Color.rgb(17, 27, 39)
@@ -67,9 +70,9 @@ class CompanionUi(
     private lateinit var headerTitle: TextView
     private lateinit var headerSubtitle: TextView
     private lateinit var pageHost: FrameLayout
-    private val tabNames = listOf("Home", "Chat", "Activity", "Tools", "Devices", "Tasks", "Approvals", "Settings")
-    private val tabMarks = listOf("⌂", "✦", "◷", "⌘", "▣", "✓", "!", "⚙")
-    private var selectedTab = prefs.getInt("last_tab", 0).coerceIn(0, 7)
+    private val tabNames = listOf("Home", "Chat", "Activity", "Tools", "Devices", "Work", "Code", "Settings")
+    private val tabMarks = listOf("⌂", "✦", "◷", "⌘", "▣", "✓", "</>", "⚙")
+    private var selectedTab = (prefs.getInt("last_tab", 0).let { if (it == 6) 5 else it }).coerceIn(0, 7)
     private var activeChatInput: EditText? = null
     private var activeChatSessionId: String? = null
     private var pendingToolSearch = ""
@@ -303,7 +306,8 @@ class CompanionUi(
         pageHost = FrameLayout(activity)
         root.addView(pageHost, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(buildNavigation(), LinearLayout.LayoutParams(-1, dp(68)))
-        val savedTab = prefs.getInt("default_tab", 0).coerceIn(0, 7)
+        val savedTab = prefs.getInt("default_tab", 0).let { if (it == 6) 5 else it }.coerceIn(0, 7)
+        prefs.edit().putInt("default_tab", savedTab).apply()
         showTab(savedTab)
         return root
     }
@@ -367,8 +371,8 @@ class CompanionUi(
             2 -> "OPERATIONS AND HISTORY"
             3 -> "COMMANDS AND UTILITIES"
             4 -> "ANDROID AND TERMUX"
-            5 -> "AGENT TASKS"
-            6 -> "OWNER APPROVAL CENTRE"
+            5 -> "TASKS AND OWNER APPROVALS"
+            6 -> "OWNER-APPROVED FILE WORKSPACE"
             else -> "COMPANION PREFERENCES"
         }
         pageHost.removeAllViews()
@@ -379,7 +383,7 @@ class CompanionUi(
             3 -> toolsPage()
             4 -> devicesPage()
             5 -> tasksPage()
-            6 -> approvalsPage()
+            6 -> codePage()
             else -> settingsPage()
         }
         pageHost.addView(page, FrameLayout.LayoutParams(-1, -1))
@@ -1566,6 +1570,184 @@ class CompanionUi(
         return scroll
     }
 
+
+    private fun codePage(): View {
+        val (scroll, content) = scrollPage()
+        val workspace = card(content, "Aster Code Workspace", "Files created for Aster are kept in a dedicated private folder.")
+        workspace.addView(label("Aster can draft JSON, text, JavaScript, Python and other supported files. Creating, editing, deleting and running files always creates an owner approval in Work. Files never provide general shell access.", 12f, muted, false))
+        workspace.addView(label("JavaScript runs only on Node 25+ with network and filesystem restrictions, a short timeout and bounded output. Python files can be stored and edited, but execution remains disabled until an OS-level sandbox is configured.", 11f, warning, false))
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        workspace.addView(list, matchWrap())
+        workspace.addView(actionButton("＋  Create file", true) { showCreateCodeFileDialog(list) }, matchWrap(dp(46)))
+        workspace.addView(smallAction("↻", "Refresh files") { renderCodeFiles(list) }.apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(42))
+        })
+        content.addView(workspace, matchWrap())
+        renderCodeFiles(list)
+        return scroll
+    }
+
+    private fun renderCodeFiles(list: LinearLayout) {
+        list.removeAllViews()
+        list.addView(label("Loading Code workspace…", 11f, muted, false), matchWrap())
+        loadCodeFiles { failure, files ->
+            activity.runOnUiThread {
+                list.removeAllViews()
+                if (failure != null) {
+                    list.addView(label(failure, 12f, warning, false), matchWrap())
+                    list.addView(actionButton("Connect Companion API", false) { actions["connectApi"]?.invoke() }, matchWrap(dp(44)))
+                    return@runOnUiThread
+                }
+                if (files == null || files.length() == 0) {
+                    list.addView(label("No files yet. Create one here or ask Aster to draft a file in Chat.", 12f, muted, false), matchWrap())
+                    return@runOnUiThread
+                }
+                for (index in 0 until files.length()) {
+                    val file = files.optJSONObject(index) ?: continue
+                    val name = file.optString("name")
+                    val ext = file.optString("extension").uppercase()
+                    val size = file.optLong("size")
+                    val item = card(list, name, "$ext  ·  $size bytes")
+                    item.addView(label("Modified " + file.optString("modifiedAt", "unknown"), 9f, muted, false))
+                    item.addView(label("SHA-256  " + file.optString("fileHash", "unavailable"), 9f, muted, false))
+                    val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                    row.addView(actionButton("View", false) { viewCodeFile(name) }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) })
+                    row.addView(actionButton("Edit", false) { editCodeFile(name, list) }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+                    item.addView(row, matchWrap())
+                    val controls = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                    if (ext in setOf(".JS", ".MJS", ".CJS") && file.optBoolean("canRun")) {
+                        controls.addView(actionButton("Run", true) {
+                            proposeCodeAction("run", name, null) { error, action ->
+                                if (error != null) CompanionFeedback.showError(activity, "Run request failed: " + error.take(180))
+                                else AlertDialog.Builder(activity).setTitle("Run request submitted")
+                                    .setMessage("Aster has queued this exact file for owner approval. Review it in Work before execution.")
+                                    .setNegativeButton("Close", null).setPositiveButton("Open Work") { _, _ -> showTab(5) }.show()
+                            }
+                        }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) })
+                    } else if (ext in setOf(".JS", ".MJS", ".CJS", ".PY")) {
+                        controls.addView(label(file.optString("runDisabledReason", "Execution is not available on this runtime."), 10f, warning, false), LinearLayout.LayoutParams(0, dp(40), 1f).apply { weight = 1f })
+                    }
+                    controls.addView(actionButton("Delete", false) {
+                        AlertDialog.Builder(activity).setTitle("Request file deletion")
+                            .setMessage("Aster will queue deletion of " + name + ". The file remains until you approve the request in Work.")
+                            .setNegativeButton("Cancel", null).setPositiveButton("Continue") { _, _ ->
+                                proposeCodeAction("delete", name, null) { error, _ ->
+                                    if (error != null) CompanionFeedback.showError(activity, "Delete request failed: " + error.take(180))
+                                    else AlertDialog.Builder(activity).setTitle("Approval required").setMessage("Deletion is waiting in Work.").setPositiveButton("Open Work") { _, _ -> showTab(5) }.setNegativeButton("Close", null).show()
+                                }
+                            }.show()
+                    }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) })
+                    item.addView(controls, matchWrap())
+                    list.addView(item, matchWrap())
+                }
+            }
+        }
+    }
+
+    private fun viewCodeFile(name: String) {
+        readCodeFile(name) { failure, content ->
+            activity.runOnUiThread {
+                if (failure != null || content == null) {
+                    CompanionFeedback.showError(activity, failure ?: "File could not be read.")
+                    return@runOnUiThread
+                }
+                val view = EditText(activity).apply {
+                    setText(content)
+                    setTextColor(this@CompanionUi.text)
+                    setHintTextColor(muted)
+                    textSize = 12f
+                    typeface = Typeface.MONOSPACE
+                    setFocusable(false)
+                    setFocusableInTouchMode(false)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = rounded(surface, outline, 12)
+                }
+                AlertDialog.Builder(activity).setTitle(name).setView(view)
+                    .setPositiveButton("Close", null).setNeutralButton("Copy") { _, _ ->
+                        val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(name, content))
+                    }.show()
+            }
+        }
+    }
+
+    private fun showCreateCodeFileDialog(list: LinearLayout) {
+        val panel = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4), dp(8), dp(4), 0) }
+        val nameInput = EditText(activity).apply {
+            hint = "File name, e.g. notes.txt or config.json"
+            setTextColor(this@CompanionUi.text); setHintTextColor(muted); setSingleLine(true); textSize = 13f
+            background = rounded(surface, outline, 12); setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val contentInput = EditText(activity).apply {
+            hint = "File contents"
+            setTextColor(this@CompanionUi.text); setHintTextColor(muted); minLines = 7; maxLines = 12
+            gravity = Gravity.TOP; textSize = 12f; typeface = Typeface.MONOSPACE
+            background = rounded(surface, outline, 12); setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        panel.addView(nameInput, matchWrap(dp(48)))
+        panel.addView(contentInput, matchWrap(dp(190)).apply { topMargin = dp(8) })
+        val dialog = AlertDialog.Builder(activity).setTitle("Create Code file").setView(panel)
+            .setNegativeButton("Cancel", null).setPositiveButton("Request approval", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val name = nameInput.text.toString().trim()
+                val content = contentInput.text.toString()
+                if (name.isBlank()) { CompanionFeedback.showError(activity, "Enter a file name."); return@setOnClickListener }
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                proposeCodeAction("create", name, content) { failure, _ ->
+                    activity.runOnUiThread {
+                        if (failure != null) {
+                            CompanionFeedback.showError(activity, "Create request failed: " + failure.take(180))
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                        } else {
+                            dialog.dismiss()
+                            AlertDialog.Builder(activity).setTitle("Approval required")
+                                .setMessage("Aster has drafted " + name + ". It will be created only after you approve the request in Work.")
+                                .setNegativeButton("Close", null).setPositiveButton("Open Work") { _, _ -> showTab(5) }.show()
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun editCodeFile(name: String, list: LinearLayout) {
+        readCodeFile(name) { failure, content ->
+            activity.runOnUiThread {
+                if (failure != null || content == null) {
+                    CompanionFeedback.showError(activity, failure ?: "File could not be read.")
+                    return@runOnUiThread
+                }
+                val editor = EditText(activity).apply {
+                    setText(content); setTextColor(this@CompanionUi.text); setHintTextColor(muted)
+                    minLines = 8; maxLines = 14; gravity = Gravity.TOP; textSize = 12f; typeface = Typeface.MONOSPACE
+                    background = rounded(surface, outline, 12); setPadding(dp(12), dp(10), dp(12), dp(10))
+                }
+                val dialog = AlertDialog.Builder(activity).setTitle("Edit " + name).setView(editor)
+                    .setNegativeButton("Cancel", null).setPositiveButton("Request approval", null).create()
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                        proposeCodeAction("edit", name, editor.text.toString()) { error, _ ->
+                            activity.runOnUiThread {
+                                if (error != null) {
+                                    CompanionFeedback.showError(activity, "Edit request failed: " + error.take(180))
+                                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                                } else {
+                                    dialog.dismiss()
+                                    AlertDialog.Builder(activity).setTitle("Approval required").setMessage("Your replacement for " + name + " is waiting in Work. The saved file has not changed yet.")
+                                        .setNegativeButton("Close", null).setPositiveButton("Open Work") { _, _ -> showTab(5) }.show()
+                                }
+                            }
+                        }
+                    }
+                }
+                dialog.show()
+            }
+        }
+    }
+
     private fun showCreateTaskDialog(list: LinearLayout) {
         val panel = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -1825,7 +2007,7 @@ class CompanionUi(
     private fun chooseDefaultTab() {
         val values = tabNames.toTypedArray()
         AlertDialog.Builder(activity).setTitle("Default opening tab")
-            .setSingleChoiceItems(values, prefs.getInt("default_tab", 0).coerceIn(0, 7)) { dialog, which ->
+            .setSingleChoiceItems(values, prefs.getInt("default_tab", 0).let { if (it == 6) 5 else it }.coerceIn(0, 7)) { dialog, which ->
                 prefs.edit().putInt("default_tab", which).apply()
                 dialog.dismiss()
                 

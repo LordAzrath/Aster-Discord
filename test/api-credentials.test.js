@@ -24,7 +24,7 @@ test('API credentials are generated separately for MCP and Companion with restri
   assert.equal(fs.readFileSync(file, 'utf8').includes(bootstrapToken), false);
   assert.notEqual(first.mcp.token, bootstrapToken);
   assert.deepEqual(first.mcp.scopes, ['read', 'propose']);
-  assert.deepEqual(first.companion.scopes, ['read', 'review', 'approve', 'reject']);
+  assert.deepEqual(first.companion.scopes, ['read', 'propose', 'review', 'approve', 'reject']);
   if (process.platform !== 'win32') {
     assert.equal(fs.statSync(file).mode & 0o777, 0o600);
     assert.equal(fs.statSync(bootstrapFile).mode & 0o777, 0o600);
@@ -44,7 +44,7 @@ test('invalid existing API credentials fail closed rather than silently rotating
   assert.throws(() => ensureApiCredentials(file), /invalid/);
 });
 
-test('existing Companion credentials gain review scope without token rotation', (t) => {
+test('existing Companion credentials gain review and proposal scopes without token rotation', (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-api-migrate-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const file = path.join(directory, 'api-credentials.json');
@@ -59,6 +59,7 @@ test('existing Companion credentials gain review scope without token rotation', 
   assert.equal(migrated.companion.tokenHash, hashToken(original.companion.token));
   assert.equal(fs.readFileSync(path.join(directory, 'api-companion-bootstrap'), 'utf8').trim(), original.companion.token);
   assert.ok(migrated.companion.scopes.includes('review'));
+  assert.ok(migrated.companion.scopes.includes('propose'));
   assert.equal(migrated.mcp.token, original.mcp.token);
   assert.match(migrated.rest.token, /^[a-f0-9]{64}$/);
   assert.deepEqual(migrated.rest.scopes, ['read', 'propose']);

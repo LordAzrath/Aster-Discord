@@ -87,7 +87,7 @@ test('Windows Companion exposes Dashboard and Memory Workspace and ships an inst
  assert.doesNotMatch(workflow,/continue-on-error: true/);
  assert.ok(workflow.indexOf('uses: actions/upload-artifact@v6') < workflow.indexOf('uses: softprops/action-gh-release@v2'));
  assert.match(workflow,/tags: \["v\*"\]/);
-  assert.match(readme,/Coordinated source version: \*\*1\.3\.4\.1\*\*/);
+  assert.ok(readme.includes('Coordinated source version: **1.3.4.2**'));
 });
 
 
@@ -99,9 +99,9 @@ test('Windows Companion mirrors Android navigation and has persistent appearance
   assert.match(ui,/Display density/);assert.match(ui,/defaultTab/);
   assert.match(ui,/companion-settings\.json/);
   assert.match(ui,/ApplySelectedTheme/);assert.match(ui,/SavePreferences/);
-  assert.ok(project.includes('<Version>1.3.4.1</Version>'));
-  assert.match(readme,/Coordinated release: \*\*1\.3\.3\.14\*\*/);
-  assert.match(doc,/Aster on Windows — 1\.3\.4\.1/);
+  assert.ok(project.includes('<Version>1.3.4.2</Version>'));
+  assert.ok(readme.includes('Coordinated source version: **1.3.4.2**'));
+  assert.match(doc,/Aster on Windows — 1\.3\.4\.2/);
 });
 
 test('Windows Tools tab dispatches Windows equivalents for Android local utilities',()=>{
@@ -114,7 +114,7 @@ test('Windows Tools tab dispatches Windows equivalents for Android local utiliti
   assert.match(ui,/OpenPath\(folder\)/);
 });
 
-test('Windows release workflow publishes the coordinated 1.3.4.1 release',()=>{
+test('Windows release workflow publishes the coordinated 1.3.4.2 release',()=>{
   const workflow=read('.github/workflows/windows-companion.yml');
   assert.match(workflow,/startsWith\(github\.ref, 'refs\/tags\/v'\)/);
   assert.ok(workflow.includes('tag_name: ${{ github.ref_name }}'));

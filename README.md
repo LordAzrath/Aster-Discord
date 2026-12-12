@@ -2,15 +2,19 @@
 
 Aster is a private, local-first Discord bot and control centre for Android and Windows. It brings Discord server tools, a local dashboard, an authenticated REST API, an MCP interface and native Companion apps together in one self-hosted project.
 
-Coordinated source version: **1.3.4.1** · Android Companion **1.3.4.1** (version code **73**) · Windows Companion **1.3.4.1**
+Coordinated source version: **1.3.4.2** · Android Companion **1.3.4.2** (version code **74**) · Windows Companion **1.3.4.2**
 
-Current source release: **1.3.4.1** · Node package **1.3.4.1**
+Current source release: **1.3.4.2** · Node package **1.3.4.2**
 
 Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 
 
-## 1.3.4.2 Companion API daily allowance
+## 1.3.4.2 Code workspace and Companion API
 
+- Added a dedicated persistent Code workspace for AI-drafted JSON, text, JavaScript, Python and other supported files. File creation, editing, deletion and execution are queued for explicit owner approval in the combined Work centre.
+- Added bounded workspace file APIs and AI tools (`aster_code_files`, `aster_code_propose`). Existing Companion credentials gain the required proposal scope automatically without rotating tokens. File access is confined to the Code directory; names and extensions are validated, symlinks are rejected, and file sizes are capped.
+- JavaScript runs from an immutable read-only snapshot (2 MiB total workspace cap) and is fail-closed unless Node.js 25+ can enforce filesystem, network, environment and process restrictions. Python files can be stored and edited but execution remains disabled until an OS-level sandbox is available. Node's permission model is a safety boundary, not a guarantee against malicious code; inspect the exact file before approving execution.
+- Combined Tasks and Approvals into one Work tab and added a separate Code tab in Android Companion.
 - Raised the authenticated Companion API client's local daily request ceiling from 10,000 to 100,000 per UTC day.
 - Kept the rolling-minute ceiling at 500 requests per client. This is an API allowance only; it does not increase OpenRouter model-inference quotas or Discord rate limits.
 
@@ -28,12 +32,12 @@ This release closes several integration gaps found in the full source audit:
 
 - Android Chat continuously refreshes the open conversation, so unsolicited Aster messages appear without leaving and reopening the chat. Transcript fetches acknowledge pending assistant messages; messages are no longer marked delivered merely because they were saved.
 - Autonomous Companion decisions receive recent context from multiple existing conversations and can select the conversation that best fits the follow-up, rather than always targeting the newest session.
-- Agent Tasks now have a background executor. It processes queued steps in order, checkpoints completed work, preserves interrupted work for review after restart, and uses the normal Aster tool permissions and approval rules. The Android Tasks tab can create tasks directly.
+- Agent Tasks now have a background executor. It processes queued steps in order, checkpoints completed work, preserves interrupted work for review after restart, and uses the normal Aster tool permissions and approval rules. The Android Work tab can create and manage tasks alongside owner approvals.
 - Task collection creation is correctly owner-authenticated. Paused work no longer counts as active execution or blocks passive activity indefinitely, and an approved pause can be resumed when no uncertain step exists.
 - OpenRouter HTTP 429 responses stop model cycling and trigger a temporary backoff. Aster now limits free-model inference to 50 requests/day and 20/minute; upstream provider limits remain separate and may be lower.
 - Added regression coverage for task execution, task creation permissions, transcript delivery acknowledgement, and autonomous conversation selection.
 
-The Android Companion source metadata is version 1.3.4.1 (version code 73). Existing local data and credentials are retained. This release does not bypass OpenRouter account quotas or Discord approval requirements.
+The Android Companion source metadata is version 1.3.4.2 (version code 74). Existing local data and credentials are retained. This release does not bypass OpenRouter account quotas or Discord approval requirements.
 
 ## Model profile
 
@@ -41,7 +45,7 @@ Aster uses **Architect 1** only: four free OpenRouter roles with deterministic t
 
 ## Approval and moderation controls
 
-The Android Companion renders pending approvals as inline cards on Home and in the Approvals tab, with the exact target, preview, expiry and per-request approve/reject controls. Tasks appear inline on Home and in the Tasks tab with status and checkpoints; there is no separate dashboard button needed to see the list. Successful button presses no longer spawn grey Toast boxes: controls use a subtle Aster-coloured ripple, and errors use a themed dialog.
+The Android Companion renders pending approvals and task checkpoints inline on Home. The Work tab combines the full task list and owner approval queue, with exact previews and per-request approve/reject controls. Successful button presses no longer spawn grey Toast boxes: controls use a subtle Aster-coloured ripple, and errors use a themed dialog.
 
 Aster's owner-approved moderation catalogue now covers:
 - Kick, ban, unban, timeout and clear timeout.
@@ -68,7 +72,7 @@ Free-model inference is limited locally to 20 requests per rolling minute and 50
 - **Discord bot:** connects to Discord, provides slash commands and works only within explicitly allowlisted servers and authorised owner accounts.
 - **Server explorer:** browse captured messages and channel information, inspect members and roles where permissions allow, and work with threads, forums, reactions, emojis, stickers and rich message composition.
 - **Local control centre:** responsive browser dashboard for status, Discord exploration, access controls, activity, Memory, notifications and system operations.
-- **Android Companion:** native eight-tab app (Home, Chat, Activity, Tools, Devices, Tasks, Approvals and Settings) with Termux controls, widgets, Quick Settings integration, notification support, diagnostics, shortcuts and theme customisation. The optional floating overlay has been removed.
+- **Android Companion:** native eight-tab app (Home, Chat, Activity, Tools, Devices, Work, Code and Settings) with Termux controls, widgets, Quick Settings integration, notification support, diagnostics, shortcuts and theme customisation. The optional floating overlay has been removed.
 - **Companion chat recovery:** preserve the selected tab and scroll position across rotation, avoid rebuilding chat on resume, and retain a local cache of the last 30 messages across the five most recently opened conversations while the server archive is unavailable.
 - **Windows Companion:** native six-tab desktop app with service controls, update, backup, diagnostics, logs, approvals, tray support, file/folder selection, clipboard and terminal tools, theme/display settings, keyboard shortcuts and direct dashboard/Memory entry points.
 - **Memory:** local SQLite-backed records, search, revisions, event/message history, integrity checks and owner-controlled maintenance.

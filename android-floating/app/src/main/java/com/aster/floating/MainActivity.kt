@@ -89,7 +89,7 @@ class MainActivity : Activity() {
             "inbox" to { showNotificationInbox() },
             "connectApi" to { connectApi() },
             "resetApi" to { rotateApiConnection() },
-            "pendingActions" to { if (::companionUi.isInitialized) companionUi.openTab(6) else showPendingActions() },
+            "pendingActions" to { if (::companionUi.isInitialized) companionUi.openTab(5) else showPendingActions() },
             "tasks" to { if (::companionUi.isInitialized) companionUi.openTab(5) else showAgentTasks() },
             "memoryReader" to { showMemoryReader() },
             "accessControl" to { showAccessControl() },
@@ -133,7 +133,10 @@ class MainActivity : Activity() {
             createAgentTask = { title, goal, callback -> createAgentTask(title, goal, callback) },
             resumeAgentTask = { taskId, callback -> resumeAgentTask(taskId, callback) },
             reviewApproval = { action -> showActionDetails(action) },
-            rejectApproval = { action -> resolvePendingAction(action, false) }
+            rejectApproval = { action -> resolvePendingAction(action, false) },
+            loadCodeFiles = { callback -> loadCodeFilesForUi(callback) },
+            readCodeFile = { name, callback -> readCodeFileForUi(name, callback) },
+            proposeCodeAction = { operation, name, content, callback -> proposeCodeActionForUi(operation, name, content, callback) }
         )
         companionUi = ui
         setContentView(ui.build())
@@ -1477,6 +1480,51 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun loadCodeFilesForUi(callback: (String?, JSONArray?) -> Unit) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { callback("Connect the Companion API to use Code.", null); return }
+        Thread {
+            val result = try { apiRequest("GET", "/api/v1/code/files", token) } catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first == 200) {
+                    val files = try { JSONObject(result.second).optJSONArray("files") ?: JSONArray() } catch (_: Exception) { null }
+                    callback(if (files == null) "Aster returned an unreadable file list." else null, files)
+                } else callback("Could not load Code files (HTTP " + result.first + "). " + result.second.take(180), null)
+            }
+        }.start()
+    }
+
+    private fun readCodeFileForUi(name: String, callback: (String?, String?) -> Unit) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { callback("Connect the Companion API to use Code.", null); return }
+        val encoded = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+        Thread {
+            val result = try { apiRequest("GET", "/api/v1/code/files/" + encoded, token) } catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first == 200) {
+                    val content = try { JSONObject(result.second).getJSONObject("file").getString("content") } catch (_: Exception) { null }
+                    callback(if (content == null) "Aster returned an unreadable file." else null, content)
+                } else callback("Could not read " + name + " (HTTP " + result.first + "). " + result.second.take(180), null)
+            }
+        }.start()
+    }
+
+    private fun proposeCodeActionForUi(operation: String, name: String, content: String?, callback: (String?, JSONObject?) -> Unit) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { callback("Connect the Companion API to use Code.", null); return }
+        val body = JSONObject().put("operation", operation).put("name", name)
+        if (content != null) body.put("content", content)
+        Thread {
+            val result = try { apiRequest("POST", "/api/v1/code/proposals", token, body) } catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first == 202) {
+                    val action = try { JSONObject(result.second).optJSONObject("action") } catch (_: Exception) { null }
+                    callback(if (action == null) "Aster returned an unreadable approval request." else null, action)
+                } else callback("Could not submit Code approval (HTTP " + result.first + "). " + result.second.take(220), null)
+            }
+        }.start()
+    }
+
     private fun showPendingActions() {
         val token = companionApiToken()
         if (!token.matches(Regex("[a-f0-9]{64}"))) {
@@ -1529,7 +1577,7 @@ class MainActivity : Activity() {
 
     private fun showActionDetails(action: JSONObject) {
         val type = action.optString("type")
-        val isDelete = type == "delete_own_message" || (type == "thread_moderation" && action.optString("operation") == "delete") || (type == "automod_rule_change" && action.optString("operation") == "delete")
+        val isDelete = (type == "code_workspace" && action.optString("operation") == "delete") || type == "delete_own_message" || (type == "thread_moderation" && action.optString("operation") == "delete") || (type == "automod_rule_change" && action.optString("operation") == "delete")
         val isBan = type == "ban_member"
         val isKick = type == "kick_member"
         val isPurge = type == "purge_messages"
@@ -1539,7 +1587,11 @@ class MainActivity : Activity() {
         val message = buildString {
             append("Requested by: ").append(action.optString("client")).append("\n")
             append("Destination: ").append(action.optString("targetName", action.optString("targetId"))).append("\n")
-            if (type == "access_control_change") {
+            if (type == "code_workspace") {
+                append("Workspace file: ").append(action.optString("targetName")).append("\n")
+                append("Operation: ").append(action.optString("operation")).append("\n")
+                if (action.optString("fileHash").isNotBlank()) append("SHA-256: ").append(action.optString("fileHash")).append("\n")
+            } else if (type == "access_control_change") {
                 append("Scope: Allowed Users and Allowed Servers\n")
             } else if (type == "thread_moderation") {
                 append("Server ID: ").append(action.optString("guildId")).append("\n")
@@ -1587,7 +1639,7 @@ class MainActivity : Activity() {
                 when {
                     isDelete || isStructureDelete -> {
                         AlertDialog.Builder(this).setTitle("Confirm permanent deletion")
-                            .setMessage("This deletes the exact Discord target shown above and cannot be undone.\n\n" + message)
+                            .setMessage((if (type == "code_workspace") "This permanently deletes the exact Code workspace file shown above and cannot be undone.\n\n" else "This deletes the exact Discord target shown above and cannot be undone.\n\n") + message)
                             .setNegativeButton("Cancel", null).setPositiveButton("Delete permanently") { _, _ -> resolvePendingAction(action, true) }.show()
                     }
                     isBan -> {
@@ -1629,6 +1681,7 @@ class MainActivity : Activity() {
             val type = action.optString("type")
             val operation = action.optString("operation")
             val confirmation = when {
+                type == "code_workspace" && operation == "delete" -> "DELETE FILE " + action.optString("targetName")
                 type == "delete_own_message" -> "DELETE " + action.optString("messageId")
                 type == "structure_change" && operation == "delete_channel_permission" ->
                     "DELETE delete_channel_permission " + action.optString("channelId") + " " + action.optString("targetId")
@@ -1647,7 +1700,22 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (result.first in 200..299) {
                     status.text = if (approve) "Aster action approved and executed." else "Aster action rejected."
-
+                    if (approve && action.optString("type") == "code_workspace" && action.optString("operation") == "run") {
+                        val details = try { JSONObject(result.second).optJSONObject("result") } catch (_: Exception) { null }
+                        if (details != null) {
+                            val output = buildString {
+                                append("Exit code: ").append(details.optInt("exitCode", -1)).append("\n")
+                                if (details.optBoolean("timedOut")) append("Execution timed out.\n")
+                                val stdout = details.optString("stdout")
+                                val stderr = details.optString("stderr")
+                                if (stdout.isNotBlank()) append("\nSTDOUT\n").append(stdout)
+                                if (stderr.isNotBlank()) append("\nSTDERR\n").append(stderr)
+                                if (isEmpty()) append("No output.")
+                            }.take(10000)
+                            AlertDialog.Builder(this).setTitle("Code execution result").setMessage(output)
+                                .setPositiveButton("Close", null).show()
+                        }
+                    }
                     if (::companionUi.isInitialized) companionUi.refreshVisiblePage()
                 } else {
                     status.text = "Aster could not resolve that action."
