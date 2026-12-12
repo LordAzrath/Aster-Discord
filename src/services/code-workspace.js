@@ -169,6 +169,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
   function workspaceHash() {
     const files = listFiles();
     if (files.some(file => !file.fileHash)) throw new Error('Every Code workspace file must be within the 256 KiB limit before execution.');
+    if (files.reduce((total, file) => total + file.size, 0) > MAX_SNAPSHOT_BYTES) throw new Error('The Code workspace is too large to snapshot for safe execution (2 MiB maximum).');
     const manifest = files.map(file => file.name + '\\0' + file.fileHash).join('\\n');
     return crypto.createHash('sha256').update(manifest).digest('hex');
   }
