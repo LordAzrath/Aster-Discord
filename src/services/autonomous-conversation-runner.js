@@ -59,6 +59,7 @@ function createAutonomousConversationRunner({ storagePath, respond, append, now 
     tasks = tasks.filter(item => !(item.scope.userId === cleanScope.userId && item.scope.channelId === cleanScope.channelId));
     tasks.push(task);
     persist();
+    setImmediate(() => { void tick(); });
     return { id: task.id, endsAt: new Date(task.endsAt).toISOString(), intervalMs };
   }
   async function tick() {
@@ -79,7 +80,7 @@ function createAutonomousConversationRunner({ storagePath, respond, append, now 
         taskType: 'companion',
         message: 'Continue the conversation below without waiting for another user message. The owner explicitly requested sustained conversation for a limited duration. Keep the same topic and tone, add a meaningful new thought rather than repeating yourself, and do not announce that you are a scheduled task. Original request: ' + task.message,
       });
-      if (result?.status === 'complete' && String(result.text || '').trim()) {
+      if (now() < task.endsAt && result?.status === 'complete' && String(result.text || '').trim()) {
         const content = String(result.text).trim().slice(0, 12000);
         await append({ ...task.scope, role: 'assistant', content, messageId: 'autonomous-' + task.id + '-' + (task.outputs + 1), deliveryStatus: 'sent', source: 'autonomous-continuation', modelInfo: result.modelInfo || null });
         task.outputs += 1;
