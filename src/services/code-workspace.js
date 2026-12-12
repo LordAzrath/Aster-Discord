@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 
@@ -11,6 +12,7 @@ const MAX_FILES = 100;
 const MAX_PENDING = 50;
 const APPROVAL_TTL_MS = 10 * 60 * 1000;
 const OUTPUT_LIMIT = 48 * 1024;
+const MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024;
 
 function cleanText(value, limit) {
   return String(value ?? '').replace(/\u0000/g, '').slice(0, limit);
@@ -133,6 +135,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
       type: 'code_workspace', title: ({ create: 'Create code file', edit: 'Edit code file', delete: 'Delete code file', run: 'Run code file' })[action.operation],
       targetName: action.name, operation: action.operation,
       fileHash: action.operation === 'run' ? crypto.createHash('sha256').update(fs.readFileSync(targetFor(action.name))).digest('hex') : null,
+      workspaceHash: action.operation === 'run' ? workspaceHash() : null,
       preview: action.operation === 'delete' ? 'Permanently delete ' + action.name + '.'
         : action.operation === 'run' ? 'Execute the saved ' + action.name + ' in the restricted Code runtime. No network or child-process access is granted.'
           : action.operation === 'create' ? 'Create ' + action.name + ' (' + Buffer.byteLength(action.content, 'utf8') + ' bytes).'
@@ -147,7 +150,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
   function publicAction(item) {
     return {
       id: item.id, client: item.client, type: item.type, title: item.title,
-      targetName: item.targetName, operation: item.operation, preview: item.preview, fileHash: item.fileHash || null,
+      targetName: item.targetName, operation: item.operation, preview: item.preview, fileHash: item.fileHash || null, workspaceHash: item.workspaceHash || null,
       status: item.status, createdAt: new Date(item.createdAtMs).toISOString(),
       expiresAt: new Date(item.expiresAtMs).toISOString()
     };
@@ -163,8 +166,43 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     return pending.filter(item => item.status === 'pending').map(publicAction);
   }
 
-  function runFile(name) {
-    const target = targetFor(name);
+  function workspaceHash() {
+    const files = listFiles();
+    if (files.some(file => !file.fileHash)) throw new Error('Every Code workspace file must be within the 256 KiB limit before execution.');
+    const manifest = files.map(file => file.name + '\\0' + file.fileHash).join('\\n');
+    return crypto.createHash('sha256').update(manifest).digest('hex');
+  }
+
+  function createExecutionSnapshot(expectedHash) {
+    const snapshotRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-code-run-'));
+    let totalBytes = 0;
+    try {
+      const entries = fs.readdirSync(workspace, { withFileTypes: true });
+      if (entries.some(entry => entry.isSymbolicLink())) throw new Error('Execution is blocked while a symbolic link exists in the Code workspace.');
+      const files = listFiles();
+      const manifest = [];
+      for (const file of files) {
+        const source = targetFor(file.name);
+        const stat = fs.statSync(source);
+        if (stat.size > MAX_FILE_BYTES) throw new Error('Execution is blocked because ' + file.name + ' exceeds the file-size limit.');
+        totalBytes += stat.size;
+        if (totalBytes > MAX_SNAPSHOT_BYTES) throw new Error('The Code workspace is too large to snapshot for safe execution (2 MiB maximum).');
+        const content = fs.readFileSync(source);
+        const fileHash = crypto.createHash('sha256').update(content).digest('hex');
+        manifest.push(file.name + '\\0' + fileHash);
+        fs.writeFileSync(path.join(snapshotRoot, file.name), content, { flag: 'wx', mode: 0o400 });
+      }
+      const actualHash = crypto.createHash('sha256').update(manifest.join('\\n')).digest('hex');
+      if (!expectedHash || actualHash !== expectedHash) throw new Error('The Code workspace changed after the run request was submitted. Review it and submit a new run request.');
+      return snapshotRoot;
+    } catch (error) {
+      try { fs.rmSync(snapshotRoot, { recursive: true, force: true }); } catch {}
+      throw error;
+    }
+  }
+
+  function runFile(name, snapshotRoot) {
+    const target = path.join(snapshotRoot, safeName(name));
     const ext = path.extname(name).toLowerCase();
     const nodeMajor = Number(String(process.versions.node || '0').split('.')[0]);
     if (nodeMajor < 25) throw new Error('JavaScript execution is disabled on this Node.js version because it cannot enforce the no-network permission. Node.js 25 or newer is required.');
@@ -176,12 +214,12 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
       '--permission',
       '--max-old-space-size=64',
       '--stack_size=1024',
-      '--allow-fs-read=' + workspace,
+      '--allow-fs-read=' + snapshotRoot,
       process.execPath.includes(path.sep) ? '--allow-fs-read=' + process.execPath : '',
       target
     ].filter(Boolean);
     const result = spawnSync(process.execPath, args, {
-      cwd: workspace, encoding: 'utf8', timeout: Math.max(1000, Math.min(10000, timeoutMs)),
+      cwd: snapshotRoot, encoding: 'utf8', timeout: Math.max(1000, Math.min(10000, timeoutMs)),
       maxBuffer: OUTPUT_LIMIT, windowsHide: true, killSignal: process.platform === 'win32' ? 'SIGTERM' : 'SIGKILL',
       env: { PATH: process.env.PATH || '', NODE_NO_WARNINGS: '1' }
     });
@@ -215,7 +253,9 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
       } else {
         const currentHash = crypto.createHash('sha256').update(fs.readFileSync(targetFor(action.name))).digest('hex');
         if (!item.fileHash || currentHash !== item.fileHash) throw new Error('The file changed after the run request was submitted. Review it and submit a new run request.');
-        result = runFile(action.name);
+        const snapshotRoot = createExecutionSnapshot(item.workspaceHash);
+        try { result = runFile(action.name, snapshotRoot); }
+        finally { try { fs.rmSync(snapshotRoot, { recursive: true, force: true }); } catch {} }
       }
       item.status = 'completed';
       record({ id: item.id, actor: cleanText(actor, 80), type: item.type, operation: item.operation, name: item.targetName, status: 'completed' });
