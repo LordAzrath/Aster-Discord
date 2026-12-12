@@ -10,7 +10,9 @@ This is an Android-only hotfix for the 1.3.3.12 application. The Node project an
 - Make Connect alerts wait for Termux to confirm that the notification credential was saved before starting the Android polling foreground service.
 - Clear the Android notification credential and stop polling if Termux setup fails or times out, rather than leaving a misleading active service with mismatched credentials.
 - Give explicit feedback when Android notification permission is denied.
-- Add regression tests for Settings navigation, API connection routing, button ripple backgrounds and notification setup sequencing.
+- Stop silently truncating API responses at 100,000 characters. Conversation lists and transcripts now have explicit bounded response sizes and longer archive-read timeouts, so larger saved conversations remain valid JSON instead of failing to load.
+- Ignore late transcript responses after the user has switched to another chat, preventing stale loads from interfering with the active conversation.
+- Add regression tests for Settings navigation, API connection routing, button ripple backgrounds, notification setup sequencing and large/stale conversation loads.
 
 ## Compatibility
 
