@@ -225,7 +225,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
       maxBuffer: OUTPUT_LIMIT, windowsHide: true, killSignal,
       env: { PATH: process.env.PATH || '', NODE_NO_WARNINGS: '1' }
     });
-    if (result.error) throw new Error('Execution failed: ' + cleanText(result.error.message, 300));
+    if (result.error && result.error.code !== 'ETIMEDOUT') throw new Error('Execution failed: ' + cleanText(result.error.message, 300));
     const stdout = cleanText(result.stdout, OUTPUT_LIMIT);
     const stderr = cleanText(result.stderr, OUTPUT_LIMIT);
     return { name, exitCode: Number.isInteger(result.status) ? result.status : -1, timedOut: result.error?.code === 'ETIMEDOUT' || result.signal === killSignal, stdout, stderr, outputTruncated: Buffer.byteLength(stdout + stderr, 'utf8') >= OUTPUT_LIMIT };
