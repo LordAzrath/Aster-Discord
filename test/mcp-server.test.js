@@ -92,8 +92,9 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
   assert.ok(names.includes('aster_delete_own_message'));
   assert.ok(names.includes('aster_start_conversation'));
   assert.ok(names.includes('aster_timeout_member'));
-  assert.ok(names.includes('aster_request_extended_timeout'));
-  assert.ok(names.includes('aster_request_ban_member'));
+  assert.ok(names.includes('aster_request_moderation'));
+  assert.equal(names.includes('aster_request_extended_timeout'), false);
+  assert.equal(names.includes('aster_request_ban_member'), false);
   assert.ok(names.includes('aster_request_structure_change'));
   assert.ok(names.includes('aster_request_access_control_change'));
   for (const name of ['aster_memory_status', 'aster_search_server_memory', 'aster_get_server_event_history', 'aster_search_server_messages', 'aster_get_server_message_archive', 'aster_get_server_snapshot', 'aster_get_server_explorer', 'aster_list_guild_emojis', 'aster_list_guild_stickers', 'aster_get_channel_details', 'aster_get_channel_messages', 'aster_get_channel_message', 'aster_list_active_threads', 'aster_add_reaction']) assert.ok(names.includes(name), name);
@@ -162,6 +163,33 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
   });
   assert.equal(structure.error, undefined);
   assert.ok(requests.some(item => item.url === '/api/v1/actions/structure'));
+
+  const moderationProposal = await rpc(26, 'tools/call', {
+    name: 'aster_request_moderation',
+    arguments: { action: 'kick_member', guildId: '12345678901234567', memberId: '23456789012345678', reason: 'Rule violation' }
+  });
+  assert.equal(moderationProposal.error, undefined);
+  assert.ok(requests.some(item => item.url === '/api/v1/actions/moderation' && JSON.parse(item.body).type === 'kick_member'));
+
+  const timeoutProposal = await rpc(30, 'tools/call', {
+    name: 'aster_request_moderation',
+    arguments: { action: 'timeout_member', guildId: '12345678901234567', memberId: '23456789012345678', durationSeconds: 3600, reason: 'Extended timeout' }
+  });
+  assert.equal(timeoutProposal.error, undefined);
+  const banProposal = await rpc(31, 'tools/call', {
+    name: 'aster_request_moderation',
+    arguments: { action: 'ban_member', guildId: '12345678901234567', memberId: '23456789012345678', deleteMessageSeconds: 3600, reason: 'Serious rule violation' }
+  });
+  assert.equal(banProposal.error, undefined);
+  assert.ok(requests.some(item => item.url === '/api/v1/actions/moderation' && JSON.parse(item.body).type === 'timeout_member'));
+  assert.ok(requests.some(item => item.url === '/api/v1/actions/moderation' && JSON.parse(item.body).type === 'ban_member'));
+
+  const editChannelProposal = await rpc(29, 'tools/call', {
+    name: 'aster_request_structure_change',
+    arguments: { guildId: '12345678901234567', operation: 'edit_channel', channelId: '34567890123456789', name: 'new-rules', slowmodeSeconds: 15 }
+  });
+  assert.equal(editChannelProposal.error, undefined);
+  assert.ok(requests.some(item => item.url === '/api/v1/actions/structure' && JSON.parse(item.body).input.operation === 'edit_channel'));
 
   const accessProposal = await rpc(18, 'tools/call', {
     name: 'aster_request_access_control_change',

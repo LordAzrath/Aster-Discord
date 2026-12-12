@@ -8,10 +8,19 @@ function validateProviderAdapter(adapter) {
   const id = String(adapter.id || '').trim().toLowerCase();
   if (!PROVIDER_ID.test(id)) throw new Error('Provider adapter ID must be a stable lowercase identifier.');
   if (typeof adapter.generate !== 'function') throw new TypeError('Provider adapter must implement generate(input).');
-  if (adapter.pricingTier !== 'free') throw new Error('Only explicitly free provider adapters may be registered in Aster.');
+  const pricingTier = String(adapter.pricingTier || '');
+  if (!['free', 'paid'].includes(pricingTier)) throw new Error('Provider adapter must declare either a free or paid pricing tier.');
   const cost = adapter.costPolicy;
-  if (!cost || cost.currency !== 'GBP' || cost.maxCostPence !== 0 || cost.billingRequired !== false || cost.paidFallback !== false) {
-    throw new Error('Provider adapter must explicitly enforce a £0 ceiling with no billing requirement or paid fallback.');
+  if (!cost || cost.paidFallback !== false) throw new Error('Provider adapter must explicitly disable automatic paid fallback.');
+  if (pricingTier === 'free') {
+    const freePolicyValid = (cost.currency === 'GBP' && cost.maxCostPence === 0 && cost.billingRequired === false)
+      || (cost.currency === 'USD' && Number(cost.maxCostUsd) === 0 && cost.billingRequired === false);
+    if (!freePolicyValid) throw new Error('Free provider adapters must enforce a £0 ceiling (zero-cost ceiling) and require no billing.');
+  } else if (cost.currency !== 'USD' || cost.billingRequired !== true
+    || !Number.isFinite(Number(cost.dailyBudgetUsd)) || Number(cost.dailyBudgetUsd) <= 0
+    || !Number.isFinite(Number(cost.monthlyBudgetUsd)) || Number(cost.monthlyBudgetUsd) <= 0
+    || !Number.isFinite(Number(cost.maxRequestUsd)) || Number(cost.maxRequestUsd) <= 0) {
+    throw new Error('Paid provider adapters must declare positive USD daily, monthly and per-request ceilings.');
   }
   if (!Array.isArray(adapter.models) || adapter.models.length === 0) throw new Error('Provider adapter must declare at least one model.');
   const seen = new Set();
@@ -20,21 +29,27 @@ function validateProviderAdapter(adapter) {
     if (!MODEL_ID.test(modelId)) throw new Error('Provider model IDs must be stable non-empty identifiers.');
     if (seen.has(modelId)) throw new Error('Provider model IDs must be unique.');
     seen.add(modelId);
-    if (model.pricingTier !== 'free') throw new Error('Every registered model must be explicitly marked free.');
+    if (model.pricingTier !== pricingTier) throw new Error('Every registered model must match its adapter pricing tier.');
+    const inputUsdPerMillion = Number(model.inputUsdPerMillion);
+    const outputUsdPerMillion = Number(model.outputUsdPerMillion);
+    if (pricingTier === 'paid' && (!Number.isFinite(inputUsdPerMillion) || inputUsdPerMillion < 0 || !Number.isFinite(outputUsdPerMillion) || outputUsdPerMillion < 0)) {
+      throw new Error('Paid models must declare valid input and output prices.');
+    }
     return Object.freeze({
       id: modelId,
       label: String(model.label || modelId).slice(0, 120),
       capabilities: Object.freeze(Array.isArray(model.capabilities) ? model.capabilities.map(String).slice(0, 30) : []),
       contextWindow: Number.isInteger(model.contextWindow) && model.contextWindow > 0 ? model.contextWindow : null,
-      pricingTier: 'free'
+      pricingTier,
+      ...(pricingTier === 'paid' ? { inputUsdPerMillion, outputUsdPerMillion } : {})
     });
   });
   return Object.freeze({
     id,
     name: String(adapter.name || id).slice(0, 120),
     version: String(adapter.version || '1').slice(0, 40),
-    pricingTier: 'free',
-    costPolicy: Object.freeze({ currency: 'GBP', maxCostPence: 0, billingRequired: false, paidFallback: false }),
+    pricingTier,
+    costPolicy: Object.freeze({ ...cost }),
     models: Object.freeze(models),
     capabilities: Object.freeze(Array.isArray(adapter.capabilities) ? adapter.capabilities.map(String).slice(0, 40) : []),
     generate: adapter.generate,
@@ -91,11 +106,11 @@ function createModelRouter({ registry, routes = {}, fallbacks = {} } = {}) {
       const candidate = candidates[index];
       const providerId = String(candidate.providerId || candidate.provider || '').toLowerCase();
       const adapter = registry.get(providerId);
-      if (!adapter || adapter.pricingTier !== 'free' || adapter.costPolicy?.maxCostPence !== 0 || adapter.costPolicy?.paidFallback !== false) continue;
+      if (!adapter || !['free', 'paid'].includes(adapter.pricingTier) || adapter.costPolicy?.paidFallback !== false) continue;
       const requestedModel = candidate.modelId || candidate.model || (index === 0 ? preferredModel : null);
       const model = requestedModel
-        ? adapter.models.find((item) => item.id === requestedModel && item.pricingTier === 'free')
-        : adapter.models.find((item) => item.pricingTier === 'free');
+        ? adapter.models.find((item) => item.id === requestedModel && item.pricingTier === adapter.pricingTier)
+        : adapter.models.find((item) => item.pricingTier === adapter.pricingTier);
       if (!model) continue;
       if (requireToolCalling && !model.capabilities.some(capability => ['tool-calling', 'tool-orchestration'].includes(capability))) continue;
       const key = providerId + ':' + model.id;

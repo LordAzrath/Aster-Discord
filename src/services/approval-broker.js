@@ -116,14 +116,14 @@ function validateAction(type, input) {
     delete data.allowedUserIds;
   } else if (type === 'structure_change') {
     requireId('guildId');
-    const operations = ['create_channel', 'delete_channel', 'create_role', 'delete_role', 'edit_role', 'set_channel_permission', 'edit_server'];
+    const operations = ['create_channel', 'delete_channel', 'edit_channel', 'create_role', 'delete_role', 'edit_role', 'set_channel_permission', 'edit_server'];
     if (!operations.includes(String(data.operation || ''))) throw new Error('Unsupported structural operation.');
     if (data.operation === 'create_channel' || data.operation === 'create_role') {
       if (typeof data.name !== 'string' || !data.name.trim() || data.name.trim().length > 100) throw new Error('Name must contain 1–100 characters.');
       data.name = data.name.trim();
     }
     if (data.operation === 'create_channel' && !['text', 'announcement', 'voice', 'category', 'forum'].includes(String(data.channelType || 'text'))) throw new Error('Unsupported channel type.');
-    if (['delete_channel', 'set_channel_permission'].includes(data.operation)) requireId('channelId');
+    if (['delete_channel', 'edit_channel', 'set_channel_permission'].includes(data.operation)) requireId('channelId');
     if (['delete_role', 'edit_role'].includes(data.operation)) requireId('roleId');
     if (data.operation === 'set_channel_permission') {
       requireId('targetId');
@@ -132,6 +132,15 @@ function validateAction(type, input) {
       for (const [name, enabled] of Object.entries(data.permissions)) {
         if (!/^[A-Z][A-Za-z]{1,60}$/.test(name) || typeof enabled !== 'boolean') throw new Error('Invalid permission change.');
       }
+    }
+    if (data.operation === 'edit_channel') {
+      const fields = ['name', 'topic', 'nsfw', 'slowmodeSeconds', 'parentId'];
+      if (!fields.some(key => data[key] !== undefined)) throw new Error('Provide at least one channel property to change.');
+      if (data.name !== undefined && (typeof data.name !== 'string' || !data.name.trim() || data.name.trim().length > 100)) throw new Error('Channel name must contain 1–100 characters.');
+      if (data.topic !== undefined && (typeof data.topic !== 'string' || data.topic.length > 1024)) throw new Error('Channel topic must contain at most 1,024 characters.');
+      if (data.nsfw !== undefined && typeof data.nsfw !== 'boolean') throw new Error('Channel NSFW flag must be true or false.');
+      if (data.slowmodeSeconds !== undefined && (!Number.isInteger(data.slowmodeSeconds) || data.slowmodeSeconds < 0 || data.slowmodeSeconds > 21600)) throw new Error('Channel slowmode must be between 0 and 21,600 seconds.');
+      if (data.parentId !== undefined) requireId('parentId');
     }
     if (data.operation === 'edit_role') {
       if (data.permissions !== undefined && (!data.permissions || typeof data.permissions !== 'object' || Array.isArray(data.permissions) || !Object.keys(data.permissions).length)) throw new Error('Role permissions must be a non-empty object.');
@@ -147,6 +156,34 @@ function validateAction(type, input) {
     if (!Number.isInteger(duration) || duration <= 300 || duration > 2419200) throw new Error('Owner-approved timeout must be longer than 5 minutes and no longer than 28 days.');
     data.durationSeconds = duration;
     data.reason = String(data.reason || 'Aster moderation action').trim().slice(0, 500);
+  } else if (type === 'kick_member') {
+    requireId('guildId'); requireId('memberId');
+    data.reason = String(data.reason || 'Owner-approved Aster moderation action').trim().slice(0, 500);
+  } else if (type === 'unban_member') {
+    requireId('guildId'); requireId('userId');
+    data.reason = String(data.reason || 'Owner-approved Aster moderation action').trim().slice(0, 500);
+  } else if (type === 'clear_timeout_member') {
+    requireId('guildId'); requireId('memberId');
+    data.reason = String(data.reason || 'Owner-approved Aster moderation action').trim().slice(0, 500);
+  } else if (type === 'purge_messages') {
+    requireId('guildId'); requireId('channelId');
+    if (!Array.isArray(data.messageIds) || data.messageIds.length < 1 || data.messageIds.length > 100 || data.messageIds.some(id => typeof id !== 'string' || !SNOWFLAKE.test(id)) || new Set(data.messageIds).size !== data.messageIds.length) throw new Error('Purge requests must identify 1–100 unique exact Discord message IDs.');
+    data.messageIds = [...data.messageIds];
+    data.reason = String(data.reason || 'Owner-approved Aster message purge').trim().slice(0, 500);
+  } else if (type === 'set_member_nickname') {
+    requireId('guildId'); requireId('memberId');
+    if (data.nickname !== null && data.nickname !== undefined && (typeof data.nickname !== 'string' || data.nickname.length > 32)) throw new Error('Nickname must be empty to clear or contain at most 32 characters.');
+    data.nickname = data.nickname == null || !String(data.nickname).trim() ? null : String(data.nickname).trim();
+    data.reason = String(data.reason || 'Owner-approved Aster nickname change').trim().slice(0, 500);
+  } else if (type === 'member_role_change') {
+    requireId('guildId'); requireId('memberId'); requireId('roleId');
+    if (!['add', 'remove'].includes(String(data.operation || ''))) throw new Error('Member role operation must be add or remove.');
+    data.reason = String(data.reason || 'Owner-approved Aster member role change').trim().slice(0, 500);
+  } else if (type === 'voice_member_action') {
+    requireId('guildId'); requireId('memberId');
+    if (!['mute', 'unmute', 'deafen', 'undeafen', 'move', 'disconnect'].includes(String(data.operation || ''))) throw new Error('Unsupported voice moderation operation.');
+    if (data.operation === 'move') requireId('channelId');
+    data.reason = String(data.reason || 'Owner-approved Aster voice moderation').trim().slice(0, 500);
   } else if (type === 'ban_member') {
     requireId('guildId'); requireId('memberId');
     data.reason = String(data.reason || 'Aster moderation action').trim().slice(0, 500);
@@ -167,18 +204,33 @@ function describe(type, data) {
     create_forum_post: 'Create forum post',
     edit_own_message: 'Edit Aster message',
     delete_own_message: 'Delete Aster message',
-    add_reaction: 'Add reaction'
+    add_reaction: 'Add reaction',
+    kick_member: 'Kick member',
+    unban_member: 'Unban member',
+    clear_timeout_member: 'Clear member timeout',
+    purge_messages: 'Delete selected messages',
+    set_member_nickname: 'Change member nickname',
+    member_role_change: 'Change member roles',
+    voice_member_action: 'Voice moderation'
   };
   return {
     title: labels[type] || (type === 'timeout_member' ? 'Extended member timeout' : type === 'ban_member' ? 'Ban member' : type === 'structure_change' ? 'Structural server change' : type === 'access_control_change' ? 'Change Aster access control' : 'Discord action'),
-    targetId: data.channelId || data.roleId || data.memberId || data.guildId || (type === 'access_control_change' ? 'access-control' : null),
+    targetId: data.channelId || data.roleId || data.memberId || data.userId || data.guildId || (type === 'access_control_change' ? 'access-control' : null),
     targetName: data.targetName || (type === 'access_control_change' ? 'Aster Allowed Users and Servers' : data.guildId ? (data.guildId + (data.memberId ? ' / member ' + data.memberId : '')) : data.channelId || data.memberId),
     preview: type === 'access_control_change' ? 'Requested Allowed Users and Allowed Servers:\n' + JSON.stringify({ authorisedUserIds: data.authorisedUserIds, allowedGuildIds: data.allowedGuildIds }, null, 2).slice(0, 1600)
       : type === 'structure_change' ? 'Operation: ' + data.operation + '\n' + JSON.stringify(data).slice(0, 1600)
       : type === 'delete_own_message' ? 'Delete message ' + data.messageId
       : type === 'add_reaction' ? 'Add reaction ' + data.emoji
         : type === 'timeout_member' ? 'Timeout member for ' + data.durationSeconds + ' seconds. ' + data.reason
-          : type === 'ban_member' ? 'Ban member. ' + data.reason : (data.content || '[rich embed]')
+          : type === 'ban_member' ? 'Ban member. ' + data.reason
+          : type === 'kick_member' ? 'Kick member. ' + data.reason
+            : type === 'unban_member' ? 'Unban user ' + data.userId + '. ' + data.reason
+              : type === 'clear_timeout_member' ? 'Clear member timeout. ' + data.reason
+                : type === 'purge_messages' ? 'Delete exactly ' + data.messageIds.length + ' selected message(s): ' + data.messageIds.join(', ') + '. ' + data.reason
+                  : type === 'set_member_nickname' ? 'Set nickname to ' + (data.nickname || '(clear nickname)') + '. ' + data.reason
+                    : type === 'member_role_change' ? (data.operation === 'add' ? 'Add' : 'Remove') + ' role ' + data.roleId + ' for member ' + data.memberId + '. ' + data.reason
+                      : type === 'voice_member_action' ? data.operation + ' voice state for member ' + data.memberId + '. ' + data.reason
+                        : (data.content || '[rich embed]')
   };
 }
 
@@ -377,6 +429,13 @@ function createApprovalBroker({ discordService, accessControlStore = null, ttlMs
         result = accessControlStore.update(action.data);
       }
       else if (action.type === 'ban_member') result = await discordService.banMember(action.data);
+      else if (action.type === 'kick_member') result = await discordService.kickMember(action.data);
+      else if (action.type === 'unban_member') result = await discordService.unbanMember(action.data);
+      else if (action.type === 'clear_timeout_member') result = await discordService.clearMemberTimeout(action.data);
+      else if (action.type === 'purge_messages') result = await discordService.purgeMessages(action.data);
+      else if (action.type === 'set_member_nickname') result = await discordService.setMemberNickname(action.data);
+      else if (action.type === 'member_role_change') result = await discordService.changeMemberRole(action.data);
+      else if (action.type === 'voice_member_action') result = await discordService.applyVoiceAction(action.data);
       action.status = 'completed';
       record({ id: action.id, client: action.client, actor, type: action.type, status: 'completed', targetId: action.targetId });
       return { id: action.id, status: action.status, result: result && { id: result.id || result.messageId || result.threadId || result.memberId || result.channelId || result.roleId || null } };

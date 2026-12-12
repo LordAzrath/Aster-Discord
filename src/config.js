@@ -61,7 +61,10 @@ function loadConfig() {
     aiExternalProcessingEnabled: process.env.AI_EXTERNAL_PROCESSING_ENABLED === 'true',
     aiEnabled: process.env.AI_ENABLED === 'true',
     aiDailyRequestLimit: Math.max(1, Math.min(1000, Number(process.env.AI_DAILY_REQUEST_LIMIT) || 1000)),
-    aiPerMinuteRequestLimit: Math.max(1, Math.min(60, Number(process.env.AI_PER_MINUTE_REQUEST_LIMIT) === 15 ? 60 : (Number(process.env.AI_PER_MINUTE_REQUEST_LIMIT) || 60)))
+    aiPerMinuteRequestLimit: Math.max(1, Math.min(60, Number(process.env.AI_PER_MINUTE_REQUEST_LIMIT) === 15 ? 60 : (Number(process.env.AI_PER_MINUTE_REQUEST_LIMIT) || 60))),
+    aiPaidDailyBudgetUsd: Math.max(0, Math.min(100, (process.env.AI_PAID_DAILY_BUDGET_USD === undefined ? 1 : Number(process.env.AI_PAID_DAILY_BUDGET_USD) || 0))),
+    aiPaidMonthlyBudgetUsd: Math.max(0, Math.min(500, (process.env.AI_PAID_MONTHLY_BUDGET_USD === undefined ? 10 : Number(process.env.AI_PAID_MONTHLY_BUDGET_USD) || 0))),
+    aiPaidMaxRequestUsd: Math.max(0, Math.min(10, (process.env.AI_PAID_MAX_REQUEST_USD === undefined ? 0.5 : Number(process.env.AI_PAID_MAX_REQUEST_USD) || 0)))
   });
 }
 

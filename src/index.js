@@ -26,6 +26,8 @@ const { createHistorian } = require('./services/historian');
 const { createContextAssembler } = require('./services/context-assembler');
 const { createAgentRuntime } = require('./services/agent-runtime');
 const { createOpenRouterRuntime } = require('./services/openrouter-runtime');
+const { createAgentIntelligenceArchitecture } = require('./services/agent-intelligence');
+const { createModelProfileStore } = require('./services/model-profile-store');
 const { createAgentConversationStore } = require('./services/agent-conversation-store');
 const { createAgentVisibilityStore } = require('./services/agent-visibility-store');
 const { createAccessControlStore } = require('./services/access-control-store');
@@ -73,14 +75,22 @@ const idleThoughtScheduler = createIdleThoughtScheduler({
   isBusy: () => agentTaskStore.getStatus().active > 0 || passiveActivityInFlight
 });
 idleThoughtScheduler.start();
+const modelProfileStore = createModelProfileStore({ storagePath: path.join(__dirname, '..', 'data', 'model-profile.json') });
+const activeModelProfile = modelProfileStore.get().profileId;
 const openRouterRuntime = createOpenRouterRuntime({
   provider: config.aiProvider,
   apiKey: config.openRouterApiKey,
   externalProcessingEnabled: config.aiExternalProcessingEnabled,
   usageLedgerPath: path.join(memoryStore.root, 'ai-usage.sqlite'),
   dailyLimit: config.aiDailyRequestLimit,
-  perMinuteLimit: config.aiPerMinuteRequestLimit
+  perMinuteLimit: config.aiPerMinuteRequestLimit,
+  profileId: activeModelProfile,
+  dailyPaidBudgetUsd: config.aiPaidDailyBudgetUsd,
+  monthlyPaidBudgetUsd: config.aiPaidMonthlyBudgetUsd,
+  maxPaidRequestUsd: config.aiPaidMaxRequestUsd
 });
+const agentIntelligence = createAgentIntelligenceArchitecture({ profileId: activeModelProfile });
+console.log('Aster model profile: ' + openRouterRuntime.profile.name + ' (' + openRouterRuntime.profile.pricingTier + ').');
 let agentRuntime = null;
 
 const agentVisibilityStore = createAgentVisibilityStore({ storagePath: path.join(__dirname, '..', 'data', 'agent-visibility.json') });
@@ -117,11 +127,14 @@ const discordService = createDiscordService({ client, config });
 const accessControlStore = createAccessControlStore({ config, storagePath: path.join(__dirname, '..', 'data', 'access-control.json') });
 const approvalBroker = createApprovalBroker({ discordService, accessControlStore, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
 const toolRegistry = createToolRegistry({ memoryStore, historian, client, allowedGuildIds: config.allowedGuildIds });
-agentRuntime = createAgentRuntime({ contextAssembler, router: openRouterRuntime.router, toolRegistry, mcpClient: mcpAgentClient, visibilityStore: agentVisibilityStore, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore });
-if (config.aiEnabled && openRouterRuntime.router && config.ownerUserIds[0]) {
+agentRuntime = createAgentRuntime({ contextAssembler, router: openRouterRuntime.router, toolRegistry, mcpClient: mcpAgentClient, visibilityStore: agentVisibilityStore, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore, intelligence: agentIntelligence });
+if (config.aiEnabled && config.ownerUserIds[0]) {
   agentRuntime.setEnabled(true, { actorId: config.ownerUserIds[0] });
+  if (!openRouterRuntime.router) {
+    console.warn('AI is enabled for the configured owner but model calls are waiting for the selected profile, OpenRouter key, explicit external-processing consent and valid spend limits.');
+  }
 } else if (config.aiEnabled) {
-  console.warn('AI activation is waiting for a configured OpenRouter key, explicit external-processing consent and an authorised owner.');
+  console.warn('AI activation is waiting for an authorised owner.');
 }
 if (agentRuntime.getStatus().chatReady && config.aiExternalProcessingEnabled && config.ownerUserIds[0]) {
   idleThoughtScheduler.setGenerator(async ({ lastThoughtAt } = {}) => {

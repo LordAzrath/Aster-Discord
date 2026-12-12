@@ -159,7 +159,7 @@ test('every new message freshly discovers and receives the full MCP catalogue, e
     } }
   });
   runtime.setEnabled(true, { actorId: OWNER });
-  const result = await runtime.respond({ userId: OWNER, message: 'Hi' });
+  const result = await runtime.respond({ skipCoordinator: true, userId: OWNER, message: 'Hi' });
   assert.equal(result.status, 'complete');
   assert.equal(routeInput.requireToolCalling, true);
   assert.equal(discoveryOptions.force, true);
@@ -180,7 +180,7 @@ test('agent runtime retries once through the free fallback and reports total fai
   ] };
   const runtime = createAgentRuntime({ contextAssembler, router, ownerUserIds: [OWNER] });
   runtime.setEnabled(true, { actorId: OWNER });
-  const result = await runtime.respond({ message: 'hello' });
+  const result = await runtime.respond({ skipCoordinator: true, message: 'hello' });
   assert.equal(result.status, 'complete');
   assert.equal(result.provider, 'fallback');
   assert.equal(result.attempts, 2);
@@ -573,7 +573,7 @@ test('passive activity selects a tool-capable model and verifies an autonomous c
     }
   });
   runtime.setEnabled(true, { actorId: OWNER });
-  const result = await runtime.respond({ userId: OWNER, taskType: 'passive-activity', message: 'Evaluate whether to start a useful conversation.' });
+  const result = await runtime.respond({ skipCoordinator: true, userId: OWNER, taskType: 'passive-activity', message: 'Evaluate whether to start a useful conversation.' });
   assert.equal(routeInput.requireToolCalling, true);
   assert.equal(calls, 1);
   assert.equal(rounds, 2);
@@ -601,7 +601,7 @@ test('live check requests force MCP discovery even when model metadata omits too
   } };
   const runtime = createAgentRuntime({ contextAssembler, router, mcpClient, ownerUserIds: [OWNER] });
   runtime.setEnabled(true, { actorId: OWNER });
-  const result = await runtime.respond({ message: 'Run a live health check of Aster MCP and Discord.', userId: OWNER });
+  const result = await runtime.respond({ skipCoordinator: true, message: 'Run a live health check of Aster MCP and Discord.', userId: OWNER });
   assert.equal(routeInput.requireToolCalling, true);
   assert.equal(listCalls, 1);
   assert.equal(result.status, 'complete');

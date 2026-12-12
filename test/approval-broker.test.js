@@ -19,6 +19,13 @@ function makeService() {
     addReaction: async (value) => { calls.push(['addReaction', value]); return { messageId: value.messageId }; },
     timeoutMember: async (value) => { calls.push(['timeoutMember', value]); return { memberId: value.memberId }; },
     banMember: async (value) => { calls.push(['banMember', value]); return { memberId: value.memberId }; },
+    kickMember: async (value) => { calls.push(['kickMember', value]); return { memberId: value.memberId }; },
+    unbanMember: async (value) => { calls.push(['unbanMember', value]); return { userId: value.userId }; },
+    clearMemberTimeout: async (value) => { calls.push(['clearMemberTimeout', value]); return { memberId: value.memberId }; },
+    purgeMessages: async (value) => { calls.push(['purgeMessages', value]); return { deleted: value.messageIds.length }; },
+    setMemberNickname: async (value) => { calls.push(['setMemberNickname', value]); return { memberId: value.memberId }; },
+    changeMemberRole: async (value) => { calls.push(['changeMemberRole', value]); return { memberId: value.memberId }; },
+    applyVoiceAction: async (value) => { calls.push(['applyVoiceAction', value]); return { memberId: value.memberId }; },
     executeStructuralAction: async (value) => { calls.push(['executeStructuralAction', value]); return { channelId: value.channelId || 'created-channel' }; }
   };
 }
@@ -202,4 +209,59 @@ test('moderation and structural proposal validation rejects out-of-policy reques
   assert.throws(() => broker.propose({ type: 'timeout_member', input: { guildId, memberId, durationSeconds: 300 } }), /longer than 5 minutes/);
   assert.throws(() => broker.propose({ type: 'structure_change', input: { guildId, operation: 'delete_server' } }), /Unsupported structural operation/);
   assert.throws(() => broker.propose({ type: 'structure_change', input: { guildId, operation: 'set_channel_permission', channelId, targetId: memberId, targetType: 'member', permissions: { Administrator: 'yes' } } }), /Invalid permission change/);
+});
+
+
+test('expanded moderation proposals remain pending until the owner approves each exact action', async () => {
+  const service = makeService();
+  const broker = createApprovalBroker({ discordService: service });
+  const guildId = '34567890123456789';
+  const memberId = '45678901234567890';
+  const userId = '56789012345678901';
+  const roleId = '67890123456789012';
+  const channelId = '78901234567890123';
+  const messageIds = ['89012345678901234', '90123456789012345'];
+  const proposals = [
+    ['kick_member', { guildId, memberId, reason: 'Rule violation' }, 'kickMember'],
+    ['unban_member', { guildId, userId, reason: 'Appeal accepted' }, 'unbanMember'],
+    ['clear_timeout_member', { guildId, memberId }, 'clearMemberTimeout'],
+    ['purge_messages', { guildId, channelId, messageIds, reason: 'Spam' }, 'purgeMessages'],
+    ['set_member_nickname', { guildId, memberId, nickname: 'Community Member' }, 'setMemberNickname'],
+    ['member_role_change', { guildId, memberId, roleId, operation: 'add' }, 'changeMemberRole'],
+    ['voice_member_action', { guildId, memberId, operation: 'mute' }, 'applyVoiceAction']
+  ];
+  const pending = proposals.map(([type, input]) => broker.propose({ client: 'mcp', type, input }));
+  assert.equal(service.calls.length, 0);
+  assert.equal(broker.listPending().length, proposals.length);
+  for (const action of pending) await broker.approve(action.id, { actor: 'owner-companion' });
+  assert.deepEqual(service.calls.map(item => item[0]), proposals.map(item => item[2]));
+  assert.deepEqual(service.calls[3][1].messageIds, messageIds);
+});
+
+test('message purge proposals require exact unique message IDs and role/voice operations are constrained', () => {
+  const broker = createApprovalBroker({ discordService: makeService() });
+  const guildId = '34567890123456789';
+  const memberId = '45678901234567890';
+  const channelId = '78901234567890123';
+  assert.throws(() => broker.propose({ type: 'purge_messages', input: { guildId, channelId, messageIds: [] } }), /1–100 unique exact/);
+  assert.throws(() => broker.propose({ type: 'purge_messages', input: { guildId, channelId, messageIds: [messageId, messageId] } }), /1–100 unique exact/);
+  assert.throws(() => broker.propose({ type: 'voice_member_action', input: { guildId, memberId, operation: 'broadcast' } }), /Unsupported voice moderation/);
+  assert.throws(() => broker.propose({ type: 'member_role_change', input: { guildId, memberId, roleId: channelId, operation: 'grant' } }), /must be add or remove/);
+});
+
+
+test('channel edits are exact owner-approved structural proposals', async () => {
+  const service = makeService();
+  const broker = createApprovalBroker({ discordService: service });
+  const guildId = '34567890123456789';
+  const proposal = broker.propose({
+    client: 'mcp', type: 'structure_change',
+    input: { guildId, operation: 'edit_channel', channelId, name: 'rules-and-info', slowmodeSeconds: 15 }
+  });
+  assert.equal(proposal.status, 'pending');
+  assert.equal(service.calls.length, 0);
+  await broker.approve(proposal.id, { actor: 'owner-companion' });
+  assert.equal(service.calls[0][0], 'executeStructuralAction');
+  assert.equal(service.calls[0][1].operation, 'edit_channel');
+  assert.equal(service.calls[0][1].slowmodeSeconds, 15);
 });

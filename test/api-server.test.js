@@ -922,3 +922,42 @@ test('Companion API accepts 60 writes in a rolling minute and rejects write 61',
   assert.equal(limited.status, 429);
   assert.ok((await limited.json()).retryAfterSeconds >= 1);
 });
+
+
+test('API exposes expanded moderation proposals only through the owner approval queue', async (t) => {
+  const { base, mcp, companion } = await setup(t);
+  const kick = await fetch(base + '/api/v1/actions/moderation', {
+    method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'kick_member', input: { guildId: GUILD_ID, memberId: MEMBER_ID, reason: 'Repeated disruption' } })
+  });
+  assert.equal(kick.status, 202);
+  const purge = await fetch(base + '/api/v1/actions/moderation', {
+    method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'purge_messages', input: { guildId: GUILD_ID, channelId: CHANNEL_ID, messageIds: [MESSAGE_ID] } })
+  });
+  assert.equal(purge.status, 202);
+  const pending = await fetch(base + '/api/v1/actions/pending', { headers: companion });
+  const actions = (await pending.json()).actions;
+  assert.deepEqual(actions.map(item => item.type), ['kick_member', 'purge_messages']);
+  assert.equal((await fetch(base + '/api/v1/actions/pending', { headers: mcp })).status, 403);
+});
+
+
+test('direct Discord timeouts remain capped at five minutes while extended timeouts use approval', async (t) => {
+  const { base, mcp, calls } = await setup(t);
+  const direct = await fetch(base + '/api/v1/discord/actions', {
+    method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'timeout_member', input: { guildId: GUILD_ID, memberId: MEMBER_ID, durationSeconds: 301 } })
+  });
+  assert.equal(direct.status, 400);
+  assert.match((await direct.json()).error, /1–300 seconds/);
+  assert.equal(calls.length, 0);
+});
+
+test('API capabilities advertise the expanded owner-approved moderation surface', async (t) => {
+  const { base, mcp } = await setup(t);
+  const capabilities = await (await fetch(base + '/api/v1/capabilities', { headers: mcp })).json();
+  for (const action of ['kick-member', 'ban-member', 'unban-member', 'clear-timeout', 'purge-selected-messages', 'member-nickname', 'member-role-assignment', 'voice-moderation', 'permission-overwrites', 'create-delete-edit-channel']) {
+    assert.ok(capabilities.ownerApproval.includes(action), 'missing capability ' + action);
+  }
+});
