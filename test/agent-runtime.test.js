@@ -216,9 +216,11 @@ test('agent runtime waits for the next UTC day after a provider daily quota resp
     ] }
   });
   daily.setEnabled(true, { actorId: OWNER });
+  const before = new Date();
+  const expectedReset = Date.UTC(before.getUTCFullYear(), before.getUTCMonth(), before.getUTCDate() + 1);
   const result = await daily.respond({ skipCoordinator: true, message: 'hello' });
   assert.equal(result.status, 'failed');
-  assert.ok(daily.getStatus().providerBackoffRemainingMs > 20 * 60 * 60 * 1000);
+  assert.equal(Date.parse(daily.getStatus().providerBackoffUntil), expectedReset);
   assert.match(daily.getStatus().chatUnavailableReason, /waiting before retrying/);
 });
 
