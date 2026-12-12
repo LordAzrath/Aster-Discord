@@ -36,7 +36,7 @@ function createOpenRouterRuntime({
       pricingTier: 'free',
       capabilities: role.capabilities
     }));
-    adapter = createOpenRouterAdapter({ apiKey, usageLedger: ledger, fetchImpl, models, pricingTier: 'free', costPolicy });
+    adapter = createOpenRouterAdapter({ apiKey, usageLedger: ledger, fetchImpl, models });
     const registry = createProviderRegistry();
     registry.register(adapter);
     const routes = {};
