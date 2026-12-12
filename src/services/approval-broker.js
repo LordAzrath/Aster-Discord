@@ -212,7 +212,7 @@ function validateAction(type, input) {
       data.reason = String(data.reason || 'Owner-approved Aster AutoMod rule deletion').trim().slice(0, 500);
     } else {
       if (data.name !== undefined && (typeof data.name !== 'string' || !data.name.trim() || data.name.trim().length > 100)) throw new Error('AutoMod rule name must contain 1–100 characters.');
-      if (data.eventType !== undefined && ![1, 2].includes(data.eventType)) throw new Error('Unsupported AutoMod event type.');
+      if (data.eventType !== undefined && data.eventType !== 1) throw new Error('This Aster release supports message-send AutoMod rules only.');
       if (data.triggerType !== undefined && ![1, 3, 4, 5].includes(data.triggerType)) throw new Error('Unsupported AutoMod trigger type.');
       if (data.triggerMetadata !== undefined && (!data.triggerMetadata || typeof data.triggerMetadata !== 'object' || Array.isArray(data.triggerMetadata))) throw new Error('AutoMod triggerMetadata must be an object.');
       if (data.actions !== undefined) {
@@ -277,7 +277,7 @@ function describe(type, data) {
   };
   return {
     title: labels[type] || (type === 'timeout_member' ? 'Extended member timeout' : type === 'ban_member' ? 'Ban member' : type === 'structure_change' ? 'Structural server change' : type === 'access_control_change' ? 'Change Aster access control' : 'Discord action'),
-    targetId: data.channelId || data.roleId || data.memberId || data.userId || data.guildId || (type === 'access_control_change' ? 'access-control' : null),
+    targetId: data.ruleId || data.channelId || data.roleId || data.memberId || data.userId || data.guildId || (type === 'access_control_change' ? 'access-control' : null),
     targetName: data.targetName || (type === 'access_control_change' ? 'Aster Allowed Users and Servers' : data.guildId ? (data.guildId + (data.memberId ? ' / member ' + data.memberId : '')) : data.channelId || data.memberId),
     preview: type === 'access_control_change' ? 'Requested Allowed Users and Allowed Servers:\n' + JSON.stringify({ authorisedUserIds: data.authorisedUserIds, allowedGuildIds: data.allowedGuildIds }, null, 2).slice(0, 1600)
       : type === 'structure_change' ? 'Operation: ' + data.operation + '\n' + JSON.stringify(data).slice(0, 1600)
@@ -456,7 +456,8 @@ function createApprovalBroker({ discordService, accessControlStore = null, ttlMs
     return {
       id: action.id, client: action.client, type: action.type, title: action.title,
       targetId: action.targetId, targetName: action.targetName, guildId: action.data.guildId || null, memberId: action.data.memberId || null,
-      channelId: action.data.channelId || null, roleId: action.data.roleId || null, operation: action.data.operation || null,
+      channelId: action.data.channelId || null, roleId: action.data.roleId || null, operation: action.data.operation || action.data.ruleOperation || null,
+      ruleId: action.data.ruleId || null, ruleOperation: action.data.ruleOperation || null, days: action.data.days || null,
       messageId: action.data.messageId || null, preview: action.preview, status: action.status,
       createdAt: new Date(action.createdAtMs).toISOString(),
       expiresAt: new Date(action.expiresAtMs).toISOString()
@@ -473,8 +474,15 @@ function createApprovalBroker({ discordService, accessControlStore = null, ttlMs
     expire();
     const action = pending.get(String(id));
     if (!action || action.status !== 'pending') throw new Error('This action is no longer pending or has expired.');
-    if (action.type === 'delete_own_message' && confirmation !== 'DELETE ' + action.data.messageId) {
-      throw new Error('Deletion requires the exact secondary confirmation.');
+    let requiredConfirmation = '';
+    if (action.type === 'delete_own_message') requiredConfirmation = 'DELETE ' + action.data.messageId;
+    else if (action.type === 'structure_change' && action.data.operation === 'delete_channel_permission') requiredConfirmation = 'DELETE delete_channel_permission ' + action.data.channelId + ' ' + action.data.targetId;
+    else if (action.type === 'structure_change' && ['delete_channel', 'delete_role'].includes(action.data.operation)) requiredConfirmation = 'DELETE ' + action.data.operation + ' ' + (action.data.channelId || action.data.roleId);
+    else if (action.type === 'thread_moderation' && action.data.operation === 'delete') requiredConfirmation = 'DELETE THREAD ' + action.data.channelId;
+    else if (action.type === 'automod_rule_change' && action.data.ruleOperation === 'delete') requiredConfirmation = 'DELETE AUTOMOD ' + action.data.ruleId;
+    else if (action.type === 'prune_members') requiredConfirmation = 'PRUNE ' + action.data.days + ' DAYS';
+    if (requiredConfirmation && confirmation !== requiredConfirmation) {
+      throw new Error('This destructive action requires the exact secondary confirmation: ' + requiredConfirmation);
     }
     action.status = 'executing';
     record({ id: action.id, client: action.client, actor, type: action.type, status: 'approved', targetId: action.targetId });

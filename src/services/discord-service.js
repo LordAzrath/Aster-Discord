@@ -624,7 +624,7 @@ function createDiscordService({ client, config } = {}) {
     if (!Object.keys(patch).length) throw new Error('No AutoMod rule changes were supplied.');
     const rule = await guild.autoModerationRules.fetch(ruleId);
     if (!rule) throw new Error('AutoMod rule was not found.');
-    await rule.edit({ ...patch, reason });
+    await rule.edit(patch, reason);
     return { guildId, ruleId, operation, updated: Object.keys(patch) };
   }
 

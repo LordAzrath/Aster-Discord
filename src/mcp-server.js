@@ -221,7 +221,7 @@ async function main() {
       ruleOperation: z.enum(['create', 'edit', 'delete']).optional(),
       ruleId: id.optional(),
       name: z.string().max(100).optional(),
-      eventType: z.number().int().min(1).max(2).optional(),
+      eventType: z.literal(1).optional(),
       triggerType: z.union([z.literal(1), z.literal(3), z.literal(4), z.literal(5)]).optional(),
       triggerMetadata: z.record(z.string(), z.unknown()).optional(),
       actions: z.array(z.object({ type: z.union([z.literal(1), z.literal(2), z.literal(3)]), metadata: z.record(z.string(), z.unknown()).optional() })).min(1).max(3).optional(),

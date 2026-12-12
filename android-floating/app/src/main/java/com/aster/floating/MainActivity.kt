@@ -12,6 +12,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -36,9 +37,9 @@ import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -161,6 +162,7 @@ class MainActivity : Activity() {
         setTextColor(0xFFDCE9EA.toInt())
         backgroundTintList = null
         background = roundedSurface(0xFF152C3D.toInt(), 0xFF426579.toInt(), 12)
+        foreground = RippleDrawable(ColorStateList.valueOf(Color.argb(42, 90, 167, 181)), null, null)
         setPadding(dp(11), 0, dp(11), 0)
         minHeight = dp(48)
         minimumHeight = dp(48)
@@ -186,6 +188,7 @@ class MainActivity : Activity() {
                 setStroke(dp(1), 0xFFA2D9D8.toInt())
             }
         } else roundedSurface(0xFF142B3D.toInt(), 0xFF426579.toInt(), 13)
+        foreground = RippleDrawable(ColorStateList.valueOf(Color.argb(42, 90, 167, 181)), null, null)
         setPadding(dp(14), 0, dp(14), 0)
         minHeight = dp(41)
         minimumHeight = dp(41)
@@ -208,16 +211,16 @@ class MainActivity : Activity() {
         }
         if (commandInProgress) {
             if (operation == activeOperation || commandQueue.any { it.first == operation }) {
-                CompanionFeedback.show(this, "That operation is already running or queued.", Toast.LENGTH_SHORT)
+                CompanionFeedback.showError(this, "That operation is already running or queued.")
                 return
             }
             if (commandQueue.size >= 8) {
-                CompanionFeedback.show(this, "Aster's command queue is full. Wait for an operation to finish.", Toast.LENGTH_LONG)
+                CompanionFeedback.showError(this, "Aster's command queue is full. Wait for an operation to finish.")
                 return
             }
             commandQueue.addLast(operation to showOutput)
             status.text = operation + " queued · " + commandQueue.size + " waiting"
-            CompanionFeedback.show(this, operation + " added to the command queue.", Toast.LENGTH_SHORT)
+
             return
         }
         commandInProgress = true
@@ -276,17 +279,17 @@ class MainActivity : Activity() {
         } else {
             watchCommandResult(requestId, operation, null, null)
         }
-        CompanionFeedback.show(this, "Sent to Termux. Waiting for its result…", Toast.LENGTH_SHORT)
+
     }
 
     private fun clearQueuedCommands() {
         val count = commandQueue.size
         commandQueue.clear()
         if (count == 0) {
-            CompanionFeedback.show(this, "There are no queued commands.", Toast.LENGTH_SHORT)
+
         } else {
             CompanionUi.recordActivity(this, "Queued commands cleared", true, count.toString() + " queued operation(s) cancelled. The currently running command was not interrupted.")
-            CompanionFeedback.show(this, count.toString() + " queued command(s) cancelled. The active command continues.", Toast.LENGTH_LONG)
+            CompanionFeedback.showError(this, count.toString() + " queued command(s) cancelled. The active command continues.")
         }
     }
 
@@ -296,7 +299,7 @@ class MainActivity : Activity() {
         if (!continueQueue) {
             val discarded = commandQueue.size
             commandQueue.clear()
-            if (discarded > 0) CompanionFeedback.show(this, "Command queue paused after a timeout. Check Termux before retrying.", Toast.LENGTH_LONG)
+            if (discarded > 0) CompanionFeedback.showError(this, "Command queue paused after a timeout. Check Termux before retrying.")
             return
         }
         if (commandQueue.isNotEmpty()) {
@@ -326,7 +329,7 @@ class MainActivity : Activity() {
                     }
                     status.text = if (succeeded) "Termux completed: " + operation else "Termux could not complete: " + operation
                     if (::companionUi.isInitialized) companionUi.refreshVisiblePage()
-                    CompanionFeedback.show(this@MainActivity, if (succeeded) "Aster " + operation + " completed." else "Aster " + operation + " failed. See Activity for details.", Toast.LENGTH_LONG)
+                    if (!succeeded) CompanionFeedback.showError(this@MainActivity, "Aster " + operation + " failed. See Activity for details.")
                     output?.text = result
                     prefs.edit()
                         .remove("result_" + requestId)
@@ -341,7 +344,7 @@ class MainActivity : Activity() {
                 }
                 if (System.currentTimeMillis() - started >= timeoutMs) {
                     status.text = "No result received from Termux for " + operation + "."
-                    CompanionFeedback.show(this@MainActivity, operation + " timed out. The command queue has been paused.", Toast.LENGTH_LONG)
+                    CompanionFeedback.showError(this@MainActivity, operation + " timed out. The command queue has been paused.")
                     CompanionUi.recordActivity(this@MainActivity, operation, false, "Timed out waiting for Termux result.")
                     output?.text = "No result received within " + (timeoutMs / 60000) + " minutes.\n\nCheck Termux notifications and run Health Checkup from the app or Termux. Confirm Termux is version 0.109 or newer."
                     finishCurrentCommand(false)
@@ -386,7 +389,7 @@ class MainActivity : Activity() {
 
     private fun openDashboardInBrowser() {
         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:8787"))) }
-        catch (_: Exception) { CompanionFeedback.show(this, "Aster dashboard is not available yet.", Toast.LENGTH_LONG) }
+        catch (_: Exception) { CompanionFeedback.showError(this, "Aster dashboard is not available yet.") }
     }
 
     private fun showDeviceStatus() {
@@ -445,7 +448,7 @@ class MainActivity : Activity() {
             .setMessage(preview)
             .setNeutralButton("Copy Aster status") { _, _ ->
                 clipboard.setPrimaryClip(ClipData.newPlainText("Aster Companion status", status.text?.toString().orEmpty()))
-                CompanionFeedback.show(this, "Aster status copied.", Toast.LENGTH_SHORT)
+
             }
             .setPositiveButton("Close", null).show()
     }
@@ -460,7 +463,7 @@ class MainActivity : Activity() {
             }
             startActivityForResult(intent, filePickerRequest)
         } catch (_: Exception) {
-            CompanionFeedback.show(this, "Android file picker is unavailable.", Toast.LENGTH_LONG)
+            CompanionFeedback.showError(this, "Android file picker is unavailable.")
         }
     }
 
@@ -471,7 +474,7 @@ class MainActivity : Activity() {
             }
             startActivityForResult(intent, folderPickerRequest)
         } catch (_: Exception) {
-            CompanionFeedback.show(this, "Android folder picker is unavailable.", Toast.LENGTH_LONG)
+            CompanionFeedback.showError(this, "Android folder picker is unavailable.")
         }
     }
 
@@ -521,7 +524,7 @@ class MainActivity : Activity() {
                         .setPositiveButton("Close", null).show()
                 }
             } catch (error: Exception) {
-                runOnUiThread { CompanionFeedback.show(this, "Could not index this folder: " + error.javaClass.simpleName, Toast.LENGTH_LONG) }
+                runOnUiThread { CompanionFeedback.showError(this, "Could not index this folder: " + error.javaClass.simpleName) }
             }
         }.start()
     }
@@ -558,8 +561,8 @@ class MainActivity : Activity() {
                         if (text.isNotBlank()) {
                             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             clipboard.setPrimaryClip(ClipData.newPlainText("Shared with Aster", text))
-                            CompanionFeedback.show(this, "Shared text copied.", Toast.LENGTH_SHORT)
-                        } else CompanionFeedback.show(this, "The share did not contain text.", Toast.LENGTH_SHORT)
+
+                        } else CompanionFeedback.showError(this, "The share did not contain text.")
                     }.setPositiveButton("Close", null).show()
             }
         }.start()
@@ -581,7 +584,7 @@ class MainActivity : Activity() {
                 data.data?.let(selected::add)
                 data.clipData?.let { clip -> for (index in 0 until clip.itemCount) clip.getItemAt(index).uri?.let(selected::add) }
                 val uris = selected.distinct().take(20)
-                if (uris.isEmpty()) { CompanionFeedback.show(this, "No file was selected.", Toast.LENGTH_SHORT); return }
+
                 try {
                     val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                     if (flags != 0) uris.forEach { contentResolver.takePersistableUriPermission(it, flags) }
@@ -611,7 +614,7 @@ class MainActivity : Activity() {
         val raw = prefs.getString("entries", "[]") ?: "[]"
         val entries = try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
         if (entries.length() == 0) {
-            CompanionFeedback.show(this, "No folder index is saved. Choose Index folder first.", Toast.LENGTH_LONG)
+
             return
         }
         val labels = ArrayList<String>()
@@ -746,7 +749,7 @@ class MainActivity : Activity() {
             .setMessage(message)
             .setNeutralButton("Clear inbox") { _, _ ->
                 getSharedPreferences("aster_notification_inbox", MODE_PRIVATE).edit().remove("items").apply()
-                CompanionFeedback.show(this, "Notification inbox cleared.", Toast.LENGTH_SHORT)
+
             }
             .setPositiveButton("Close", null).show()
     }
@@ -771,7 +774,7 @@ class MainActivity : Activity() {
     private fun postLocalNotification(title: String, text: String) {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 44)
-            CompanionFeedback.show(this, "Allow notifications, then send the alert again.", Toast.LENGTH_LONG)
+            CompanionFeedback.showError(this, "Allow notifications, then send the alert again.")
             return
         }
         val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -779,7 +782,7 @@ class MainActivity : Activity() {
             .setSmallIcon(R.drawable.aster_notification_icon).setContentTitle(title).setContentText(text)
             .setStyle(android.app.Notification.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build()
         getSystemService(NotificationManager::class.java).notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
-        CompanionFeedback.show(this, "Notification sent.", Toast.LENGTH_SHORT)
+
     }
 
     private fun scheduleDashboardRetry() {
@@ -810,7 +813,7 @@ class MainActivity : Activity() {
             .setNegativeButton("Not now", null)
             .setPositiveButton("Open settings") { _, _ ->
                 try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-                catch (_: Exception) { CompanionFeedback.show(this, "Open Android Settings → Notifications → Device & app notifications → Aster Companion.", Toast.LENGTH_LONG) }
+                catch (_: Exception) { CompanionFeedback.showError(this, "Open Android Settings → Notifications → Device & app notifications → Aster Companion.") }
             }.show()
     }
 
@@ -831,14 +834,14 @@ class MainActivity : Activity() {
             getSharedPreferences("aster_notification_bridge", MODE_PRIVATE).edit().remove("token").apply()
         } catch (_: Exception) {
             status.text = "Could not securely store the notification credential."
-            CompanionFeedback.show(this, "Android Keystore could not store the notification token.", Toast.LENGTH_LONG)
+            CompanionFeedback.showError(this, "Android Keystore could not store the notification token.")
             return
         }
         val requestId = TermuxBridge.configureNativeAlerts(this, token)
         if (requestId == null) {
             AsterSecretStore.remove(this, "notification_token")
             status.text = "Could not connect native notifications."
-            CompanionFeedback.show(this, "Termux rejected notification setup. Check its RUN_COMMAND permission.", Toast.LENGTH_LONG)
+            CompanionFeedback.showError(this, "Termux rejected notification setup. Check its RUN_COMMAND permission.")
             return
         }
         status.text = "Connecting Aster Companion polling…"
@@ -862,7 +865,7 @@ class MainActivity : Activity() {
             status.text = "Aster alert polling is starting…"
         } catch (_: Exception) {
             status.text = "The alert service could not start. Check Android notification permission."
-            CompanionFeedback.show(this, "Could not start Aster alert polling. Check notification permission and try again.", Toast.LENGTH_LONG)
+            CompanionFeedback.showError(this, "Could not start Aster alert polling. Check notification permission and try again.")
         }
         watchCommandResult(requestId, "notifications", output, dialog)
     }
@@ -1072,7 +1075,7 @@ class MainActivity : Activity() {
                         .setItems(labels.toTypedArray()) { _, which ->
                             val target = targets.getOrNull(which) ?: return@setItems
                             if (target.first == "folder") readMemoryFolder(target.second)
-                            else if (target.first == "database-error") CompanionFeedback.show(this, "No readable tables were found in " + target.second, Toast.LENGTH_LONG)
+                            else if (target.first == "database-error") CompanionFeedback.showError(this, "No readable tables were found in " + target.second)
                             else {
                                 val parts = target.second.split("|", limit = 2)
                                 if (parts.size == 2) readMemoryTable(parts[1], parts[0])
@@ -1082,7 +1085,7 @@ class MainActivity : Activity() {
                         .setNeutralButton("Refresh") { _, _ -> showMemoryReader() }
                         .show()
                 } catch (_: Exception) {
-                    CompanionFeedback.show(this, "Aster returned an unreadable Memory catalogue.", Toast.LENGTH_LONG)
+                    CompanionFeedback.showError(this, "Aster returned an unreadable Memory catalogue.")
                 }
             }
         }.start()
@@ -1091,7 +1094,7 @@ class MainActivity : Activity() {
     private fun copyText(value: String) {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Aster Memory", value))
-        CompanionFeedback.show(this, "Copied to clipboard.", Toast.LENGTH_SHORT)
+
     }
 
     private fun readMemoryFolder(folder: String, offset: Int = 0) {
@@ -1137,7 +1140,7 @@ class MainActivity : Activity() {
                         }
                     dialog.show()
                 } catch (_: Exception) {
-                    CompanionFeedback.show(this, "Aster returned an unreadable folder listing.", Toast.LENGTH_LONG)
+                    CompanionFeedback.showError(this, "Aster returned an unreadable folder listing.")
                 }
             }
         }.start()
@@ -1183,7 +1186,7 @@ class MainActivity : Activity() {
                             else readMemoryTable(table, database, offset)
                         }.show()
                 } catch (_: Exception) {
-                    CompanionFeedback.show(this, "Aster returned an unreadable SQLite table.", Toast.LENGTH_LONG)
+                    CompanionFeedback.showError(this, "Aster returned an unreadable SQLite table.")
                 }
             }
         }.start()
@@ -1221,7 +1224,7 @@ class MainActivity : Activity() {
                                 .setMessage(detail).setPositiveButton("Close", null).show()
                         }.setNegativeButton("Close", null).setNeutralButton("Refresh") { _, _ -> showAgentTasks() }.show()
                 } catch (_: Exception) {
-                    CompanionFeedback.show(this, "Aster returned an unreadable task list.", Toast.LENGTH_LONG)
+                    CompanionFeedback.showError(this, "Aster returned an unreadable task list.")
                 }
             }
         }.start()
@@ -1268,7 +1271,7 @@ class MainActivity : Activity() {
                                     catch (error: Exception) { 0 to error.javaClass.simpleName }
                                 runOnUiThread {
                                     if (saved.first in 200..299) {
-                                        CompanionFeedback.show(this, "Allowed Users and Servers updated.", Toast.LENGTH_LONG)
+
                                     } else {
                                         AlertDialog.Builder(this).setTitle("Access settings not saved")
                                             .setMessage("Aster rejected the change. HTTP " + saved.first + "\n" + saved.second.take(500))
@@ -1278,7 +1281,7 @@ class MainActivity : Activity() {
                             }.start()
                         }.show()
                 } catch (_: Exception) {
-                    CompanionFeedback.show(this, "Aster returned unreadable access settings.", Toast.LENGTH_LONG)
+                    CompanionFeedback.showError(this, "Aster returned unreadable access settings.")
                 }
             }
         }.start()
@@ -1300,9 +1303,9 @@ class MainActivity : Activity() {
                     val folderLabels = (0 until folders.length()).map { folders.optString(it) }
                     val summary = "Hidden sections: " + hiddenLabels.joinToString().ifBlank { "none" } +
                         "\nHidden folders: " + folderLabels.joinToString().ifBlank { "none" }
-                    CompanionFeedback.show(this, action.replaceFirstChar { it.uppercase() } + " " + section.replaceFirstChar { it.uppercase() } + " saved.\n" + summary, Toast.LENGTH_LONG)
+
                 } else {
-                    CompanionFeedback.show(this, "Could not change AI visibility (HTTP " + result.first + ").", Toast.LENGTH_LONG)
+                    CompanionFeedback.showError(this, "Could not change AI visibility (HTTP " + result.first + ").")
                 }
             }
         }.start()
@@ -1364,9 +1367,9 @@ class MainActivity : Activity() {
                             val folderLabels = (0 until folders.length()).map { folders.optString(it) }
                             val summary = "Hidden sections: " + hiddenLabels.joinToString().ifBlank { "none" } +
                                 "\nHidden folders: " + folderLabels.joinToString().ifBlank { "none" }
-                            CompanionFeedback.show(this, choices[which] + " saved.\n" + summary, Toast.LENGTH_LONG)
+
                         } else {
-                            CompanionFeedback.show(this, "Could not change AI visibility (HTTP " + result.first + ").", Toast.LENGTH_LONG)
+                            CompanionFeedback.showError(this, "Could not change AI visibility (HTTP " + result.first + ").")
                         }
                     }
                 }.start()
@@ -1457,7 +1460,7 @@ class MainActivity : Activity() {
                         .setNegativeButton("Close", null).setNeutralButton("Refresh") { _, _ -> showPendingActions() }.show()
                 } catch (_: Exception) {
                     status.text = "Aster returned an unreadable pending-action list."
-                    CompanionFeedback.show(this, "Could not read pending actions.", Toast.LENGTH_LONG)
+                    CompanionFeedback.showError(this, "Could not read pending actions.")
                 }
             }
         }.start()
@@ -1465,17 +1468,29 @@ class MainActivity : Activity() {
 
     private fun showActionDetails(action: JSONObject) {
         val type = action.optString("type")
-        val isDelete = type == "delete_own_message"
+        val isDelete = type == "delete_own_message" || (type == "thread_moderation" && action.optString("operation") == "delete") || (type == "automod_rule_change" && action.optString("operation") == "delete")
         val isBan = type == "ban_member"
         val isKick = type == "kick_member"
         val isPurge = type == "purge_messages"
-        val isStructureDelete = type == "structure_change" && action.optString("operation") in setOf("delete_channel", "delete_role")
+        val isStructureDelete = type == "structure_change" && action.optString("operation") in setOf("delete_channel", "delete_role", "delete_channel_permission")
+        val isPrune = type == "prune_members"
         val isModeration = type in setOf("timeout_member", "ban_member", "kick_member", "unban_member", "clear_timeout_member", "purge_messages", "set_member_nickname", "member_role_change", "voice_member_action")
         val message = buildString {
             append("Requested by: ").append(action.optString("client")).append("\n")
             append("Destination: ").append(action.optString("targetName", action.optString("targetId"))).append("\n")
             if (type == "access_control_change") {
                 append("Scope: Allowed Users and Allowed Servers\n")
+            } else if (type == "thread_moderation") {
+                append("Server ID: ").append(action.optString("guildId")).append("\n")
+                append("Thread ID: ").append(action.optString("channelId")).append("\n")
+                append("Operation: ").append(action.optString("operation")).append("\n")
+            } else if (type == "automod_rule_change") {
+                append("Server ID: ").append(action.optString("guildId")).append("\n")
+                append("AutoMod rule ID: ").append(action.optString("ruleId", "(new rule)")).append("\n")
+                append("Operation: ").append(action.optString("operation")).append("\n")
+            } else if (isPrune) {
+                append("Server ID: ").append(action.optString("guildId")).append("\n")
+                append("Inactive for: ").append(action.optInt("days")).append(" days\n")
             } else if (isModeration) {
                 append("Server ID: ").append(action.optString("guildId")).append("\n")
                 append("Member/User ID: ").append(action.optString("memberId", action.optString("userId", action.optString("targetId")))).append("\n")
@@ -1486,6 +1501,7 @@ class MainActivity : Activity() {
                 append("Server ID: ").append(action.optString("guildId")).append("\n")
                 if (action.optString("channelId").isNotBlank()) append("Channel ID: ").append(action.optString("channelId")).append("\n")
                 if (action.optString("roleId").isNotBlank()) append("Role ID: ").append(action.optString("roleId")).append("\n")
+                if (action.optString("targetId").isNotBlank()) append("Permission target ID: ").append(action.optString("targetId")).append("\n")
                 append("Operation: ").append(action.optString("operation")).append("\n")
             } else append("Channel ID: ").append(action.optString("targetId")).append("\n")
             if (action.optString("messageId").isNotBlank()) append("Message: ").append(action.optString("messageId")).append("\n")
@@ -1497,7 +1513,10 @@ class MainActivity : Activity() {
             isBan -> "Review ban"
             isKick -> "Review kick"
             isPurge -> "Review purge"
+            isPrune -> "Review member prune"
             isStructureDelete -> "Review deletion"
+            type == "automod_rule_change" && action.optString("operation") == "delete" -> "Review rule deletion"
+            type == "thread_moderation" && action.optString("operation") == "delete" -> "Review thread deletion"
             else -> "Approve"
         }
         AlertDialog.Builder(this).setTitle(action.optString("title", "Aster action")).setMessage(message)
@@ -1525,6 +1544,11 @@ class MainActivity : Activity() {
                             .setMessage("Only the exact message IDs shown in the proposal will be deleted. Discord may skip messages older than 14 days.\n\n" + message)
                             .setNegativeButton("Cancel", null).setPositiveButton("Approve purge") { _, _ -> resolvePendingAction(action, true) }.show()
                     }
+                    isPrune -> {
+                        AlertDialog.Builder(this).setTitle("Confirm inactive-member prune")
+                            .setMessage("This removes every eligible inactive member matching the requested age and role filters. Review the exact scope before continuing.\n\n" + message)
+                            .setNegativeButton("Cancel", null).setPositiveButton("Approve prune") { _, _ -> resolvePendingAction(action, true) }.show()
+                    }
                     else -> {
                         AlertDialog.Builder(this).setTitle("Approve this action?")
                             .setMessage("Aster will perform exactly the action shown above. This approval can be used only once, and live Discord permissions will be checked again.")
@@ -1537,17 +1561,32 @@ class MainActivity : Activity() {
     private fun resolvePendingAction(action: JSONObject, approve: Boolean) {
         val token = companionApiToken()
         val id = action.optString("id")
-        if (!id.matches(Regex("[a-f0-9-]{36}", RegexOption.IGNORE_CASE))) { CompanionFeedback.show(this, "Invalid action identifier.", Toast.LENGTH_LONG); return }
+        if (!id.matches(Regex("[a-f0-9-]{36}", RegexOption.IGNORE_CASE))) { CompanionFeedback.showError(this, "Invalid action identifier."); return }
         val route = "/api/v1/actions/" + id + if (approve) "/approve" else "/reject"
         val body = JSONObject()
-        if (approve && action.optString("type") == "delete_own_message") body.put("confirmation", "DELETE " + action.optString("messageId"))
+        if (approve) {
+            val type = action.optString("type")
+            val operation = action.optString("operation")
+            val confirmation = when {
+                type == "delete_own_message" -> "DELETE " + action.optString("messageId")
+                type == "structure_change" && operation == "delete_channel_permission" ->
+                    "DELETE delete_channel_permission " + action.optString("channelId") + " " + action.optString("targetId")
+                type == "structure_change" && operation in setOf("delete_channel", "delete_role") ->
+                    "DELETE " + operation + " " + if (operation == "delete_role") action.optString("roleId") else action.optString("channelId")
+                type == "thread_moderation" && operation == "delete" -> "DELETE THREAD " + action.optString("channelId")
+                type == "automod_rule_change" && operation == "delete" -> "DELETE AUTOMOD " + action.optString("ruleId")
+                type == "prune_members" -> "PRUNE " + action.optInt("days") + " DAYS"
+                else -> ""
+            }
+            if (confirmation.isNotEmpty()) body.put("confirmation", confirmation)
+        }
         status.text = if (approve) "Submitting approval to Aster…" else "Rejecting Aster action…"
         Thread {
             val result = try { apiRequest("POST", route, token, body) } catch (error: Exception) { 0 to error.javaClass.simpleName }
             runOnUiThread {
                 if (result.first in 200..299) {
                     status.text = if (approve) "Aster action approved and executed." else "Aster action rejected."
-                    CompanionFeedback.show(this, if (approve) "Action approved." else "Action rejected.", Toast.LENGTH_SHORT)
+
                     if (::companionUi.isInitialized) companionUi.refreshVisiblePage()
                 } else {
                     status.text = "Aster could not resolve that action."
@@ -1561,7 +1600,7 @@ class MainActivity : Activity() {
     private fun stopCompanionNotificationPolling() {
         stopService(Intent(this, CompanionNotificationPollingService::class.java))
         status.text = "Aster alert polling stopped."
-        CompanionFeedback.show(this, "Aster alerts paused.", Toast.LENGTH_SHORT)
+
         handler.postDelayed({
             if (::companionUi.isInitialized) companionUi.refreshVisiblePage()
         }, 350)

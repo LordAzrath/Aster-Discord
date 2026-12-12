@@ -36,6 +36,21 @@
 - Approval completion refreshes the inline list rather than opening a second modal list. Destructive message/channel/role deletions, bans, kicks and exact-message purges receive a second confirmation.
 - All in-app button feedback uses a themed, animated Companion feedback surface instead of Android's default grey Toast box.
 
+## Approval fixes and Companion UI
+- Pending approvals are rendered as inline cards on Home and in the dedicated Approvals tab, with exact previews, expiry, requester and per-request approve/reject controls.
+- Tasks are rendered inline on Home and in the dedicated Tasks tab; there is no longer an “Open dashboard” detour for viewing the task list.
+- Success clicks no longer generate transient Toast/grey popup boxes. Buttons use Aster-coloured press ripples; errors use a themed, actionable dialog.
+- Destructive approvals receive a second confirmation. This includes message/channel/role/permission deletion, AutoMod rule deletion, thread deletion and inactive-member pruning.
+
+## Extended Discord moderation coverage
+- Adds owner-approved AutoMod message rules: keyword, spam, keyword-preset and mention-spam triggers, with block-message, alert-channel and timeout actions. Rule creation, editing, enabling/disabling and deletion are exposed to the Specialist model through MCP.
+- Adds owner-approved thread archive/unarchive, lock/unlock and deletion.
+- Adds owner-approved inactive-member pruning with a 1–30 day inactivity threshold and optional role filter.
+- Adds permission-overwrite removal as well as setting allow/deny overwrites for members and roles.
+- Expands server moderation settings to include verification level, default notification mode, explicit-content filter, AFK timeout/channel and system/rules/community update channels.
+- The existing moderation surface also covers kick, ban, unban, timeouts, clearing timeouts, exact-message purge, nickname changes, member role add/remove, voice mute/deafen/move/disconnect, channel create/edit/delete, role create/edit/delete and server name/description changes.
+- Every action is scoped to configured allowlisted servers, rechecks the bot’s live Discord permissions at execution, and checks role hierarchy where relevant. High-impact actions remain queued until owner approval. Bots cannot create or delete Discord guilds; bulk member listing still requires the privileged Server Members Intent. Discord may skip bulk-deletion targets older than 14 days.
+
 ## Discord moderation coverage
 - Added owner-approved kick, unban, clear-timeout, exact-message purge, nickname changes, member role add/remove and voice mute/deafen/move/disconnect requests.
 - Added channel editing (name, topic, NSFW flag, slowmode and category parent) alongside the existing create/delete channel, role management, permission overwrite and server-setting proposals.

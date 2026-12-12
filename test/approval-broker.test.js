@@ -26,6 +26,9 @@ function makeService() {
     setMemberNickname: async (value) => { calls.push(['setMemberNickname', value]); return { memberId: value.memberId }; },
     changeMemberRole: async (value) => { calls.push(['changeMemberRole', value]); return { memberId: value.memberId }; },
     applyVoiceAction: async (value) => { calls.push(['applyVoiceAction', value]); return { memberId: value.memberId }; },
+    manageThread: async (value) => { calls.push(['manageThread', value]); return { channelId: value.channelId }; },
+    manageAutoModerationRule: async (value) => { calls.push(['manageAutoModerationRule', value]); return { ruleId: value.ruleId || 'new-rule' }; },
+    pruneMembers: async (value) => { calls.push(['pruneMembers', value]); return { pruned: 3 }; },
     executeStructuralAction: async (value) => { calls.push(['executeStructuralAction', value]); return { channelId: value.channelId || 'created-channel' }; }
   };
 }
@@ -264,4 +267,44 @@ test('channel edits are exact owner-approved structural proposals', async () => 
   assert.equal(service.calls[0][0], 'executeStructuralAction');
   assert.equal(service.calls[0][1].operation, 'edit_channel');
   assert.equal(service.calls[0][1].slowmodeSeconds, 15);
+});
+
+
+test('AutoMod, thread moderation and member pruning stay in the approval queue with destructive confirmation', async () => {
+  const service = makeService();
+  const broker = createApprovalBroker({ discordService: service });
+  const guildId = '34567890123456789';
+  const channelId = '78901234567890123';
+  const thread = broker.propose({ type: 'thread_moderation', input: { guildId, channelId, operation: 'archive' } });
+  const automod = broker.propose({
+    type: 'automod_rule_change',
+    input: { guildId, ruleOperation: 'create', name: 'Block scam links', eventType: 1, triggerType: 1, triggerMetadata: { keywordFilter: ['scam-link'] }, actions: [{ type: 1 }] }
+  });
+  const prune = broker.propose({ type: 'prune_members', input: { guildId, days: 30, roleIds: [] } });
+  assert.equal(service.calls.length, 0);
+  assert.equal(broker.listPending().length, 3);
+  await broker.approve(thread.id, { actor: 'owner-companion' });
+  await broker.approve(automod.id, { actor: 'owner-companion' });
+  await assert.rejects(() => broker.approve(prune.id, { actor: 'owner-companion' }), /exact secondary confirmation/);
+  await broker.approve(prune.id, { actor: 'owner-companion', confirmation: 'PRUNE 30 DAYS' });
+  assert.deepEqual(service.calls.map(item => item[0]), ['manageThread', 'manageAutoModerationRule', 'pruneMembers']);
+});
+
+test('permission-overwrite removal and expanded server settings validate as structural proposals', async () => {
+  const broker = createApprovalBroker({ discordService: makeService() });
+  const guildId = '34567890123456789';
+  const channelId = '78901234567890123';
+  const targetId = '45678901234567890';
+  const proposal = broker.propose({
+    type: 'structure_change',
+    input: { guildId, operation: 'delete_channel_permission', channelId, targetId, targetType: 'member' }
+  });
+  assert.equal(proposal.status, 'pending');
+  await assert.rejects(() => broker.approve(proposal.id), /exact secondary confirmation/);
+  await broker.approve(proposal.id, { confirmation: 'DELETE delete_channel_permission ' + channelId + ' ' + targetId });
+  const settings = broker.propose({
+    type: 'structure_change',
+    input: { guildId, operation: 'edit_server', verificationLevel: 3, explicitContentFilter: 2, afkTimeout: 900 }
+  });
+  assert.equal(settings.status, 'pending');
 });

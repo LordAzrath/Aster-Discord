@@ -18,16 +18,21 @@ Aster has two explicit four-model profiles. Use the Termux Widget shortcuts **Mo
 
 ## Approval and moderation controls
 
-The Android Companion now renders pending approvals directly as cards in the Approvals tab, with the exact target, preview, expiry and review/reject controls visible in the list. Tasks are likewise listed in the Tasks tab with status and checkpoints; neither page relies on a single button that opens a separate list dialog. Button feedback uses a branded in-app surface instead of Android's default grey Toast.
+The Android Companion renders pending approvals as inline cards on Home and in the Approvals tab, with the exact target, preview, expiry and per-request approve/reject controls. Tasks appear inline on Home and in the Tasks tab with status and checkpoints; there is no separate dashboard button needed to see the list. Successful button presses no longer spawn grey Toast boxes: controls use a subtle Aster-coloured ripple, and errors use a themed dialog.
 
 Aster's owner-approved moderation catalogue now covers:
 - Kick, ban, unban, timeout and clear timeout.
 - Delete an exact selected set of up to 100 messages (Discord may skip messages older than 14 days).
 - Change or clear a member nickname; add/remove a member role.
 - Mute/unmute, deafen/undeafen, move and disconnect voice members.
-- Create, edit and delete channels; create, edit and delete roles; edit channel permission overwrites; update supported server settings.
+- Create, edit and delete channels; create, edit and delete roles.
+- Set and remove member/role permission overwrites.
+- Update supported server moderation settings, including verification level, explicit-content filtering, notification defaults and AFK/system/rules/community channels.
+- Create, edit, enable/disable and delete message-send AutoMod rules (keyword, spam, keyword-preset and mention-spam triggers; block, alert and timeout actions).
+- Archive/unarchive, lock/unlock and delete threads.
+- Prune inactive members using a 1–30 day threshold and optional role filters.
 
-Every high-impact moderation and structural change creates a single-use owner approval in Companion. Aster rechecks the server allowlist, Discord permissions and role hierarchy at execution time. Routine timeouts remain capped at five minutes. Discord does not let bots create or delete servers, and complete member listing requires the privileged Server Members Intent.
+Every high-impact action creates a single-use owner approval in Companion, with extra confirmation for destructive actions and pruning. Aster rechecks the server allowlist, live Discord permissions and role hierarchy at execution time. Routine timeouts remain capped at five minutes. Discord does not let bots create or delete servers, bulk member listing requires the privileged Server Members Intent, and Discord API permissions still determine which actions Aster can perform.
 
 ## What Aster does
 
