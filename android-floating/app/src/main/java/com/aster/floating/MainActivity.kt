@@ -1590,6 +1590,7 @@ class MainActivity : Activity() {
             if (type == "code_workspace") {
                 append("Workspace file: ").append(action.optString("targetName")).append("\\n")
                 append("Operation: ").append(action.optString("operation")).append("\\n")
+                if (action.optString("fileHash").isNotBlank()) append("SHA-256: ").append(action.optString("fileHash")).append("\\n")
             } else if (type == "access_control_change") {
                 append("Scope: Allowed Users and Allowed Servers\n")
             } else if (type == "thread_moderation") {
@@ -1700,7 +1701,7 @@ class MainActivity : Activity() {
                 if (result.first in 200..299) {
                     status.text = if (approve) "Aster action approved and executed." else "Aster action rejected."
                     if (approve && action.optString("type") == "code_workspace" && action.optString("operation") == "run") {
-                        val details = try { JSONObject(result.second).optJSONObject("result")?.optJSONObject("result") } catch (_: Exception) { null }
+                        val details = try { JSONObject(result.second).optJSONObject("result") } catch (_: Exception) { null }
                         if (details != null) {
                             val output = buildString {
                                 append("Exit code: ").append(details.optInt("exitCode", -1)).append("\\n")
