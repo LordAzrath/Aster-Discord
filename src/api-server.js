@@ -82,14 +82,16 @@ function startApiServer({
   function limited(req, res, clientName, write = false) {
     const now = Date.now();
     const key = clientName + ':' + (write ? 'write' : 'read');
-    const item = rateLimits.get(key) || { start: now, count: 0 };
-    if (now - item.start >= 60000) { item.start = now; item.count = 0; }
-    item.count++;
-    rateLimits.set(key, item);
-    if (item.count > (write ? 20 : 120)) {
-      send(res, 429, { error: 'Rate limit exceeded. Retry after the current minute.' });
+    const limit = write ? 60 : 120;
+    const recent = (rateLimits.get(key) || []).filter(timestamp => now - timestamp < 60000);
+    if (recent.length >= limit) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((recent[0] + 60000 - now) / 1000));
+      rateLimits.set(key, recent);
+      send(res, 429, { error: 'Rate limit exceeded. Retry after the oldest request leaves the rolling 60-second window.', retryAfterSeconds });
       return false;
     }
+    recent.push(now);
+    rateLimits.set(key, recent);
     return true;
   }
 
