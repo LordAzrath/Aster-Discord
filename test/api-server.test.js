@@ -156,6 +156,39 @@ async function setup(t, options = {}) {
 }
 
 
+test('owner Companion can create durable tasks at the collection endpoint', async (t) => {
+  const h = await setup(t, {
+    agentRuntimeOverride: {
+      createTask: input => ({ id: 'task-created', ...input }),
+      listTasks: () => []
+    }
+  });
+  const created = await fetch(h.base + '/api/v1/agent/tasks', {
+    method: 'POST',
+    headers: { ...h.companion, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Test task', goal: 'Run a safe check', steps: ['Run a safe check'] })
+  });
+  assert.equal(created.status, 201);
+  assert.equal((await created.json()).task.id, 'task-created');
+  const denied = await fetch(h.base + '/api/v1/agent/tasks', {
+    method: 'POST',
+    headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Not owner', steps: ['No'] })
+  });
+  assert.equal(denied.status, 403);
+});
+
+test('Companion transcript fetch acknowledges pending unsolicited assistant messages', async (t) => {
+  const h = await setup(t);
+  const scope = { userId: MEMBER_ID, guildId: null, channelId: 'autonomous-chat' };
+  h.agentConversationStore.append({ ...scope, role: 'assistant', content: 'An unsolicited update.', messageId: 'passive-test-001', deliveryStatus: 'pending', source: 'passive-activity' });
+  const response = await fetch(h.base + '/api/v1/agent/conversations/autonomous-chat', { headers: h.companion });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.messages[0].deliveryStatus, 'sent');
+  assert.equal(h.agentConversationStore.get(scope)[0].deliveryStatus, 'sent');
+});
+
 test('OpenRouter connection test is available only to the authenticated owner Companion', async (t) => {
   let calls = 0;
   const h = await setup(t, {
