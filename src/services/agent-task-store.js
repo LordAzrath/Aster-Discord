@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const SCHEMA_VERSION = 1;
 const MAX_TASKS = 200;
 const MAX_STEPS = 25;
-const ACTIVE = new Set(['queued', 'running', 'waiting-approval', 'paused']);
+const ACTIVE = new Set(['queued', 'running', 'waiting-approval']);
 const TERMINAL = new Set(['completed', 'failed', 'cancelled']);
 
 function text(value, limit = 1000) {
@@ -376,7 +376,7 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
   }
   function getStatus() {
     ensureOpen();
-    return { path: filePath, total: tasks.length, active: tasks.filter(task => ACTIVE.has(task.status) || task.status === 'interrupted').length, interrupted: tasks.filter(task => task.status === 'interrupted').length, schemaVersion: SCHEMA_VERSION };
+    return { path: filePath, total: tasks.length, active: tasks.filter(task => ACTIVE.has(task.status)).length, inProgress: tasks.filter(task => ['running', 'waiting-approval'].includes(task.status)).length, queued: tasks.filter(task => task.status === 'queued').length, interrupted: tasks.filter(task => task.status === 'interrupted').length, schemaVersion: SCHEMA_VERSION };
   }
   function close() { if (closed) return; persist(); closed = true; }
 
