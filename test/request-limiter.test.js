@@ -7,6 +7,16 @@ const os = require('node:os');
 const path = require('node:path');
 const { createRequestLimiter } = require('../src/services/request-limiter');
 
+
+test('default daily API allowance is 100000 and configured values are capped at 100000', () => {
+  const defaults = createRequestLimiter();
+  assert.equal(defaults.dailyLimit, 100000);
+  defaults.close();
+  const capped = createRequestLimiter({ dailyLimit: 500000 });
+  assert.equal(capped.dailyLimit, 100000);
+  capped.close();
+});
+
 test('per-client request limiter accepts 500 requests per rolling minute and rejects request 501', () => {
   let time = Date.UTC(2026, 11, 12, 12, 0, 0);
   const limiter = createRequestLimiter({ now: () => time });
