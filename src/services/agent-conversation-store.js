@@ -38,6 +38,15 @@ function createAgentConversationStore({
   const backupPath = filePath ? filePath + '.bak' : null;
   let recoveredFromBackup = false;
 
+  function syncFileBestEffort(fd) {
+    try { fs.fsyncSync(fd); }
+    catch (error) {
+      // Some Windows filesystems/handles reject FlushFileBuffers with EPERM.
+      // Keep atomic rename + the recovery copy there; propagate real I/O errors.
+      if (!['EPERM', 'EINVAL', 'ENOTSUP', 'EBADF'].includes(error?.code)) throw error;
+    }
+  }
+
   function persist() {
     if (!filePath) return;
     const directory = path.dirname(filePath);
@@ -50,14 +59,14 @@ function createAgentConversationStore({
     try {
       fd = fs.openSync(temporary, 'w', 0o600);
       fs.writeFileSync(fd, payload, 'utf8');
-      fs.fsyncSync(fd);
+      syncFileBestEffort(fd);
     } finally { if (fd !== undefined) fs.closeSync(fd); }
     try { fs.chmodSync(temporary, 0o600); } catch {}
     if (fs.existsSync(filePath)) {
       fs.copyFileSync(filePath, backupTemporary);
       try { fs.chmodSync(backupTemporary, 0o600); } catch {}
       const backupFd = fs.openSync(backupTemporary, 'r');
-      try { fs.fsyncSync(backupFd); } finally { fs.closeSync(backupFd); }
+      try { syncFileBestEffort(backupFd); } finally { fs.closeSync(backupFd); }
       fs.renameSync(backupTemporary, backupPath);
     }
     fs.renameSync(temporary, filePath);
@@ -67,7 +76,7 @@ function createAgentConversationStore({
       fs.copyFileSync(filePath, backupTemporary);
       try { fs.chmodSync(backupTemporary, 0o600); } catch {}
       const backupFd = fs.openSync(backupTemporary, 'r');
-      try { fs.fsyncSync(backupFd); } finally { fs.closeSync(backupFd); }
+      try { syncFileBestEffort(backupFd); } finally { fs.closeSync(backupFd); }
       fs.renameSync(backupTemporary, backupPath);
     }
     try {
@@ -112,7 +121,7 @@ function createAgentConversationStore({
     fs.copyFileSync(backupPath, temporary);
     try { fs.chmodSync(temporary, 0o600); } catch {}
     const restoreFd = fs.openSync(temporary, 'r');
-    try { fs.fsyncSync(restoreFd); } finally { fs.closeSync(restoreFd); }
+    try { syncFileBestEffort(restoreFd); } finally { fs.closeSync(restoreFd); }
     fs.renameSync(temporary, filePath);
   }
 
@@ -131,7 +140,7 @@ function createAgentConversationStore({
           fs.copyFileSync(filePath, bootstrapTemporary);
           try { fs.chmodSync(bootstrapTemporary, 0o600); } catch {}
           const backupFd = fs.openSync(bootstrapTemporary, 'r');
-          try { fs.fsyncSync(backupFd); } finally { fs.closeSync(backupFd); }
+          try { syncFileBestEffort(backupFd); } finally { fs.closeSync(backupFd); }
           fs.renameSync(bootstrapTemporary, backupPath);
         } catch (backupError) {
           try { fs.unlinkSync(bootstrapTemporary); } catch {}
