@@ -1609,7 +1609,7 @@ class CompanionUi(
                     val size = file.optLong("size")
                     val item = card(list, name, "$ext  ·  $size bytes")
                     item.addView(label("Modified " + file.optString("modifiedAt", "unknown"), 9f, muted, false))
-                    item.addView(label("SHA-256  " + file.optString("fileHash", "unavailable").take(20) + "…", 9f, muted, false))
+                    item.addView(label("SHA-256  " + file.optString("fileHash", "unavailable"), 9f, muted, false))
                     val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                     row.addView(actionButton("View", false) { viewCodeFile(name) }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) })
                     row.addView(actionButton("Edit", false) { editCodeFile(name, list) }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
