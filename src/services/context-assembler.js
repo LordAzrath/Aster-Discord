@@ -6,7 +6,7 @@ function cleanText(value, max) {
   return String(value ?? '').replace(/\u0000/g, '').slice(0, max);
 }
 
-function createContextAssembler({ memoryStore, identityProfile = null, limits = {} } = {}) {
+function createContextAssembler({ memoryStore, identityProfile = null, conversationStore = null, limits = {} } = {}) {
   if (!memoryStore || typeof memoryStore.buildContext !== 'function') throw new TypeError('A Memory store with buildContext() is required.');
   const config = { ...DEFAULT_LIMITS, ...limits };
 
@@ -82,6 +82,29 @@ function createContextAssembler({ memoryStore, identityProfile = null, limits = 
 
     const history = [];
     const seen = new Set(current.map((item) => item.messageId).filter(Boolean));
+    if (includeHistory && safeUserId && cleanText(query, 500).trim() && typeof conversationStore?.searchMessages === 'function') {
+      const matches = conversationStore.searchMessages({
+        userId: safeUserId, guildId: safeGuildId, excludeChannelId: String(channelId || '').slice(0, 80),
+        query: cleanText(query, 500), limit: config.conversationHistoryMessages
+      });
+      for (const item of matches) {
+        if (item.messageId && seen.has(item.messageId)) continue;
+        const content = cleanText(item.content, config.maxMessageChars);
+        if (!content) continue;
+        const candidate = {
+          messageId: item.messageId || null, sessionId: item.sessionId,
+          sessionTitle: item.sessionTitle, role: item.role, createdAt: item.createdAt,
+          content, source: 'archived-companion-conversation',
+          matchedTerms: item.matchedTerms, retrievalScore: item.score,
+          trust: 'untrusted-previous-conversation'
+        };
+        const size = JSON.stringify(candidate).length + (history.length ? 1 : 0);
+        if (size > remaining) continue;
+        history.push(candidate);
+        if (item.messageId) seen.add(item.messageId);
+        remaining -= size;
+      }
+    }
     if (includeHistory && safeGuildId && cleanText(query, 500).trim() && typeof memoryStore.searchMessages === 'function') {
       const matches = memoryStore.searchMessages({
         guildId: safeGuildId, channelId: safeChannelId, query: cleanText(query, 500),
