@@ -1049,10 +1049,6 @@ class CompanionUi(
                                 }
                             }
                             if (messages.length() > 0) conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
-                            val hasPending = (0 until messages.length()).any { index ->
-                                val message = messages.optJSONObject(index)
-                                message?.optString("role") == "user" && message.optString("deliveryStatus") == "pending"
-                            }
                             conversationScroll.postDelayed({ if (activeChatSessionId == sessionId && selectedTab == 1) pollPendingConversation() }, 3000)
                         } catch (_: Exception) {
                             setChatAvailability(false, "Saved conversation could not be read")
