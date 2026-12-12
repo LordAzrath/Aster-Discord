@@ -12,7 +12,7 @@ Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 ## 1.3.4.2 Code workspace and Companion API
 
 - Added a dedicated persistent Code workspace for AI-drafted JSON, text, JavaScript, Python and other supported files. File creation, editing, deletion and execution are queued for explicit owner approval in the combined Work centre.
-- Added bounded workspace file APIs and AI tools (`code.list`, `code.read`, `code.propose`). File access is confined to the Code directory; names and extensions are validated, symlinks are rejected, and file sizes are capped.
+- Added bounded workspace file APIs and AI tools (`aster_code_list`, `aster_code_read`, `aster_code_propose`). File access is confined to the Code directory; names and extensions are validated, symlinks are rejected, and file sizes are capped.
 - JavaScript execution is fail-closed unless Node.js 25+ can enforce filesystem, network, environment and process restrictions. Python files can be stored and edited but execution remains disabled until an OS-level sandbox is available. Node's permission model is a safety boundary, not a guarantee against malicious code; inspect the exact file before approving execution.
 - Combined Tasks and Approvals into one Work tab and added a separate Code tab in Android Companion.
 - Raised the authenticated Companion API client's local daily request ceiling from 10,000 to 100,000 per UTC day.
