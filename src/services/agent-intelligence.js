@@ -80,9 +80,9 @@ const FREE_USAGE_POLICY = Object.freeze({
   freeModelSuffixRequired: ':free',
   accountDailyRequestLimit: 50,
   accountRequestsPerMinuteLimit: 20,
-  configuredDailyRequestCeiling: 10000,
-  configuredPerMinuteRequestCeiling: 500,
-  note: 'Aster’s local daily request cap defaults to 10,000 and can be configured up to 10,000; the local rolling-minute ceiling is 500. OpenRouter account-side free-tier quotas still apply independently; this does not increase provider allowance.'
+  configuredDailyRequestCeiling: 50,
+  configuredPerMinuteRequestCeiling: 20,
+  note: 'Aster enforces a conservative 50-request daily and 20-request rolling-minute ceiling for free OpenRouter inference. OpenRouter account-side limits may still be lower.'
 });
 
 function normaliseTask(value) {
@@ -125,7 +125,7 @@ function createAgentIntelligenceArchitecture({ profileId = 'architect1' } = {}) 
       providerCount: 1,
       modelCallsEnabled: false,
       providerAdaptersRegistered: true,
-      liveActivationRelease: '1.3.3.14',
+      liveActivationRelease: '1.3.4.1',
       costPolicy: profile.pricingTier === 'free' ? { ...FREE_USAGE_POLICY } : { ...profile.costPolicy, billingRequired: true, paidFallback: false },
       note: 'Architect 1 is the only available profile. Aster routes each message directly to one of its four approved free models; no coordinator, parallel helpers or automatic review calls are made.'
     });
