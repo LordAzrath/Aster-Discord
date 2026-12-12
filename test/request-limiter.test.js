@@ -24,6 +24,7 @@ test('daily request allowance is 10000 across minute windows and resets at UTC m
     const result = limiter.consume('companion');
     assert.equal(result.allowed, true, 'request ' + (index + 1) + ' should be allowed');
   }
+  time += 60001; // clear the rolling-minute window while remaining on the same UTC day
   const limited = limiter.consume('companion');
   assert.equal(limited.allowed, false);
   assert.equal(limited.reason, 'daily');
