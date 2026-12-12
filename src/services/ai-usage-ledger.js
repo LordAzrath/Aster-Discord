@@ -6,16 +6,16 @@ const { DatabaseSync } = require('node:sqlite');
 
 function createAiUsageLedger({
   filePath,
-  dailyLimit = 1000,
-  perMinuteLimit = 60,
+  dailyLimit = 10000,
+  perMinuteLimit = 500,
   dailyPaidBudgetUsd = 0,
   monthlyPaidBudgetUsd = 0,
   maxPaidRequestUsd = 0,
   now = () => new Date()
 } = {}) {
   if (!filePath) throw new TypeError('A persistent AI usage ledger path is required.');
-  const daily = Math.max(1, Math.min(1000, Number(dailyLimit) || 1000));
-  const perMinute = Math.max(1, Math.min(60, Number(perMinuteLimit) || 60));
+  const daily = Math.max(1, Math.min(10000, Number(dailyLimit) || 10000));
+  const perMinute = Math.max(1, Math.min(500, Number(perMinuteLimit) || 500));
   const dailyBudget = Math.max(0, Math.min(100, Number(dailyPaidBudgetUsd) || 0));
   const monthlyBudget = Math.max(0, Math.min(500, Number(monthlyPaidBudgetUsd) || 0));
   const requestBudget = Math.max(0, Math.min(10, Number(maxPaidRequestUsd) || 0));
