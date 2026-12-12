@@ -3,9 +3,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { parseAutonomousConversationDecision, DEFAULT_NEXT_CHECK_MS } = require('./autonomous-conversation-decision');
 
 const MAX_DURATION_MS = 30 * 60 * 1000;
-const TICK_MS = 30 * 1000;
+const TICK_MS = 5000;
 const MAX_OUTPUTS = 60;
 
 function safeWrite(filePath, value) {
@@ -47,7 +48,11 @@ function createAutonomousConversationRunner({ storagePath, respond, append, now 
       if (parsed?.schemaVersion !== 1 || !Array.isArray(parsed.tasks)) return;
       tasks = parsed.tasks.filter(task => task && typeof task.id === 'string' && typeof task.message === 'string'
         && task.scope && typeof task.scope.userId === 'string' && typeof task.scope.channelId === 'string'
-        && Number.isFinite(task.endsAt) && task.endsAt > now() && Number(task.outputs || 0) < MAX_OUTPUTS);
+        && Number.isFinite(task.endsAt) && task.endsAt > now() && Number(task.outputs || 0) < MAX_OUTPUTS
+        && task.status === 'running').map(task => ({
+          ...task,
+          nextRunAt: Number.isFinite(task.nextRunAt) ? Math.max(now(), task.nextRunAt) : Math.max(now(), Number(task.lastOutputAt || task.startedAt || now()) + 60000)
+        }));
     } catch (error) { if (error.code !== 'ENOENT') process.emitWarning('Aster autonomous conversation journal could not be loaded: ' + error.message); }
   }
   function schedule({ scope, message }) {
@@ -55,41 +60,87 @@ function createAutonomousConversationRunner({ storagePath, respond, append, now 
     const durationMs = requestedDuration(message);
     if (!durationMs) return null;
     const cleanScope = { userId: String(scope.userId), guildId: scope.guildId || null, channelId: String(scope.channelId) };
-    const task = { id: crypto.randomUUID(), scope: cleanScope, message: String(message).slice(0, 4000), startedAt: now(), endsAt: now() + durationMs, outputs: 0, lastOutputAt: 0, status: 'running' };
+    const startedAt = now();
+    const task = {
+      id: crypto.randomUUID(), scope: cleanScope, message: String(message).slice(0, 4000),
+      startedAt, endsAt: startedAt + durationMs, outputs: 0, lastOutputAt: 0,
+      nextRunAt: startedAt, status: 'running'
+    };
     tasks = tasks.filter(item => !(item.scope.userId === cleanScope.userId && item.scope.channelId === cleanScope.channelId));
     tasks.push(task);
     persist();
     setImmediate(() => { void tick(); });
-    return { id: task.id, endsAt: new Date(task.endsAt).toISOString(), intervalMs };
+    return { id: task.id, endsAt: new Date(task.endsAt).toISOString(), nextDecisionAt: new Date(task.nextRunAt).toISOString() };
   }
   async function tick() {
     if (closed || inFlight) return;
-    const task = tasks.find(item => item.status === 'running' && item.endsAt > now() && item.outputs < MAX_OUTPUTS && now() - item.lastOutputAt >= intervalMs);
+    const at = now();
+    for (const item of tasks) {
+      if (item.status === 'running' && item.endsAt <= at) item.status = 'completed';
+    }
+    const task = tasks.find(item => item.status === 'running' && item.endsAt > at && item.outputs < MAX_OUTPUTS && Number(item.nextRunAt || 0) <= at);
     if (!task) {
-      const before = tasks.length;
-      tasks = tasks.filter(item => item.status === 'running' && item.endsAt > now() && item.outputs < MAX_OUTPUTS);
-      if (tasks.length !== before) persist();
+      const before = JSON.stringify(tasks);
+      tasks = tasks.filter(item => item.status === 'running' || item.status === 'paused-provider-unavailable' || item.status === 'paused-error' || item.status === 'paused-invalid-decision');
+      if (JSON.stringify(tasks) !== before) persist();
       return;
     }
     inFlight = true;
-    task.lastOutputAt = now();
+    task.lastDecisionAt = at;
+    task.nextRunAt = 0;
     persist();
     try {
       const result = await respond({
         ...task.scope,
         taskType: 'companion',
-        message: 'Continue the conversation below without waiting for another user message. The owner explicitly requested sustained conversation for a limited duration. Keep the same topic and tone, add a meaningful new thought rather than repeating yourself, and do not announce that you are a scheduled task. Original request: ' + task.message,
+        message: [
+          'The owner explicitly asked you to sustain this conversation for a limited period. You may speak now, wait, or decide that the objective is complete.',
+          'Do not produce a message merely because time has passed. Avoid repetitive follow-ups and do not fill the requested duration with artificial chatter. Speak only when you have a genuinely new, natural contribution.',
+          'Choose when to next reassess. Return exactly one JSON object and nothing else: {"action":"message","message":"your natural conversational message","nextCheckSeconds":N}; {"action":"wait","nextCheckSeconds":N}; or {"action":"stop"}. Choose N between 45 and 240 seconds. If there is nothing worthwhile to say yet, wait. If the request is complete, stop early. Never explain this scheduling mechanism.',
+          'Original owner request: ' + task.message
+        ].join('\n\n')
       });
-      if (now() < task.endsAt && result?.status === 'complete' && String(result.text || '').trim()) {
-        const content = String(result.text).trim().slice(0, 12000);
-        await append({ ...task.scope, role: 'assistant', content, messageId: 'autonomous-' + task.id + '-' + (task.outputs + 1), deliveryStatus: 'sent', source: 'autonomous-continuation', modelInfo: result.modelInfo || null });
+      if (result?.status === 'unavailable') {
+        task.status = 'paused-provider-unavailable';
+        task.lastError = 'The selected model provider is unavailable.';
+        persist();
+        return;
+      }
+      if (result?.status !== 'complete') {
+        task.status = 'paused-error';
+        task.lastError = String(result?.reason || 'The model did not complete its decision.').slice(0, 180);
+        persist();
+        return;
+      }
+      const decision = parseAutonomousConversationDecision(result.text);
+      if (!decision.valid) {
+        task.status = 'paused-invalid-decision';
+        task.lastError = 'The model returned an invalid autonomous decision; no message was sent.';
+        persist();
+        return;
+      }
+      if (decision.action === 'stop') {
+        task.status = 'completed';
+        task.completedAt = now();
+        persist();
+        return;
+      }
+      if (decision.action === 'message' && now() < task.endsAt) {
+        await append({
+          ...task.scope, role: 'assistant', content: decision.message,
+          messageId: 'autonomous-' + task.id + '-' + (task.outputs + 1),
+          deliveryStatus: 'sent', source: 'autonomous-continuation', modelInfo: result.modelInfo || null
+        });
         task.outputs += 1;
         task.lastOutputAt = now();
-        persist();
-      } else if (result?.status === 'unavailable') {
-        task.status = 'paused-provider-unavailable';
-        persist();
       }
+      const nextRunAt = now() + (decision.nextCheckMs || DEFAULT_NEXT_CHECK_MS);
+      task.nextRunAt = nextRunAt < task.endsAt ? nextRunAt : 0;
+      if (!task.nextRunAt || task.outputs >= MAX_OUTPUTS) {
+        task.status = 'completed';
+        task.completedAt = now();
+      }
+      persist();
     } catch (error) {
       task.lastError = String(error?.message || error).slice(0, 180);
       task.status = 'paused-error';
@@ -99,11 +150,21 @@ function createAutonomousConversationRunner({ storagePath, respond, append, now 
   }
   function start() {
     if (closed) throw new Error('Autonomous conversation runner is closed.');
-    if (!timer) { timer = setInterval(() => { void tick(); }, Math.max(5000, Number(intervalMs) || TICK_MS)); timer.unref?.(); }
+    if (!timer) { timer = setInterval(() => { void tick(); }, Math.max(1000, Number(intervalMs) || TICK_MS)); timer.unref?.(); }
     return getStatus();
   }
   function stop() { if (timer) clearInterval(timer); timer = null; return getStatus(); }
-  function getStatus() { return { active: tasks.filter(task => task.status === 'running').length, tasks: tasks.map(task => ({ id: task.id, channelId: task.scope.channelId, endsAt: new Date(task.endsAt).toISOString(), outputs: task.outputs, status: task.status })), inFlight }; }
+  function getStatus() {
+    return {
+      active: tasks.filter(task => task.status === 'running').length,
+      tasks: tasks.map(task => ({
+        id: task.id, channelId: task.scope.channelId, endsAt: new Date(task.endsAt).toISOString(),
+        nextDecisionAt: task.nextRunAt ? new Date(task.nextRunAt).toISOString() : null,
+        outputs: task.outputs, status: task.status
+      })),
+      inFlight
+    };
+  }
   function close() { stop(); persist(); closed = true; }
   load();
   return Object.freeze({ schedule, tick, start, stop, close, getStatus, requestedDuration });
