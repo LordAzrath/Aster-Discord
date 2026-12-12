@@ -172,7 +172,19 @@ case "${1:-status}" in
   stop) stop_aster ;;
   restart) stop_aster && start_aster ;;
   status) status_aster ;;
-  logs) tail -n "${2:-100}" "$LOG_FILE" 2>/dev/null || echo "No Aster log exists yet." ;;
+  logs)
+    for file in "$LOG_FILE" "$LOG_DIR/companion-maintenance.log"; do
+      echo "=== $(basename "$file") ==="
+      if [[ -f "$file" ]]; then
+        tail -n "${2:-150}" "$file" | sed -E \
+          -e 's/(DISCORD_TOKEN[[:space:]]*=[[:space:]]*)[^[:space:]]+/\1[REDACTED]/g' \
+          -e 's/(OPENROUTER_API_KEY[[:space:]]*=[[:space:]]*)[^[:space:]]+/\1[REDACTED]/g' \
+          -e 's/([Aa]uthorization:[[:space:]]*[Bb]earer[[:space:]]+)[^[:space:]]+/\1[REDACTED]/g'
+      else
+        echo "No log file exists yet."
+      fi
+    done
+    ;;
   dashboard) termux-open-url "http://127.0.0.1:8787" ;;
   *) echo "Usage: aster-service.sh {start|stop|restart|status|logs|dashboard}"; exit 2 ;;
 esac
