@@ -184,7 +184,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     ].filter(Boolean);
     const result = spawnSync(process.execPath, args, {
       cwd: workspace, encoding: 'utf8', timeout: Math.max(1000, Math.min(10000, timeoutMs)),
-      maxBuffer: OUTPUT_LIMIT, windowsHide: true,
+      maxBuffer: OUTPUT_LIMIT, windowsHide: true, killSignal: process.platform === 'win32' ? 'SIGTERM' : 'SIGKILL',
       env: { PATH: process.env.PATH || '', NODE_NO_WARNINGS: '1' }
     });
     if (result.error) throw new Error('Execution failed: ' + cleanText(result.error.message, 300));
