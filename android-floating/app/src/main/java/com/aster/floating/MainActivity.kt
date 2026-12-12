@@ -131,6 +131,7 @@ class MainActivity : Activity() {
             loadPendingActions = { callback -> loadPendingActionsForUi(callback) },
             loadAgentTasks = { callback -> loadAgentTasksForUi(callback) },
             createAgentTask = { title, goal, callback -> createAgentTask(title, goal, callback) },
+            resumeAgentTask = { taskId, callback -> resumeAgentTask(taskId, callback) },
             reviewApproval = { action -> showActionDetails(action) },
             rejectApproval = { action -> resolvePendingAction(action, false) }
         )
@@ -1440,6 +1441,11 @@ class MainActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+    private fun resumeAgentTask(taskId: String, callback: (String?, String?) -> Unit) {
+        if (!taskId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { callback("Invalid task identifier.", null); return }
+        mutateAgentConversation("POST", "/api/v1/agent/tasks/" + taskId + "/resume", JSONObject().put("approved", true), callback)
     }
 
     private fun createAgentTask(title: String, goal: String, callback: (String?, String?) -> Unit) {
