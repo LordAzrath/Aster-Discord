@@ -11,8 +11,8 @@ function createOpenRouterRuntime({
   apiKey = '',
   externalProcessingEnabled = false,
   usageLedgerPath = path.join(process.cwd(), 'data', 'ai-usage.sqlite'),
-  dailyLimit = 10000,
-  perMinuteLimit = 500,
+  dailyLimit = 50,
+  perMinuteLimit = 20,
   profileId = 'architect1',
   dailyPaidBudgetUsd = null,
   monthlyPaidBudgetUsd = null,
@@ -50,9 +50,9 @@ function createOpenRouterRuntime({
       filePath: usageLedgerPath,
       dailyLimit,
       perMinuteLimit,
-      dailyPaidBudgetUsd: profile.pricingTier === 'paid' ? costPolicy.dailyBudgetUsd : 0,
-      monthlyPaidBudgetUsd: profile.pricingTier === 'paid' ? costPolicy.monthlyBudgetUsd : 0,
-      maxPaidRequestUsd: profile.pricingTier === 'paid' ? costPolicy.maxRequestUsd : 0
+      dailyPaidBudgetUsd: 0,
+      monthlyPaidBudgetUsd: 0,
+      maxPaidRequestUsd: 0
     });
     const models = Object.values(roles).map(role => ({
       id: role.model.id,
@@ -81,10 +81,10 @@ function createOpenRouterRuntime({
 
   function getStatus() {
     const quota = ledger ? ledger.getStatus() : {
-      dailyLimit: Math.max(1, Math.min(10000, Number(dailyLimit) || 10000)),
+      dailyLimit: Math.max(1, Math.min(50, Number(dailyLimit) || 50)),
       dailyUsed: 0,
-      dailyRemaining: Math.max(0, Math.min(10000, Number(dailyLimit) || 10000)),
-      perMinuteLimit: Math.max(1, Math.min(500, Number(perMinuteLimit) || 500)),
+      dailyRemaining: Math.max(0, Math.min(50, Number(dailyLimit) || 50)),
+      perMinuteLimit: Math.max(1, Math.min(20, Number(perMinuteLimit) || 20)),
       minuteUsed: 0,
       minuteRemaining: Math.max(1, Math.min(500, Number(perMinuteLimit) || 500)),
       billingRequired: profile.pricingTier === 'paid',
@@ -117,7 +117,7 @@ function createOpenRouterRuntime({
         pricingTier: value.model.pricingTier,
         ...(value.model.pricingTier === 'paid' ? { inputUsdPerMillion: value.model.inputUsdPerMillion, outputUsdPerMillion: value.model.outputUsdPerMillion } : {})
       })),
-      orchestration: { mode: 'on-demand-coordinator', coordinatorRole: 'fallback', coordinatorModel: roles.fallback.model.id, maxParallelHelpers: 2 },
+      orchestration: { mode: 'direct-role-routing', coordinatorRole: null, coordinatorModel: null, maxParallelHelpers: 0 },
       providerStatus: adapter ? adapter.getStatus() : null,
       quota
     });
