@@ -13,7 +13,7 @@ function createRequestLimiter({ perMinuteLimit = 500, dailyLimit = 10000, now = 
   if (filePath) {
     fs.mkdirSync(path.dirname(path.resolve(filePath)), { recursive: true });
     db = new DatabaseSync(path.resolve(filePath));
-    db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; CREATE TABLE IF NOT EXISTS api_requests (client_id TEXT NOT NULL, occurred_at_ms INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS idx_api_requests_client_time ON api_requests(client_id, occurred_at_ms);');
+    db.exec('PRAGMA journal_mode=DELETE; PRAGMA synchronous=NORMAL; CREATE TABLE IF NOT EXISTS api_requests (client_id TEXT NOT NULL, occurred_at_ms INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS idx_api_requests_client_time ON api_requests(client_id, occurred_at_ms);');
   }
   const dailyCount = db?.prepare('SELECT COUNT(*) AS count FROM api_requests WHERE client_id = ? AND occurred_at_ms >= ?');
   const minuteCount = db?.prepare('SELECT COUNT(*) AS count, MIN(occurred_at_ms) AS oldest FROM api_requests WHERE client_id = ? AND occurred_at_ms > ?');
