@@ -640,7 +640,7 @@ function startApiServer({
         const scope = { guildId, channelId, userId: ownerId };
         const messageId = String(body.messageId || crypto.randomUUID().replace(/-/g, ''));
         if (!/^[A-Za-z0-9_-]{1,80}$/.test(messageId)) return send(res, 400, { error: 'Invalid chat message ID.' });
-        const assistantMessageId = 'assistant-' + crypto.createHash('sha256').update(messageId).digest('hex').slice(0, 32);
+        const assistantMessageId = messageId.length <= 70 ? 'assistant-' + messageId : 'assistant-' + crypto.createHash('sha256').update(messageId).digest('hex').slice(0, 32);
         const existing = agentConversationStore.get(scope);
         const cachedReply = existing.find(item => item.messageId === assistantMessageId);
         if (cachedReply) return send(res, 200, { status: 'complete', reply: cachedReply.content, modelInfo: cachedReply.modelInfo || null, sessionId, messageId, deduplicated: true });
