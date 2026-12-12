@@ -70,7 +70,7 @@ test('architecture status makes clear that live model calls remain disabled', ()
   assert.equal(status.orchestration.modelInitiatedAssistance, false);
   assert.equal(status.modelCallsEnabled, false);
   assert.equal(status.providerAdaptersRegistered, true);
-  assert.equal(status.liveActivationRelease, '1.3.3.14');
+  assert.equal(status.liveActivationRelease, '1.3.4.1');
   assert.equal(architecture.route({ taskType: 'passive-activity', message: 'Initiate a friendly conversation' }), 'companion');
   assert.equal(architecture.route({ taskType: 'companion', message: 'Continue talking for five minutes' }), 'companion');
   assert.equal(architecture.getRole('specialist').model.id, AGENT_ROLES.specialist.model.id);
