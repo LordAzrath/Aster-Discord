@@ -15,6 +15,7 @@ test('passive activity accepts a model-selected message and bounds its next deci
   const decision = parsePassiveDecision(JSON.stringify({
     action: 'message',
     message: 'A genuinely useful follow-up.',
+    sessionId: null,
     nextCheckMinutes: 8
   }));
   assert.deepEqual(decision, {
@@ -58,7 +59,17 @@ test('autonomous message text is bounded before it is stored', () => {
   assert.equal(result.message.length, 4000);
 });
 
-test('autonomous Companion messages are persisted as delivered, not left in a pending queue', () => {
+test('autonomous Companion messages remain pending until the Companion transcript is fetched', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.js'), 'utf8');
-  assert.match(source, /messageId: 'passive-' \+ now, deliveryStatus: 'sent', source: 'passive-activity'/);
+  assert.match(source, /messageId: 'passive-' \+ now, deliveryStatus: 'pending', source: 'passive-activity'/);
+});
+
+test('autonomous message decisions can select a validated Companion session', () => {
+  const decision = parsePassiveDecision(JSON.stringify({
+    action: 'message', message: 'Continue this conversation.', sessionId: 'roleplay-2', nextCheckMinutes: 6
+  }));
+  assert.equal(decision.sessionId, 'roleplay-2');
+  assert.equal(parsePassiveDecision(JSON.stringify({
+    action: 'message', message: 'A message.', sessionId: '../invalid', nextCheckMinutes: 6
+  })).sessionId, null);
 });
