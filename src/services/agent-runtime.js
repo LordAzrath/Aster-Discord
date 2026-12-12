@@ -4,7 +4,7 @@ const { createTaskTemplates } = require('./task-templates');
 const { createAgentIntelligenceArchitecture } = require('./agent-intelligence');
 const { createAgentOrchestrator } = require('./agent-orchestrator');
 
-// Aster 1.3.3.6 release: refresh the complete MCP catalogue and protected instructions on every turn; retain confirmed model identity for later questions.
+// Aster 1.3.3.9: coordinate model routing, bounded parallel assistance and selective independent review.
 function createAgentRuntime({ contextAssembler, router = null, toolRegistry = null, mcpClient = null, visibilityStore = null, ownerUserIds = [], maxOutputChars = 30000, thoughtArchive = null, taskStore = null, intelligence = createAgentIntelligenceArchitecture() } = {}) {
   if (!contextAssembler || typeof contextAssembler.assemble !== 'function') throw new TypeError('A context assembler is required.');
   if (!intelligence || typeof intelligence.route !== 'function' || typeof intelligence.getStatus !== 'function') throw new TypeError('Aster intelligence architecture is required.');
