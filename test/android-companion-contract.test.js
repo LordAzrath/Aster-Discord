@@ -101,7 +101,7 @@ test('Android Companion Chat uses the authenticated local agent API instead of a
   const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
   assert.match(ui, /sendChat\(message, sessionId, messageId/);
   assert.match(ui, /Model · /);
-  assert.match(ui, /modelInfo = modelInfo/);
+  assert.match(ui, /appendTranscriptCache\("assistant", reply, messageId \+ "-assistant", "sent", modelInfo\)/);
   assert.match(ui, /modelDisplay\(item\.optJSONObject\("modelInfo"\)\)/);
   assert.doesNotMatch(ui, /planned 1\.3\.x release|Provider connection required|isFocusable = false/);
   assert.match(activity, /api\/v1\/agent\/chat/);
