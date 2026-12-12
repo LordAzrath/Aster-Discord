@@ -2,7 +2,7 @@
 
 ## Code workspace
 - Added a dedicated persistent Code directory, separate from application source and Memory records.
-- Added owner-authenticated APIs and AI tools to list/read files and propose create, edit, delete and run operations.
+- Added owner-authenticated APIs and AI tools to list/read files and propose create, edit, delete and run operations. Existing Companion credentials gain the required proposal scope automatically without token rotation.
 - Every file mutation and execution is a durable, expiring owner-approval request. Proposals do not mutate or execute anything.
 - Added filename/extension allowlists, flat-path confinement, symlink rejection, 256 KiB per-file limit, atomic writes and bounded execution output.
 - JavaScript execution requires Node.js 25+ so the runtime can deny network, filesystem access outside the workspace, environment access and child processes. It is time-limited and read-only. The Node permission model is not a hardened sandbox against deliberately malicious code; owners must inspect the exact file before approving.
