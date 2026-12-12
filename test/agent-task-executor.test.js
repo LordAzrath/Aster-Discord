@@ -52,3 +52,22 @@ test('executor leaves queued work untouched while AI is unavailable', async t =>
     assert.equal(store.getTask(task.id).status, 'queued');
   } finally { executor.close(); }
 });
+
+test('executor pauses for owner approval and resumes without replaying the proposed action', async t => {
+  const store = fixture(t);
+  const task = store.createTask({ title: 'Request restricted action', steps: ['Request the restricted action'] });
+  const runtime = {
+    getStatus: () => ({ chatReady: true }),
+    respond: async () => ({ status: 'complete', text: 'The action is awaiting owner approval in Companion.' })
+  };
+  const executor = createAgentTaskExecutor({ taskStore: store, agentRuntime: runtime, ownerUserId: '12345678901234567' });
+  try {
+    const waiting = await executor.tick();
+    assert.equal(waiting.waitingApproval, true);
+    assert.equal(store.getTask(task.id).status, 'waiting-approval');
+    assert.throws(() => store.resume(task.id), /explicit owner approval/);
+    store.resume(task.id, { approved: true });
+    assert.equal(store.getTask(task.id).steps[0].status, 'completed');
+    assert.deepEqual(await executor.tick(), { completed: true, taskId: task.id });
+  } finally { executor.close(); }
+});
