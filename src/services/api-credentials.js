@@ -61,6 +61,10 @@ function ensureApiCredentials(
       value.companion.scopes.push('review');
       changed = true;
     }
+    if (!value.companion.scopes.includes('propose')) {
+      value.companion.scopes.push('propose');
+      changed = true;
+    }
     if (!value.companionWindows) {
       const windowsToken = createToken();
       value.companionWindows = { tokenHash: hashToken(windowsToken), scopes: ['read', 'review', 'approve', 'reject'] };
@@ -81,7 +85,7 @@ function ensureApiCredentials(
     version: 2,
     mcp: { token: createToken(), scopes: ['read', 'propose'] },
     rest: { token: createToken(), scopes: ['read', 'propose'] },
-    companion: { tokenHash: hashToken(companionToken), scopes: ['read', 'review', 'approve', 'reject'] },
+    companion: { tokenHash: hashToken(companionToken), scopes: ['read', 'propose', 'review', 'approve', 'reject'] },
     companionWindows: { tokenHash: hashToken(companionWindowsToken), scopes: ['read', 'review', 'approve', 'reject'] }
   };
   writePrivate(filePath, JSON.stringify(credentials, null, 2) + '\n');
