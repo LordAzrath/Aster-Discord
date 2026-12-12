@@ -142,7 +142,6 @@ const agentTaskExecutor = /^\d{17,20}$/.test(agentTaskOwnerId) && config.authori
     if (task) eventEngine.publish({ source: 'agent-tasks', category: 'companion', severity: event.type === 'failed' ? 'warning' : 'info', title: 'Aster task ' + event.type.replaceAll('-', ' '), body: String(task.title || task.id).slice(0, 160) + (event.step?.title ? ' · ' + event.step.title : ''), notify: event.type === 'completed' || event.type === 'failed', dedupeKey: 'agent-task:' + task.id + ':' + event.type + ':' + (event.step?.id || '') });
   }
 }) : null;
-agentTaskExecutor?.start();
 if (config.aiEnabled && config.ownerUserIds[0]) {
   agentRuntime.setEnabled(true, { actorId: config.ownerUserIds[0] });
   if (!openRouterRuntime.router) {
@@ -695,7 +694,7 @@ async function runHealthMonitor() {
 const healthMonitorTimer = setInterval(() => { void runHealthMonitor(); }, 5 * 60 * 1000);
 passiveActivityTimer.unref?.();
 healthMonitorTimer.unref?.();
-client.once(Events.ClientReady, () => { void runHealthMonitor(); schedulePassiveActivity(60 * 1000); });
+client.once(Events.ClientReady, () => { agentTaskExecutor?.start(); void runHealthMonitor(); schedulePassiveActivity(60 * 1000); });
 
 function startTerminalConsole() {
   if (!process.stdin.isTTY) return;
