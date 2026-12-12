@@ -406,7 +406,7 @@ function startApiServer({
     eventEngine?.publish?.({
       source: 'api', category: 'diagnostic', severity: 'warning',
       title: 'Aster action awaiting approval',
-      body: proposal.title + ' requested for ' + proposal.targetName + '. Review it in Companion → Approvals.',
+      body: proposal.title + ' requested for ' + proposal.targetName + '. Review it in Companion → Work.',
       notify: true,
       dedupeKey: 'api-action:' + proposal.id
     });
@@ -1257,7 +1257,7 @@ function startApiServer({
           memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
           writes: ['direct-message-send', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message', 'timeout-up-to-5-minutes'],
           ownerApproval: ['kick-member', 'ban-member', 'unban-member', 'timeout-over-5-minutes', 'clear-timeout', 'purge-selected-messages', 'member-nickname', 'member-role-assignment', 'voice-moderation', 'automod-rule-create-edit-delete', 'thread-moderation', 'inactive-member-prune', 'create-delete-edit-channel', 'create-delete-edit-role', 'permission-overwrites', 'delete-permission-overwrites', 'server-moderation-settings', 'allowed-users-and-servers'],
-          writeMode: 'routine-actions-execute-after-live-permission-checks; member-moderation-bans-kicks-unbans-purges-role-permission-channel-server-settings-AutoMod-thread-management-and-member-pruning-require-owner-approval', approvalSurface: 'Aster Companion → Approvals',
+          writeMode: 'routine-actions-execute-after-live-permission-checks; member-moderation-bans-kicks-unbans-purges-role-permission-channel-server-settings-AutoMod-thread-management-and-member-pruning-require-owner-approval', approvalSurface: 'Aster Companion → Work',
           deferred: ['create-delete-discord-guilds (not supported by Discord bots)', 'bulk-member-listing', 'arbitrary-shell', 'filesystem']
         });
       }
