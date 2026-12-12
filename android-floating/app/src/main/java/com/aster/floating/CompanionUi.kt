@@ -999,9 +999,13 @@ class CompanionUi(
                 if (activeChatSessionId != sessionId || selectedTab != 1) return@loadChatSession
                 if (latest != null) {
                     val latestMessages = JSONObject(latest).optJSONArray("messages") ?: JSONArray()
-                    val latestRaw = latestMessages.toString()
-                    val cachedRaw = prefs.getString(transcriptCacheKey, null)
-                    if (latestRaw != cachedRaw) {
+                    val cachedMessages = try { JSONArray(prefs.getString(transcriptCacheKey, "[]")) } catch (_: Exception) { JSONArray() }
+                    fun transcriptSignature(items: JSONArray): String = (maxOf(0, items.length() - 30) until items.length()).mapNotNull { index ->
+                        items.optJSONObject(index)?.let { item ->
+                            item.optString("messageId") + ":" + item.optString("deliveryStatus") + ":" + item.optString("content").hashCode()
+                        }
+                    }.joinToString("|")
+                    if (transcriptSignature(latestMessages) != transcriptSignature(cachedMessages)) {
                         val wasAtBottom = conversationScroll.getChildAt(0)?.let {
                             it.bottom - conversationScroll.scrollY <= conversationScroll.height + dp(48)
                         } ?: true
