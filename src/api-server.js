@@ -29,7 +29,11 @@ function startApiServer({
   const autonomousConversationRunner = createAutonomousConversationRunner({
     storagePath: path.join(__dirname, '..', 'data', 'autonomous-conversations.json'),
     respond: async input => agentRuntime.respond({ ...input, conversation: agentConversationStore.get(input) }),
-    append: entry => agentConversationStore.append(entry)
+    append: entry => {
+      const saved = agentConversationStore.append(entry);
+      eventEngine?.publish?.({ source: 'companion', category: 'companion', severity: 'info', title: 'Aster continued the conversation', body: String(entry.content || '').slice(0, 1200), notify: true, dedupeKey: 'autonomous-companion:' + entry.messageId });
+      return saved;
+    }
   });
   autonomousConversationRunner.start();
   const swaggerDir = require('swagger-ui-dist').getAbsoluteFSPath();
