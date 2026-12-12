@@ -70,6 +70,18 @@ else
   [ ! -f "$PID_FILE" ] || warn "A stale PID file exists and will be reconciled by the service manager"
 fi
 
+# Surface restart supervision state so a crash-loop pause is diagnosable.
+if [ -f "$STATE_DIR/restart-history" ]; then
+  restart_count="$(awk '$1 ~ /^[0-9]+$/ { count++ } END { print count+0 }' "$STATE_DIR/restart-history")"
+  if [ "$restart_count" -ge 5 ]; then
+    bad "Automatic restarts are paused after repeated crashes; inspect logs/aster.log, fix the cause, then run Start manually"
+  elif [ "$restart_count" -gt 0 ]; then
+    warn "Supervisor has automatically restarted Aster $restart_count time(s) since the last manual Start"
+  else
+    ok "No automatic restarts recorded in the current supervision window"
+  fi
+fi
+
 if [ -f "$TOKEN_FILE" ]; then
   token="$(cat "$TOKEN_FILE" 2>/dev/null || true)"
   if [[ "$token" =~ ^[a-f0-9]{64}$ ]]; then

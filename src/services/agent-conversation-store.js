@@ -16,11 +16,11 @@ function normaliseModelInfo(value) {
 }
 
 function createAgentConversationStore({
-  maxMessages = 1000, maxSessions = 100, ttlMs = 0,
+  maxMessages = 1000, maxSessions = 1000, ttlMs = 0,
   storagePath = null, now = () => Date.now()
 } = {}) {
   const messagesPerSession = Math.max(2, Math.min(1000, Number(maxMessages) || 1000));
-  const sessionLimit = Math.max(1, Math.min(500, Number(maxSessions) || 100));
+  const sessionLimit = Math.max(1, Math.min(5000, Number(maxSessions) || 1000));
   const lifetime = Number(ttlMs) > 0 ? Math.max(60000, Math.min(365 * 24 * 60 * 60 * 1000, Number(ttlMs))) : 0;
   const filePath = storagePath ? path.resolve(storagePath) : null;
   const sessions = new Map();
@@ -35,6 +35,18 @@ function createAgentConversationStore({
     return { userId, guildId, channelId, key: [guildId || 'direct', channelId, userId].join(':') };
   }
 
+  const backupPath = filePath ? filePath + '.bak' : null;
+  let recoveredFromBackup = false;
+
+  function syncFileBestEffort(fd) {
+    try { fs.fsyncSync(fd); }
+    catch (error) {
+      // Windows may deny FlushFileBuffers on otherwise writable files. Closing
+      // the handle still flushes the stream; atomic replacement and backup remain.
+      if (process.platform !== 'win32' || !['EPERM', 'EINVAL', 'ENOTSUP', 'EBADF'].includes(error?.code)) throw error;
+    }
+  }
+
   function persist() {
     if (!filePath) return;
     const directory = path.dirname(filePath);
@@ -42,44 +54,113 @@ function createAgentConversationStore({
     try { fs.chmodSync(directory, 0o700); } catch {}
     const payload = JSON.stringify({ version: 1, savedAt: new Date(now()).toISOString(), sessions: [...sessions.values()] });
     const temporary = filePath + '.tmp-' + process.pid;
-    fs.writeFileSync(temporary, payload, { encoding: 'utf8', mode: 0o600 });
+    const backupTemporary = backupPath + '.tmp-' + process.pid;
+    let fd;
+    try {
+      fd = fs.openSync(temporary, 'w', 0o600);
+      fs.writeFileSync(fd, payload, 'utf8');
+      syncFileBestEffort(fd);
+    } finally { if (fd !== undefined) fs.closeSync(fd); }
     try { fs.chmodSync(temporary, 0o600); } catch {}
+    if (fs.existsSync(filePath)) {
+      fs.copyFileSync(filePath, backupTemporary);
+      try { fs.chmodSync(backupTemporary, 0o600); } catch {}
+      const backupFd = fs.openSync(backupTemporary, 'r');
+      try { syncFileBestEffort(backupFd); } finally { fs.closeSync(backupFd); }
+      fs.renameSync(backupTemporary, backupPath);
+    }
     fs.renameSync(temporary, filePath);
     try { fs.chmodSync(filePath, 0o600); } catch {}
+    // Ensure even a brand-new archive has a recovery copy after its first save.
+    if (!fs.existsSync(backupPath)) {
+      fs.copyFileSync(filePath, backupTemporary);
+      try { fs.chmodSync(backupTemporary, 0o600); } catch {}
+      const backupFd = fs.openSync(backupTemporary, 'r');
+      try { syncFileBestEffort(backupFd); } finally { fs.closeSync(backupFd); }
+      fs.renameSync(backupTemporary, backupPath);
+    }
+    try {
+      const directoryFd = fs.openSync(directory, 'r');
+      try { fs.fsyncSync(directoryFd); } finally { fs.closeSync(directoryFd); }
+    } catch {}
+  }
+
+  function readArchive(source) {
+    const parsed = JSON.parse(fs.readFileSync(source, 'utf8'));
+    if (parsed?.version !== 1 || !Array.isArray(parsed.sessions)) throw new Error('Unsupported conversation archive format.');
+    if (parsed.sessions.length > sessionLimit) throw new Error('Conversation archive contains more sessions than the configured safe limit; no sessions were discarded.');
+    const loaded = new Map();
+    for (const raw of parsed.sessions) {
+      const target = scope(raw);
+      const messages = (Array.isArray(raw.messages) ? raw.messages : []).slice(-messagesPerSession)
+        .filter(item => item && ['user', 'assistant'].includes(item.role) && typeof item.content === 'string' && item.content.trim())
+        .map(item => {
+          const created = item.createdAt ? new Date(item.createdAt) : new Date(now());
+          return {
+            role: item.role, content: item.content.replace(/\u0000/g, '').slice(0, 48000),
+            messageId: item.messageId ? String(item.messageId).slice(0, 80) : null,
+            deliveryStatus: item.deliveryStatus === 'pending' ? 'interrupted' : ['sent', 'failed', 'interrupted'].includes(item.deliveryStatus) ? item.deliveryStatus : 'sent',
+            createdAt: Number.isFinite(created.getTime()) ? created.toISOString() : new Date(now()).toISOString(),
+            source: String(item.source || 'companion').slice(0, 40), modelInfo: normaliseModelInfo(item.modelInfo)
+          };
+        });
+      if (!messages.length) continue;
+      const updatedAt = Number(raw.updatedAt) || now();
+      loaded.set(target.key, {
+        ...target, messages, title: typeof raw.title === 'string' ? raw.title.trim().slice(0,100) : '',
+        parentSessionId: typeof raw.parentSessionId === 'string' ? raw.parentSessionId.slice(0,80) : null,
+        createdAt: Number(raw.createdAt) || updatedAt, updatedAt, expiresAt: lifetime ? updatedAt + lifetime : null
+      });
+    }
+    sessions.clear();
+    for (const [key, value] of loaded) sessions.set(key, value);
+  }
+
+  function restoreBackup() {
+    const temporary = filePath + '.restore-' + process.pid;
+    fs.copyFileSync(backupPath, temporary);
+    try { fs.chmodSync(temporary, 0o600); } catch {}
+    const restoreFd = fs.openSync(temporary, 'r');
+    try { syncFileBestEffort(restoreFd); } finally { fs.closeSync(restoreFd); }
+    fs.renameSync(temporary, filePath);
   }
 
   function load() {
-    if (!filePath || !fs.existsSync(filePath)) return;
-    try {
-      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-      if (parsed?.version !== 1 || !Array.isArray(parsed.sessions)) throw new Error('Unsupported conversation archive format.');
-      for (const raw of parsed.sessions.slice(-sessionLimit)) {
+    if (!filePath) return;
+    const hasPrimary = fs.existsSync(filePath), hasBackup = fs.existsSync(backupPath);
+    if (!hasPrimary && !hasBackup) return;
+    let primaryError = null;
+    if (hasPrimary) {
+      try {
+        readArchive(filePath);
+        const bootstrapTemporary = backupPath + '.bootstrap-' + process.pid;
         try {
-          const target = scope(raw);
-          const messages = (Array.isArray(raw.messages) ? raw.messages : []).slice(-messagesPerSession)
-            .filter(item => item && ['user', 'assistant'].includes(item.role) && typeof item.content === 'string' && item.content.trim())
-            .map(item => ({
-              role: item.role,
-              content: item.content.replace(/\u0000/g, '').slice(0, 48000),
-              messageId: item.messageId ? String(item.messageId).slice(0, 80) : null,
-              deliveryStatus: item.deliveryStatus === 'pending' ? 'interrupted' : ['sent', 'failed', 'interrupted'].includes(item.deliveryStatus) ? item.deliveryStatus : 'sent',
-              createdAt: item.createdAt ? new Date(item.createdAt).toISOString() : new Date(now()).toISOString(),
-              source: String(item.source || 'companion').slice(0, 40),
-              modelInfo: normaliseModelInfo(item.modelInfo)
-            }));
-          if (!messages.length) continue;
-          const updatedAt = Number(raw.updatedAt) || now();
-          sessions.set(target.key, {
-            ...target, messages, title: typeof raw.title === 'string' ? raw.title.trim().slice(0,100) : '',
-            parentSessionId: typeof raw.parentSessionId === 'string' ? raw.parentSessionId.slice(0,80) : null,
-            createdAt: Number(raw.createdAt) || updatedAt, updatedAt, expiresAt: lifetime ? updatedAt + lifetime : null
-          });
-        } catch {}
-      }
-      expire();
-    } catch (error) {
-      process.emitWarning('Aster could not load its private Companion conversation archive: ' + String(error?.message || error));
+          fs.copyFileSync(filePath, bootstrapTemporary);
+          try { fs.chmodSync(bootstrapTemporary, 0o600); } catch {}
+          const backupFd = fs.openSync(bootstrapTemporary, 'r');
+          try { syncFileBestEffort(backupFd); } finally { fs.closeSync(backupFd); }
+          fs.renameSync(bootstrapTemporary, backupPath);
+        } catch (backupError) {
+          try { fs.unlinkSync(bootstrapTemporary); } catch {}
+          process.emitWarning('Aster loaded its valid Companion archive but could not refresh its recovery copy: ' + String(backupError?.message || backupError));
+        }
+        expire();
+        return;
+      } catch (error) { primaryError = error; }
     }
+    if (hasBackup) {
+      try {
+        readArchive(backupPath);
+        restoreBackup();
+        recoveredFromBackup = true;
+        process.emitWarning('Aster recovered its Companion conversation archive from the last verified backup. The damaged primary archive was replaced; the backup remains available.');
+        expire();
+        return;
+      } catch (backupError) {
+        throw new Error('Aster could not safely load its Companion conversation archive or its backup. Both files have been preserved; refusing to start with an empty conversation list. Primary: ' + String(primaryError?.message || 'missing') + '; backup: ' + String(backupError?.message || backupError));
+      }
+    }
+    throw new Error('Aster could not safely load its Companion conversation archive. The original file has been preserved; refusing to start with an empty conversation list. ' + String(primaryError?.message || 'Unknown archive error'));
   }
 
   function expire() {
@@ -106,8 +187,7 @@ function createAgentConversationStore({
     let session = sessions.get(target.key);
     if (!session) {
       if (sessions.size >= sessionLimit) {
-        const oldest = [...sessions.entries()].sort((a, b) => a[1].updatedAt - b[1].updatedAt)[0];
-        if (oldest) sessions.delete(oldest[0]);
+        throw new Error('Aster conversation storage reached its configured session capacity. Existing conversations were preserved; increase maxSessions or archive conversations before creating another.');
       }
       session = { ...target, messages: [], title: '', parentSessionId: null, createdAt: now(), updatedAt: now(), expiresAt: lifetime ? now() + lifetime : null };
       sessions.set(target.key, session);
@@ -210,16 +290,46 @@ function createAgentConversationStore({
     return removed;
   }
 
+  function searchMessages(input = {}) {
+    expire();
+    const userId = String(input.userId || '');
+    const guildId = input.guildId == null || input.guildId === '' ? null : String(input.guildId);
+    const excludedSession = String(input.excludeChannelId || '');
+    if (!/^\d{17,20}$/.test(userId)) return [];
+    const query = String(input.query || '').toLowerCase().normalize('NFKC');
+    const terms = [...new Set(query.match(/[\p{L}\p{N}]{3,}/gu) || [])].slice(0, 12);
+    if (!terms.length) return [];
+    const matches = [];
+    for (const session of sessions.values()) {
+      if (session.userId !== userId || session.guildId !== guildId || session.channelId === excludedSession) continue;
+      for (const message of session.messages) {
+        const content = String(message.content || '');
+        const searchable = content.toLowerCase().normalize('NFKC');
+        const matchedTerms = terms.filter(term => searchable.includes(term));
+        if (!matchedTerms.length) continue;
+        const ageDays = Math.max(0, (now() - new Date(message.createdAt).getTime()) / 86400000);
+        const score = matchedTerms.length / terms.length + 0.15 / (1 + ageDays / 30);
+        matches.push({
+          role: message.role, content: content.slice(0, 6000), messageId: message.messageId,
+          createdAt: message.createdAt, source: message.source, sessionId: session.channelId,
+          sessionTitle: session.title || 'Previous conversation', matchedTerms, score
+        });
+      }
+    }
+    return matches.sort((a, b) => b.score - a.score || String(b.createdAt).localeCompare(String(a.createdAt)))
+      .slice(0, Math.max(1, Math.min(20, Number(input.limit) || 8)));
+  }
+
   function getStatus() {
     expire();
     return {
       sessions: sessions.size, maxSessions: sessionLimit, messagesPerSession,
-      ttlMs: lifetime, persistence: filePath ? 'local private file; retained across Aster restarts' : 'session-only'
+      ttlMs: lifetime, persistence: filePath ? 'local private file with fsync and verified backup; retained across Aster restarts' : 'session-only', backupPath: backupPath || null, recoveredFromBackup
     };
   }
 
   load();
-  return Object.freeze({ append, get, getSession, listSessions, setMessageStatus, rename, fork, clear, getStatus });
+  return Object.freeze({ append, get, getSession, listSessions, searchMessages, setMessageStatus, rename, fork, clear, getStatus });
 }
 
 module.exports = { createAgentConversationStore };

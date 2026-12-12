@@ -82,14 +82,16 @@ function startApiServer({
   function limited(req, res, clientName, write = false) {
     const now = Date.now();
     const key = clientName + ':' + (write ? 'write' : 'read');
-    const item = rateLimits.get(key) || { start: now, count: 0 };
-    if (now - item.start >= 60000) { item.start = now; item.count = 0; }
-    item.count++;
-    rateLimits.set(key, item);
-    if (item.count > (write ? 20 : 120)) {
-      send(res, 429, { error: 'Rate limit exceeded. Retry after the current minute.' });
+    const limit = write ? 60 : 120;
+    const recent = (rateLimits.get(key) || []).filter(timestamp => now - timestamp < 60000);
+    if (recent.length >= limit) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((recent[0] + 60000 - now) / 1000));
+      rateLimits.set(key, recent);
+      send(res, 429, { error: 'Rate limit exceeded. Retry after the oldest request leaves the rolling 60-second window.', retryAfterSeconds });
       return false;
     }
+    recent.push(now);
+    rateLimits.set(key, recent);
     return true;
   }
 
@@ -638,7 +640,7 @@ function startApiServer({
         const scope = { guildId, channelId, userId: ownerId };
         const messageId = String(body.messageId || crypto.randomUUID().replace(/-/g, ''));
         if (!/^[A-Za-z0-9_-]{1,80}$/.test(messageId)) return send(res, 400, { error: 'Invalid chat message ID.' });
-        const assistantMessageId = 'assistant-' + messageId;
+        const assistantMessageId = messageId.length <= 70 ? 'assistant-' + messageId : 'assistant-' + crypto.createHash('sha256').update(messageId).digest('hex').slice(0, 32);
         const existing = agentConversationStore.get(scope);
         const cachedReply = existing.find(item => item.messageId === assistantMessageId);
         if (cachedReply) return send(res, 200, { status: 'complete', reply: cachedReply.content, modelInfo: cachedReply.modelInfo || null, sessionId, messageId, deduplicated: true });
@@ -671,8 +673,11 @@ function startApiServer({
             retryAfterSeconds: 30
           });
         }
+        // Journal the generated assistant response before returning it to the app.
+        // If Aster stops between the save and status update, startup marks it interrupted.
+        agentConversationStore.append({ ...scope, role: 'assistant', content: result.text, messageId: assistantMessageId, deliveryStatus: 'pending', source: 'agent-runtime', modelInfo: result.modelInfo || null });
         agentConversationStore.setMessageStatus(scope, messageId, 'sent');
-        agentConversationStore.append({ ...scope, role: 'assistant', content: result.text, messageId: assistantMessageId, deliveryStatus: 'sent', source: 'agent-runtime', modelInfo: result.modelInfo || null });
+        agentConversationStore.setMessageStatus(scope, assistantMessageId, 'sent');
         const autonomousContinuation = autonomousConversationRunner.schedule({ scope, message });
         return send(res, 200, {
           status: 'complete',

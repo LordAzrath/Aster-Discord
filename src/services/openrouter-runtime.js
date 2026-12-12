@@ -12,7 +12,7 @@ function createOpenRouterRuntime({
   externalProcessingEnabled = false,
   usageLedgerPath = path.join(process.cwd(), 'data', 'ai-usage.sqlite'),
   dailyLimit = 1000,
-  perMinuteLimit = 15,
+  perMinuteLimit = 60,
   fetchImpl = globalThis.fetch
 } = {}) {
   let ledger = null;

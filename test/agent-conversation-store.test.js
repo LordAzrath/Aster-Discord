@@ -126,3 +126,79 @@ test('conversation titles can be renamed and continued into a new session with c
   assert.equal(store.get(source).length, 2);
   assert.equal(store.get({ userId: USER, channelId: 'continued-chat' }).length, 3);
 });
+
+test('conversation archive preserves old sessions instead of evicting them at capacity', () => {
+  const store = createAgentConversationStore({ maxSessions: 2 });
+  store.append({ userId: USER, channelId: 'first', content: 'first chat' });
+  store.append({ userId: USER, channelId: 'second', content: 'second chat' });
+  assert.throws(() => store.append({ userId: USER, channelId: 'third', content: 'third chat' }), /Existing conversations were preserved/);
+  assert.equal(store.get({ userId: USER, channelId: 'first' })[0].content, 'first chat');
+  assert.equal(store.get({ userId: USER, channelId: 'second' })[0].content, 'second chat');
+});
+
+test('corrupt primary conversation archive is recovered from the last verified backup', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-conversation-recovery-'));
+  const storagePath = path.join(root, 'agent-conversations.json');
+  const scope = { userId: USER, channelId: 'recoverable-chat' };
+  try {
+    const first = createAgentConversationStore({ storagePath });
+    first.append({ ...scope, role: 'user', content: 'first durable message' });
+    first.append({ ...scope, role: 'assistant', content: 'second durable message' });
+    fs.writeFileSync(storagePath, '{ damaged primary archive');
+    const recovered = createAgentConversationStore({ storagePath });
+    assert.deepEqual(recovered.get(scope).map(item => item.content), ['first durable message']);
+    assert.equal(recovered.getStatus().recoveredFromBackup, true);
+    assert.doesNotThrow(() => JSON.parse(fs.readFileSync(storagePath, 'utf8')));
+    assert.equal(fs.existsSync(storagePath + '.bak'), true);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('unrecoverable conversation archive fails closed without overwriting either copy', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-conversation-fail-closed-'));
+  const storagePath = path.join(root, 'agent-conversations.json');
+  try {
+    fs.writeFileSync(storagePath, '{ damaged primary');
+    fs.writeFileSync(storagePath + '.bak', '{ damaged backup');
+    assert.throws(() => createAgentConversationStore({ storagePath }), /refusing to start with an empty conversation list/);
+    assert.equal(fs.readFileSync(storagePath, 'utf8'), '{ damaged primary');
+    assert.equal(fs.readFileSync(storagePath + '.bak', 'utf8'), '{ damaged backup');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('cross-session retrieval stays within the same user and server and excludes the active chat', () => {
+  const store = createAgentConversationStore({ maxSessions: 10, maxMessages: 20 });
+  store.append({ userId: USER, channelId: 'active-chat', role: 'user', content: 'We are now discussing a different topic.' });
+  store.append({ userId: USER, channelId: 'old-chat', role: 'user', content: 'Veyr prince is the imperial heir.' });
+  store.append({ userId: '32345678901234567', channelId: 'private-chat', role: 'user', content: 'Veyr secret belonging to another user.' });
+  store.append({ userId: USER, guildId: GUILD, channelId: 'server-chat', role: 'user', content: 'Veyr server-only discussion.' });
+  const found = store.searchMessages({ userId: USER, guildId: null, excludeChannelId: 'active-chat', query: 'Veyr prince', limit: 10 });
+  assert.equal(found.length, 1);
+  assert.equal(found[0].sessionId, 'old-chat');
+  assert.match(found[0].content, /imperial heir/);
+});
+
+test('conversation archive creates its first verified backup on the first save', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-conversation-first-backup-'));
+  const storagePath = path.join(root, 'agent-conversations.json');
+  try {
+    const store = createAgentConversationStore({ storagePath });
+    store.append({ userId: USER, channelId: 'first-save', role: 'user', content: 'first saved message' });
+    assert.equal(fs.existsSync(storagePath + '.bak'), true);
+    assert.deepEqual(JSON.parse(fs.readFileSync(storagePath + '.bak', 'utf8')).sessions[0].messages[0].content, 'first saved message');
+    assert.equal(store.getStatus().backupPath, storagePath + '.bak');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('startup bootstraps a recovery copy for a legacy conversation archive', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-conversation-legacy-backup-'));
+  const storagePath = path.join(root, 'agent-conversations.json');
+  const scope = { userId: USER, channelId: 'legacy-chat' };
+  try {
+    const first = createAgentConversationStore({ storagePath });
+    first.append({ ...scope, role: 'user', content: 'legacy archive message' });
+    fs.unlinkSync(storagePath + '.bak');
+    const restarted = createAgentConversationStore({ storagePath });
+    assert.equal(fs.existsSync(storagePath + '.bak'), true);
+    assert.deepEqual(restarted.get(scope).map(item => item.content), ['legacy archive message']);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

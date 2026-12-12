@@ -75,3 +75,21 @@ test('context assembler keeps serialized context within its budget', () => {
   assert.ok(used <= result.budget.maxTotalChars);
   assert.ok(result.budget.remainingChars >= 0);
 });
+
+test('context retrieves relevant messages from older private Companion sessions', () => {
+  const archive = {
+    searchMessages(input) {
+      assert.equal(input.userId, '52345678901234567');
+      assert.equal(input.guildId, null);
+      assert.equal(input.excludeChannelId, 'active-session');
+      assert.equal(input.query, 'What did we decide about Veyr?');
+      return [{ role: 'assistant', content: 'We decided the Veyr prince is born into the imperial family.', sessionId: 'old-session', sessionTitle: 'Veyr worldbuilding', createdAt: '2026-12-10T12:00:00.000Z', matchedTerms: ['veyr'], score: 1 }];
+    }
+  };
+  const assembler = createContextAssembler({ memoryStore: memoryStore(), conversationStore: archive });
+  const result = assembler.assemble({ userId: '52345678901234567', channelId: 'active-session', query: 'What did we decide about Veyr?' });
+  assert.equal(result.relevantHistory.length, 1);
+  assert.equal(result.relevantHistory[0].source, 'archived-companion-conversation');
+  assert.match(result.relevantHistory[0].content, /imperial family/);
+  assert.equal(result.relevantHistory[0].trust, 'untrusted-previous-conversation');
+});

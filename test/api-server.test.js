@@ -894,3 +894,31 @@ test('Companion chat accepts 48,000 characters and rejects oversized messages wi
   assert.equal(oversized.status, 413);
   assert.match((await oversized.json()).error, /48,000 characters/);
 });
+
+test('Companion assistant responses are journaled before their delivery status is committed', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'api-server.js'), 'utf8');
+  const journal = source.indexOf("deliveryStatus: 'pending', source: 'agent-runtime'");
+  const userDelivered = source.indexOf("agentConversationStore.setMessageStatus(scope, messageId, 'sent')", journal);
+  const assistantDelivered = source.indexOf("agentConversationStore.setMessageStatus(scope, assistantMessageId, 'sent')", journal);
+  assert.ok(journal >= 0 && userDelivered > journal && assistantDelivered > userDelivered);
+  assert.match(source, /createHash\('sha256'\)\.update\(messageId\)/);
+});
+
+test('Companion API accepts 60 writes in a rolling minute and rejects write 61', async (t) => {
+  const h = await setup(t);
+  for (let index = 0; index < 60; index++) {
+    const response = await fetch(h.base + '/api/v1/not-a-real-write-route', {
+      method: 'POST',
+      headers: { ...h.rest, 'Content-Type': 'application/json' },
+      body: '{}'
+    });
+    assert.notEqual(response.status, 429, 'write ' + (index + 1) + ' should be within the 60-write budget');
+  }
+  const limited = await fetch(h.base + '/api/v1/not-a-real-write-route', {
+    method: 'POST',
+    headers: { ...h.rest, 'Content-Type': 'application/json' },
+    body: '{}'
+  });
+  assert.equal(limited.status, 429);
+  assert.ok((await limited.json()).retryAfterSeconds >= 1);
+});
