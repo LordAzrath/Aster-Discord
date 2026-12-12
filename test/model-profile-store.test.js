@@ -7,19 +7,27 @@ const os = require('node:os');
 const path = require('node:path');
 const { createModelProfileStore } = require('../src/services/model-profile-store');
 
-test('model profile defaults to free-only Architect 1 and requires an explicit paid-profile gate', () => {
+test('Architect 1 is the only selectable model profile', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-model-profile-'));
   const filePath = path.join(root, 'model-profile.json');
   try {
     const store = createModelProfileStore({ storagePath: filePath });
     assert.equal(store.get().profileId, 'architect1');
     assert.equal(store.get().profile.name, 'Architect 1');
-    assert.throws(() => store.set('architect2'), /AI_ENABLE_PAID_PROFILE=true/);
-    const explicitlyEnabled = createModelProfileStore({ storagePath: filePath, allowPaidProfiles: true });
-    assert.equal(explicitlyEnabled.set('architect2').profileId, 'architect2');
-    const safeDefault = createModelProfileStore({ storagePath: filePath });
-    assert.equal(safeDefault.get().profile.name, 'Architect 1');
-    assert.throws(() => safeDefault.set('unknown'), /Unknown model profile/);
+    assert.equal(store.set('architect1').profileId, 'architect1');
+    assert.throws(() => store.set('architect2'), /Architect 1 is the only available model profile/);
+    assert.throws(() => store.set('unknown'), /Unknown model profile/);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('legacy paid-profile selection is safely normalised to Architect 1', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-model-profile-legacy-'));
+  const filePath = path.join(root, 'model-profile.json');
+  try {
+    fs.writeFileSync(filePath, JSON.stringify({ version: 1, profileId: 'architect2', updatedAt: '2026-12-12T00:00:00.000Z' }));
+    const store = createModelProfileStore({ storagePath: filePath });
+    assert.equal(store.get().profileId, 'architect1');
+    assert.equal(store.get().profile.name, 'Architect 1');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
