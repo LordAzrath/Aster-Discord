@@ -37,7 +37,7 @@ test('rejects path traversal, unsupported types, and symlink targets', t => {
     const outside = path.join(root, 'outside.txt');
     fs.writeFileSync(outside, 'private');
     fs.symlinkSync(outside, path.join(workspaceRoot, 'linked.txt'));
-    assert.throws(() => workspace.readFile('linked.txt'), /symbolic link/);
+    assert.throws(() => workspace.readFile('linked.txt'), /symbolic links/i);
   }
 });
 
@@ -47,7 +47,7 @@ test('delete requires approval and is not performed by proposal', async t => {
   await workspace.approve(create.id);
   const deletion = workspace.propose({ operation: 'delete', name: 'remove.txt' });
   assert.equal(workspace.listFiles().length, 1);
-  await workspace.approve(deletion.id);
+  await workspace.approve(deletion.id, { confirmation: 'DELETE FILE remove.txt' });
   assert.equal(workspace.listFiles().length, 0);
 });
 
