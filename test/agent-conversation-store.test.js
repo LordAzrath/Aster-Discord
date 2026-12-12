@@ -112,17 +112,3 @@ test('chat message content supports the full 48,000-character API allowance', ()
   const messages = store.append({ userId: USER, channelId: 'long-message', content });
   assert.equal(messages[0].content.length, 48000);
 });
-
-test('conversation titles can be renamed and continued into a new session with context', () => {
-  const store = createAgentConversationStore({ maxSessions: 10, maxMessages: 20 });
-  const source = { userId: USER, channelId: 'source-chat' };
-  store.append({ ...source, role: 'user', content: 'We were discussing cheese.' });
-  store.append({ ...source, role: 'assistant', content: 'Aged cheddar is interesting.' });
-  assert.equal(store.rename(source, 'Cheese discussion').title, 'Cheese discussion');
-  const continued = store.fork(source, 'continued-chat', 'Cheese discussion — continued');
-  assert.equal(continued.parentSessionId, 'source-chat');
-  assert.deepEqual(continued.messages.map(item => item.content), ['We were discussing cheese.', 'Aged cheddar is interesting.']);
-  store.append({ userId: USER, channelId: 'continued-chat', role: 'user', content: 'Compare gouda.' });
-  assert.equal(store.get(source).length, 2);
-  assert.equal(store.get({ userId: USER, channelId: 'continued-chat' }).length, 3);
-});

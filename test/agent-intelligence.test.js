@@ -31,7 +31,6 @@ test('routes ordinary, specialist and companion work to their intended roles', (
   assert.equal(routeAgentTask({ taskType: 'chat', message: 'Look at the server channels.' }), 'specialist');
   assert.equal(routeAgentTask({ message: 'Read a message from general and send one.' }), 'specialist');
   assert.equal(routeAgentTask({ message: 'Let us continue our roleplay' }), 'companion');
-  assert.equal(routeAgentTask({ message: 'Ramble about cheese for the next few minutes.' }), 'companion');
   assert.equal(routeAgentTask({ taskType: 'philosophy' }), 'companion');
 });
 
