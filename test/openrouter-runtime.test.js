@@ -48,7 +48,8 @@ test('OpenRouter runtime routes each primary role across all four tool-capable f
   assert.equal(coordinator.modelId, AGENT_ROLES.fallback.model.id);
   assert.equal(runtime.getStatus().orchestration.coordinatorRole, 'fallback');
   assert.equal(runtime.getStatus().orchestration.maxParallelHelpers, 2);
-  assert.equal(runtime.getStatus().quota.dailyRemaining, 1000);
+  assert.equal(runtime.getStatus().quota.dailyRemaining, 10000);
+  assert.equal(runtime.getStatus().quota.perMinuteLimit, 500);
 });
 
 test('Architect 2 routes coordinator, specialist, companion and flash to four approved paid models', (t) => {
