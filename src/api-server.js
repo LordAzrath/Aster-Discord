@@ -95,7 +95,6 @@ function startApiServer({
       return false;
     }
     recent.push(now);
-    recent.push(now);
     rateLimits.set(key, recent);
     return true;
   }
