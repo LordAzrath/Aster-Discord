@@ -12,7 +12,7 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, providerRuntime = null, mcpAgentClient = null, agentConversationStore = null, agentVisibilityStore = null, accessControlStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, idleThoughtScheduler = null, convenienceKit = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, providerRuntime = null, mcpAgentClient = null, agentConversationStore = null, agentVisibilityStore = null, accessControlStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, idleThoughtScheduler = null, convenienceKit = null, codeWorkspace = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -460,7 +460,8 @@ function startApiServer({
     const isMemoryManagement = req.method === 'POST' && url.pathname === '/api/v1/memory/manage';
     const isOwnerControl = (req.method === 'PUT' && url.pathname === '/api/v1/access-control') || (req.method === 'POST' && (url.pathname === '/api/v1/agent/visibility' || url.pathname === '/api/v1/agent/provider-test'));
     const isTaskControl = url.pathname === '/api/v1/agent/tasks' || url.pathname.startsWith('/api/v1/agent/tasks/');
-    const requiredScope = (isAgentChat || isAgentConversationMutation || isToolExecution || isIdentityControl || isMemoryMaintenance || isMemoryManagement || isTaskControl || isActionPreview || isOwnerControl) ? 'read' : url.pathname.includes('/approve') ? 'approve'
+    const isCodeControl = url.pathname.startsWith('/api/v1/code/');
+    const requiredScope = (isAgentChat || isAgentConversationMutation || isToolExecution || isIdentityControl || isMemoryMaintenance || isMemoryManagement || isTaskControl || isCodeControl || isActionPreview || isOwnerControl) ? 'read' : url.pathname.includes('/approve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
         : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' || url.pathname === '/api/v1/tools/audit' ? 'review'
           : isWrite ? 'propose' : 'read';
@@ -1014,6 +1015,24 @@ function startApiServer({
         if (req.method === 'GET' && archiveMatch) return send(res, 200, agentRuntime.readThoughtArchive(archiveMatch[1]));
         return send(res, 404, { error: 'Unknown runtime journal route.' });
       }
+      if (url.pathname.startsWith('/api/v1/code/')) {
+        if (!ownerCompanion) return send(res, 403, { error: 'Code workspace controls require an authenticated owner in Aster Companion.' });
+        if (!codeWorkspace) return send(res, 503, { error: 'Code workspace is unavailable.' });
+        if (req.method === 'GET' && url.pathname === '/api/v1/code/files') return send(res, 200, { files: codeWorkspace.listFiles() });
+        const fileMatch = url.pathname.match(/^\\/api\\/v1\\/code\\/files\\/([^/]+)$/);
+        if (req.method === 'GET' && fileMatch) {
+          let name; try { name = decodeURIComponent(fileMatch[1]); } catch { return send(res, 400, { error: 'Invalid file name.' }); }
+          return send(res, 200, { file: codeWorkspace.readFile(name) });
+        }
+        if (req.method === 'GET' && url.pathname === '/api/v1/code/approvals') return send(res, 200, { actions: codeWorkspace.listPending() });
+        if (req.method === 'POST' && url.pathname === '/api/v1/code/proposals') {
+          const body = await readBody(req);
+          const action = codeWorkspace.propose(body, { client: clientName });
+          publishPendingAction(action);
+          return send(res, 202, { action, approvalRequired: true });
+        }
+        return send(res, 404, { error: 'Unknown Code workspace route.' });
+      }
       if (url.pathname === '/api/v1/agent/tasks' || url.pathname.startsWith('/api/v1/agent/tasks/')) {
         if (!ownerCompanion) return send(res, 403, { error: 'Task controls require an authenticated owner in Aster Companion.' });
         if (!agentRuntime) return send(res, 503, { error: 'Agent runtime is unavailable.' });
@@ -1242,7 +1261,7 @@ function startApiServer({
           deferred: ['create-delete-discord-guilds (not supported by Discord bots)', 'bulk-member-listing', 'arbitrary-shell', 'filesystem']
         });
       }
-      if (req.method === 'GET' && url.pathname === '/api/v1/actions/pending') return send(res, 200, { actions: broker.listPending() });
+      if (req.method === 'GET' && url.pathname === '/api/v1/actions/pending') return send(res, 200, { actions: [...broker.listPending(), ...(codeWorkspace?.listPending?.() || [])].sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || ''))) });
       if (req.method === 'GET' && url.pathname === '/api/v1/actions/audit') return send(res, 200, { entries: broker.getAudit() });
 
       const guildMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})(?:\/(channels))?$/);
@@ -1325,10 +1344,14 @@ function startApiServer({
           else if (forumMatch) { type = 'create_forum_post'; input = { ...body, channelId: forumMatch[1] }; }
           else if (approveMatch) {
             if (approveMatch[2] === 'approve') {
-              const result = await broker.approve(approveMatch[1], { actor: clientName, confirmation: String(body.confirmation || '') });
+              const codeAction = codeWorkspace?.listPending?.().find(item => item.id === approveMatch[1]);
+              const result = codeAction
+                ? await codeWorkspace.approve(approveMatch[1], { actor: clientName })
+                : await broker.approve(approveMatch[1], { actor: clientName, confirmation: String(body.confirmation || '') });
               return send(res, 200, result);
             }
-            return send(res, 200, broker.reject(approveMatch[1], { actor: clientName }));
+            const codeAction = codeWorkspace?.listPending?.().find(item => item.id === approveMatch[1]);
+            return send(res, 200, codeAction ? codeWorkspace.reject(approveMatch[1], { actor: clientName }) : broker.reject(approveMatch[1], { actor: clientName }));
           } else return send(res, 404, { error: 'Unknown action route.' });
         }
         const proposal = broker.propose({ client: clientName, type, input: await attachTargetName(input), idempotencyKey: req.headers['idempotency-key'] });
