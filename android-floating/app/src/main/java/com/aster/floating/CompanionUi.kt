@@ -47,6 +47,7 @@ class CompanionUi(
     private val loadPendingActions: ((String?, JSONArray?) -> Unit) -> Unit,
     private val loadAgentTasks: ((String?, JSONArray?) -> Unit) -> Unit,
     private val createAgentTask: (String, String, (String?, String?) -> Unit) -> Unit,
+    private val resumeAgentTask: (String, (String?, String?) -> Unit) -> Unit,
     private val reviewApproval: (JSONObject) -> Unit,
     private val rejectApproval: (JSONObject) -> Unit
 ) {
@@ -1658,6 +1659,26 @@ class CompanionUi(
                         if (steps.length() > 6) item.addView(label("+ ${steps.length() - 6} more checkpoints", 9f, muted, false))
                     }
                     task.optString("resultSummary").takeIf { it.isNotBlank() }?.let { item.addView(label(it, 10f, muted, false)) }
+                    if (state == "WAITING APPROVAL") {
+                        item.addView(label("Review and approve the related request in Approvals first. Resume only after it has been approved.", 10f, warning, false))
+                        item.addView(actionButton("Resume after approval", true) {
+                            resumeAgentTask(task.optString("id")) { failure, _ ->
+                                activity.runOnUiThread {
+                                    if (failure != null) CompanionFeedback.showError(activity, "Task could not resume: " + failure.take(180))
+                                    else renderTasks(list)
+                                }
+                            }
+                        }, matchWrap(dp(42)))
+                    } else if (state == "PAUSED") {
+                        item.addView(actionButton("Resume task", false) {
+                            resumeAgentTask(task.optString("id")) { failure, _ ->
+                                activity.runOnUiThread {
+                                    if (failure != null) CompanionFeedback.showError(activity, "Task could not resume: " + failure.take(180))
+                                    else renderTasks(list)
+                                }
+                            }
+                        }, matchWrap(dp(42)))
+                    }
                     item.addView(label("Updated " + task.optString("updatedAt", "unknown"), 9f, muted, false))
                     list.addView(item, matchWrap())
                 }
