@@ -137,7 +137,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
       fileHash: action.operation === 'run' ? crypto.createHash('sha256').update(fs.readFileSync(targetFor(action.name))).digest('hex') : null,
       workspaceHash: action.operation === 'run' ? workspaceHash() : null,
       preview: action.operation === 'delete' ? 'Permanently delete ' + action.name + '.'
-        : action.operation === 'run' ? 'Execute the saved ' + action.name + ' in the restricted Code runtime. No network or child-process access is granted.'
+        : action.operation === 'run' ? 'Execute ' + action.name + ' from a read-only workspace snapshot. File SHA-256: ' + crypto.createHash('sha256').update(fs.readFileSync(targetFor(action.name))).digest('hex') + '. Workspace SHA-256: ' + workspaceHash() + '. Inspect the exact files and hashes before approval.'
           : action.operation === 'create' ? 'Create ' + action.name + ' (' + Buffer.byteLength(action.content, 'utf8') + ' bytes).'
             : 'Replace ' + action.name + ' (' + Buffer.byteLength(action.content, 'utf8') + ' bytes).',
       data: action, status: 'pending', createdAtMs, expiresAtMs: createdAtMs + APPROVAL_TTL_MS
@@ -219,15 +219,16 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
       process.execPath.includes(path.sep) ? '--allow-fs-read=' + process.execPath : '',
       target
     ].filter(Boolean);
+    const killSignal = process.platform === 'win32' ? 'SIGTERM' : 'SIGKILL';
     const result = spawnSync(process.execPath, args, {
       cwd: snapshotRoot, encoding: 'utf8', timeout: Math.max(1000, Math.min(10000, timeoutMs)),
-      maxBuffer: OUTPUT_LIMIT, windowsHide: true, killSignal: process.platform === 'win32' ? 'SIGTERM' : 'SIGKILL',
+      maxBuffer: OUTPUT_LIMIT, windowsHide: true, killSignal,
       env: { PATH: process.env.PATH || '', NODE_NO_WARNINGS: '1' }
     });
     if (result.error) throw new Error('Execution failed: ' + cleanText(result.error.message, 300));
     const stdout = cleanText(result.stdout, OUTPUT_LIMIT);
     const stderr = cleanText(result.stderr, OUTPUT_LIMIT);
-    return { name, exitCode: Number.isInteger(result.status) ? result.status : -1, timedOut: result.signal === 'SIGTERM', stdout, stderr, outputTruncated: Buffer.byteLength(stdout + stderr, 'utf8') >= OUTPUT_LIMIT };
+    return { name, exitCode: Number.isInteger(result.status) ? result.status : -1, timedOut: result.error?.code === 'ETIMEDOUT' || result.signal === killSignal, stdout, stderr, outputTruncated: Buffer.byteLength(stdout + stderr, 'utf8') >= OUTPUT_LIMIT };
   }
 
   async function approve(id, { actor = 'owner-companion', confirmation = '' } = {}) {
