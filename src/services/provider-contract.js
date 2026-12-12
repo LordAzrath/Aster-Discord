@@ -15,7 +15,7 @@ function validateProviderAdapter(adapter) {
   if (pricingTier === 'free') {
     const freePolicyValid = (cost.currency === 'GBP' && cost.maxCostPence === 0 && cost.billingRequired === false)
       || (cost.currency === 'USD' && Number(cost.maxCostUsd) === 0 && cost.billingRequired === false);
-    if (!freePolicyValid) throw new Error('Free provider adapters must enforce a £0 zero-cost ceiling and require no billing.');
+    if (!freePolicyValid) throw new Error('Free provider adapters must enforce a £0 ceiling (zero-cost ceiling) and require no billing.');
   } else if (cost.currency !== 'USD' || cost.billingRequired !== true
     || !Number.isFinite(Number(cost.dailyBudgetUsd)) || Number(cost.dailyBudgetUsd) <= 0
     || !Number.isFinite(Number(cost.monthlyBudgetUsd)) || Number(cost.monthlyBudgetUsd) <= 0
