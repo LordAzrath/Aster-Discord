@@ -421,20 +421,21 @@ function schedulePassiveActivity(delayMs = PASSIVE_DECISION_DEFAULT_MS) {
     passiveNextCheckAt = 0;
     void runPassiveActivity();
   }, delay);
-  }
+  passiveActivityTimer.unref?.();
+}
 
 function parsePassiveDecision(value) {
   const raw = String(value || '').trim();
-  if (!raw || /\\[\\[NO_ACTION\\]\\]/i.test(raw)) return { action: 'wait', nextCheckMinutes: 15 };
+  if (!raw || raw === '[[NO_ACTION]]') return { action: 'wait', nextCheckMinutes: 15 };
   let candidate = raw;
-  const fenced = raw.match(/\`\`\`(?:json)?\\s*([\\s\\S]*?)\`\`\`/i);
+  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenced) candidate = fenced[1].trim();
   const first = candidate.indexOf('{');
   const last = candidate.lastIndexOf('}');
   if (first < 0 || last <= first) return { action: 'wait', nextCheckMinutes: 15 };
   try {
     const parsed = JSON.parse(candidate.slice(first, last + 1));
-    const nextCheckMinutes = Math.max(3, Math.min(30, Number(parsed.nextCheckMinutes) || 15));
+    const nextCheckMinutes = Math.max(PASSIVE_DECISION_MIN_MS / 60000, Math.min(30, Number(parsed.nextCheckMinutes) || 15));
     if (parsed.action === 'message' && typeof parsed.message === 'string' && parsed.message.trim()) {
       return { action: 'message', message: parsed.message.trim().slice(0, 4000), nextCheckMinutes };
     }
@@ -995,6 +996,8 @@ async function shutdownAster(signal, exitCode = 0) {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log('Shutting down Aster (' + signal + ')...');
+  if (passiveActivityTimer) clearTimeout(passiveActivityTimer);
+  passiveActivityTimer = null;
   try { dashboard.close(); } catch (error) { console.error('Dashboard shutdown failed:', error.message); process.exitCode = 1; }
   try { apiServer.close(); } catch (error) { console.error('API shutdown failed:', error.message); process.exitCode = 1; }
   try { client.destroy(); } catch (error) { console.error('Discord client shutdown failed:', error.message); process.exitCode = 1; }
