@@ -5,6 +5,7 @@
 - Stop rebuilding the entire visible page every time the app resumes; this prevents a temporary API response from replacing an in-memory transcript.
 - Treat a missing conversation as an explicit archive error rather than a successful empty transcript. A new, not-yet-saved chat is distinguished from a previously saved conversation.
 - Keep the current transcript intact when conversation retrieval fails. Persist drafts and new-chat markers locally.
+- Add a local display-recovery cache for the last 30 messages in each of the five most recently opened chats. The cache is written before send, restores immediately on reopen, and is replaced by the server archive whenever the archive is available.
 
 ## Model profiles
 - **Architect 1** is the existing free-only four-role profile.

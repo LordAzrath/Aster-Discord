@@ -166,4 +166,10 @@ test('Android Companion restores the selected tab and does not rebuild chat on e
   assert.doesNotMatch(activity, /callback\("\{\\"messages\\":\[\]\}", null\)/);
   assert.match(ui, /chat_session_new_/);
   assert.match(ui, /The saved transcript was not cleared/);
+  assert.match(ui, /chat_transcript_cache_order/);
+  assert.match(ui, /take\(5\)/);
+  assert.match(ui, /messages.length\(\) - 30/);
+  assert.match(ui, /256000/);
+  assert.match(ui, /appendTranscriptCache\("user"/);
+  assert.match(ui, /restoreTranscriptCache\(\)/);
 });
