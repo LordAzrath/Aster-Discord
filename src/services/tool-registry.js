@@ -176,13 +176,13 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
   }
   if (codeWorkspace) {
     register({
-      name: 'code.list', category: 'code', risk: 'read-only',
+      name: 'code.list', category: 'code', risk: 'read-only', requiredScope: 'owner',
       description: 'List files in Aster’s private Code workspace. This never reads outside that workspace.',
       schema: { required: [], properties: {} },
       handler: () => ({ files: codeWorkspace.listFiles() })
     });
     register({
-      name: 'code.read', category: 'code', risk: 'read-only',
+      name: 'code.read', category: 'code', risk: 'read-only', requiredScope: 'owner',
       description: 'Read one named file from Aster’s private Code workspace.',
       schema: { required: ['name'], properties: { name: { type: 'string', minLength: 1, maxLength: 120 } } },
       handler: args => codeWorkspace.readFile(args.name)
