@@ -31,7 +31,7 @@ const AGENT_ROLES = Object.freeze({
     purpose: 'On-demand coordinator, independent reviewer, parallel-work dispatcher and emergency fallback.',
     instructions: 'You are Aster’s on-demand coordinator and independent fallback. When invoked for coordination, select the best primary role, request no more than two parallel helpers only when useful, and request a review only for complex or consequential work. Never execute tools or actions while coordinating. When invoked as a fallback response model, answer naturally and preserve the same Aster Core identity and permission rules. Use the same MCP tool policies as other roles. Routine actions execute after live permission checks; bans, extended timeouts and structural changes require owner approval. Never invent capabilities or claim unconfirmed execution.',
     model: Object.freeze({ provider: 'openrouter', id: 'nvidia/nemotron-3.5-lightning:free', label: 'Nemotron 3.5 Lightning (free)', pricingTier: 'free' }),
-    capabilities: Object.freeze(['general-chat', 'reasoning', 'tool-calling', 'structured-assistance']),
+    capabilities: Object.freeze(['general-chat', 'reasoning', 'tool-calling', 'structured-assistance', 'coordination', 'independent-review', 'parallel-delegation']),
   })
 });
 
@@ -100,6 +100,7 @@ function createAgentIntelligenceArchitecture() {
       roles: Object.keys(AGENT_ROLES),
       roleCount: Object.keys(AGENT_ROLES).length,
       identityPolicy: 'strict',
+      orchestration: { mode: 'on-demand-coordinator', coordinatorRole: 'fallback', maxParallelHelpers: 2, modelInitiatedAssistance: true, selectiveReview: true },
       providerCount: 1,
       modelCallsEnabled: false,
       providerAdaptersRegistered: true,
