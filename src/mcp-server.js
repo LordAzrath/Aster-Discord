@@ -220,61 +220,26 @@ async function main() {
     try { return output(await api('POST', '/api/v1/actions/moderation', { type: 'ban_member', input: args })); }
     catch (error) { return failure(error); }
   });
-  server.registerTool('aster_request_kick_member', {
-    description: 'Request an owner-approved kick from an allowlisted server. No member is kicked until the owner approves the exact request in Companion → Approvals.',
-    inputSchema: z.object({ guildId: id, memberId: id, reason: z.string().max(500).optional() }),
+  server.registerTool('aster_request_moderation', {
+    description: 'Request an owner-approved moderation action in an allowlisted Discord server. Supports kick_member, unban_member, clear_timeout_member, purge_messages, set_member_nickname, member_role_change and voice_member_action. Supply the fields required by the selected action. Nothing executes until the owner approves the exact request in Companion → Approvals.',
+    inputSchema: z.object({
+      action: z.enum(['kick_member', 'unban_member', 'clear_timeout_member', 'purge_messages', 'set_member_nickname', 'member_role_change', 'voice_member_action']),
+      guildId: id,
+      memberId: id.optional(),
+      userId: id.optional(),
+      channelId: id.optional(),
+      messageIds: z.array(id).min(1).max(100).optional(),
+      nickname: z.string().max(32).nullable().optional(),
+      roleId: id.optional(),
+      operation: z.enum(['add', 'remove', 'mute', 'unmute', 'deafen', 'undeafen', 'move', 'disconnect']).optional(),
+      reason: z.string().max(500).optional()
+    }),
     annotations: proposalAnnotations
   }, async (args) => {
-    try { return output(await api('POST', '/api/v1/actions/moderation', { type: 'kick_member', input: args })); }
-    catch (error) { return failure(error); }
-  });
-  server.registerTool('aster_request_unban_member', {
-    description: 'Request an owner-approved unban in an allowlisted server. No ban is lifted until the owner approves the exact user ID.',
-    inputSchema: z.object({ guildId: id, userId: id, reason: z.string().max(500).optional() }),
-    annotations: proposalAnnotations
-  }, async (args) => {
-    try { return output(await api('POST', '/api/v1/actions/moderation', { type: 'unban_member', input: args })); }
-    catch (error) { return failure(error); }
-  });
-  server.registerTool('aster_request_clear_timeout', {
-    description: 'Request owner approval to clear a member timeout in an allowlisted server.',
-    inputSchema: z.object({ guildId: id, memberId: id, reason: z.string().max(500).optional() }),
-    annotations: proposalAnnotations
-  }, async (args) => {
-    try { return output(await api('POST', '/api/v1/actions/moderation', { type: 'clear_timeout_member', input: args })); }
-    catch (error) { return failure(error); }
-  });
-  server.registerTool('aster_request_purge_messages', {
-    description: 'Request owner approval to delete an exact list of 1–100 Discord messages. Supply message IDs already identified from a live read; Discord messages older than 14 days may be skipped by its bulk-delete API.',
-    inputSchema: z.object({ guildId: id, channelId: id, messageIds: z.array(id).min(1).max(100), reason: z.string().max(500).optional() }),
-    annotations: proposalAnnotations
-  }, async (args) => {
-    try { return output(await api('POST', '/api/v1/actions/moderation', { type: 'purge_messages', input: args })); }
-    catch (error) { return failure(error); }
-  });
-  server.registerTool('aster_request_member_nickname', {
-    description: 'Request owner approval to set or clear a member nickname. Use an empty nickname to clear it.',
-    inputSchema: z.object({ guildId: id, memberId: id, nickname: z.string().max(32).nullable(), reason: z.string().max(500).optional() }),
-    annotations: proposalAnnotations
-  }, async (args) => {
-    try { return output(await api('POST', '/api/v1/actions/moderation', { type: 'set_member_nickname', input: args })); }
-    catch (error) { return failure(error); }
-  });
-  server.registerTool('aster_request_member_role_change', {
-    description: 'Request owner approval to add or remove one role from one member. Discord role hierarchy and Manage Roles permission are checked again when approved.',
-    inputSchema: z.object({ guildId: id, memberId: id, roleId: id, operation: z.enum(['add', 'remove']), reason: z.string().max(500).optional() }),
-    annotations: proposalAnnotations
-  }, async (args) => {
-    try { return output(await api('POST', '/api/v1/actions/moderation', { type: 'member_role_change', input: args })); }
-    catch (error) { return failure(error); }
-  });
-  server.registerTool('aster_request_voice_action', {
-    description: 'Request owner approval for voice moderation: mute, unmute, deafen, undeafen, move or disconnect a member. Voice permissions and role hierarchy are rechecked when approved.',
-    inputSchema: z.object({ guildId: id, memberId: id, operation: z.enum(['mute', 'unmute', 'deafen', 'undeafen', 'move', 'disconnect']), channelId: id.optional(), reason: z.string().max(500).optional() }),
-    annotations: proposalAnnotations
-  }, async (args) => {
-    try { return output(await api('POST', '/api/v1/actions/moderation', { type: 'voice_member_action', input: args })); }
-    catch (error) { return failure(error); }
+    try {
+      const { action, ...input } = args;
+      return output(await api('POST', '/api/v1/actions/moderation', { type: action, input }));
+    } catch (error) { return failure(error); }
   });
   server.registerTool('aster_request_access_control_change', {
     description: 'Request an owner-approved change to Aster Allowed Users and Allowed Servers. This never changes access immediately; it creates an expiring request for the configured owner to review in Companion → Approvals. The configured owner IDs must remain in Allowed Users.',

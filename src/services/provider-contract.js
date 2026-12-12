@@ -11,12 +11,11 @@ function validateProviderAdapter(adapter) {
   const pricingTier = String(adapter.pricingTier || '');
   if (!['free', 'paid'].includes(pricingTier)) throw new Error('Provider adapter must declare either a free or paid pricing tier.');
   const cost = adapter.costPolicy;
-  if (!cost) throw new Error('Free provider adapters must enforce a £0 ceiling and require no billing.');
-  if (cost.paidFallback !== false) throw new Error('Provider adapter must explicitly disable automatic paid fallback.');
+  if (!cost || cost.paidFallback !== false) throw new Error('Provider adapter must explicitly disable automatic paid fallback.');
   if (pricingTier === 'free') {
     const freePolicyValid = (cost.currency === 'GBP' && cost.maxCostPence === 0 && cost.billingRequired === false)
       || (cost.currency === 'USD' && Number(cost.maxCostUsd) === 0 && cost.billingRequired === false);
-    if (!freePolicyValid) throw new Error('Free provider adapters must enforce a zero-cost ceiling and require no billing.');
+    if (!freePolicyValid) throw new Error('Free provider adapters must enforce a £0 zero-cost ceiling and require no billing.');
   } else if (cost.currency !== 'USD' || cost.billingRequired !== true
     || !Number.isFinite(Number(cost.dailyBudgetUsd)) || Number(cost.dailyBudgetUsd) <= 0
     || !Number.isFinite(Number(cost.monthlyBudgetUsd)) || Number(cost.monthlyBudgetUsd) <= 0
