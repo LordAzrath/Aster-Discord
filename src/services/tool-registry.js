@@ -188,7 +188,7 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
       handler: args => codeWorkspace.readFile(args.name)
     });
     register({
-      name: 'code.propose', category: 'code', risk: 'proposal',
+      name: 'code.propose', category: 'code', risk: 'proposal', requiredScope: 'owner',
       description: 'Request an owner-approved Code workspace operation. Creating, editing, deleting or running a file only queues a proposal; it never performs the operation before the owner approves it in Companion.',
       schema: { required: ['operation', 'name'], properties: { operation: { type: 'string', enum: ['create', 'edit', 'delete', 'run'] }, name: { type: 'string', minLength: 1, maxLength: 120 }, content: { type: 'string', maxLength: 262144 } } },
       handler: args => ({ approvalRequired: true, action: codeWorkspace.propose(args, { client: 'aster-ai' }) })
