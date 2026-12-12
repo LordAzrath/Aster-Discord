@@ -200,6 +200,8 @@ test('paid OpenRouter adapter uses only the selected paid catalogue and records 
   });
   const result = await adapter.generate({ model: model.id, messages: [{ role: 'user', content: 'Solve this carefully.' }] });
   assert.equal(request.model, model.id);
+  assert.equal(request.provider.sort, 'price');
+  assert.deepEqual(request.provider.max_price, { prompt: 3, completion: 15 });
   assert.equal(result.text, 'Frontier response');
   assert.equal(result.usage.actualCostUsd, 0.00105);
   assert.equal(ledger.getStatus().dailyPaidSpendUsd, 0.00105);

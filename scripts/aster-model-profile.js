@@ -15,7 +15,61 @@ function describe() {
   }
   for (const [roleId, role] of Object.entries(profile.roles)) {
     const model = role.model;
-    const price = model.pricingTier === 'free' ? 'free' : '$' + model.inputUsdPerMillion + ' input / $' + model.outputUsdPerMillion + ' output per 1M tokens';
+    const price = model.pricingTier === 'free' ? 'free' : 'max ;
+    console.log('  ' + roleId + ': ' + model.label + ' [' + model.id + '] · ' + price);
+  }
+  if (current.updatedAt) console.log('Selected: ' + current.updatedAt);
+  if (profile.pricingTier === 'paid') console.log('The paid profile is only used after this explicit selection. It never silently falls back to Architect 1 or another paid model.');
+}
+
+function main() {
+  const command = String(process.argv[2] || 'show').toLowerCase();
+  if (command === 'show' || command === 'status' || command === 'model') {
+    describe();
+    return 0;
+  }
+  if (command === 'switch') {
+    const current = store.get();
+    const next = current.profileId === 'architect1' ? 'architect2' : 'architect1';
+    const saved = store.set(next);
+    console.log('Model profile changed: ' + saved.profile.name + '.');
+    console.log('Aster will apply it after the service restarts.');
+    describe();
+    return 0;
+  }
+  process.stderr.write('Usage: node scripts/aster-model-profile.js [show|switch]\n');
+  return 2;
+}
+
+process.exitCode = main();
+ + model.inputUsdPerMillion + ' input / max ;
+    console.log('  ' + roleId + ': ' + model.label + ' [' + model.id + '] · ' + price);
+  }
+  if (current.updatedAt) console.log('Selected: ' + current.updatedAt);
+  if (profile.pricingTier === 'paid') console.log('The paid profile is only used after this explicit selection. It never silently falls back to Architect 1 or another paid model.');
+}
+
+function main() {
+  const command = String(process.argv[2] || 'show').toLowerCase();
+  if (command === 'show' || command === 'status' || command === 'model') {
+    describe();
+    return 0;
+  }
+  if (command === 'switch') {
+    const current = store.get();
+    const next = current.profileId === 'architect1' ? 'architect2' : 'architect1';
+    const saved = store.set(next);
+    console.log('Model profile changed: ' + saved.profile.name + '.');
+    console.log('Aster will apply it after the service restarts.');
+    describe();
+    return 0;
+  }
+  process.stderr.write('Usage: node scripts/aster-model-profile.js [show|switch]\n');
+  return 2;
+}
+
+process.exitCode = main();
+ + model.outputUsdPerMillion + ' output per 1M tokens';
     console.log('  ' + roleId + ': ' + model.label + ' [' + model.id + '] · ' + price);
   }
   if (current.updatedAt) console.log('Selected: ' + current.updatedAt);

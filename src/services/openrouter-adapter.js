@@ -82,7 +82,10 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
           'Content-Type': 'application/json',
           'X-Title': 'Aster'
         },
-        body: JSON.stringify({ model: modelId, messages: cleanMessages, ...(cleanTools.length ? { tools: cleanTools, tool_choice: 'auto' } : {}), provider: { allow_fallbacks: true }, max_tokens: MAX_OUTPUT_TOKENS, stream: false }),
+        body: JSON.stringify({ model: modelId, messages: cleanMessages, ...(cleanTools.length ? { tools: cleanTools, tool_choice: 'auto' } : {}), provider: pricingTier === 'paid'
+          ? { sort: 'price', allow_fallbacks: true, max_price: { prompt: modelConfig.inputUsdPerMillion, completion: modelConfig.outputUsdPerMillion } }
+          : { allow_fallbacks: true },
+        max_tokens: MAX_OUTPUT_TOKENS, stream: false }),
         signal: AbortSignal.timeout(Math.max(1000, Math.min(120000, Number(timeoutMs) || 45000)))
       });
       let payload = null;

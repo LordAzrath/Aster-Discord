@@ -52,7 +52,7 @@ const MODEL_PROFILES = Object.freeze({
     roles: Object.freeze({
       flash: Object.freeze({ ...AGENT_ROLES.flash, model: Object.freeze({ provider: 'openrouter', id: 'google/gemini-4-neon', label: 'Gemini 4 Neon', pricingTier: 'paid', inputUsdPerMillion: 3, outputUsdPerMillion: 15 }) }),
       specialist: Object.freeze({ ...AGENT_ROLES.specialist, model: Object.freeze({ provider: 'openrouter', id: 'anthropic/claude-fable-5.2', label: 'Claude Fable 5.2', pricingTier: 'paid', inputUsdPerMillion: 8, outputUsdPerMillion: 40 }) }),
-      companion: Object.freeze({ ...AGENT_ROLES.companion, model: Object.freeze({ provider: 'openrouter', id: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro', pricingTier: 'paid', inputUsdPerMillion: 0.2403, outputUsdPerMillion: 8.152 }) }),
+      companion: Object.freeze({ ...AGENT_ROLES.companion, model: Object.freeze({ provider: 'openrouter', id: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro', pricingTier: 'paid', inputUsdPerMillion: 3, outputUsdPerMillion: 15 }) }),
       fallback: Object.freeze({ ...AGENT_ROLES.fallback, model: Object.freeze({ provider: 'openrouter', id: 'openai/gpt-6.2-astra', label: 'GPT-6.2 Astra', pricingTier: 'paid', inputUsdPerMillion: 8, outputUsdPerMillion: 40 }) })
     }),
     costPolicy: Object.freeze({ currency: 'USD', dailyBudgetUsd: 1, monthlyBudgetUsd: 10, maxRequestUsd: 0.5 })

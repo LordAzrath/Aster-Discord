@@ -16,7 +16,7 @@
   - Coordinator/fallback: `openai/gpt-6.2-astra`
 - Model profile selection is persisted in `data/model-profile.json`. The `Model` shortcut reports the active profile and exact model IDs. `Model Switch` toggles profiles and restarts the service.
 - All routing, coordinator calls, helpers, independent review and primary generation use only the active profile's catalogue. No automatic cross-profile fallback is allowed.
-- Architect 2 has local USD caps: $1/day, $10/month and $0.50/request. Override with `AI_PAID_DAILY_BUDGET_USD`, `AI_PAID_MONTHLY_BUDGET_USD`, and `AI_PAID_MAX_REQUEST_USD`. Setting any limit to zero disables paid requests.
+- Architect 2 routes to the lowest-priced eligible OpenRouter provider for each selected model and applies per-token provider price ceilings. Kimi's $3/$15 per-million ceiling is deliberately conservative because its provider prices vary. Architect 2 also has local USD caps: $1/day, $10/month and $0.50/request. Override with `AI_PAID_DAILY_BUDGET_USD`, `AI_PAID_MONTHLY_BUDGET_USD`, and `AI_PAID_MAX_REQUEST_USD`. Setting any limit to zero disables paid requests.
 - Usage reservations and actual token-cost estimates are stored in the existing SQLite AI usage ledger. Existing free usage counters are preserved by an additive SQLite migration.
 
 ## Versioning
