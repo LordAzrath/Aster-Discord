@@ -353,9 +353,9 @@ test('Update asks before proceeding and preserves local files while applying the
     });
     assert.equal(accepted.status, 0, accepted.stderr || accepted.stdout);
     assert.match(accepted.stdout, /Continue updating while preserving these local files\? \(Y\/N\)/);
-    assert.match(accepted.stdout, /Local files restored/);
-    assert.equal(fs.readFileSync(path.join(project, 'tracked.txt'), 'utf8'), 'my local version\n');
-    assert.equal(fs.existsSync(path.join(project, 'deleted-local.txt')), false, 'a locally deleted tracked file must stay deleted');
+    assert.match(accepted.stdout, /Update applied without rolling back release files/);
+    assert.equal(fs.readFileSync(path.join(project, 'tracked.txt'), 'utf8'), 'upstream version\n', 'incoming release must not be overwritten by a local edit');
+    assert.equal(fs.readFileSync(path.join(project, 'deleted-local.txt'), 'utf8'), 'upstream replacement\n', 'incoming release must not be undone by a local deletion');
     assert.equal(fs.readFileSync(path.join(project, 'local-only.txt'), 'utf8'), 'keep me\n');
     assert.equal(fs.readFileSync(path.join(project, 'package-lock.json'), 'utf8'), '{"local":true}\n');
     assert.equal(fs.readFileSync(path.join(project, '.env'), 'utf8'), 'OPENROUTER_API_KEY=private-test-value\n');
@@ -364,7 +364,8 @@ test('Update asks before proceeding and preserves local files while applying the
     assert.match(accepted.stdout, /Private config and Memory backup verified/);
     assert.match(accepted.stdout, /Verified local \.env\/data\/Memory paths remain present/);
     assert.equal(fs.readFileSync(path.join(project, 'release-file.txt'), 'utf8'), 'new release file\n');
-    assert.equal(git(project, ['stash', 'list']), '');
+    assert.match(git(project, ['stash', 'list']), /Aster updater: preserve local files/, 'overlapping local edits must remain recoverable in the stash');
+    assert.match(accepted.stdout, /Conflicting local copies remain safely in Git stash/);
 
     fs.writeFileSync(path.join(source, 'later-release.txt'), 'later\n');
     git(source, ['add', '.']);
@@ -377,7 +378,7 @@ test('Update asks before proceeding and preserves local files while applying the
     assert.equal(declined.status, 0, declined.stderr || declined.stdout);
     assert.match(declined.stdout, /Update cancelled/);
     assert.equal(fs.existsSync(path.join(project, 'later-release.txt')), false);
-    assert.equal(fs.readFileSync(path.join(project, 'tracked.txt'), 'utf8'), 'my local version\n');
+    assert.equal(fs.readFileSync(path.join(project, 'tracked.txt'), 'utf8'), 'upstream version\n');
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
