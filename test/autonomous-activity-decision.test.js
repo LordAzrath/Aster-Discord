@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const {
   parsePassiveDecision,
   PASSIVE_DECISION_MIN_MS,
@@ -54,4 +56,9 @@ test('autonomous message text is bounded before it is stored', () => {
     action: 'message', message: 'x'.repeat(5000), nextCheckMinutes: 10
   }));
   assert.equal(result.message.length, 4000);
+});
+
+test('autonomous Companion messages are persisted as delivered, not left in a pending queue', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.js'), 'utf8');
+  assert.match(source, /messageId: 'passive-' \+ now, deliveryStatus: 'sent', source: 'passive-activity'/);
 });
