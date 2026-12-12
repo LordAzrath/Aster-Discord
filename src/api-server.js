@@ -6,6 +6,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { ensureApiCredentials } = require('./services/api-credentials');
 const { createApprovalBroker } = require('./services/approval-broker');
+const { createAutonomousConversationRunner } = require('./services/autonomous-conversation-runner');
 const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
@@ -25,6 +26,12 @@ function startApiServer({
   const broker = approvalBroker || createApprovalBroker({ discordService, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
   const rateLimits = new Map();
   const inFlightAgentChats = new Map();
+  const autonomousConversationRunner = createAutonomousConversationRunner({
+    storagePath: path.join(__dirname, '..', 'data', 'autonomous-conversations.json'),
+    respond: async input => agentRuntime.respond({ ...input, conversation: agentConversationStore.get(input) }),
+    append: entry => agentConversationStore.append(entry)
+  });
+  autonomousConversationRunner.start();
   const swaggerDir = require('swagger-ui-dist').getAbsoluteFSPath();
   const swaggerAssets = new Map([
     ['swagger-ui.css', 'text/css; charset=utf-8'],
@@ -555,6 +562,7 @@ function startApiServer({
           chatUnavailableReason,
           conversations: agentConversationStore?.getStatus?.() || { available: false },
           passiveThinking: idleThoughtScheduler?.getStatus?.() || { enabled: false, running: false, generatorAvailable: false },
+          autonomousContinuation: autonomousConversationRunner.getStatus(),
           passiveActivity: { enabled: Boolean(client.isReady?.() && runtime.chatReady && config.aiExternalProcessingEnabled), monitoredAllowlistedServers: config.allowedGuildIds.length, intervalMinutes: 30, globalCooldownMinutes: 30, companionFollowUps: true, autonomousDiscordMessages: true, triggers: ['allowlisted-server-activity', 'authorised-direct-messages', 'mentions', 'aster-prefix', 'replies-to-aster'] }
         });
       }
@@ -661,9 +669,11 @@ function startApiServer({
         }
         agentConversationStore.setMessageStatus(scope, messageId, 'sent');
         agentConversationStore.append({ ...scope, role: 'assistant', content: result.text, messageId: assistantMessageId, deliveryStatus: 'sent', source: 'agent-runtime', modelInfo: result.modelInfo || null });
+        const autonomousContinuation = autonomousConversationRunner.schedule({ scope, message });
         return send(res, 200, {
           status: 'complete',
           reply: result.text,
+          autonomousContinuation,
           sessionId,
           messageId,
           modelInfo: result.modelInfo || {
@@ -1351,7 +1361,7 @@ function startApiServer({
   return Object.freeze({
     ready,
     get url() { const address = server.address(); return address ? 'http://127.0.0.1:' + address.port : null; },
-    close() { if (server.listening) server.close(); },
+    close() { autonomousConversationRunner.close(); if (server.listening) server.close(); },
     broker
   });
 }
