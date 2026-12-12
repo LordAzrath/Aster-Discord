@@ -1657,8 +1657,8 @@ class CompanionUi(
                     setHintTextColor(muted)
                     textSize = 12f
                     typeface = Typeface.MONOSPACE
-                    isFocusable = false
-                    isFocusableInTouchMode = false
+                    setFocusable(false)
+                    setFocusableInTouchMode(false)
                     setPadding(dp(12), dp(10), dp(12), dp(10))
                     background = rounded(surface, outline, 12)
                 }
