@@ -87,7 +87,7 @@ test('Windows Companion exposes Dashboard and Memory Workspace and ships an inst
  assert.doesNotMatch(workflow,/continue-on-error: true/);
  assert.ok(workflow.indexOf('uses: actions/upload-artifact@v6') < workflow.indexOf('uses: softprops/action-gh-release@v2'));
  assert.match(workflow,/tags: \["v\*"\]/);
-  assert.match(readme,/Coordinated source version: \*\*1\.3\.4\.2\*\*/);
+  assert.ok(readme.includes('Coordinated source version: **1.3.4.2**'));
 });
 
 
