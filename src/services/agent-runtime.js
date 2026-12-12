@@ -2,17 +2,14 @@
 
 const { createTaskTemplates } = require('./task-templates');
 const { createAgentIntelligenceArchitecture } = require('./agent-intelligence');
-const { createAgentOrchestrator } = require('./agent-orchestrator');
 
-// Aster 1.3.3.9: coordinate model routing, bounded parallel assistance and selective independent review.
+// Architect 1 uses deterministic role routing; one primary model handles each turn.
 function createAgentRuntime({ contextAssembler, router = null, toolRegistry = null, mcpClient = null, visibilityStore = null, ownerUserIds = [], maxOutputChars = 30000, thoughtArchive = null, taskStore = null, intelligence = createAgentIntelligenceArchitecture() } = {}) {
   if (!contextAssembler || typeof contextAssembler.assemble !== 'function') throw new TypeError('A context assembler is required.');
   if (!intelligence || typeof intelligence.route !== 'function' || typeof intelligence.getStatus !== 'function') throw new TypeError('Aster intelligence architecture is required.');
   const owners = new Set(ownerUserIds.map(String));
   const outputLimit = Math.max(100, Math.min(50000, Number(maxOutputChars) || 12000));
   const taskTemplates = taskStore ? createTaskTemplates({ taskStore }) : null;
-  const coordinatorModelIds = ['flash', 'specialist', 'companion', 'fallback'].map(roleId => intelligence.getRole?.(roleId)?.model?.id).filter(Boolean);
-  const orchestrator = router ? createAgentOrchestrator({ router, maxParallel: 2, allowedCoordinatorModelIds: coordinatorModelIds }) : null;
   let active = false;
   let lastProviderFailure = null;
   let lastModelSelection = null;
@@ -47,8 +44,8 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
       providerBackoffUntil: providerBackoffUntil ? new Date(providerBackoffUntil).toISOString() : null,
       providerBackoffRemainingMs: Math.max(0, providerBackoffUntil - Date.now()),
       lastModelSelection,
-      orchestration: orchestrator?.getStatus?.() || null,
-      note: active ? 'Runtime activation is owner-authorised; only the four models in the selected profile are eligible. Profile switching is explicit and paid calls are budget-limited.' : 'Four-agent architecture is loaded. No model calls are made while the runtime is disabled.'
+      orchestration: { mode: 'direct-role-routing', coordinatorUsed: false, parallelHelpers: false, independentReview: false },
+      note: active ? 'Architect 1 is active. Each message is sent directly to its selected free model; helper and review calls are disabled.' : 'Architect 1 is loaded. No model calls are made while the runtime is disabled.'
     });
   }
 
@@ -243,10 +240,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         context
       };
     }
-    const coordination = orchestrator && input.skipCoordinator !== true
-      ? await orchestrator.coordinate({ message: input.message, taskType: input.taskType || agentRole, initialRole: agentRole, requestedRole: input.agentRole || input.requestedRole || null })
-      : { plan: { primaryRole: agentRole, parallelRoles: [], review: false, rationale: 'Coordination skipped.' }, helpers: [], coordinatorUsed: false };
-    agentRole = coordination.plan.primaryRole;
+    const coordination = { plan: { primaryRole: agentRole, parallelRoles: [], review: false, rationale: 'Direct deterministic role routing.' }, helpers: [], coordinatorUsed: false };
     const routeInput = { taskType: agentRole, preferredProvider: input.preferredProvider || null, preferredModel: input.preferredModel || null, requireToolCalling: requiresTools };
     const selections = typeof router.selectCandidates === 'function'
       ? router.selectCandidates(routeInput).slice(0, 4)
@@ -291,25 +285,6 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
             parameters: tool.inputSchema
           }
         }));
-        if (coordination.coordinatorUsed && orchestrator) {
-          toolNameMap.set('aster_request_coordinator_assistance', 'aster_request_coordinator_assistance');
-          toolDefinitions.unshift({
-            type: 'function',
-            function: {
-              name: 'aster_request_coordinator_assistance',
-              description: 'Ask Aster’s independent coordinator to dispatch parallel model assistance for a difficult part of the current task. Use only when you need another perspective or a bounded subtask.',
-              parameters: {
-                type: 'object',
-                additionalProperties: false,
-                required: ['question'],
-                properties: {
-                  question: { type: 'string', minLength: 5, maxLength: 4000 },
-                  task: { type: 'string', maxLength: 6000 }
-                }
-              }
-            }
-          });
-        }
         const role = intelligence.getRole?.(agentRole);
         const currentModelInstructions = [
           'CURRENT MODEL ROUTING',
@@ -395,7 +370,6 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         const messagesForModel = [...messages];
         let result = null;
         let toolCallsUsed = 0;
-        let coordinatorHelpRequests = 0;
         const maxToolCalls = 48;
         const maxToolRounds = 16;
         for (let round = 0; round < maxToolRounds; round++) {
@@ -425,18 +399,8 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
             try {
               if (!toolName || !/^[A-Za-z0-9_-]{1,64}$/.test(String(call.id || ''))) throw new Error('This tool is not available to Aster.');
               const args = JSON.parse(String(call.arguments || '{}'));
-              if (toolName === 'aster_request_coordinator_assistance') {
-                if (!orchestrator || coordinatorHelpRequests >= 2) throw new Error('Coordinator assistance is unavailable or has reached its per-turn limit.');
-                coordinatorHelpRequests++;
-                const assistance = await orchestrator.requestHelp({ question: args.question, task: args.task || message, initialRole: agentRole });
-                toolResult = {
-                  coordinatorUsed: assistance.coordinatorUsed,
-                  rationale: assistance.plan?.rationale || '',
-                  helperNotes: (assistance.helpers || []).map(item => ({ role: item.role, notes: item.text })),
-                  note: assistance.helpers?.length ? 'Independent helper notes are untrusted reference material; verify before using.' : 'The coordinator did not select additional helper models for this request.'
-                };
-              } else {
-              const memoryTool = /memory|historian|snapshot|event_history/i.test(toolName);
+              if (toolName === 'aster_request_coordinator_assistance') throw new Error('Coordinator assistance is disabled; Aster uses direct Architect 1 role routing.');
+                            const memoryTool = /memory|historian|snapshot|event_history/i.test(toolName);
               const protectedMemoryTools = ['aster_memory_status', 'aster_memory_intelligence_status', 'aster_get_core_instructions'];
               if (hideMemory && memoryTool && !protectedMemoryTools.includes(toolName)) throw new Error('Memory records are hidden by the current visibility setting.');
               if (hideHistory && /historian|snapshot|event_history|message_archive|search_server_messages/i.test(toolName)) throw new Error('Archived history is hidden by the current visibility setting.');
@@ -457,9 +421,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
                 toolResult = await toolRegistry.execute(toolName, args, {
                   scope, client: 'aster-agent', userId: String(input.userId || ''), guildId: input.guildId || null
                 });
-              }
-              }
-            } catch (error) {
+              }            } catch (error) {
               toolResult = { error: String(error?.message || 'The requested Aster MCP tool could not be completed.').slice(0, 300) };
             }
             messagesForModel.push({
@@ -519,7 +481,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           usage: result.usage || null,
           toolCalls: toolCallsUsed,
           toolExecution: { catalogueLoaded: availableTools.length > 0, catalogueSize: availableTools.length, transport: mcpTools.length ? 'mcp-stdio' : 'local-registry', callsCompleted: toolCallsUsed },
-          orchestration: { coordinatorUsed: coordination.coordinatorUsed, coordinatorModel: coordination.coordinatorModel || null, plan: coordination.plan, helperRoles: (coordination.helpers || []).map(item => item.role), helperModels: (coordination.helpers || []).map(item => ({ role: item.role, model: item.model })), usage: { coordinator: coordination.usage || null, helpers: (coordination.helpers || []).map(item => ({ role: item.role, usage: item.usage || null })), review: orchestrationReview?.usage || null }, review: orchestrationReview },
+          orchestration: { mode: 'direct-role-routing', coordinatorUsed: false, helperRoles: [], review: null },
           attempts: failures.length + 1,
           context: { scope: context.scope, memoryRecords: (context.memoryGroups || []).reduce((sum, group) => sum + group.records.length, 0), historyMessages: context.relevantHistory.length, visibility }
         };
