@@ -124,8 +124,6 @@ class MainActivity : Activity() {
             sendChat = { message, sessionId, messageId, callback -> sendAgentChat(message, sessionId, messageId, callback) },
             listChatSessions = { callback -> listAgentConversations(callback) },
             loadChatSession = { sessionId, callback -> loadAgentConversation(sessionId, callback) },
-            renameChatSession = { sessionId, title, callback -> renameAgentConversation(sessionId, title, callback) },
-            forkChatSession = { sessionId, newSessionId, title, callback -> forkAgentConversation(sessionId, newSessionId, title, callback) },
             checkChatStatus = { callback -> checkAgentChatStatus(callback) }
         )
         companionUi = ui
@@ -911,25 +909,6 @@ class MainActivity : Activity() {
         } finally { connection.disconnect() }
     }
 
-    private fun mutateAgentConversation(method: String, path: String, body: JSONObject, callback: (String?, String?) -> Unit) {
-        val token = companionApiToken()
-        if (!token.matches(Regex("[a-f0-9]{64}"))) { callback(null, "Connect the Companion API first."); return }
-        Thread {
-            val result = try { apiRequest(method, path, token, body) } catch (error: Exception) { 0 to error.javaClass.simpleName }
-            runOnUiThread {
-                if (result.first in 200..299) callback(result.second, null)
-                else callback(null, try { JSONObject(result.second).optString("error", "HTTP " + result.first) } catch (_: Exception) { "HTTP " + result.first })
-            }
-        }.start()
-    }
-    private fun renameAgentConversation(id: String, title: String, callback: (String?, String?) -> Unit) {
-        if (!id.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { callback(null, "Invalid conversation identifier."); return }
-        mutateAgentConversation("PATCH", "/api/v1/agent/conversations/" + id, JSONObject().put("title", title), callback)
-    }
-    private fun forkAgentConversation(id: String, newId: String, title: String, callback: (String?, String?) -> Unit) {
-        if (!id.matches(Regex("[A-Za-z0-9_-]{1,80}")) || !newId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { callback(null, "Invalid conversation identifier."); return }
-        mutateAgentConversation("POST", "/api/v1/agent/conversations/" + id + "/fork", JSONObject().put("newSessionId", newId).put("title", title), callback)
-    }
     private fun listAgentConversations(callback: (String?, String?) -> Unit) {
         val token = companionApiToken()
         if (!token.matches(Regex("[a-f0-9]{64}"))) { callback(null, "Connect the Companion API first."); return }

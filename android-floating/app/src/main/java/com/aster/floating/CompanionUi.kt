@@ -40,8 +40,6 @@ class CompanionUi(
     private val sendChat: (String, String, String, (String?, String?, String?) -> Unit) -> Unit,
     private val listChatSessions: ((String?, String?) -> Unit) -> Unit,
     private val loadChatSession: (String, (String?, String?) -> Unit) -> Unit,
-    private val renameChatSession: (String, String, (String?, String?) -> Unit) -> Unit,
-    private val forkChatSession: (String, String, String, (String?, String?) -> Unit) -> Unit,
     private val checkChatStatus: ((String?, String?) -> Unit) -> Unit
 ) {
     private val prefs = activity.getSharedPreferences("aster_companion_ui", Context.MODE_PRIVATE)
@@ -755,33 +753,6 @@ class CompanionUi(
                                             dialogHolder?.dismiss()
                                             refreshVisiblePage()
                                         }
-                                        row.setOnLongClickListener {
-                                            val currentTitle = item.optString("title", "New conversation")
-                                            AlertDialog.Builder(activity).setTitle(currentTitle.take(70))
-                                                .setItems(arrayOf("Rename conversation", "Continue in a new chat")) { _, choice ->
-                                                    if (choice == 0) {
-                                                        val titleInput = EditText(activity).apply {
-                                                            setSingleLine(true); setText(currentTitle); setSelection(text.length)
-                                                            filters = arrayOf(InputFilter.LengthFilter(100)); setPadding(dp(16), dp(12), dp(16), dp(12))
-                                                        }
-                                                        AlertDialog.Builder(activity).setTitle("Rename conversation").setView(titleInput)
-                                                            .setNegativeButton("Cancel", null)
-                                                            .setPositiveButton("Save") { _, _ ->
-                                                                renameChatSession(id, titleInput.text.toString()) { _, failure ->
-                                                                    if (failure != null) Toast.makeText(activity, failure, Toast.LENGTH_LONG).show()
-                                                                    else { item.put("title", titleInput.text.toString().trim()); renderConversations(search.text.toString()); Toast.makeText(activity, "Conversation renamed.", Toast.LENGTH_SHORT).show() }
-                                                                }
-                                                            }.show()
-                                                    } else if (choice == 1) {
-                                                        val newId = "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")
-                                                        forkChatSession(id, newId, ("Continuation: " + currentTitle).take(100)) { _, failure ->
-                                                            if (failure != null) Toast.makeText(activity, failure, Toast.LENGTH_LONG).show()
-                                                            else { prefs.edit().putString("chat_session_id", newId).commit(); dialogHolder?.dismiss(); refreshVisiblePage() }
-                                                        }
-                                                    }
-                                                }.show()
-                                            true
-                                        }
                                         list.addView(row, matchWrap().apply { bottomMargin = dp(6) })
                                     }
                                 }
@@ -868,19 +839,6 @@ class CompanionUi(
             ).filterNotNull().joinToString(" · ").takeIf { it.isNotBlank() }
         }
 
-        fun pollPendingConversation() {
-            loadChatSession(sessionId) { latest, _ ->
-                if (latest != null) {
-                    val latestMessages = JSONObject(latest).optJSONArray("messages") ?: JSONArray()
-                    val pending = (0 until latestMessages.length()).any { index ->
-                        val message = latestMessages.optJSONObject(index)
-                        message?.optString("role") == "user" && message.optString("deliveryStatus") == "pending"
-                    }
-                    if (!pending) { if (activeChatSessionId == sessionId && selectedTab == 1) refreshVisiblePage() }
-                    else conversationScroll.postDelayed({ if (activeChatSessionId == sessionId && selectedTab == 1) pollPendingConversation() }, 2500)
-                }
-            }
-        }
         if (chatConnected()) {
             loadChatSession(sessionId) { response, failure ->
                 activity.runOnUiThread {
@@ -902,11 +860,6 @@ class CompanionUi(
                                 }
                             }
                             if (messages.length() > 0) conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
-                            val hasPending = (0 until messages.length()).any { index ->
-                                val message = messages.optJSONObject(index)
-                                message?.optString("role") == "user" && message.optString("deliveryStatus") == "pending"
-                            }
-                            if (hasPending) conversationScroll.postDelayed({ if (activeChatSessionId == sessionId && selectedTab == 1) pollPendingConversation() }, 2500)
                         } catch (_: Exception) {
                             setChatAvailability(false, "Saved conversation could not be read")
                         }
