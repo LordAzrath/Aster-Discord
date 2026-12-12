@@ -1,6 +1,6 @@
-# Aster Companion App 1.3.3.14
+# Aster Companion App 1.3.4.1
 
-The Android app is named **Aster Companion App**. Version 1.3.3.14 includes a native eight-tab interface: Home, Chat, Activity, Tools, Devices, Tasks, Approvals and Settings. Home cards can be reordered, shown or hidden, and individually resized; quick actions, display density and the default opening tab are configurable. The Chat page connects to Aster’s local authenticated Companion API and uses the AI runtime configured in Termux. Open conversations refresh in the background so unsolicited Aster messages appear without reopening the chat. The Tasks tab can create persistent work for Aster's background executor; checkpoints and interruptions remain visible. Provider credentials remain on the Termux side and are never embedded in the APK. The existing local dashboard remains available from Tools.
+The Android app is named **Aster Companion App**. Version 1.3.4.1 includes a native eight-tab interface: Home, Chat, Activity, Tools, Devices, Tasks, Approvals and Settings. Home cards can be reordered, shown or hidden, and individually resized; quick actions, display density and the default opening tab are configurable. The Chat page connects to Aster’s local authenticated Companion API and uses the AI runtime configured in Termux. Open conversations refresh in the background so unsolicited Aster messages appear without reopening the chat. The Tasks tab can create persistent work for Aster's background executor; checkpoints and interruptions remain visible. Provider credentials remain on the Termux side and are never embedded in the APK. The existing local dashboard remains available from Tools.
 
 ## Requirements
 
