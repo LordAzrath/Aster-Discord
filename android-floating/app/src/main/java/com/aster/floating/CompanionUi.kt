@@ -1009,6 +1009,9 @@ class CompanionUi(
         if (chatConnected()) {
             loadChatSession(sessionId) { response, failure ->
                 activity.runOnUiThread {
+                    // A slow response for a previous chat must never replace the
+                    // transcript or availability state of the chat now on screen.
+                    if (activeChatSessionId != sessionId || selectedTab != 1) return@runOnUiThread
                     if (response != null) {
                         try {
                             val messages = JSONObject(response).optJSONArray("messages") ?: JSONArray()
