@@ -13,14 +13,15 @@ function safeError(message, code, extra = {}) {
   return error;
 }
 
-function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.fetch, timeoutMs = 120000, models = MODEL_CATALOGUE, pricingTier = 'free', costPolicy = FREE_USAGE_POLICY } = {}) {
+function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.fetch, timeoutMs = 120000, models = MODEL_CATALOGUE } = {}) {
   const secret = String(apiKey || '').trim();
   if (!secret) throw new Error('OpenRouter API key is not configured.');
   if (typeof fetchImpl !== 'function') throw new TypeError('A fetch implementation is required.');
   if (!usageLedger || typeof usageLedger.reserveRequest !== 'function' || typeof usageLedger.recordOutcome !== 'function') {
     throw new TypeError('A persistent AI usage ledger is required.');
   }
-  const catalogue = Object.freeze(models.map(model => Object.freeze({ ...model })));
+  const catalogue = Object.freeze(models.filter(model => String(model?.id || '').endsWith(':free') && model?.pricingTier === 'free').map(model => Object.freeze({ ...model, pricingTier: 'free' })));
+  if (!catalogue.length) throw new Error('Architect 1 requires at least one approved free OpenRouter model.');
   const allowed = new Map(catalogue.map((model) => [model.id, model]));
   let requests = 0;
   let failures = 0;
@@ -28,8 +29,7 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
   async function generate({ model, messages, tools = [] } = {}) {
     const modelId = String(model || '');
     const modelConfig = allowed.get(modelId);
-    if (!modelConfig) throw safeError(modelId && !modelId.endsWith(':free') ? 'Paid models are not approved in the active Aster model profile.' : 'The requested model is not in the active, approved Aster model profile.', modelId && !modelId.endsWith(':free') ? 'PAID_MODEL_BLOCKED' : 'MODEL_NOT_APPROVED');
-    if (modelConfig.pricingTier !== pricingTier) throw safeError('The requested model pricing tier does not match the active Aster profile.', 'MODEL_NOT_APPROVED');
+    if (!modelConfig) throw safeError(modelId && !modelId.endsWith(':free') ? 'Paid models are not available in Architect 1.' : 'The requested model is not in the Architect 1 free catalogue.', modelId && !modelId.endsWith(':free') ? 'PAID_MODEL_BLOCKED' : 'MODEL_NOT_APPROVED');
     if (!Array.isArray(messages) || messages.length < 1 || messages.length > 128) throw safeError('The model request contains an invalid message list.', 'INVALID_REQUEST');
     const cleanMessages = messages.map((item) => {
       if (!item || !['system', 'user', 'assistant', 'tool'].includes(item.role)) {
@@ -68,10 +68,7 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
     });
     const totalChars = cleanMessages.reduce((sum, item) => sum + String(item.content || '').length + String(item.tool_calls || '').length, 0) + JSON.stringify(cleanTools).length;
     if (totalChars > 180000) throw safeError('The model context exceeds Aster’s external request size limit.', 'CONTEXT_LIMIT');
-    const estimatedInputTokens = Math.ceil(totalChars / 3);
-    const estimatedCostUsd = pricingTier === 'paid'
-      ? (estimatedInputTokens * modelConfig.inputUsdPerMillion + MAX_OUTPUT_TOKENS * modelConfig.outputUsdPerMillion) / 1_000_000
-      : 0;
+    const estimatedCostUsd = 0;
     const reservation = usageLedger.reserveRequest(modelId, estimatedCostUsd);
     requests++;
     try {
@@ -82,9 +79,7 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
           'Content-Type': 'application/json',
           'X-Title': 'Aster'
         },
-        body: JSON.stringify({ model: modelId, messages: cleanMessages, ...(cleanTools.length ? { tools: cleanTools, tool_choice: 'auto' } : {}), provider: pricingTier === 'paid'
-          ? { sort: 'price', allow_fallbacks: true, max_price: { prompt: modelConfig.inputUsdPerMillion, completion: modelConfig.outputUsdPerMillion } }
-          : { allow_fallbacks: true },
+        body: JSON.stringify({ model: modelId, messages: cleanMessages, ...(cleanTools.length ? { tools: cleanTools, tool_choice: 'auto' } : {}), provider: { allow_fallbacks: true },
         max_tokens: MAX_OUTPUT_TOKENS, stream: false }),
         signal: AbortSignal.timeout(Math.max(1000, Math.min(120000, Number(timeoutMs) || 45000)))
       });
@@ -103,7 +98,7 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
                     : 'PROVIDER_ERROR';
         throw safeError(
           response.status === 429 ? 'OpenRouter rate limit reached.'
-            : response.status === 402 ? 'OpenRouter rejected the selected model or the account has insufficient balance. Aster will not switch profiles or select another paid model automatically.'
+            : response.status === 402 ? 'OpenRouter rejected the selected free route. Aster will not switch to a paid model.'
               : response.status === 401 || response.status === 403 ? 'OpenRouter authentication failed. Check the API key.'
                 : response.status === 404 ? 'OpenRouter could not find the selected free model or route.'
                   : response.status === 400 ? 'OpenRouter rejected the request format or tool schema.'
@@ -132,13 +127,7 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
         completionTokens: Number(payload.usage.completion_tokens) || 0,
         totalTokens: Number(payload.usage.total_tokens) || 0
       } : null;
-      const providerReportedCost = Number(payload?.usage?.cost ?? payload?.usage?.total_cost);
-      const actualCostUsd = pricingTier === 'paid'
-        ? (Number.isFinite(providerReportedCost) && providerReportedCost > 0 ? providerReportedCost
-          : usage && (usage.promptTokens > 0 || usage.completionTokens > 0)
-            ? ((usage.promptTokens || 0) * modelConfig.inputUsdPerMillion + (usage.completionTokens || 0) * modelConfig.outputUsdPerMillion) / 1_000_000
-            : estimatedCostUsd)
-        : 0;
+      const actualCostUsd = 0;
       usageLedger.recordOutcome(reservation.id, 'success', actualCostUsd);
       return {
         text: text.slice(0, 50000),
@@ -209,10 +198,10 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
     id: 'openrouter',
     name: 'OpenRouter',
     version: '1',
-    pricingTier,
-    costPolicy: { ...costPolicy },
+    pricingTier: 'free',
+    costPolicy: { ...FREE_USAGE_POLICY },
     models: catalogue,
-    capabilities: ['chat-completions', pricingTier === 'paid' ? 'paid-models' : 'free-models'],
+    capabilities: ['chat-completions', 'free-models'],
     generate,
     testConnection,
     getStatus: () => Object.freeze({
@@ -222,7 +211,7 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
       modelCount: catalogue.length,
       requests,
       failures,
-      billingRequired: pricingTier === 'paid',
+      billingRequired: false,
       paidFallback: false,
       quota: usageLedger.getStatus()
     })
