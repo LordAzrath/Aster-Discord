@@ -90,7 +90,9 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
       .map(item => {
         const target = targetFor(item.name);
         const stat = fs.statSync(target);
-        return { name: item.name, extension: path.extname(item.name).toLowerCase(), size: stat.size, modifiedAt: stat.mtime.toISOString(), fileHash: crypto.createHash('sha256').update(fs.readFileSync(target)).digest('hex') };
+        const extension = path.extname(item.name).toLowerCase();
+        const nodeMajor = Number(String(process.versions.node || '0').split('.')[0]);
+        return { name: item.name, extension, size: stat.size, modifiedAt: stat.mtime.toISOString(), fileHash: stat.size <= MAX_FILE_BYTES ? crypto.createHash('sha256').update(fs.readFileSync(target)).digest('hex') : null, canRun: ['.js', '.mjs', '.cjs'].includes(extension) && nodeMajor >= 25, runDisabledReason: extension === '.py' ? 'Python requires an OS-level sandbox.' : (['.js', '.mjs', '.cjs'].includes(extension) && nodeMajor < 25 ? 'Node.js 25+ is required for network-denying execution.' : null) };
       }).sort((a, b) => a.name.localeCompare(b.name));
   }
 
@@ -115,6 +117,8 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     if (operation !== 'create' && fs.statSync(targetFor(name)).size > MAX_FILE_BYTES) throw new Error('The selected file exceeds the 256 KiB workspace limit.');
     if (operation === 'edit' && input.content === undefined) throw new Error('Edited file content is required.');
     if (operation === 'run' && !['.js', '.mjs', '.cjs', '.py'].includes(path.extname(name).toLowerCase())) throw new Error('Only JavaScript and Python source files can be run.');
+    if (operation === 'run' && path.extname(name).toLowerCase() === '.py') throw new Error('Python execution is disabled until an OS-level sandbox is available. The .py file can still be stored and edited.');
+    if (operation === 'run' && Number(String(process.versions.node || '0').split('.')[0]) < 25) throw new Error('JavaScript execution requires Node.js 25 or newer so network access can be denied.');
     if (operation === 'run' && input.content !== undefined) throw new Error('Run the saved file; execution content cannot be substituted in an approval request.');
     return { operation, name, ...(operation === 'create' || operation === 'edit' ? { content } : {}) };
   }
@@ -172,6 +176,8 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     }
     const args = [
       '--permission',
+      '--max-old-space-size=64',
+      '--stack_size=1024',
       '--allow-fs-read=' + workspace,
       process.execPath.includes(path.sep) ? '--allow-fs-read=' + process.execPath : '',
       target
