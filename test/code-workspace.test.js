@@ -27,11 +27,16 @@ test('file creation and edits require a pending owner approval', async t => {
 });
 
 test('rejects path traversal, unsupported types, and symlink targets', t => {
-  const workspace = fixture(t);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-code-links-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const workspaceRoot = path.join(root, 'workspace');
+  const workspace = createCodeWorkspace({ root: workspaceRoot, approvalsPath: path.join(root, 'approvals.json') });
   assert.throws(() => workspace.propose({ operation: 'create', name: '../escape.txt', content: 'x' }), /file name|path traversal/i);
   assert.throws(() => workspace.propose({ operation: 'create', name: 'script.exe', content: 'x' }), /file type/i);
-  const root = path.dirname(path.join(t.tmpDir || os.tmpdir(), 'unused'));
-  void root;
+  const outside = path.join(root, 'outside.txt');
+  fs.writeFileSync(outside, 'private');
+  fs.symlinkSync(outside, path.join(workspaceRoot, 'linked.txt'));
+  assert.throws(() => workspace.readFile('linked.txt'), /symbolic link/);
 });
 
 test('delete requires approval and is not performed by proposal', async t => {
