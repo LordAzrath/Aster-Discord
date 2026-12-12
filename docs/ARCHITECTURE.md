@@ -90,7 +90,7 @@ The optional scripts under scripts/ provide a local Termux process manager, Term
 
 ## Android Companion app
 
-The Android app under `android-floating/` is the primary on-device control surface. Its native eight-tab Companion provides Home, Chat, Activity, Tools, Devices, Tasks, Approvals and Settings, with Termux controls, notification setup, device status, diagnostics, shortcuts, theme preferences and dashboard access. It contains no Discord credentials. Signed release APKs are built through GitHub Actions after one-time signing setup; they are personal installs, not Play Store releases.
+The Android app under `android-floating/` is the primary on-device control surface. Its native eight-tab Companion provides Home, Chat, Activity, Tools, Devices, Work, Code and Settings, with Termux controls, notification setup, device status, diagnostics, shortcuts, theme preferences and dashboard access. It contains no Discord credentials. Signed release APKs are built through GitHub Actions after one-time signing setup; they are personal installs, not Play Store releases.
 
 The optional floating overlay, its foreground service, launcher entry and display-over-other-apps permission were removed in 1.2.16. The normal Companion app remains.
 
@@ -121,6 +121,18 @@ Security requirements for any future API/MCP transport:
 
 No remote API or MCP server is being added in 0.9.8. The local service layer is a foundation only; any remote transport still requires independent authentication, narrow scopes, rate limits, and explicit user approval.
 
+
+## Aster 1.3.4.2 Code workspace
+
+The Code workspace is a separate directory under the local Memory root. It is not a general filesystem browser and does not expose arbitrary shell access.
+
+- The AI receives narrow tools to list and read workspace files and to propose create, edit, delete or run operations.
+- Every mutation and every execution is stored as a durable, expiring owner-approval request. Nothing changes or runs when the AI merely proposes it.
+- The Android Companion combines Tasks and Approvals in Work; Code is a separate tab for file listing, viewing, editing and requesting actions.
+- File names are flat (no directories), extensions are allowlisted, symlinks are rejected, file size is bounded, and files are written atomically with owner-only permissions.
+- JavaScript execution is available only when Node.js 25+ provides network-denying permission controls. Execution has a short timeout, bounded output, no granted child-process permission and read-only workspace access. The Node permission model is a defence-in-depth seat belt, not a hardened sandbox against deliberately malicious programs; the owner must inspect the exact source before approving it.
+- Python files may be created, read and edited. Python execution is disabled until a genuine OS-level sandbox is available on the host. Other text/data formats are not executable.
+- The optional fifth Code model is not enabled; the existing Specialist role drafts code and uses the same proposal/approval path.
 
 ## Aster 1.2.0 agent architecture foundations
 
