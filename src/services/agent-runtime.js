@@ -413,6 +413,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
                 toolResult = await toolRegistry.execute(toolName, args, {
                   scope, client: 'aster-agent', userId: String(input.userId || ''), guildId: input.guildId || null
                 });
+              }
             } catch (error) {
               toolResult = { error: String(error?.message || 'The requested Aster MCP tool could not be completed.').slice(0, 300) };
             }
