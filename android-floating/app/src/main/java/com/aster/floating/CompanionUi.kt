@@ -46,6 +46,7 @@ class CompanionUi(
     private val checkChatStatus: ((String?, String?) -> Unit) -> Unit,
     private val loadPendingActions: ((String?, JSONArray?) -> Unit) -> Unit,
     private val loadAgentTasks: ((String?, JSONArray?) -> Unit) -> Unit,
+    private val createAgentTask: (String, String, (String?, String?) -> Unit) -> Unit,
     private val reviewApproval: (JSONObject) -> Unit,
     private val rejectApproval: (JSONObject) -> Unit
 ) {
@@ -1549,9 +1550,10 @@ class CompanionUi(
     private fun tasksPage(): View {
         val (scroll, content) = scrollPage()
         val tasks = card(content, "Agent Tasks", "Persistent work assigned to Aster, with checkpoints, notes and status history.")
-        tasks.addView(label("Active, paused, completed and interrupted work appears here. Pending approvals are listed immediately underneath.", 12f, muted, false))
+        tasks.addView(label("Aster works through queued steps in the background. High-impact Discord actions still wait for owner approval.", 12f, muted, false))
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         tasks.addView(list, matchWrap())
+        tasks.addView(actionButton("＋  Create task", true) { showCreateTaskDialog(list) }, matchWrap(dp(46)))
         tasks.addView(smallAction("↻", "Refresh tasks") { renderTasks(list) }.apply {
             layoutParams = LinearLayout.LayoutParams(-1, dp(42))
         })
@@ -1559,6 +1561,64 @@ class CompanionUi(
         renderTasks(list)
         addApprovalsCard(content)
         return scroll
+    }
+
+    private fun showCreateTaskDialog(list: LinearLayout) {
+        val panel = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(8), dp(4), 0)
+        }
+        val titleInput = EditText(activity).apply {
+            hint = "Task title"
+            setTextColor(text)
+            setHintTextColor(muted)
+            singleLine = true
+            textSize = 14f
+            background = rounded(surface, outline, 12)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val goalInput = EditText(activity).apply {
+            hint = "What should Aster do?"
+            setTextColor(text)
+            setHintTextColor(muted)
+            minLines = 3
+            maxLines = 5
+            textSize = 14f
+            gravity = Gravity.TOP
+            background = rounded(surface, outline, 12)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        panel.addView(titleInput, matchWrap(dp(48)))
+        panel.addView(goalInput, matchWrap(dp(112)).apply { topMargin = dp(9) })
+        val dialog = AlertDialog.Builder(activity).setTitle("Create an Aster task")
+            .setView(panel)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Create", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val titleValue = titleInput.text.toString().trim()
+                val goalValue = goalInput.text.toString().trim()
+                if (titleValue.isBlank() || goalValue.isBlank()) {
+                    CompanionFeedback.showError(activity, "Enter a task title and what Aster should do.")
+                    return@setOnClickListener
+                }
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                createAgentTask(titleValue, goalValue) { failure, _ ->
+                    activity.runOnUiThread {
+                        if (failure != null) {
+                            CompanionFeedback.showError(activity, "Task was not created: " + failure.take(180))
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                        } else {
+                            dialog.dismiss()
+                            CompanionFeedback.showSuccess(activity, "Task queued. Aster will work through its steps.")
+                            renderTasks(list)
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun renderTasks(list: LinearLayout) {
