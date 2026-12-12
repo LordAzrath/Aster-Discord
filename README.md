@@ -32,7 +32,7 @@ This release closes several integration gaps found in the full source audit:
 
 - Android Chat continuously refreshes the open conversation, so unsolicited Aster messages appear without leaving and reopening the chat. Transcript fetches acknowledge pending assistant messages; messages are no longer marked delivered merely because they were saved.
 - Autonomous Companion decisions receive recent context from multiple existing conversations and can select the conversation that best fits the follow-up, rather than always targeting the newest session.
-- Agent Tasks now have a background executor. It processes queued steps in order, checkpoints completed work, preserves interrupted work for review after restart, and uses the normal Aster tool permissions and approval rules. The Android Tasks tab can create tasks directly.
+- Agent Tasks now have a background executor. It processes queued steps in order, checkpoints completed work, preserves interrupted work for review after restart, and uses the normal Aster tool permissions and approval rules. The Android Work tab can create and manage tasks alongside owner approvals.
 - Task collection creation is correctly owner-authenticated. Paused work no longer counts as active execution or blocks passive activity indefinitely, and an approved pause can be resumed when no uncertain step exists.
 - OpenRouter HTTP 429 responses stop model cycling and trigger a temporary backoff. Aster now limits free-model inference to 50 requests/day and 20/minute; upstream provider limits remain separate and may be lower.
 - Added regression coverage for task execution, task creation permissions, transcript delivery acknowledgement, and autonomous conversation selection.
