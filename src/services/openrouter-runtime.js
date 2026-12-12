@@ -35,7 +35,6 @@ function createOpenRouterRuntime({
     const fallbacks = {};
     const roleEntries = Object.entries(AGENT_ROLES);
     for (const [roleId, role] of roleEntries) {
-      if (roleId === 'fallback') continue;
       routes[roleId] = { providerId: 'openrouter', modelId: role.model.id };
       fallbacks[roleId] = roleEntries
         .filter(([candidateId]) => candidateId !== roleId)
