@@ -3,7 +3,6 @@ set -Eeuo pipefail
 ROOT="$HOME/Aster"
 STATE_DIR="$HOME/.local/state/aster"
 PID_FILE="$STATE_DIR/aster.pid"
-SUPERVISOR_PID_FILE="$STATE_DIR/aster-supervisor.pid"
 LOCK_DIR="$STATE_DIR/control.lock"
 LOG_DIR="$ROOT/logs"
 LOG_FILE="$LOG_DIR/aster.log"
@@ -100,51 +99,55 @@ start_aster() {
   fi
   cd "$ROOT"
   command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock >/dev/null 2>&1 || true
-  nohup bash "$ROOT/scripts/aster-supervisor.sh" >> "$LOG_FILE" 2>&1 < /dev/null &
-  local supervisor_pid=$!
-  printf '%s\n' "$supervisor_pid" > "$SUPERVISOR_PID_FILE"
-  local pid=""
-  for attempt in $(seq 1 12); do
-    pid="$(find_aster_pids | head -n 1 || true)"
-    if [ -n "$pid" ] && pid_is_aster "$pid"; then
-      printf '%s\n' "$pid" > "$PID_FILE"
-      echo "Aster started under automatic restart supervision (PID $pid)."
-      echo "Supervisor PID: $supervisor_pid"
-      echo "Log: $LOG_FILE"
-      return 0
-    fi
-    if ! kill -0 "$supervisor_pid" 2>/dev/null; then break; fi
-    sleep 1
-  done
-  echo "Aster supervisor did not start a healthy Node process. Recent log output:"
-  tail -n 45 "$LOG_FILE" 2>/dev/null || true
+  nohup node "$ROOT/src/index.js" >> "$LOG_FILE" 2>&1 < /dev/null &
+  local pid=$!
+  printf '%s\n' "$pid" > "$PID_FILE"
+  sleep 2
+  if pid_is_aster "$pid"; then
+    echo "Aster started (PID $pid)."
+    echo "Log: $LOG_FILE"
+    return 0
+  fi
+  rm -f "$PID_FILE"
+  release_wake_lock
+  echo "Aster did not stay running. Recent log output:"
+  tail -n 35 "$LOG_FILE" 2>/dev/null || true
   return 1
 }
 
 stop_aster() {
-  local supervisor_pid=""
-  [ -f "$SUPERVISOR_PID_FILE" ] && supervisor_pid="$(cat "$SUPERVISOR_PID_FILE" 2>/dev/null || true)"
   local -a pids=()
   mapfile -t pids < <(find_aster_pids)
-  if [[ "$supervisor_pid" =~ ^[0-9]+$ ]] && kill -0 "$supervisor_pid" 2>/dev/null; then
-    echo "Stopping Aster supervisor (PID $supervisor_pid) and its child process."
-    kill -TERM "$supervisor_pid" 2>/dev/null || true
-  elif [ "${#pids[@]}" -eq 0 ]; then
-    rm -f "$PID_FILE" "$SUPERVISOR_PID_FILE"
+  if [ "${#pids[@]}" -eq 0 ]; then
+    rm -f "$PID_FILE"
     release_wake_lock
     echo "Aster is not running."
     return 0
   fi
-  local attempt remaining pid
-  for attempt in $(seq 1 40); do
+  echo "Stopping verified Aster process(es): ${pids[*]}"
+  local pid
+  for pid in "${pids[@]}"; do kill -TERM "$pid" 2>/dev/null || true; done
+  local attempt remaining
+  for attempt in $(seq 1 30); do
     remaining=0
     for pid in "${pids[@]}"; do pid_is_aster "$pid" && remaining=$((remaining + 1)); done
-    if [ "$remaining" -eq 0 ] && { ! [[ "$supervisor_pid" =~ ^[0-9]+$ ]] || ! kill -0 "$supervisor_pid" 2>/dev/null; }; then break; fi
+    [ "$remaining" -eq 0 ] && break
     sleep 0.5
   done
-  for pid in "${pids[@]}"; do if pid_is_aster "$pid"; then kill -KILL "$pid" 2>/dev/null || true; fi; done
-  if [[ "$supervisor_pid" =~ ^[0-9]+$ ]] && kill -0 "$supervisor_pid" 2>/dev/null; then kill -KILL "$supervisor_pid" 2>/dev/null || true; fi
-  rm -f "$PID_FILE" "$SUPERVISOR_PID_FILE"
+  for pid in "${pids[@]}"; do
+    if pid_is_aster "$pid"; then
+      echo "Graceful shutdown timed out for PID $pid; stopping the verified Aster process."
+      kill -KILL "$pid" 2>/dev/null || true
+    fi
+  done
+  sleep 0.5
+  remaining=0
+  for pid in "${pids[@]}"; do pid_is_aster "$pid" && remaining=$((remaining + 1)); done
+  if [ "$remaining" -gt 0 ]; then
+    echo "Aster still has $remaining process(es) after stop."
+    return 1
+  fi
+  rm -f "$PID_FILE"
   release_wake_lock
   echo "Aster stopped."
 }
