@@ -229,3 +229,16 @@ test('Android alert polling starts only after Termux confirms the notification c
   assert.match(connect, /AsterSecretStore\.remove\(this, "notification_token"\)/);
   assert.match(activity, /else if \(requestCode == 45\)/);
 });
+
+
+test('Android Settings actions remain on Settings instead of jumping to Agent Tasks', () => {
+  const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
+  for (const name of ['chooseThemeStyle', 'chooseThemeMode', 'chooseDensity', 'chooseDefaultTab', 'confirmResetLayout']) {
+    const start = ui.indexOf('private fun ' + name + '(');
+    const end = ui.indexOf('\n    private fun ', start + 15);
+    const body = ui.slice(start, end < 0 ? ui.length : end);
+    assert.ok(start >= 0, 'missing ' + name);
+    assert.match(body, /showTab\(7\)/, name + ' must return to Settings');
+    assert.doesNotMatch(body, /showTab\(5\)/, name + ' must not jump to Tasks');
+  }
+});
