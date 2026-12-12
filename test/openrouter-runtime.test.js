@@ -44,5 +44,9 @@ test('OpenRouter runtime routes each primary role across all four tool-capable f
     assert.ok(candidates.every(item => item.model.capabilities.some(capability => ['tool-calling', 'tool-orchestration'].includes(capability))));
     assert.equal(runtime.router.selectCandidates({ taskType: roleId, requireToolCalling: true }).length, 4);
   }
+  const coordinator = runtime.router.select({ taskType: 'fallback' });
+  assert.equal(coordinator.modelId, AGENT_ROLES.fallback.model.id);
+  assert.equal(runtime.getStatus().orchestration.coordinatorRole, 'fallback');
+  assert.equal(runtime.getStatus().orchestration.maxParallelHelpers, 2);
   assert.equal(runtime.getStatus().quota.dailyRemaining, 1000);
 });
