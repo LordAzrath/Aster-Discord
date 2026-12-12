@@ -79,6 +79,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     catch { throw new Error('Code approval state is invalid JSON; it was not overwritten.'); }
     if (!saved || saved.schemaVersion !== 1 || !Array.isArray(saved.pending) || !Array.isArray(saved.audit)) throw new Error('Code approval state has an unsupported schema.');
     audit = saved.audit.filter(item => item && typeof item === 'object').slice(-200);
+    for (const item of saved.pending) if (item?.status === 'executing') audit.push({ id: item.id, type: 'code_workspace', operation: item.operation, name: item.targetName, status: 'interrupted-on-restart', at: new Date(now()).toISOString() });
     pending = saved.pending.filter(item => item && /^[a-f0-9-]{36}$/i.test(String(item.id || '')) && item.status === 'pending' && Number(item.expiresAtMs) > now()).slice(-MAX_PENDING);
     persist();
   }
@@ -111,6 +112,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     if (Buffer.byteLength(content, 'utf8') > MAX_FILE_BYTES) throw new Error('Code files are limited to 256 KiB.');
     if (operation === 'create' && fs.existsSync(targetFor(name))) throw new Error('That file already exists.');
     if (operation !== 'create' && !fs.existsSync(targetFor(name))) throw new Error('The selected file does not exist.');
+    if (operation !== 'create' && fs.statSync(targetFor(name)).size > MAX_FILE_BYTES) throw new Error('The selected file exceeds the 256 KiB workspace limit.');
     if (operation === 'edit' && input.content === undefined) throw new Error('Edited file content is required.');
     if (operation === 'run' && !['.js', '.mjs', '.cjs', '.py'].includes(path.extname(name).toLowerCase())) throw new Error('Only JavaScript and Python source files can be run.');
     if (operation === 'run' && input.content !== undefined) throw new Error('Run the saved file; execution content cannot be substituted in an approval request.');
@@ -121,6 +123,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     const action = validateAction(input);
     if (pending.filter(item => item.status === 'pending').length >= MAX_PENDING) throw new Error('The Code approval queue is full.');
     const createdAtMs = now();
+    pending = pending.filter(entry => entry.status === 'pending' || entry.status === 'executing').concat(pending.filter(entry => entry.status !== 'pending' && entry.status !== 'executing').slice(-150));
     const item = {
       id: crypto.randomUUID(), client: cleanText(client, 80) || 'companion',
       type: 'code_workspace', title: ({ create: 'Create code file', edit: 'Edit code file', delete: 'Delete code file', run: 'Run code file' })[action.operation],
