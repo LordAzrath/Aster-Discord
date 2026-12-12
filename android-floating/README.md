@@ -1,6 +1,6 @@
-# Aster Companion App 1.3.1.1
+# Aster Companion App 1.3.3.13
 
-The Android app is named **Aster Companion App**. Version 1.3.1.1 includes a native six-tab interface: Home, Chat, Activity, Tools, Devices and Settings. Home cards can be reordered, shown or hidden, and individually resized; quick actions, display density and the default opening tab are configurable. The Chat page connects to Aster’s optional OpenRouter runtime when you add your own API key, enable external-processing consent and explicitly activate AI. It remains safely disabled by default. The existing local dashboard remains available from Tools.
+The Android app is named **Aster Companion App**. Version 1.3.3.13 includes a native eight-tab interface: Home, Chat, Activity, Tools, Devices, Tasks, Approvals and Settings. Home cards can be reordered, shown or hidden, and individually resized; quick actions, display density and the default opening tab are configurable. The Chat page connects to Aster’s local authenticated Companion API and uses the AI runtime configured in Termux. Provider credentials remain on the Termux side and are never embedded in the APK. The existing local dashboard remains available from Tools.
 
 ## Requirements
 

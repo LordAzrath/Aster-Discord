@@ -35,8 +35,8 @@ test('Android Companion exposes five complete visual themes and a separate brigh
   assert.doesNotMatch(ui, /private fun chooseAccent/);
   assert.doesNotMatch(ui, /private fun chooseAppIcon/);
   assert.match(ui, /fun styleCommandOutput/);
-  assert.match(gradle, /versionCode = 70/);
-  assert.match(gradle, /versionName = "1.3.3.12"/);
+  assert.match(gradle, /versionCode = 71/);
+  assert.match(gradle, /versionName = "1.3.3.13"/);
 });
 
 test('Android Companion theme and mode choices render real selectable buttons', () => {
@@ -199,4 +199,59 @@ test('Android Companion uses native themed button states, error-only feedback an
   assert.doesNotMatch(ui, /Open the Aster dashboard to view and manage existing tasks/);
   assert.match(activity, /Confirm inactive-member prune/);
   assert.match(activity, /DELETE AUTOMOD/);
+});
+
+
+test('Android Companion routes an existing API connection back to Chat, not Approvals', () => {
+  const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
+  const connect = activity.slice(activity.indexOf('private fun connectApi()'), activity.indexOf('private fun requestApiCredential()'));
+  assert.match(connect, /companionUi\.openTab\(1\)/);
+  assert.doesNotMatch(connect, /openTab\(6\)|showPendingActions/);
+});
+
+test('Android Companion uses shaped ripple backgrounds rather than empty grey foreground ripples', () => {
+  const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
+  const toolbar = activity.slice(activity.indexOf('private fun toolbarButton'), activity.indexOf('private fun controlButton'));
+  const control = activity.slice(activity.indexOf('private fun controlButton'), activity.indexOf('private fun runControl'));
+  assert.match(toolbar, /background = RippleDrawable\([\s\S]*roundedSurface\(Color\.WHITE, Color\.TRANSPARENT, 12\)/);
+  assert.match(control, /background = RippleDrawable\([\s\S]*roundedSurface\(Color\.WHITE, Color\.TRANSPARENT, 13\)/);
+  assert.match(toolbar, /foreground = null/);
+  assert.match(control, /foreground = null/);
+  assert.doesNotMatch(activity, /foreground = RippleDrawable\(ColorStateList\.valueOf\(Color\.argb\(42, 90, 167, 181\)\), null, null\)/);
+});
+
+test('Android alert polling starts only after Termux confirms the notification credential was saved', () => {
+  const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
+  const connect = activity.slice(activity.indexOf('private fun connectNativeAlerts()'), activity.indexOf('private fun connectApi()'));
+  assert.match(activity, /onComplete: \(\(Boolean\) -> Unit\)\? = null/);
+  assert.match(connect, /watchCommandResult\(requestId, "notifications", output, dialog\) \{ succeeded ->/);
+  assert.ok(connect.indexOf('if (!succeeded)') < connect.indexOf('startForegroundService'));
+  assert.match(connect, /AsterSecretStore\.remove\(this, "notification_token"\)/);
+  assert.match(activity, /else if \(requestCode == 45\)/);
+});
+
+
+test('Android Settings actions remain on Settings instead of jumping to Agent Tasks', () => {
+  const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
+  for (const name of ['chooseThemeStyle', 'chooseThemeMode', 'chooseDensity', 'chooseDefaultTab', 'confirmResetLayout']) {
+    const start = ui.indexOf('private fun ' + name + '(');
+    const end = ui.indexOf('\n    private fun ', start + 15);
+    const body = ui.slice(start, end < 0 ? ui.length : end);
+    assert.ok(start >= 0, 'missing ' + name);
+    assert.match(body, /showTab\(7\)/, name + ' must return to Settings');
+    assert.doesNotMatch(body, /showTab\(5\)/, name + ' must not jump to Tasks');
+  }
+});
+
+
+test('Android Companion reads full conversation responses without silently truncating JSON', () => {
+  const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
+  const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
+  assert.match(activity, /maxResponseBytes: Int = 8 \* 1024 \* 1024/);
+  assert.match(activity, /ByteArrayOutputStream\(\)/);
+  assert.match(activity, /output\.size\(\) \+ count > maxResponseBytes/);
+  assert.doesNotMatch(activity, /readText\(\)\.take\(100000\)/);
+  assert.match(activity, /readTimeoutMs = 30000, maxResponseBytes = 16 \* 1024 \* 1024/);
+  assert.match(activity, /readTimeoutMs = 60000, maxResponseBytes = 64 \* 1024 \* 1024/);
+  assert.match(ui, /activeChatSessionId != sessionId \|\| selectedTab != 1/);
 });

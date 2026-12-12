@@ -415,8 +415,8 @@ test('Aster 1.3.3.12 memory and reliability release metadata preserves independe
   const gradle = fs.readFileSync(path.join(root, 'android-floating/app/build.gradle.kts'), 'utf8');
   const windows = fs.readFileSync(path.join(root, 'windows/Companion.csproj'), 'utf8');
   assert.equal(packageInfo.version, '1.3.3.12');
-  assert.match(gradle, /versionCode = 70/);
-  assert.match(gradle, /versionName = "1.3.3.12"/);
+  assert.match(gradle, /versionCode = 71/);
+  assert.match(gradle, /versionName = "1.3.3.13"/);
   assert.ok(windows.includes('<Version>1.3.3.12</Version>'));
 });
 

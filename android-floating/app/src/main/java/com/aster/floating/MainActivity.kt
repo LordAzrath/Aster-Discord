@@ -161,12 +161,15 @@ class MainActivity : Activity() {
         letterSpacing = 0.01f
         setTextColor(0xFFDCE9EA.toInt())
         backgroundTintList = null
-        background = roundedSurface(0xFF152C3D.toInt(), 0xFF426579.toInt(), 12)
-        foreground = RippleDrawable(ColorStateList.valueOf(Color.argb(42, 90, 167, 181)), null, null)
+        background = RippleDrawable(
+            ColorStateList.valueOf(Color.argb(42, 90, 167, 181)),
+            roundedSurface(0xFF152C3D.toInt(), 0xFF426579.toInt(), 12),
+            roundedSurface(Color.WHITE, Color.TRANSPARENT, 12)
+        )
+        foreground = null
         setPadding(dp(11), 0, dp(11), 0)
-        minHeight = dp(48)
-        minimumHeight = dp(48)
-        minimumHeight = dp(39)
+        minHeight = dp(40)
+        minimumHeight = dp(40)
         stateListAnimator = null
         elevation = 0f
         setOnClickListener { click() }
@@ -182,13 +185,18 @@ class MainActivity : Activity() {
         setTypeface(typeface, android.graphics.Typeface.BOLD)
         setTextColor(Color.WHITE)
         backgroundTintList = null
-        background = if (primary) {
+        val fill = if (primary) {
             GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFF5AA7B5.toInt(), 0xFF2D6D88.toInt())).apply {
                 cornerRadius = dp(13).toFloat()
                 setStroke(dp(1), 0xFFA2D9D8.toInt())
             }
         } else roundedSurface(0xFF142B3D.toInt(), 0xFF426579.toInt(), 13)
-        foreground = RippleDrawable(ColorStateList.valueOf(Color.argb(42, 90, 167, 181)), null, null)
+        background = RippleDrawable(
+            ColorStateList.valueOf(Color.argb(42, 90, 167, 181)),
+            fill,
+            roundedSurface(Color.WHITE, Color.TRANSPARENT, 13)
+        )
+        foreground = null
         setPadding(dp(14), 0, dp(14), 0)
         minHeight = dp(41)
         minimumHeight = dp(41)
@@ -312,7 +320,8 @@ class MainActivity : Activity() {
         requestId: Int,
         operation: String,
         output: TextView?,
-        dialog: AlertDialog?
+        dialog: AlertDialog?,
+        onComplete: ((Boolean) -> Unit)? = null
     ) {
         val started = System.currentTimeMillis()
         val timeoutMs = if (operation in setOf("maintenance", "update", "app-update")) 600000L else 180000L
@@ -339,6 +348,7 @@ class MainActivity : Activity() {
                         .remove("submitted_" + requestId)
                         .remove("pending_" + requestId)
                         .apply()
+                    onComplete?.invoke(succeeded)
                     finishCurrentCommand(true)
                     return
                 }
@@ -347,6 +357,7 @@ class MainActivity : Activity() {
                     CompanionFeedback.showError(this@MainActivity, operation + " timed out. The command queue has been paused.")
                     CompanionUi.recordActivity(this@MainActivity, operation, false, "Timed out waiting for Termux result.")
                     output?.text = "No result received within " + (timeoutMs / 60000) + " minutes.\n\nCheck Termux notifications and run Health Checkup from the app or Termux. Confirm Termux is version 0.109 or newer."
+                    onComplete?.invoke(false)
                     finishCurrentCommand(false)
                     return
                 }
@@ -859,19 +870,34 @@ class MainActivity : Activity() {
             .setView(scroll).setPositiveButton("Close", null).create()
         dialog.show()
         dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), dp(300))
-        try {
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(Intent(this, CompanionNotificationPollingService::class.java))
-            else startService(Intent(this, CompanionNotificationPollingService::class.java))
-            status.text = "Aster alert polling is starting…"
-        } catch (_: Exception) {
-            status.text = "The alert service could not start. Check Android notification permission."
-            CompanionFeedback.showError(this, "Could not start Aster alert polling. Check notification permission and try again.")
+        status.text = "Waiting for Termux to save the notification credential…"
+        watchCommandResult(requestId, "notifications", output, dialog) { succeeded ->
+            if (!succeeded) {
+                AsterSecretStore.remove(this, "notification_token")
+                stopService(Intent(this, CompanionNotificationPollingService::class.java))
+                status.text = "Notification setup failed. The saved Android credential was cleared."
+                CompanionFeedback.showError(this, "Termux could not save the notification credential. Check Activity, then reconnect alerts.")
+                if (::companionUi.isInitialized) companionUi.refreshVisiblePage()
+                return@watchCommandResult
+            }
+            try {
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(Intent(this, CompanionNotificationPollingService::class.java))
+                else startService(Intent(this, CompanionNotificationPollingService::class.java))
+                status.text = "Aster alert polling is starting…"
+            } catch (_: Exception) {
+                AsterSecretStore.remove(this, "notification_token")
+                status.text = "The alert service could not start."
+                CompanionFeedback.showError(this, "Could not start Aster alert polling. Check notification permission and try again.")
+            }
+            if (::companionUi.isInitialized) companionUi.refreshVisiblePage()
         }
-        watchCommandResult(requestId, "notifications", output, dialog)
     }
 
     private fun connectApi() {
-        if (companionApiToken().matches(Regex("[a-f0-9]{64}"))) { if (::companionUi.isInitialized) companionUi.openTab(6) else showPendingActions(); return }
+        if (companionApiToken().matches(Regex("[a-f0-9]{64}"))) {
+            if (::companionUi.isInitialized) companionUi.openTab(1)
+            return
+        }
         requestApiCredential()
     }
 
@@ -898,10 +924,17 @@ class MainActivity : Activity() {
     private fun companionApiToken(): String =
         AsterSecretStore.get(this, "companion_api_token").orEmpty()
 
-    private fun apiRequest(method: String, path: String, token: String, body: JSONObject? = null, readTimeoutMs: Int = 5000): Pair<Int, String> {
+    private fun apiRequest(
+        method: String,
+        path: String,
+        token: String,
+        body: JSONObject? = null,
+        readTimeoutMs: Int = 5000,
+        maxResponseBytes: Int = 8 * 1024 * 1024
+    ): Pair<Int, String> {
         val connection = (java.net.URL("http://127.0.0.1:8788" + path).openConnection() as java.net.HttpURLConnection).apply {
             requestMethod = method
-            connectTimeout = 3000
+            connectTimeout = 5000
             readTimeout = readTimeoutMs
             useCaches = false
             setRequestProperty("Authorization", "Bearer " + token)
@@ -913,7 +946,19 @@ class MainActivity : Activity() {
             if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(100000) }.orEmpty()
+            val response = stream?.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (output.size() + count > maxResponseBytes) {
+                        throw java.io.IOException("Aster API response exceeded the safe limit of " + (maxResponseBytes / 1024 / 1024) + " MB.")
+                    }
+                    output.write(buffer, 0, count)
+                }
+                String(output.toByteArray(), Charsets.UTF_8)
+            }.orEmpty()
             code to response
         } finally { connection.disconnect() }
     }
@@ -942,8 +987,8 @@ class MainActivity : Activity() {
         val token = companionApiToken()
         if (!token.matches(Regex("[a-f0-9]{64}"))) { callback(null, "Connect the Companion API first."); return }
         Thread {
-            val result = try { apiRequest("GET", "/api/v1/agent/conversations", token) }
-                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            val result = try { apiRequest("GET", "/api/v1/agent/conversations", token, readTimeoutMs = 30000, maxResponseBytes = 16 * 1024 * 1024) }
+                catch (error: Exception) { 0 to (error.message ?: error.javaClass.simpleName) }
             runOnUiThread {
                 if (result.first == 200) callback(result.second, null)
                 else callback(null, "Could not load saved conversations (HTTP " + result.first + ").")
@@ -969,8 +1014,8 @@ class MainActivity : Activity() {
         val token = companionApiToken()
         if (!token.matches(Regex("[a-f0-9]{64}"))) { callback(null, "Connect the Companion API first."); return }
         Thread {
-            val result = try { apiRequest("GET", "/api/v1/agent/conversations/" + sessionId, token) }
-                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            val result = try { apiRequest("GET", "/api/v1/agent/conversations/" + sessionId, token, readTimeoutMs = 60000, maxResponseBytes = 64 * 1024 * 1024) }
+                catch (error: Exception) { 0 to (error.message ?: error.javaClass.simpleName) }
             runOnUiThread {
                 if (result.first == 200) callback(result.second, null)
                 else if (result.first == 404) callback(null, "Conversation archive did not contain this session (HTTP 404). The saved transcript was not cleared.")
@@ -1615,8 +1660,13 @@ class MainActivity : Activity() {
             else showTermuxSetupHelp("Android did not grant Termux command permission.")
         } else if (requestCode == 44 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             sendTestNotification()
-        } else if (requestCode == 45 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            connectNativeAlerts()
+        } else if (requestCode == 45) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                connectNativeAlerts()
+            } else {
+                status.text = "Notification permission was not granted."
+                CompanionFeedback.showError(this, "Allow Aster Companion notifications in Android Settings before connecting alerts.")
+            }
         }
     }
 

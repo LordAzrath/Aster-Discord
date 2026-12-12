@@ -173,7 +173,7 @@ class CompanionUi(
         ) { selected ->
             prefs.edit().putString("theme_style", selected).apply()
             refreshThemeColors()
-            showTab(5)
+            showTab(7)
             
         }
     }
@@ -189,7 +189,7 @@ class CompanionUi(
         ) { selected ->
             prefs.edit().putString("theme_mode", if (selected == "Light") "Light" else "Dark").apply()
             refreshThemeColors()
-            showTab(5)
+            showTab(7)
             
         }
     }
@@ -1009,6 +1009,9 @@ class CompanionUi(
         if (chatConnected()) {
             loadChatSession(sessionId) { response, failure ->
                 activity.runOnUiThread {
+                    // A slow response for a previous chat must never replace the
+                    // transcript or availability state of the chat now on screen.
+                    if (activeChatSessionId != sessionId || selectedTab != 1) return@runOnUiThread
                     if (response != null) {
                         try {
                             val messages = JSONObject(response).optJSONArray("messages") ?: JSONArray()
@@ -1721,7 +1724,7 @@ class CompanionUi(
                 prefs.edit().putString("density", values[which]).apply()
                 dialog.dismiss()
                 densityScale = when (values[which]) { "Compact" -> 0.88f; "Spacious" -> 1.12f; else -> 1f }
-                showTab(5)
+                showTab(7)
             }.setNegativeButton("Cancel", null).show()
     }
 
@@ -1732,7 +1735,7 @@ class CompanionUi(
                 prefs.edit().putInt("default_tab", which).apply()
                 dialog.dismiss()
                 
-                showTab(5)
+                showTab(7)
             }.setNegativeButton("Cancel", null).show()
     }
 
@@ -1905,7 +1908,7 @@ class CompanionUi(
                 val editor = prefs.edit().remove("home_cards").remove("home_card_order").remove("quick_actions").remove("density").putInt("default_tab", 0)
                 prefs.all.keys.filter { it.startsWith("home_card_size_") }.forEach { editor.remove(it) }
                 editor.apply()
-                showTab(5)
+                showTab(7)
                 
             }.show()
     }
