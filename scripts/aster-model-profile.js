@@ -16,7 +16,7 @@ function describe() {
   }
   for (const [roleId, role] of Object.entries(profile.roles)) {
     const model = role.model;
-    const price = model.pricingTier === 'free' ? 'free' : '$' + model.inputUsdPerMillion + ' input / $' + model.outputUsdPerMillion + ' output per 1M tokens';
+    const price = model.pricingTier === 'free' ? 'free' : 'max $' + model.inputUsdPerMillion + ' input / max $' + model.outputUsdPerMillion + ' output per 1M tokens';
     console.log('  ' + roleId + ': ' + model.label + ' [' + model.id + '] · ' + price);
   }
   if (current.updatedAt) console.log('Selected: ' + current.updatedAt);

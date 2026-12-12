@@ -885,6 +885,90 @@ class CompanionUi(
             ).filterNotNull().joinToString(" · ").takeIf { it.isNotBlank() }
         }
 
+        val transcriptCacheKey = "chat_transcript_cache_" + sessionId
+        val transcriptCacheOrderKey = "chat_transcript_cache_order"
+
+        fun rememberTranscriptCache() {
+            val previous = prefs.getString(transcriptCacheOrderKey, "").orEmpty()
+                .split(',').filter { it.isNotBlank() && it != sessionId }
+            val retained = (listOf(sessionId) + previous).take(5)
+            val editor = prefs.edit().putString(transcriptCacheOrderKey, retained.joinToString(","))
+            previous.filter { it !in retained }.forEach { editor.remove("chat_transcript_cache_" + it) }
+            editor.apply()
+        }
+
+        fun persistTranscriptCache(messages: JSONArray) {
+            var cached = JSONArray()
+            val start = maxOf(0, messages.length() - 30)
+            for (index in start until messages.length()) {
+                val item = messages.optJSONObject(index) ?: continue
+                val role = item.optString("role")
+                if (role != "user" && role != "assistant") continue
+                val entry = JSONObject()
+                    .put("role", role)
+                    .put("content", item.optString("content").take(12000))
+                    .put("messageId", item.optString("messageId").ifBlank { "archive-" + index + "-" + item.optString("createdAt") })
+                    .put("deliveryStatus", item.optString("deliveryStatus", "sent"))
+                    .put("createdAt", item.optString("createdAt"))
+                modelDisplay(item.optJSONObject("modelInfo"))?.let { entry.put("modelInfo", it) }
+                cached.put(entry)
+            }
+            while (cached.length() > 1 && cached.toString().length > 256000) {
+                val trimmed = JSONArray()
+                for (index in 1 until cached.length()) trimmed.put(cached.get(index))
+                cached = trimmed
+            }
+            prefs.edit().putString(transcriptCacheKey, cached.toString()).apply()
+            rememberTranscriptCache()
+        }
+
+        fun appendTranscriptCache(role: String, content: String, messageId: String, deliveryStatus: String, modelInfo: String? = null) {
+            val existing = try { JSONArray(prefs.getString(transcriptCacheKey, "[]")) } catch (_: Exception) { JSONArray() }
+            val next = JSONArray()
+            for (index in 0 until existing.length()) {
+                val item = existing.optJSONObject(index) ?: continue
+                if (item.optString("role") == role && item.optString("messageId") == messageId) continue
+                next.put(item)
+            }
+            val entry = JSONObject()
+                .put("role", role)
+                .put("content", content.take(12000))
+                .put("messageId", messageId)
+                .put("deliveryStatus", deliveryStatus)
+                .put("createdAt", java.time.Instant.now().toString())
+            if (!modelInfo.isNullOrBlank()) entry.put("modelInfo", modelInfo)
+            next.put(entry)
+            var cached = next
+            while (cached.length() > 30 || (cached.length() > 1 && cached.toString().length > 256000)) {
+                val trimmed = JSONArray()
+                for (index in 1 until cached.length()) trimmed.put(cached.get(index))
+                cached = trimmed
+            }
+            prefs.edit().putString(transcriptCacheKey, cached.toString()).commit()
+            rememberTranscriptCache()
+        }
+
+        fun restoreTranscriptCache() {
+            val raw = prefs.getString(transcriptCacheKey, null) ?: return
+            try {
+                val cached = JSONArray(raw)
+                for (index in 0 until cached.length()) {
+                    val item = cached.optJSONObject(index) ?: continue
+                    val mine = item.optString("role") == "user"
+                    addMessage(
+                        if (mine) "YOU" else "ASTER",
+                        item.optString("content"),
+                        mine,
+                        item.optString("deliveryStatus", "sent"),
+                        item.optString("modelInfo").takeIf { it.isNotBlank() }
+                    )
+                }
+                if (cached.length() > 0) conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
+            } catch (_: Exception) {
+                prefs.edit().remove(transcriptCacheKey).commit()
+            }
+        }
+
         fun pollPendingConversation() {
             loadChatSession(sessionId) { latest, _ ->
                 if (latest != null) {
@@ -898,12 +982,14 @@ class CompanionUi(
                 }
             }
         }
+        restoreTranscriptCache()
         if (chatConnected()) {
             loadChatSession(sessionId) { response, failure ->
                 activity.runOnUiThread {
                     if (response != null) {
                         try {
                             val messages = JSONObject(response).optJSONArray("messages") ?: JSONArray()
+                            persistTranscriptCache(messages)
                             transcript.removeAllViews()
                             for (index in 0 until messages.length()) {
                                 val item = messages.getJSONObject(index)
@@ -930,7 +1016,8 @@ class CompanionUi(
                     } else {
                         val isNewSession = prefs.getBoolean("chat_session_new_" + sessionId, false)
                         if (!(isNewSession && failure?.contains("HTTP 404") == true)) {
-                            setChatAvailability(false, failure ?: "Conversation history unavailable. The saved transcript was not cleared.")
+                            val hasLocalCopy = prefs.getString(transcriptCacheKey, null)?.isNotBlank() == true
+                            setChatAvailability(false, (failure ?: "Conversation history unavailable.") + if (hasLocalCopy) " Showing the locally cached transcript." else " The saved transcript was not cleared.")
                         }
                     }
                 }
@@ -990,7 +1077,9 @@ class CompanionUi(
             sendButton?.isEnabled = false
             val messageId = prefs.getString(messageIdKey, null)?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,80}")) }
                 ?: java.util.UUID.randomUUID().toString().replace("-", "").also { prefs.edit().putString(messageIdKey, it).commit() }
-            val deliveryLabel = addMessage("YOU", message, true, "pending")
+            appendTranscriptCache("user", message, messageId, "pending")
+            transcript.removeAllViews()
+            restoreTranscriptCache()
             val thinking = label("Aster is thinking…", 11f, muted, false).apply {
                 setPadding(dp(8), dp(8), dp(8), dp(8))
             }
@@ -1000,9 +1089,10 @@ class CompanionUi(
                 transcript.removeView(thinking)
                 sending = false
                 if (reply != null) {
-                    deliveryLabel?.text = "Sent"
-                    deliveryLabel?.setTextColor(success)
-                    addMessage("ASTER", reply, false, modelInfo = modelInfo)
+                    appendTranscriptCache("user", message, messageId, "sent")
+                    appendTranscriptCache("assistant", reply, messageId + "-assistant", "sent", modelInfo)
+                    transcript.removeAllViews()
+                    restoreTranscriptCache()
                     prefs.edit().remove("chat_session_new_" + sessionId).apply()
                     if (input.text?.toString()?.trim() == message) {
                         input.setText("")
@@ -1011,8 +1101,9 @@ class CompanionUi(
                     setChatAvailability(true)
                     conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
                 } else {
-                    deliveryLabel?.text = "Not sent · retry below"
-                    deliveryLabel?.setTextColor(error)
+                    appendTranscriptCache("user", message, messageId, "failed")
+                    transcript.removeAllViews()
+                    restoreTranscriptCache()
                     setChatAvailability(true, (failure ?: "Model unavailable") + " · draft kept; tap Send to retry")
                     input.isEnabled = chatConnected()
                     sendButton?.isEnabled = true
