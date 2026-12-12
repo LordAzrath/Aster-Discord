@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 
-function createRequestLimiter({ perMinuteLimit = 500, dailyLimit = 10000, now = () => Date.now(), filePath = null } = {}) {
+function createRequestLimiter({ perMinuteLimit = 500, dailyLimit = 100000, now = () => Date.now(), filePath = null } = {}) {
   const perMinute = Math.max(1, Math.min(500, Number(perMinuteLimit) || 500));
-  const daily = Math.max(1, Math.min(10000, Number(dailyLimit) || 10000));
+  const daily = Math.max(1, Math.min(100000, Number(dailyLimit) || 100000));
   const clients = new Map();
   let db = null;
   let lastPruneAt = 0;
