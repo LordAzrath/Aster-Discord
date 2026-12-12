@@ -114,7 +114,7 @@ function createAgentIntelligenceArchitecture({ profileId = 'architect1' } = {}) 
   }
   function getStatus() {
     return Object.freeze({
-      version: '1.3.3.14',
+      version: '1.3.4.1',
       profileId: profile.id,
       profileName: profile.name,
       pricingTier: profile.pricingTier,
