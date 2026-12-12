@@ -25,7 +25,7 @@
 
 ## Compatibility and data safety
 - Node package: **1.3.3.12**
-- Android Companion: **1.3.3.12**, versionCode **70**
+- Android Companion baseline: **1.3.3.12**, versionCode **70** (superseded by Android hotfix **1.3.3.13**, versionCode **71**)
 - Windows Companion: **1.3.3.12**
 - No data-destructive migration is introduced. Existing Memory, conversation archives, credentials, access-control settings and Companion preferences are preserved.
 - The API rate limiter uses in-process counters and resets when the Aster process restarts; model request accounting remains in the existing persistent SQLite usage ledger.
