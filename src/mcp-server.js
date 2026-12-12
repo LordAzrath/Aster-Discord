@@ -174,6 +174,20 @@ async function main() {
       return output(await api('POST', '/api/v1/memory/proposals', args));
     } catch (error) { return failure(error); }
   });
+  registerRead('aster_code_list', 'List files in the private Aster Code workspace. This workspace is restricted to the configured owner.', z.object({}), () => '/api/v1/code/files');
+  registerRead('aster_code_read', 'Read one file from the private Aster Code workspace. Use this to inspect the exact source before proposing execution.', z.object({ name: z.string().min(1).max(120) }), (a) => '/api/v1/code/files/' + encodeURIComponent(a.name));
+  server.registerTool('aster_code_propose', {
+    description: 'Propose creating, editing, deleting or running one file in Aster’s private Code workspace. This never changes or runs a file immediately: it creates a durable request that only the configured owner can approve in Companion → Work. Read the saved file before requesting execution; run requests are bound to the exact SHA-256 source hash. Python files can be stored and edited but cannot run until an OS-level sandbox is available. JavaScript execution requires Node.js 25+ network-denying permission controls.',
+    inputSchema: z.object({
+      operation: z.enum(['create','edit','delete','run']),
+      name: z.string().min(1).max(120),
+      content: z.string().max(262144).optional()
+    }),
+    annotations: proposalAnnotations
+  }, async (args) => {
+    try { return output(await api('POST', '/api/v1/code/proposals', args)); }
+    catch (error) { return failure(error); }
+  });
   registerRead('aster_search_server_memory', 'Search curated Memory records belonging to one allowlisted server only.', z.object({ guildId: id, query: z.string().min(1).max(200) }), (a) => '/api/v1/memory/search?guildId=' + a.guildId + '&q=' + encodeURIComponent(a.query));
   registerRead('aster_get_server_event_history', 'Read chronological server events captured by Aster or detected during snapshot reconciliation.', z.object({ guildId: id, type: z.string().max(80).optional(), limit: z.number().int().min(1).max(500).optional(), before: z.string().datetime().optional() }), (a) => '/api/v1/guilds/' + a.guildId + '/memory/events?limit=' + (a.limit || 100) + (a.type ? '&type=' + encodeURIComponent(a.type) : '') + (a.before ? '&before=' + encodeURIComponent(a.before) : ''));
   registerRead('aster_get_server_historian_timeline', 'Read a merged, time-ordered view of captured message revisions and server events. This reports only data Aster actually captured.', z.object({ guildId: id, channelId: id.optional(), after: z.string().datetime().optional(), before: z.string().datetime().optional(), direction: z.enum(['asc','desc']).optional(), limit: z.number().int().min(1).max(200).optional() }), (a) => '/api/v1/guilds/' + a.guildId + '/memory/timeline?limit=' + (a.limit || 100) + (a.channelId ? '&channelId=' + a.channelId : '') + (a.after ? '&after=' + encodeURIComponent(a.after) : '') + (a.before ? '&before=' + encodeURIComponent(a.before) : '') + (a.direction ? '&direction=' + a.direction : ''));
