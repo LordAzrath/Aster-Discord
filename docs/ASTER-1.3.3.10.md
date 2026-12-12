@@ -5,6 +5,7 @@ This release addresses conversation loss, weak long-term continuity and repeated
 
 ## Conversation durability
 - Companion conversation archive writes are fsync-backed and atomic.
+- A verified recovery copy is created on the first save and bootstrapped at startup for valid archives created by older releases.
 - Each successful save rotates the previous archive into a private `.bak` recovery copy.
 - Startup validates the primary archive and restores the backup if the primary is corrupt.
 - If both copies are unusable, startup fails safely and preserves both files instead of presenting an empty chat list.
@@ -22,13 +23,11 @@ This release addresses conversation loss, weak long-term continuity and repeated
 - The service manager allows up to 60 seconds for graceful shutdown before its existing force-stop fallback.
 
 ## Message and model request limits
-- Companion API write requests and dashboard actions allow up to 60 requests per authenticated client/IP in any rolling 60-second window (API reads remain capped at 120 per minute).
-- The separate model-inference limit is also 60 requests in any rolling 60-second window. The free provider's own quota may be lower, so 60 accepted chat messages do not guarantee 60 completed model responses.
-
-## Model request limit
-- The persistent OpenRouter usage ledger supports up to 60 model requests in any rolling 60-second window, configurable with `AI_PER_MINUTE_REQUEST_LIMIT`.
-- The default is 60; the existing daily cap, free-only routing, £0 cost ceiling, and explicit external-processing consent are unchanged.
-- This is a model-inference request limit, not a guarantee that OpenRouter's own account-side quota or Discord will process 60 user messages per minute.
+- Companion API write requests and dashboard actions allow up to 60 requests per authenticated client/IP in any rolling 60-second window (API reads remain capped at 120).
+- The separate OpenRouter model-inference ledger allows up to 60 requests in any rolling 60-second window, configurable with `AI_PER_MINUTE_REQUEST_LIMIT`.
+- A legacy `AI_PER_MINUTE_REQUEST_LIMIT=15` default is upgraded to 60; other explicit custom values are retained.
+- The free provider's own quota may be lower, so 60 accepted chat messages do not guarantee 60 completed model responses.
+- The existing daily cap, free-only routing, £0 cost ceiling, and explicit external-processing consent are unchanged.
 
 ## Data and compatibility
 - No data-destructive migration is introduced.
