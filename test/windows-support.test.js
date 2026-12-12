@@ -99,7 +99,7 @@ test('Windows Companion mirrors Android navigation and has persistent appearance
   assert.match(ui,/Display density/);assert.match(ui,/defaultTab/);
   assert.match(ui,/companion-settings\.json/);
   assert.match(ui,/ApplySelectedTheme/);assert.match(ui,/SavePreferences/);
-  assert.ok(project.includes('<Version>1.3.3.11</Version>'));
+  assert.ok(project.includes('<Version>1.3.3.12</Version>'));
   assert.match(readme,/Coordinated release: \*\*1\.3\.3\.11\*\*/);
   assert.match(doc,/Aster on Windows — 1\.3\.3\.11/);
 });
@@ -114,10 +114,10 @@ test('Windows Tools tab dispatches Windows equivalents for Android local utiliti
   assert.match(ui,/OpenPath\(folder\)/);
 });
 
-test('Windows release workflow publishes the coordinated 1.3.3.11 release',()=>{
+test('Windows release workflow publishes the coordinated 1.3.3.12 release',()=>{
   const workflow=read('.github/workflows/windows-companion.yml');
   assert.match(workflow,/contains\(github\.event\.head_commit\.message, '1\.3\.3\.11'\)/);
-  assert.ok(workflow.includes('tag_name: v1.3.3.11'));
+  assert.ok(workflow.includes('tag_name: v1.3.3.12'));
   assert.match(workflow,/name: Aster 1\.3\.3\.11/);
 });
 
