@@ -1573,16 +1573,16 @@ class CompanionUi(
         }
         val titleInput = EditText(activity).apply {
             hint = "Task title"
-            setTextColor(text)
+            setTextColor(this@CompanionUi.text)
             setHintTextColor(muted)
-            singleLine = true
+            setSingleLine(true)
             textSize = 14f
             background = rounded(surface, outline, 12)
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         val goalInput = EditText(activity).apply {
             hint = "What should Aster do?"
-            setTextColor(text)
+            setTextColor(this@CompanionUi.text)
             setHintTextColor(muted)
             minLines = 3
             maxLines = 5
