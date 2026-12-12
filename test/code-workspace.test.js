@@ -61,12 +61,12 @@ test('JavaScript execution fails closed unless Node can enforce network restrict
   const workspace = fixture(t);
   const create = workspace.propose({ operation: 'create', name: 'hello.js', content: 'console.log("safe run");' });
   await workspace.approve(create.id);
-  const run = workspace.propose({ operation: 'run', name: 'hello.js' });
   const major = Number(process.versions.node.split('.')[0]);
   if (major < 25) {
-    await assert.rejects(() => workspace.approve(run.id), /Node.js 25 or newer/);
+    assert.throws(() => workspace.propose({ operation: 'run', name: 'hello.js' }), /Node.js 25 or newer/);
     return;
   }
+  const run = workspace.propose({ operation: 'run', name: 'hello.js' });
   const result = await workspace.approve(run.id);
   assert.equal(result.result.exitCode, 0);
   assert.match(result.result.stdout, /safe run/);
@@ -76,6 +76,5 @@ test('Python source can be stored but cannot run without an OS sandbox', async t
   const workspace = fixture(t);
   const create = workspace.propose({ operation: 'create', name: 'hello.py', content: 'print("hello")' });
   await workspace.approve(create.id);
-  const run = workspace.propose({ operation: 'run', name: 'hello.py' });
-  await assert.rejects(() => workspace.approve(run.id), /OS-level sandbox/);
+  assert.throws(() => workspace.propose({ operation: 'run', name: 'hello.py' }), /OS-level sandbox/);
 });
