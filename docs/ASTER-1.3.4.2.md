@@ -5,7 +5,7 @@
 - Added owner-authenticated APIs and AI tools to list/read files and propose create, edit, delete and run operations. Existing Companion credentials gain the required proposal scope automatically without token rotation.
 - Every file mutation and execution is a durable, expiring owner-approval request. Proposals do not mutate or execute anything.
 - Added filename/extension allowlists, flat-path confinement, symlink rejection, 256 KiB per-file limit, atomic writes and bounded execution output.
-- JavaScript execution requires Node.js 25+ so the runtime can deny network, filesystem access outside the workspace, environment access and child processes. It is time-limited and read-only. The Node permission model is not a hardened sandbox against deliberately malicious code; owners must inspect the exact file before approving.
+- JavaScript execution runs from an immutable read-only snapshot (2 MiB total workspace cap) and requires Node.js 25+ so the runtime can deny network, filesystem access outside that snapshot, environment access and child processes. It is time-limited and read-only. The Node permission model is not a hardened sandbox against deliberately malicious code; owners must inspect the exact file before approving.
 - Python source can be stored and edited; execution remains disabled until an OS-level sandbox is available.
 
 ## Android Companion
