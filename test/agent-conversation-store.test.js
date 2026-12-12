@@ -188,3 +188,17 @@ test('conversation archive creates its first verified backup on the first save',
     assert.equal(store.getStatus().backupPath, storagePath + '.bak');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('startup bootstraps a recovery copy for a legacy conversation archive', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-conversation-legacy-backup-'));
+  const storagePath = path.join(root, 'agent-conversations.json');
+  const scope = { userId: USER, channelId: 'legacy-chat' };
+  try {
+    const first = createAgentConversationStore({ storagePath });
+    first.append({ ...scope, role: 'user', content: 'legacy archive message' });
+    fs.unlinkSync(storagePath + '.bak');
+    const restarted = createAgentConversationStore({ storagePath });
+    assert.equal(fs.existsSync(storagePath + '.bak'), true);
+    assert.deepEqual(restarted.get(scope).map(item => item.content), ['legacy archive message']);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

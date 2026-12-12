@@ -122,8 +122,24 @@ function createAgentConversationStore({
     if (!hasPrimary && !hasBackup) return;
     let primaryError = null;
     if (hasPrimary) {
-      try { readArchive(filePath); expire(); return; }
-      catch (error) { primaryError = error; }
+      try {
+        readArchive(filePath);
+        // Bootstrap a verified recovery copy for archives created by older
+        // releases, before the first new message is sent.
+        const bootstrapTemporary = backupPath + '.bootstrap-' + process.pid;
+        try {
+          fs.copyFileSync(filePath, bootstrapTemporary);
+          try { fs.chmodSync(bootstrapTemporary, 0o600); } catch {}
+          const backupFd = fs.openSync(bootstrapTemporary, 'r');
+          try { fs.fsyncSync(backupFd); } finally { fs.closeSync(backupFd); }
+          fs.renameSync(bootstrapTemporary, backupPath);
+        } catch (backupError) {
+          try { fs.unlinkSync(bootstrapTemporary); } catch {}
+          process.emitWarning('Aster loaded its valid Companion archive but could not refresh its recovery copy: ' + String(backupError?.message || backupError));
+        }
+        expire();
+        return;
+      } catch (error) { primaryError = error; }
     }
     if (hasBackup) {
       try {
