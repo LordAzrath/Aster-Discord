@@ -30,7 +30,7 @@ This is a powerful Android permission: it lets this app execute commands inside 
 
 ## Use
 
-1. Open **Aster Companion App**. The native Home screen is the default opening page. Use the six-tab navigation to access Chat, Activity, Tools, Devices and Settings. Opening the app does not start or restart the bot.
+1. Open **Aster Companion App**. The native Home screen is the default opening page. Use the eight-tab navigation to access Chat, Activity, Tools, Devices, Tasks, Approvals and Settings. Opening the app does not start or restart the bot.
 2. Tap **Start** when you want to start Aster, or **Status** to check its actual process state. The app waits for Termux's result callback and shows stdout/stderr, exit code and internal error state.
 3. The floating overlay was removed in 1.2.16. No Display over other apps permission is required.
 4. The dashboard connects to the local service at `http://127.0.0.1:8787`. Aster must be running for Discord data to appear.
