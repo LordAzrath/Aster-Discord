@@ -526,11 +526,18 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           provider: selection.providerId,
           model: selection.modelId,
           reason: /^[A-Z0-9_-]{2,40}$/i.test(String(error?.code || '')) ? String(error.code) : 'request-failed',
-          ...(Number.isInteger(error?.providerStatus) && error.providerStatus >= 100 && error.providerStatus <= 599 ? { providerStatus: error.providerStatus } : {})
+          ...(Number.isInteger(error?.providerStatus) && error.providerStatus >= 100 && error.providerStatus <= 599 ? { providerStatus: error.providerStatus } : {}),
+          ...(typeof error?.providerMessage === 'string' && error.providerMessage ? { providerMessage: error.providerMessage.slice(0, 200) } : {})
         });
         if (String(error?.code || '') === 'RATE_LIMIT') {
-          const retryAfter = Math.max(30, Math.min(3600, Number(error.retryAfterSeconds) || 60));
-          providerBackoffUntil = Date.now() + retryAfter * 1000;
+          const providerMessage = String(error.providerMessage || error.message || '');
+          if (error.rateLimitScope === 'daily' || /daily|per\\s+day|day\\s+limit/i.test(providerMessage)) {
+            const now = new Date();
+            providerBackoffUntil = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+          } else {
+            const retryAfter = Math.max(30, Math.min(86400, Number(error.retryAfterSeconds) || 60));
+            providerBackoffUntil = Date.now() + retryAfter * 1000;
+          }
         }
         if (['AI_DAILY_LIMIT', 'AI_RATE_LIMIT', 'RATE_LIMIT', 'AUTH_ERROR', 'PAID_ROUTE_BLOCKED', 'MCP_UNAVAILABLE'].includes(String(error?.code || ''))) break;
       }
