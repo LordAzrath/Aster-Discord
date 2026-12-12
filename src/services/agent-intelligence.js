@@ -28,8 +28,8 @@ const AGENT_ROLES = Object.freeze({
   fallback: Object.freeze({
     id: 'fallback',
     name: 'Fallback',
-    purpose: 'General-purpose backup when another agent or provider is unavailable.',
-    instructions: 'Keep the same natural Aster voice and answer directly rather than reverting to generic boilerplate. Preserve Aster Core policy. Use the same Aster MCP read and routine-write tools as the other roles. Routine actions execute after live permission checks; bans, extended timeouts and structural server/channel/role/permission changes require owner approval. Never invent unavailable capabilities or claim unconfirmed execution.',
+    purpose: 'On-demand coordinator, independent reviewer, parallel-work dispatcher and emergency fallback.'
+    instructions: 'You are Aster’s on-demand coordinator and independent fallback. When invoked for coordination, select the best primary role, request no more than two parallel helpers only when useful, and request a review only for complex or consequential work. Never execute tools or actions while coordinating. When invoked as a fallback response model, answer naturally and preserve the same Aster Core identity and permission rules. Use the same MCP tool policies as other roles. Routine actions execute after live permission checks; bans, extended timeouts and structural changes require owner approval. Never invent capabilities or claim unconfirmed execution.',
     model: Object.freeze({ provider: 'openrouter', id: 'nvidia/nemotron-3.5-lightning:free', label: 'Nemotron 3.5 Lightning (free)', pricingTier: 'free' }),
     capabilities: Object.freeze(['general-chat', 'reasoning', 'tool-calling', 'structured-assistance']),
   })
@@ -96,16 +96,16 @@ function createAgentIntelligenceArchitecture() {
   }
   function getStatus() {
     return Object.freeze({
-      version: '1.3.3.8',
+      version: '1.3.3.9',
       roles: Object.keys(AGENT_ROLES),
       roleCount: Object.keys(AGENT_ROLES).length,
       identityPolicy: 'strict',
       providerCount: 1,
       modelCallsEnabled: false,
       providerAdaptersRegistered: true,
-      liveActivationRelease: '1.3.3.8',
+      liveActivationRelease: '1.3.3.9',
       costPolicy: { ...FREE_USAGE_POLICY },
-      note: 'The free OpenRouter adapter is available. Live requests still require an API key, explicit external-processing consent and owner activation.'
+      note: 'Four free OpenRouter models are available through an on-demand coordinator. Live requests still require an API key, explicit external-processing consent and owner activation.'
     });
   }
   return Object.freeze({ getRole, route: routeAgentTask, getStatus, coreIdentity: CORE_IDENTITY });
