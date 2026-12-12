@@ -6,7 +6,8 @@ const PASSIVE_DECISION_DEFAULT_MS = 15 * 60 * 1000;
 
 function parsePassiveDecision(value) {
   const raw = String(value || '').trim();
-  if (!raw || raw === '[[NO_ACTION]]') return { valid: true, action: 'wait', nextCheckMinutes: 15 };
+  if (!raw) return { valid: false, action: 'wait', nextCheckMinutes: 15 };
+  if (raw === '[[NO_ACTION]]') return { valid: true, action: 'wait', nextCheckMinutes: 15 };
   let candidate = raw;
   const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenced) candidate = fenced[1].trim();
