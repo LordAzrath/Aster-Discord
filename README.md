@@ -28,7 +28,7 @@ This release closes several integration gaps found in the full source audit:
 - OpenRouter HTTP 429 responses stop model cycling and trigger a temporary backoff. Aster now limits free-model inference to 50 requests/day and 20/minute; upstream provider limits remain separate and may be lower.
 - Added regression coverage for task execution, task creation permissions, transcript delivery acknowledgement, and autonomous conversation selection.
 
-The Android app is version code 72. Existing local data and credentials are retained. This release does not bypass OpenRouter account quotas or Discord approval requirements.
+The Android Companion source metadata is version 1.3.4.1 (version code 73). Existing local data and credentials are retained. This release does not bypass OpenRouter account quotas or Discord approval requirements.
 
 ## Model profile
 
