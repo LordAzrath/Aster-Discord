@@ -648,7 +648,7 @@ function startApiServer({
           return send(res, 503, {
             status: 'unavailable',
             error: !config.aiEnabled ? 'AI is disabled because AI_ENABLED is not true in the local .env file.' : !config.aiExternalProcessingEnabled ? 'AI is disabled because AI_EXTERNAL_PROCESSING_ENABLED is not true.' : !config.openRouterApiKey ? 'OpenRouter is not configured: OPENROUTER_API_KEY is missing.' : providerRuntime?.getStatus?.().reason === 'unsupported-provider' ? 'The configured AI provider is not supported. Set AI_PROVIDER=openrouter.' : runtimeStatus.chatUnavailableReason || 'Aster has no available model in the selected profile right now.',
-            retryAfterSeconds: runtimeStatus.lastProviderFailure ? 30 : null
+            retryAfterSeconds: runtimeStatus.providerBackoffRemainingMs > 0 ? Math.ceil(runtimeStatus.providerBackoffRemainingMs / 1000) : runtimeStatus.lastProviderFailure ? 30 : null
           });
         }
         const scope = { guildId, channelId, userId: ownerId };
@@ -684,7 +684,7 @@ function startApiServer({
             messageId,
             error: result.reason || 'Aster could not reach a model in the selected profile. Your message has been saved and can be retried.',
             failures: (result.failures || []).map(item => ({ model: item.model, reason: item.reason, detail: item.detail, providerStatus: item.providerStatus })),
-            retryAfterSeconds: 30
+            retryAfterSeconds: Math.max(30, Math.ceil(Number(agentRuntime.getStatus?.().providerBackoffRemainingMs || 0) / 1000))
           });
         }
         // Journal the generated assistant response before returning it to the app.
