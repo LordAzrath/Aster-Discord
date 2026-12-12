@@ -105,9 +105,10 @@ function createAgentOrchestrator({ router, maxParallel = 2 } = {}) {
 
   async function requestHelp({ question, task = '', initialRole = 'flash' } = {}) {
     return coordinate({
-      message: 'The active ' + initialRole + ' model requests additional assistance. Original task: ' + String(task || '').slice(0, 6000) + '\\nSpecific help requested: ' + String(question || '').slice(0, 4000),
+      message: 'The active ' + initialRole + ' model requests additional assistance. Original task: ' + String(task || '').slice(0, 6000) + '\nSpecific help requested: ' + String(question || '').slice(0, 4000),
       taskType: 'model-assistance',
-      initialRole
+      initialRole,
+      requestedRole: initialRole
     });
   }
 
