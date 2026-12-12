@@ -531,7 +531,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         });
         if (String(error?.code || '') === 'RATE_LIMIT') {
           const providerMessage = String(error.providerMessage || error.message || '');
-          if (error.rateLimitScope === 'daily' || /daily|per\\s+day|day\\s+limit/i.test(providerMessage)) {
+          if (error.rateLimitScope === 'daily' || /daily|per\s+day|day\s+limit/i.test(providerMessage)) {
             const now = new Date();
             providerBackoffUntil = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
           } else {
