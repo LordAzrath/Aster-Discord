@@ -132,7 +132,7 @@ const accessControlStore = createAccessControlStore({ config, storagePath: path.
 const approvalBroker = createApprovalBroker({ discordService, accessControlStore, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
 const toolRegistry = createToolRegistry({ memoryStore, historian, client, allowedGuildIds: config.allowedGuildIds });
 agentRuntime = createAgentRuntime({ contextAssembler, router: openRouterRuntime.router, toolRegistry, mcpClient: mcpAgentClient, visibilityStore: agentVisibilityStore, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore, intelligence: agentIntelligence });
-const agentTaskExecutor = /^\\d{17,20}$/.test(String(config.ownerUserIds[0] || '')) ? createAgentTaskExecutor({
+const agentTaskExecutor = /^\d{17,20}$/.test(String(config.ownerUserIds[0] || '')) ? createAgentTaskExecutor({
   taskStore: agentTaskStore,
   agentRuntime,
   ownerUserId: config.ownerUserIds[0],
