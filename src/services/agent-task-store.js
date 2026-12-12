@@ -337,7 +337,7 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
     if (!task || !['interrupted', 'paused'].includes(task.status)) throw new Error('Only an interrupted or paused task can be resumed.');
     if (approved !== true) throw new Error('Resuming an interrupted task requires explicit owner approval.');
     const interrupted = task.steps.filter(step => step.status === 'interrupted');
-    if (!interrupted.length || interrupted.some(step => !step.replaySafe || !step.idempotencyKey)) {
+    if (interrupted.some(step => !step.replaySafe || !step.idempotencyKey)) {
       throw new Error('This task contains an uncertain step. Review it manually and create a new task instead of replaying it.');
     }
     for (const step of interrupted) step.status = 'pending';
