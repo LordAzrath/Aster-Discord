@@ -22,6 +22,7 @@ test('passive activity accepts a model-selected message and bounds its next deci
     valid: true,
     action: 'message',
     message: 'A genuinely useful follow-up.',
+    sessionId: null,
     nextCheckMinutes: 8
   });
   assert.equal(PASSIVE_DECISION_MIN_MS, 180000);
