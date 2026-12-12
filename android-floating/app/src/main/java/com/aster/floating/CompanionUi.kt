@@ -1611,7 +1611,6 @@ class CompanionUi(
                             dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                         } else {
                             dialog.dismiss()
-                            android.widget.Toast.makeText(activity, "Task queued. Aster will work through its steps.", android.widget.Toast.LENGTH_SHORT).show()
                             renderTasks(list)
                         }
                     }
