@@ -1090,7 +1090,7 @@ class CompanionUi(
                 sending = false
                 if (reply != null) {
                     appendTranscriptCache("user", message, messageId, "sent")
-                    appendTranscriptCache("assistant", reply, messageId + "-assistant", "sent", modelInfo)
+                    appendTranscriptCache("assistant", reply, messageId + "-assistant", "sent", modelInfo = modelInfo)
                     transcript.removeAllViews()
                     restoreTranscriptCache()
                     prefs.edit().remove("chat_session_new_" + sessionId).apply()
