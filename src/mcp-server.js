@@ -205,7 +205,7 @@ async function main() {
   registerDirect('aster_add_reaction', 'Add a Unicode or custom emoji reaction to a message.', z.object({ channelId: id, messageId: id, emoji: z.string().min(1).max(100) }), 'add_reaction');
   registerDirect('aster_timeout_member', 'Timeout a member for up to 5 minutes. Longer timeouts require owner approval.', z.object({ guildId: id, memberId: id, durationSeconds: z.number().int().min(1).max(300), reason: z.string().max(500).optional() }), 'timeout_member');
   server.registerTool('aster_request_moderation', {
-    description: 'Request an owner-approved moderation action in an allowlisted Discord server. Supports kick_member, unban_member, clear_timeout_member, purge_messages, set_member_nickname, member_role_change and voice_member_action. Supply the fields required by the selected action. Nothing executes until the owner approves the exact request in Companion → Approvals.',
+    description: 'Request an owner-approved moderation action in an allowlisted Discord server. Supports ban_member, kick_member, timeout_member (over 5 minutes), unban_member, clear_timeout_member, purge_messages, set_member_nickname, member_role_change and voice_member_action. Supply the fields required by the selected action. Nothing executes until the owner approves the exact request in Companion → Approvals.',
     inputSchema: z.object({
       action: z.enum(['kick_member', 'ban_member', 'unban_member', 'clear_timeout_member', 'timeout_member', 'purge_messages', 'set_member_nickname', 'member_role_change', 'voice_member_action']),
       guildId: id,
