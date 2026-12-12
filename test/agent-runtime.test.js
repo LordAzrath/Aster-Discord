@@ -206,6 +206,22 @@ test('agent runtime stops fallback cycling on OpenRouter rate limits and backs o
   assert.equal(JSON.stringify(failed).includes('secret error detail'), false);
 });
 
+test('agent runtime waits for the next UTC day after a provider daily quota response', async () => {
+  const daily = createAgentRuntime({
+    contextAssembler, ownerUserIds: [OWNER],
+    router: { selectCandidates: () => [
+      { providerId: 'openrouter', modelId: 'free-model', model: { id: 'free-model' }, adapter: {
+        async generate() { throw Object.assign(new Error('rate limited'), { code: 'RATE_LIMIT', rateLimitScope: 'daily', providerMessage: 'Free models per day limit reached' }); }
+      } }
+    ] }
+  });
+  daily.setEnabled(true, { actorId: OWNER });
+  const result = await daily.respond({ skipCoordinator: true, message: 'hello' });
+  assert.equal(result.status, 'failed');
+  assert.ok(daily.getStatus().providerBackoffRemainingMs > 20 * 60 * 60 * 1000);
+  assert.match(daily.getStatus().chatUnavailableReason, /waiting before retrying/);
+});
+
 test('agent runtime exposes task templates and owner-approved retry delegation without enabling AI', () => {
   const created = [];
   const taskStore = {
