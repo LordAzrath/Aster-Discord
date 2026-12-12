@@ -575,7 +575,7 @@ function startApiServer({
           conversations: agentConversationStore?.getStatus?.() || { available: false },
           passiveThinking: idleThoughtScheduler?.getStatus?.() || { enabled: false, running: false, generatorAvailable: false },
           autonomousContinuation: autonomousConversationRunner.getStatus(),
-          passiveActivity: { enabled: Boolean(client.isReady?.() && runtime.chatReady && config.aiExternalProcessingEnabled), monitoredAllowlistedServers: config.allowedGuildIds.length, intervalMinutes: 30, globalCooldownMinutes: 30, companionFollowUps: true, autonomousDiscordMessages: true, triggers: ['allowlisted-server-activity', 'authorised-direct-messages', 'mentions', 'aster-prefix', 'replies-to-aster'] }
+          passiveActivity: { enabled: Boolean(client.isReady?.() && runtime.chatReady && config.aiExternalProcessingEnabled), monitoredAllowlistedServers: config.allowedGuildIds.length, decisionIntervalMinutes: { minimum: 3, maximum: 30 }, scheduling: 'model-selected', companionFollowUps: true, autonomousDiscordMessages: true, triggers: ['allowlisted-server-activity', 'authorised-direct-messages', 'mentions', 'aster-prefix', 'replies-to-aster'] }
         });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/agent/provider-test') {
