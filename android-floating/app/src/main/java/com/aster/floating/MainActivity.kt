@@ -1588,9 +1588,9 @@ class MainActivity : Activity() {
             append("Requested by: ").append(action.optString("client")).append("\n")
             append("Destination: ").append(action.optString("targetName", action.optString("targetId"))).append("\n")
             if (type == "code_workspace") {
-                append("Workspace file: ").append(action.optString("targetName")).append("\\n")
-                append("Operation: ").append(action.optString("operation")).append("\\n")
-                if (action.optString("fileHash").isNotBlank()) append("SHA-256: ").append(action.optString("fileHash")).append("\\n")
+                append("Workspace file: ").append(action.optString("targetName")).append("\n")
+                append("Operation: ").append(action.optString("operation")).append("\n")
+                if (action.optString("fileHash").isNotBlank()) append("SHA-256: ").append(action.optString("fileHash")).append("\n")
             } else if (type == "access_control_change") {
                 append("Scope: Allowed Users and Allowed Servers\n")
             } else if (type == "thread_moderation") {
@@ -1704,12 +1704,12 @@ class MainActivity : Activity() {
                         val details = try { JSONObject(result.second).optJSONObject("result") } catch (_: Exception) { null }
                         if (details != null) {
                             val output = buildString {
-                                append("Exit code: ").append(details.optInt("exitCode", -1)).append("\\n")
-                                if (details.optBoolean("timedOut")) append("Execution timed out.\\n")
+                                append("Exit code: ").append(details.optInt("exitCode", -1)).append("\n")
+                                if (details.optBoolean("timedOut")) append("Execution timed out.\n")
                                 val stdout = details.optString("stdout")
                                 val stderr = details.optString("stderr")
-                                if (stdout.isNotBlank()) append("\\nSTDOUT\\n").append(stdout)
-                                if (stderr.isNotBlank()) append("\\nSTDERR\\n").append(stderr)
+                                if (stdout.isNotBlank()) append("\nSTDOUT\n").append(stdout)
+                                if (stderr.isNotBlank()) append("\nSTDERR\n").append(stderr)
                                 if (isEmpty()) append("No output.")
                             }.take(10000)
                             AlertDialog.Builder(this).setTitle("Code execution result").setMessage(output)
