@@ -1,0 +1,45 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createRequestLimiter } = require('../src/services/request-limiter');
+
+test('per-client request limiter accepts 500 requests per rolling minute and rejects request 501', () => {
+  let time = Date.UTC(2026, 11, 12, 12, 0, 0);
+  const limiter = createRequestLimiter({ now: () => time });
+  for (let index = 0; index < 500; index++) assert.equal(limiter.consume('companion').allowed, true);
+  const limited = limiter.consume('companion');
+  assert.equal(limited.allowed, false);
+  assert.equal(limited.reason, 'minute');
+  assert.equal(limited.minuteUsed, 500);
+  assert.ok(limited.retryAfterSeconds >= 1);
+  assert.equal(limiter.consume('windows-companion').allowed, true);
+});
+
+test('daily request allowance is 10000 across minute windows and resets at UTC midnight', () => {
+  let time = Date.UTC(2026, 11, 12, 0, 0, 0);
+  const limiter = createRequestLimiter({ now: () => time });
+  for (let index = 0; index < 10000; index++) {
+    if (index > 0 && index % 500 === 0) time += 60001;
+    const result = limiter.consume('companion');
+    assert.equal(result.allowed, true, 'request ' + (index + 1) + ' should be allowed');
+  }
+  time += 60001; // clear the rolling-minute window while remaining on the same UTC day
+  const limited = limiter.consume('companion');
+  assert.equal(limited.allowed, false);
+  assert.equal(limited.reason, 'daily');
+  assert.equal(limited.dailyUsed, 10000);
+  time = Date.UTC(2026, 11, 13, 0, 0, 0);
+  assert.equal(limiter.consume('companion').allowed, true);
+});
+
+test('request limiter shares one budget across reads and writes by client identity', () => {
+  let time = 100000;
+  const limiter = createRequestLimiter({ perMinuteLimit: 2, dailyLimit: 3, now: () => time });
+  assert.equal(limiter.consume('companion').allowed, true);
+  assert.equal(limiter.consume('companion').allowed, true);
+  assert.equal(limiter.consume('companion').reason, 'minute');
+  time += 60001;
+  assert.equal(limiter.consume('companion').allowed, true);
+  assert.equal(limiter.consume('companion').reason, 'daily');
+});

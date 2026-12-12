@@ -904,15 +904,15 @@ test('Companion assistant responses are journaled before their delivery status i
   assert.match(source, /createHash\('sha256'\)\.update\(messageId\)/);
 });
 
-test('Companion API accepts 60 writes in a rolling minute and rejects write 61', async (t) => {
+test('Companion API accepts 500 requests in a rolling minute and rejects request 501', async (t) => {
   const h = await setup(t);
-  for (let index = 0; index < 60; index++) {
+  for (let index = 0; index < 500; index++) {
     const response = await fetch(h.base + '/api/v1/not-a-real-write-route', {
       method: 'POST',
       headers: { ...h.rest, 'Content-Type': 'application/json' },
       body: '{}'
     });
-    assert.notEqual(response.status, 429, 'write ' + (index + 1) + ' should be within the 60-write budget');
+    assert.notEqual(response.status, 429, 'write ' + (index + 1) + ' should be within the 500-request budget');
   }
   const limited = await fetch(h.base + '/api/v1/not-a-real-write-route', {
     method: 'POST',

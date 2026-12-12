@@ -3,6 +3,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { createRequestLimiter } = require('./services/request-limiter');
 const crypto = require('node:crypto');
 const { ensureApiCredentials } = require('./services/api-credentials');
 const { createApprovalBroker } = require('./services/approval-broker');
@@ -24,7 +25,7 @@ function startApiServer({
   if (host !== '127.0.0.1') throw new Error('Aster API may bind only to 127.0.0.1.');
   const auth = credentials || ensureApiCredentials(credentialsPath);
   const broker = approvalBroker || createApprovalBroker({ discordService, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
-  const rateLimits = new Map();
+  const requestLimiter = createRequestLimiter();
   const inFlightAgentChats = new Map();
   const autonomousConversationRunner = createAutonomousConversationRunner({
     storagePath: path.join(__dirname, '..', 'data', 'autonomous-conversations.json'),
@@ -79,19 +80,24 @@ function startApiServer({
     return null;
   }
 
-  function limited(req, res, clientName, write = false) {
-    const now = Date.now();
-    const key = clientName + ':' + (write ? 'write' : 'read');
-    const limit = write ? 60 : 120;
-    const recent = (rateLimits.get(key) || []).filter(timestamp => now - timestamp < 60000);
-    if (recent.length >= limit) {
-      const retryAfterSeconds = Math.max(1, Math.ceil((recent[0] + 60000 - now) / 1000));
-      rateLimits.set(key, recent);
-      send(res, 429, { error: 'Rate limit exceeded. Retry after the oldest request leaves the rolling 60-second window.', retryAfterSeconds });
+  function limited(req, res, clientName) {
+    const result = requestLimiter.consume(clientName);
+    if (!result.allowed) {
+      const daily = result.reason === 'daily';
+      send(res, 429, {
+        error: daily ? 'Daily API request allowance reached.' : 'Rate limit exceeded. Retry after the oldest request leaves the rolling 60-second window.',
+        retryAfterSeconds: result.retryAfterSeconds,
+        dailyLimit: result.dailyLimit,
+        dailyUsed: result.dailyUsed,
+        perMinuteLimit: result.perMinuteLimit,
+        minuteUsed: result.minuteUsed
+      });
       return false;
     }
-    recent.push(now);
-    rateLimits.set(key, recent);
+    res.setHeader('X-RateLimit-Limit-Minute', String(result.perMinuteLimit));
+    res.setHeader('X-RateLimit-Remaining-Minute', String(Math.max(0, result.perMinuteLimit - result.minuteUsed)));
+    res.setHeader('X-RateLimit-Limit-Day', String(result.dailyLimit));
+    res.setHeader('X-RateLimit-Remaining-Day', String(Math.max(0, result.dailyLimit - result.dailyUsed)));
     return true;
   }
 
@@ -569,7 +575,7 @@ function startApiServer({
           conversations: agentConversationStore?.getStatus?.() || { available: false },
           passiveThinking: idleThoughtScheduler?.getStatus?.() || { enabled: false, running: false, generatorAvailable: false },
           autonomousContinuation: autonomousConversationRunner.getStatus(),
-          passiveActivity: { enabled: Boolean(client.isReady?.() && runtime.chatReady && config.aiExternalProcessingEnabled), monitoredAllowlistedServers: config.allowedGuildIds.length, intervalMinutes: 30, globalCooldownMinutes: 30, companionFollowUps: true, autonomousDiscordMessages: true, triggers: ['allowlisted-server-activity', 'authorised-direct-messages', 'mentions', 'aster-prefix', 'replies-to-aster'] }
+          passiveActivity: { enabled: Boolean(client.isReady?.() && runtime.chatReady && config.aiExternalProcessingEnabled), monitoredAllowlistedServers: config.allowedGuildIds.length, decisionIntervalMinutes: { minimum: 3, maximum: 30 }, scheduling: 'model-selected', companionFollowUps: true, autonomousDiscordMessages: true, triggers: ['allowlisted-server-activity', 'authorised-direct-messages', 'mentions', 'aster-prefix', 'replies-to-aster'] }
         });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/agent/provider-test') {

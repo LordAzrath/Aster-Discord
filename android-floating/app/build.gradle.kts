@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.3.3.11 revision: approval UI, moderation and Companion polish [build-apk]
+// 1.3.3.12 revision: autonomy, parity and higher request ceilings [build-apk]
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 69
-        versionName = "1.3.3.11"
+        versionCode = 70
+        versionName = "1.3.3.12"
     }
 
     signingConfigs {
