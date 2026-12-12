@@ -53,6 +53,7 @@ function createAgentTaskExecutor({ taskStore, agentRuntime, ownerUserId, interva
       const result = await agentRuntime.respond({
         userId: owner,
         taskType: 'specialist',
+        agentRole: 'specialist',
         message: prompt,
         skipCoordinator: true,
         skipReview: true
