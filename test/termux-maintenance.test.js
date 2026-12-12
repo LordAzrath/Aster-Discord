@@ -465,3 +465,10 @@ test('conversation handling journals model output before Discord delivery', () =
   assert.match(source, /agentConversationStore\.setMessageStatus\(scope, responseMessageId, 'sent'\)/);
   assert.match(source, /agentConversationStore\.setMessageStatus\(responseScope, responseMessageId, 'failed'\)/);
 });
+
+test('health diagnostics report automatic restart counts and crash-loop pauses', () => {
+  const health = fs.readFileSync(path.join(root, 'scripts/aster-health.sh'), 'utf8');
+  assert.match(health, /restart-history/);
+  assert.match(health, /Automatic restarts are paused after repeated crashes/);
+  assert.match(health, /automatically restarted Aster/);
+});
