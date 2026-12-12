@@ -418,18 +418,23 @@ class CompanionUi(
     private fun homePage(): View {
         val (scroll, content) = scrollPage()
         val cards = homeCards()
-        homeCardOrder().filter { cards.contains(it) }.forEach { key ->
+        // Keep approvals directly beneath Tasks on Home rather than making
+        // the owner open a separate page just to see what is waiting.
+        homeCardOrder().filter { cards.contains(it) && it != "approvals" }.forEach { key ->
             when (key) {
                 "status" -> addStatusCard(content)
                 "quick" -> addQuickActions(content)
                 "activity" -> addRecentActivityCard(content)
                 "notifications" -> addNotificationsCard(content)
                 "termux" -> addTermuxCard(content)
-                "tasks" -> addTasksCard(content)
-                "approvals" -> addApprovalsCard(content)
+                "tasks" -> {
+                    addTasksCard(content)
+                    if (cards.contains("approvals")) addApprovalsCard(content)
+                }
                 "updates" -> addUpdateCard(content)
             }
         }
+        if (cards.contains("approvals") && !cards.contains("tasks")) addApprovalsCard(content)
         val customisation = card(content, "Personalise Home", "Choose the cards, quick actions and sizing you want.")
         val firstRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         firstRow.addView(actionButton("Edit cards", false) { showHomeCustomiser() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
@@ -1528,7 +1533,7 @@ class CompanionUi(
     private fun tasksPage(): View {
         val (scroll, content) = scrollPage()
         val tasks = card(content, "Agent Tasks", "Persistent work assigned to Aster, with checkpoints, notes and status history.")
-        tasks.addView(label("Active, paused, completed and interrupted work appears here. Tasks remain separate from approval requests.", 12f, muted, false))
+        tasks.addView(label("Active, paused, completed and interrupted work appears here. Pending approvals are listed immediately underneath.", 12f, muted, false))
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         tasks.addView(list, matchWrap())
         tasks.addView(smallAction("↻", "Refresh tasks") { renderTasks(list) }.apply {
@@ -1536,6 +1541,7 @@ class CompanionUi(
         })
         content.addView(tasks, matchWrap())
         renderTasks(list)
+        addApprovalsCard(content)
         return scroll
     }
 
@@ -1666,7 +1672,8 @@ class CompanionUi(
         privacy.addView(settingRow("Clipboard", "Foreground only", "Read clipboard only when explicitly opened") { actions["clipboard"]?.invoke() })
         content.addView(privacy, matchWrap())
         val app = card(content, "Application", "Aster Companion Android release.")
-        addStatusRow(app, "Companion version", "1.3.1.2", text)
+        val companionVersion = try { activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: "Unknown" } catch (_: Exception) { "Unknown" }
+        addStatusRow(app, "Companion version", companionVersion, text)
         addStatusRow(app, "Android API", Build.VERSION.SDK_INT.toString(), muted)
         app.addView(actionButton("Check for Companion update", false) { actions["confirmAppUpdate"]?.invoke() }, matchWrap(dp(48)))
         app.addView(actionButton("Open project dashboard", false) { actions["browser"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
@@ -2015,8 +2022,10 @@ class CompanionUi(
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(if (primary) Color.rgb(12, 30, 39) else this@CompanionUi.text)
             backgroundTintList = null
-            background = rounded(if (primary) accent else surfaceAlt, if (primary) accent else outline, 12)
-            foreground = RippleDrawable(ColorStateList.valueOf(Color.argb(42, Color.red(accent), Color.green(accent), Color.blue(accent))), null, null)
+            val fill = if (primary) accent else surfaceAlt
+            val ripple = ColorStateList.valueOf(Color.argb(58, Color.red(accent), Color.green(accent), Color.blue(accent)))
+            background = RippleDrawable(ripple, rounded(fill, if (primary) accent else outline, 12), rounded(Color.WHITE, Color.TRANSPARENT, 12))
+            foreground = null
             stateListAnimator = null
             minHeight = dp(48)
             minimumHeight = dp(48)
@@ -2042,6 +2051,11 @@ class CompanionUi(
             gravity = Gravity.CENTER
             setTextColor(muted)
             contentDescription = description
+            background = RippleDrawable(
+                ColorStateList.valueOf(Color.argb(58, Color.red(accent), Color.green(accent), Color.blue(accent))),
+                rounded(surfaceAlt, outline, 12),
+                rounded(Color.WHITE, Color.TRANSPARENT, 12)
+            )
             minWidth = dp(48)
             minHeight = dp(48)
             isClickable = true
