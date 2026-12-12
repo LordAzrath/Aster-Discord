@@ -461,7 +461,8 @@ function startApiServer({
     const isOwnerControl = (req.method === 'PUT' && url.pathname === '/api/v1/access-control') || (req.method === 'POST' && (url.pathname === '/api/v1/agent/visibility' || url.pathname === '/api/v1/agent/provider-test'));
     const isTaskControl = url.pathname === '/api/v1/agent/tasks' || url.pathname.startsWith('/api/v1/agent/tasks/');
     const isCodeControl = url.pathname.startsWith('/api/v1/code/');
-    const requiredScope = (isAgentChat || isAgentConversationMutation || isToolExecution || isIdentityControl || isMemoryMaintenance || isMemoryManagement || isTaskControl || isCodeControl || isActionPreview || isOwnerControl) ? 'read' : url.pathname.includes('/approve') ? 'approve'
+    const isCodeProposal = req.method === 'POST' && url.pathname === '/api/v1/code/proposals';
+    const requiredScope = isCodeProposal ? 'propose' : (isAgentChat || isAgentConversationMutation || isToolExecution || isIdentityControl || isMemoryMaintenance || isMemoryManagement || isTaskControl || isCodeControl || isActionPreview || isOwnerControl) ? 'read' : url.pathname.includes('/approve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
         : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' || url.pathname === '/api/v1/tools/audit' ? 'review'
           : isWrite ? 'propose' : 'read';
