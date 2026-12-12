@@ -13,6 +13,9 @@ function clone(value) {
 }
 
 function validateAction(type, input) {
+  const requireIdFrom = (value, label) => {
+    if (!SNOWFLAKE.test(String(value || ''))) throw new Error(label + ' must be a valid Discord ID.');
+  };
   const data = input && typeof input === 'object' && !Array.isArray(input) ? clone(input) : {};
   const requireId = (name) => {
     const value = String(data[name] || '');
@@ -116,21 +119,23 @@ function validateAction(type, input) {
     delete data.allowedUserIds;
   } else if (type === 'structure_change') {
     requireId('guildId');
-    const operations = ['create_channel', 'delete_channel', 'edit_channel', 'create_role', 'delete_role', 'edit_role', 'set_channel_permission', 'edit_server'];
+    const operations = ['create_channel', 'delete_channel', 'edit_channel', 'create_role', 'delete_role', 'edit_role', 'set_channel_permission', 'delete_channel_permission', 'edit_server'];
     if (!operations.includes(String(data.operation || ''))) throw new Error('Unsupported structural operation.');
     if (data.operation === 'create_channel' || data.operation === 'create_role') {
       if (typeof data.name !== 'string' || !data.name.trim() || data.name.trim().length > 100) throw new Error('Name must contain 1–100 characters.');
       data.name = data.name.trim();
     }
     if (data.operation === 'create_channel' && !['text', 'announcement', 'voice', 'category', 'forum'].includes(String(data.channelType || 'text'))) throw new Error('Unsupported channel type.');
-    if (['delete_channel', 'edit_channel', 'set_channel_permission'].includes(data.operation)) requireId('channelId');
+    if (['delete_channel', 'edit_channel', 'set_channel_permission', 'delete_channel_permission'].includes(data.operation)) requireId('channelId');
     if (['delete_role', 'edit_role'].includes(data.operation)) requireId('roleId');
-    if (data.operation === 'set_channel_permission') {
+    if (['set_channel_permission', 'delete_channel_permission'].includes(data.operation)) {
       requireId('targetId');
       if (!['role', 'member'].includes(data.targetType)) throw new Error('targetType must be role or member.');
-      if (!data.permissions || typeof data.permissions !== 'object' || Array.isArray(data.permissions) || !Object.keys(data.permissions).length) throw new Error('Permission changes must be a non-empty object.');
-      for (const [name, enabled] of Object.entries(data.permissions)) {
-        if (!/^[A-Z][A-Za-z]{1,60}$/.test(name) || typeof enabled !== 'boolean') throw new Error('Invalid permission change.');
+      if (data.operation === 'set_channel_permission') {
+        if (!data.permissions || typeof data.permissions !== 'object' || Array.isArray(data.permissions) || !Object.keys(data.permissions).length) throw new Error('Permission changes must be a non-empty object.');
+        for (const [name, enabled] of Object.entries(data.permissions)) {
+          if (!/^[A-Z][A-Za-z]{1,60}$/.test(name) || typeof enabled !== 'boolean') throw new Error('Invalid permission change.');
+        }
       }
     }
     if (data.operation === 'edit_channel') {
@@ -146,8 +151,19 @@ function validateAction(type, input) {
       if (data.permissions !== undefined && (!data.permissions || typeof data.permissions !== 'object' || Array.isArray(data.permissions) || !Object.keys(data.permissions).length)) throw new Error('Role permissions must be a non-empty object.');
       if (data.name !== undefined && (typeof data.name !== 'string' || !data.name.trim() || data.name.trim().length > 100)) throw new Error('Role name must contain 1–100 characters.');
     }
-    if (data.operation === 'edit_server' && data.name === undefined && data.description === undefined) throw new Error('Provide a server name or description change.');
-    if (data.operation === 'edit_server' && data.name !== undefined && (typeof data.name !== 'string' || !data.name.trim() || data.name.trim().length > 100)) throw new Error('Server name must contain 1–100 characters.');
+    if (data.operation === 'edit_server') {
+      const fields = ['name', 'description', 'verificationLevel', 'defaultMessageNotifications', 'explicitContentFilter', 'afkTimeout', 'afkChannelId', 'systemChannelId', 'rulesChannelId', 'publicUpdatesChannelId'];
+      if (!fields.some(key => data[key] !== undefined)) throw new Error('Provide at least one server setting to change.');
+      if (data.name !== undefined && (typeof data.name !== 'string' || !data.name.trim() || data.name.trim().length > 100)) throw new Error('Server name must contain 1–100 characters.');
+      if (data.description !== undefined && (typeof data.description !== 'string' || data.description.length > 120)) throw new Error('Server description must contain at most 120 characters.');
+      if (data.verificationLevel !== undefined && (!Number.isInteger(data.verificationLevel) || data.verificationLevel < 0 || data.verificationLevel > 4)) throw new Error('verificationLevel must be between 0 and 4.');
+      if (data.defaultMessageNotifications !== undefined && ![0, 1].includes(data.defaultMessageNotifications)) throw new Error('defaultMessageNotifications must be 0 or 1.');
+      if (data.explicitContentFilter !== undefined && ![0, 1, 2].includes(data.explicitContentFilter)) throw new Error('explicitContentFilter must be 0, 1 or 2.');
+      if (data.afkTimeout !== undefined && ![60, 300, 900, 1800, 3600].includes(data.afkTimeout)) throw new Error('afkTimeout must be one of Discord’s supported values.');
+      for (const key of ['afkChannelId', 'systemChannelId', 'rulesChannelId', 'publicUpdatesChannelId']) {
+        if (data[key] !== undefined && data[key] !== null && !SNOWFLAKE.test(String(data[key]))) throw new Error(key + ' must be a valid Discord ID or null.');
+      }
+    }
     if (data.topic !== undefined) data.topic = String(data.topic).slice(0, 1024);
     if (data.reason !== undefined) data.reason = String(data.reason).slice(0, 500);
   } else if (type === 'timeout_member') {
@@ -184,6 +200,49 @@ function validateAction(type, input) {
     if (!['mute', 'unmute', 'deafen', 'undeafen', 'move', 'disconnect'].includes(String(data.operation || ''))) throw new Error('Unsupported voice moderation operation.');
     if (data.operation === 'move') requireId('channelId');
     data.reason = String(data.reason || 'Owner-approved Aster voice moderation').trim().slice(0, 500);
+  } else if (type === 'thread_moderation') {
+    requireId('guildId'); requireId('channelId');
+    if (!['archive', 'unarchive', 'lock', 'unlock', 'delete'].includes(String(data.operation || ''))) throw new Error('Unsupported thread moderation operation.');
+    data.reason = String(data.reason || 'Owner-approved Aster thread moderation').trim().slice(0, 500);
+  } else if (type === 'automod_rule_change') {
+    requireId('guildId');
+    if (!['create', 'edit', 'delete'].includes(String(data.ruleOperation || ''))) throw new Error('AutoMod ruleOperation must be create, edit or delete.');
+    if (data.ruleOperation !== 'create') requireId('ruleId');
+    if (data.ruleOperation === 'delete') {
+      data.reason = String(data.reason || 'Owner-approved Aster AutoMod rule deletion').trim().slice(0, 500);
+    } else {
+      if (data.name !== undefined && (typeof data.name !== 'string' || !data.name.trim() || data.name.trim().length > 100)) throw new Error('AutoMod rule name must contain 1–100 characters.');
+      if (data.eventType !== undefined && ![1, 2].includes(data.eventType)) throw new Error('Unsupported AutoMod event type.');
+      if (data.triggerType !== undefined && ![1, 3, 4, 5].includes(data.triggerType)) throw new Error('Unsupported AutoMod trigger type.');
+      if (data.triggerMetadata !== undefined && (!data.triggerMetadata || typeof data.triggerMetadata !== 'object' || Array.isArray(data.triggerMetadata))) throw new Error('AutoMod triggerMetadata must be an object.');
+      if (data.actions !== undefined) {
+        if (!Array.isArray(data.actions) || data.actions.length < 1 || data.actions.length > 3) throw new Error('AutoMod requires 1–3 actions.');
+        for (const action of data.actions) {
+          if (!action || ![1, 2, 3].includes(Number(action.type))) throw new Error('Unsupported AutoMod action type.');
+          const metadata = action.metadata && typeof action.metadata === 'object' ? action.metadata : {};
+          if (Number(action.type) === 2) requireIdFrom(metadata.channelId, 'AutoMod alert channel');
+          if (Number(action.type) === 3 && (!Number.isInteger(Number(metadata.durationSeconds)) || Number(metadata.durationSeconds) < 60 || Number(metadata.durationSeconds) > 2419200)) throw new Error('AutoMod timeout duration must be 60 seconds to 28 days.');
+        }
+      }
+      for (const key of ['exemptRoleIds', 'exemptChannelIds']) {
+        if (data[key] !== undefined && (!Array.isArray(data[key]) || data[key].length > 20 || data[key].some(value => !SNOWFLAKE.test(String(value))))) throw new Error(key + ' must contain up to 20 valid Discord IDs.');
+      }
+      if (data.enabled !== undefined && typeof data.enabled !== 'boolean') throw new Error('AutoMod enabled must be true or false.');
+      if (data.ruleOperation === 'create') {
+        for (const key of ['name', 'eventType', 'triggerType', 'actions']) if (data[key] === undefined) throw new Error('Creating an AutoMod rule requires name, eventType, triggerType and actions.');
+      } else if (!['name', 'eventType', 'triggerType', 'triggerMetadata', 'actions', 'enabled', 'exemptRoleIds', 'exemptChannelIds'].some(key => data[key] !== undefined)) {
+        throw new Error('Provide at least one AutoMod rule change.');
+      }
+    }
+    data.reason = String(data.reason || 'Owner-approved Aster AutoMod rule change').trim().slice(0, 500);
+  } else if (type === 'prune_members') {
+    requireId('guildId');
+    const days = Number(data.days);
+    if (!Number.isInteger(days) || days < 1 || days > 30) throw new Error('Prune inactivity days must be between 1 and 30.');
+    data.days = days;
+    if (data.roleIds !== undefined && (!Array.isArray(data.roleIds) || data.roleIds.length > 100 || data.roleIds.some(value => !SNOWFLAKE.test(String(value))))) throw new Error('roleIds must contain up to 100 valid Discord IDs.');
+    data.roleIds = (data.roleIds || []).map(String);
+    data.reason = String(data.reason || 'Owner-approved Aster member prune').trim().slice(0, 500);
   } else if (type === 'ban_member') {
     requireId('guildId'); requireId('memberId');
     data.reason = String(data.reason || 'Aster moderation action').trim().slice(0, 500);
@@ -211,7 +270,10 @@ function describe(type, data) {
     purge_messages: 'Delete selected messages',
     set_member_nickname: 'Change member nickname',
     member_role_change: 'Change member roles',
-    voice_member_action: 'Voice moderation'
+    voice_member_action: 'Voice moderation',
+    thread_moderation: 'Moderate thread',
+    automod_rule_change: 'Change AutoMod rule',
+    prune_members: 'Prune inactive members'
   };
   return {
     title: labels[type] || (type === 'timeout_member' ? 'Extended member timeout' : type === 'ban_member' ? 'Ban member' : type === 'structure_change' ? 'Structural server change' : type === 'access_control_change' ? 'Change Aster access control' : 'Discord action'),
@@ -219,6 +281,9 @@ function describe(type, data) {
     targetName: data.targetName || (type === 'access_control_change' ? 'Aster Allowed Users and Servers' : data.guildId ? (data.guildId + (data.memberId ? ' / member ' + data.memberId : '')) : data.channelId || data.memberId),
     preview: type === 'access_control_change' ? 'Requested Allowed Users and Allowed Servers:\n' + JSON.stringify({ authorisedUserIds: data.authorisedUserIds, allowedGuildIds: data.allowedGuildIds }, null, 2).slice(0, 1600)
       : type === 'structure_change' ? 'Operation: ' + data.operation + '\n' + JSON.stringify(data).slice(0, 1600)
+      : type === 'thread_moderation' ? data.operation + ' thread ' + data.channelId + '. ' + data.reason
+        : type === 'automod_rule_change' ? data.ruleOperation + ' AutoMod rule ' + (data.ruleId || data.name || '') + '. ' + JSON.stringify(data).slice(0, 1200)
+          : type === 'prune_members' ? 'Prune members inactive for ' + data.days + ' days. Roles filter: ' + (data.roleIds.length ? data.roleIds.join(', ') : 'all eligible members') + '. ' + data.reason
       : type === 'delete_own_message' ? 'Delete message ' + data.messageId
       : type === 'add_reaction' ? 'Add reaction ' + data.emoji
         : type === 'timeout_member' ? 'Timeout member for ' + data.durationSeconds + ' seconds. ' + data.reason
@@ -436,6 +501,9 @@ function createApprovalBroker({ discordService, accessControlStore = null, ttlMs
       else if (action.type === 'set_member_nickname') result = await discordService.setMemberNickname(action.data);
       else if (action.type === 'member_role_change') result = await discordService.changeMemberRole(action.data);
       else if (action.type === 'voice_member_action') result = await discordService.applyVoiceAction(action.data);
+      else if (action.type === 'thread_moderation') result = await discordService.manageThread(action.data);
+      else if (action.type === 'automod_rule_change') result = await discordService.manageAutoModerationRule(action.data);
+      else if (action.type === 'prune_members') result = await discordService.pruneMembers(action.data);
       action.status = 'completed';
       record({ id: action.id, client: action.client, actor, type: action.type, status: 'completed', targetId: action.targetId });
       return { id: action.id, status: action.status, result: result && { id: result.id || result.messageId || result.threadId || result.memberId || result.channelId || result.roleId || null } };

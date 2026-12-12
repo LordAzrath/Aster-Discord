@@ -1288,7 +1288,7 @@ function startApiServer({
       if (req.method === 'POST' && url.pathname === '/api/v1/actions/moderation') {
         const body = await readBody(req);
         const type = String(body.type || '');
-        if (!['timeout_member', 'ban_member', 'kick_member', 'unban_member', 'clear_timeout_member', 'purge_messages', 'set_member_nickname', 'member_role_change', 'voice_member_action'].includes(type)) return send(res, 400, { error: 'Unsupported moderation proposal.' });
+        if (!['timeout_member', 'ban_member', 'kick_member', 'unban_member', 'clear_timeout_member', 'purge_messages', 'set_member_nickname', 'member_role_change', 'voice_member_action', 'thread_moderation', 'automod_rule_change', 'prune_members'].includes(type)) return send(res, 400, { error: 'Unsupported moderation proposal.' });
         const proposal = broker.propose({ client: clientName, type, input: body.input || {}, idempotencyKey: req.headers['idempotency-key'] || '' });
         publishPendingAction(proposal);
         return send(res, 202, { action: proposal, approvalRequired: true });
