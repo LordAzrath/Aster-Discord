@@ -336,6 +336,7 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
     const task = find(id);
     if (!task || !['interrupted', 'paused', 'waiting-approval'].includes(task.status)) throw new Error('Only an interrupted, paused or approval-waiting task can be resumed.');
     if (approved !== true) throw new Error('Resuming an interrupted task requires explicit owner approval.');
+    const wasWaitingApproval = task.status === 'waiting-approval';
     const interrupted = task.steps.filter(step => step.status === 'interrupted');
     if (interrupted.some(step => !step.replaySafe || !step.idempotencyKey)) {
       throw new Error('This task contains an uncertain step. Review it manually and create a new task instead of replaying it.');
@@ -350,7 +351,7 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
       }
     }
     task.status = 'queued';
-    task.recovery = { status: task.status === 'waiting-approval' ? 'owner-approved-approval-resume' : 'owner-approved-resume', approvedAt: now().toISOString() };
+    task.recovery = { status: wasWaitingApproval ? 'owner-approved-approval-resume' : 'owner-approved-resume', approvedAt: now().toISOString() };
     task.updatedAt = now().toISOString();
     persist();
     return snapshot(task);
