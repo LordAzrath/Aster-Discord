@@ -3,6 +3,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { createRequestLimiter } = require('./services/request-limiter');
 const crypto = require('node:crypto');
 const { ensureApiCredentials } = require('./services/api-credentials');
 const { createApprovalBroker } = require('./services/approval-broker');
@@ -24,7 +25,7 @@ function startApiServer({
   if (host !== '127.0.0.1') throw new Error('Aster API may bind only to 127.0.0.1.');
   const auth = credentials || ensureApiCredentials(credentialsPath);
   const broker = approvalBroker || createApprovalBroker({ discordService, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
-  const rateLimits = new Map();
+  const requestLimiter = createRequestLimiter();
   const inFlightAgentChats = new Map();
   const autonomousConversationRunner = createAutonomousConversationRunner({
     storagePath: path.join(__dirname, '..', 'data', 'autonomous-conversations.json'),
@@ -79,23 +80,24 @@ function startApiServer({
     return null;
   }
 
-  function limited(req, res, clientName, write = false) {
-    const now = Date.now();
-    const key = clientName + ':all';
-    const limit = 500;
-    const recent = (rateLimits.get(key) || []).filter(timestamp => now - timestamp < 86400000);
-    const minuteCount = recent.filter(timestamp => now - timestamp < 60000).length;
-    const utcDayStart = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate());
-    const dailyCount = recent.filter(timestamp => timestamp >= utcDayStart).length;
-    if (minuteCount >= limit || dailyCount >= 10000) {
-      const oldestMinute = recent.find(timestamp => now - timestamp < 60000);
-      const retryAfterSeconds = dailyCount >= 10000 ? Math.max(1, Math.ceil((utcDayStart + 86400000 - now) / 1000)) : Math.max(1, Math.ceil((oldestMinute + 60000 - now) / 1000));
-      rateLimits.set(key, recent);
-      send(res, 429, { error: dailyCount >= 10000 ? 'Daily API request allowance reached.' : 'Rate limit exceeded. Retry after the oldest request leaves the rolling 60-second window.', retryAfterSeconds, dailyLimit: 10000, perMinuteLimit: 500 });
+  function limited(req, res, clientName) {
+    const result = requestLimiter.consume(clientName);
+    if (!result.allowed) {
+      const daily = result.reason === 'daily';
+      send(res, 429, {
+        error: daily ? 'Daily API request allowance reached.' : 'Rate limit exceeded. Retry after the oldest request leaves the rolling 60-second window.',
+        retryAfterSeconds: result.retryAfterSeconds,
+        dailyLimit: result.dailyLimit,
+        dailyUsed: result.dailyUsed,
+        perMinuteLimit: result.perMinuteLimit,
+        minuteUsed: result.minuteUsed
+      });
       return false;
     }
-    recent.push(now);
-    rateLimits.set(key, recent);
+    res.setHeader('X-RateLimit-Limit-Minute', String(result.perMinuteLimit));
+    res.setHeader('X-RateLimit-Remaining-Minute', String(Math.max(0, result.perMinuteLimit - result.minuteUsed)));
+    res.setHeader('X-RateLimit-Limit-Day', String(result.dailyLimit));
+    res.setHeader('X-RateLimit-Remaining-Day', String(Math.max(0, result.dailyLimit - result.dailyUsed)));
     return true;
   }
 
