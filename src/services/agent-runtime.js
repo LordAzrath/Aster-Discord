@@ -192,6 +192,8 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
     let agentRole = intelligence.route({ taskType: input.taskType || '', message: input.message || '', requestedRole: input.agentRole || input.requestedRole || null });
     if (!active) return { status: 'disabled', reason: 'AI is not enabled. No provider request was made.', agentRole, context };
     if (!router || (typeof router.select !== 'function' && typeof router.selectCandidates !== 'function')) return { status: 'unavailable', reason: 'No approved free provider is configured.', agentRole, context };
+    const message = String(input.message || '').slice(0, 48000);
+    if (!message.trim()) return { status: 'invalid', reason: 'A non-empty user message is required.', agentRole, context };
     const coordination = orchestrator && input.skipCoordinator !== true
       ? await orchestrator.coordinate({ message: input.message, taskType: input.taskType || agentRole, initialRole: agentRole, requestedRole: input.agentRole || input.requestedRole || null })
       : { plan: { primaryRole: agentRole, parallelRoles: [], review: false, rationale: 'Coordination skipped.' }, helpers: [], coordinatorUsed: false };
@@ -212,8 +214,6 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
       lastProviderFailure = { at: new Date().toISOString(), role: agentRole, failures: [{ reason: 'NO_SUITABLE_MODEL' }] };
       return { status: 'unavailable', reason: 'No suitable free model with the required capabilities is currently selected.', agentRole, context };
     }
-    const message = String(input.message || '').slice(0, 48000);
-    if (!message.trim()) return { status: 'invalid', reason: 'A non-empty user message is required.', agentRole, context };
     const failures = [];
     for (const selection of selections) {
       try {
