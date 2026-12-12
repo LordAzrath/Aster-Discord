@@ -1261,7 +1261,7 @@ function startApiServer({
           deferred: ['create-delete-discord-guilds (not supported by Discord bots)', 'bulk-member-listing', 'arbitrary-shell', 'filesystem']
         });
       }
-      if (req.method === 'GET' && url.pathname === '/api/v1/actions/pending') return send(res, 200, { actions: [...broker.listPending(), ...(codeWorkspace?.listPending?.() || [])].sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || ''))) });
+      if (req.method === 'GET' && url.pathname === '/api/v1/actions/pending') return send(res, 200, { actions: [...broker.listPending(), ...(ownerCompanion ? (codeWorkspace?.listPending?.() || []) : [])].sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || ''))) });
       if (req.method === 'GET' && url.pathname === '/api/v1/actions/audit') return send(res, 200, { entries: broker.getAudit() });
 
       const guildMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})(?:\/(channels))?$/);
@@ -1345,12 +1345,14 @@ function startApiServer({
           else if (approveMatch) {
             if (approveMatch[2] === 'approve') {
               const codeAction = codeWorkspace?.listPending?.().find(item => item.id === approveMatch[1]);
+              if (codeAction && !ownerCompanion) return send(res, 403, { error: 'Code approvals require the authenticated configured owner in Aster Companion.' });
               const result = codeAction
                 ? await codeWorkspace.approve(approveMatch[1], { actor: clientName, confirmation: String(body.confirmation || '') })
                 : await broker.approve(approveMatch[1], { actor: clientName, confirmation: String(body.confirmation || '') });
               return send(res, 200, result);
             }
             const codeAction = codeWorkspace?.listPending?.().find(item => item.id === approveMatch[1]);
+            if (codeAction && !ownerCompanion) return send(res, 403, { error: 'Code approvals require the authenticated configured owner in Aster Companion.' });
             return send(res, 200, codeAction ? codeWorkspace.reject(approveMatch[1], { actor: clientName }) : broker.reject(approveMatch[1], { actor: clientName }));
           } else return send(res, 404, { error: 'Unknown action route.' });
         }
