@@ -9,7 +9,7 @@
 
 ## Model profiles
 - **Architect 1** is the existing free-only four-role profile.
-- **Architect 2** is a four-model paid OpenRouter profile:
+- **Architect 2** is an optional four-model paid OpenRouter profile, disabled by default. It is available only when `AI_ENABLE_PAID_PROFILE=true` is explicitly configured:
   - Flash: `google/gemini-4-neon`
   - Specialist: `anthropic/claude-fable-5.2`
   - Companion: `moonshotai/kimi-k3.1-pro`
