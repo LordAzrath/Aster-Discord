@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.3.3.7: supervised runtime and conversation continuity, model identity reporting and protected per-turn instructions [build-apk]
+// 1.3.3.8: supervised runtime and conversation continuity, model identity reporting and protected per-turn instructions [build-apk]
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,7 +12,7 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 64
+        versionCode = 65
         versionName = "1.3.3.7"
     }
 
