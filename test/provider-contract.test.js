@@ -1,132 +1,97 @@
 'use strict';
 
-const PROVIDER_ID = /^[a-z][a-z0-9-]{1,47}$/;
-const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/;
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { validateProviderAdapter, createProviderRegistry, createModelRouter } = require('../src/services/provider-contract');
 
-function validateProviderAdapter(adapter) {
-  if (!adapter || typeof adapter !== 'object') throw new TypeError('A provider adapter object is required.');
-  const id = String(adapter.id || '').trim().toLowerCase();
-  if (!PROVIDER_ID.test(id)) throw new Error('Provider adapter ID must be a stable lowercase identifier.');
-  if (typeof adapter.generate !== 'function') throw new TypeError('Provider adapter must implement generate(input).');
-  const pricingTier = String(adapter.pricingTier || '');
-  if (!['free', 'paid'].includes(pricingTier)) throw new Error('Provider adapter must declare either a free or paid pricing tier.');
-  const cost = adapter.costPolicy;
-  if (!cost) throw new Error('Free provider adapters must enforce a £0 ceiling and require no billing.');
-  if (cost.paidFallback !== false) throw new Error('Provider adapter must explicitly disable automatic paid fallback.');
-  if (pricingTier === 'free') {
-    const freePolicyValid = (cost.currency === 'GBP' && cost.maxCostPence === 0 && cost.billingRequired === false)
-      || (cost.currency === 'USD' && Number(cost.maxCostUsd) === 0 && cost.billingRequired === false);
-    if (!freePolicyValid) throw new Error('Free provider adapters must enforce a zero-cost ceiling and require no billing.');
-  } else if (cost.currency !== 'USD' || cost.billingRequired !== true
-    || !Number.isFinite(Number(cost.dailyBudgetUsd)) || Number(cost.dailyBudgetUsd) <= 0
-    || !Number.isFinite(Number(cost.monthlyBudgetUsd)) || Number(cost.monthlyBudgetUsd) <= 0
-    || !Number.isFinite(Number(cost.maxRequestUsd)) || Number(cost.maxRequestUsd) <= 0) {
-    throw new Error('Paid provider adapters must declare positive USD daily, monthly and per-request ceilings.');
-  }
-  if (!Array.isArray(adapter.models) || adapter.models.length === 0) throw new Error('Provider adapter must declare at least one model.');
-  const seen = new Set();
-  const models = adapter.models.map((model) => {
-    const modelId = String(model?.id || '').trim();
-    if (!MODEL_ID.test(modelId)) throw new Error('Provider model IDs must be stable non-empty identifiers.');
-    if (seen.has(modelId)) throw new Error('Provider model IDs must be unique.');
-    seen.add(modelId);
-    if (model.pricingTier !== pricingTier) throw new Error('Every registered model must match its adapter pricing tier.');
-    const inputUsdPerMillion = Number(model.inputUsdPerMillion);
-    const outputUsdPerMillion = Number(model.outputUsdPerMillion);
-    if (pricingTier === 'paid' && (!Number.isFinite(inputUsdPerMillion) || inputUsdPerMillion < 0 || !Number.isFinite(outputUsdPerMillion) || outputUsdPerMillion < 0)) {
-      throw new Error('Paid models must declare valid input and output prices.');
-    }
-    return Object.freeze({
-      id: modelId,
-      label: String(model.label || modelId).slice(0, 120),
-      capabilities: Object.freeze(Array.isArray(model.capabilities) ? model.capabilities.map(String).slice(0, 30) : []),
-      contextWindow: Number.isInteger(model.contextWindow) && model.contextWindow > 0 ? model.contextWindow : null,
-      pricingTier,
-      ...(pricingTier === 'paid' ? { inputUsdPerMillion, outputUsdPerMillion } : {})
-    });
+function adapter(id = 'test-provider') {
+  return {
+    id, name: id, pricingTier: 'free',
+    costPolicy: { currency: 'GBP', maxCostPence: 0, billingRequired: false, paidFallback: false },
+    models: [{ id: id + '-model', pricingTier: 'free', capabilities: ['text'] }],
+    async generate() { return { text: 'ok' }; }
+  };
+}
+
+test('provider contract accepts explicit free models and rejects invalid pricing policies', () => {
+  assert.equal(validateProviderAdapter(adapter()).id, 'test-provider');
+  assert.throws(() => validateProviderAdapter({ ...adapter(), pricingTier: 'unknown' }), /either a free or paid/);
+  assert.throws(() => validateProviderAdapter({ ...adapter(), costPolicy: { currency: 'GBP', maxCostPence: 100, billingRequired: true, paidFallback: false } }), /zero-cost ceiling/g);
+  assert.throws(() => validateProviderAdapter({ ...adapter(), costPolicy: undefined }), /disable automatic paid fallback/);
+  assert.throws(() => validateProviderAdapter({ ...adapter(), models: [{ id: 'paid-model', pricingTier: 'paid' }] }), /match its adapter pricing tier/);
+  assert.throws(() => validateProviderAdapter({ ...adapter(), id: 'Bad Provider' }), /stable lowercase/);
+});
+
+test('registry rejects duplicate adapters and exposes safe metadata without credentials', () => {
+  const registry = createProviderRegistry();
+  registry.register(adapter());
+  assert.throws(() => registry.register(adapter()), /already registered/);
+  assert.deepEqual(registry.list()[0].models.map((model) => model.id), ['test-provider-model']);
+  assert.equal(registry.describe('test-provider').costPolicy.maxCostPence, 0);
+  assert.equal(Object.hasOwn(registry.describe('test-provider'), 'apiKey'), false);
+});
+
+test('router selects free primary and fallback models, never unregistered or paid models', () => {
+  const registry = createProviderRegistry();
+  registry.register(adapter('primary'));
+  registry.register(adapter('fallback'));
+  const router = createModelRouter({
+    registry,
+    routes: { general: { providerId: 'primary', modelId: 'primary-model' } },
+    fallbacks: { general: [{ providerId: 'fallback', modelId: 'fallback-model' }] }
   });
-  return Object.freeze({
-    id,
-    name: String(adapter.name || id).slice(0, 120),
-    version: String(adapter.version || '1').slice(0, 40),
-    pricingTier,
-    costPolicy: Object.freeze({ ...cost }),
-    models: Object.freeze(models),
-    capabilities: Object.freeze(Array.isArray(adapter.capabilities) ? adapter.capabilities.map(String).slice(0, 40) : []),
-    generate: adapter.generate,
-    getStatus: typeof adapter.getStatus === 'function' ? adapter.getStatus : () => ({ ready: true })
+  assert.deepEqual(router.selectCandidates({ taskType: 'general' }).map((item) => item.providerId), ['primary', 'fallback']);
+  assert.equal(router.select({ taskType: 'general' }).modelId, 'primary-model');
+  assert.equal(createModelRouter({ registry, routes: { general: 'missing' } }).select({ taskType: 'general' }), null);
+});
+
+test('model router requires tool-capable candidates when Aster enables MCP', () => {
+  const registry = createProviderRegistry();
+  registry.register({
+    id: 'free-provider', pricingTier: 'free',
+    costPolicy: { currency: 'GBP', maxCostPence: 0, billingRequired: false, paidFallback: false },
+    models: [
+      { id: 'chat-only:free', pricingTier: 'free', capabilities: ['general-chat'] },
+      { id: 'mcp-ready:free', pricingTier: 'free', capabilities: ['tool-calling'] }
+    ],
+    generate: async () => ({ text: 'ok' })
   });
-}
+  const router = createModelRouter({ registry, routes: { flash: { providerId: 'free-provider', modelId: 'chat-only:free' } } });
+  assert.equal(router.select({ taskType: 'flash' }).modelId, 'chat-only:free');
+  assert.equal(router.select({ taskType: 'flash', requireToolCalling: true }), null);
+  const mcpRouter = createModelRouter({ registry, routes: { flash: { providerId: 'free-provider', modelId: 'mcp-ready:free' } } });
+  assert.equal(mcpRouter.select({ taskType: 'flash', requireToolCalling: true }).modelId, 'mcp-ready:free');
+});
 
-function createProviderRegistry() {
-  const adapters = new Map();
 
-  function register(adapter) {
-    const validated = validateProviderAdapter(adapter);
-    if (adapters.has(validated.id)) throw new Error('Provider adapter is already registered: ' + validated.id);
-    adapters.set(validated.id, validated);
-    return describe(validated.id);
-  }
+test('router can exclude models without MCP tool-calling capability', () => {
+  const registry = createProviderRegistry();
+  const textOnly = { ...adapter('text-only'), models: [{ id: 'text-only-model', pricingTier: 'free', capabilities: ['text'] }] };
+  const tools = { ...adapter('tool-provider'), models: [{ id: 'tool-model', pricingTier: 'free', capabilities: ['tool-orchestration'] }] };
+  registry.register(textOnly);
+  registry.register(tools);
+  const router = createModelRouter({
+    registry,
+    routes: { specialist: { providerId: 'text-only', modelId: 'text-only-model' } },
+    fallbacks: { specialist: [{ providerId: 'tool-provider', modelId: 'tool-model' }] }
+  });
+  assert.deepEqual(router.selectCandidates({ taskType: 'specialist', requireToolCalling: true }).map(item => item.modelId), ['tool-model']);
+});
 
-  function get(id) {
-    return adapters.get(String(id || '').toLowerCase()) || null;
-  }
-
-  function describe(id) {
-    const adapter = get(id);
-    if (!adapter) return null;
-    return {
-      id: adapter.id, name: adapter.name, version: adapter.version,
-      pricingTier: adapter.pricingTier, costPolicy: { ...adapter.costPolicy },
-      capabilities: [...adapter.capabilities],
-      models: adapter.models.map((model) => ({ ...model })),
-      status: adapter.getStatus()
-    };
-  }
-
-  function list() {
-    return [...adapters.keys()].sort().map((id) => describe(id));
-  }
-
-  return Object.freeze({ register, get, describe, list, size: () => adapters.size });
-}
-
-function createModelRouter({ registry, routes = {}, fallbacks = {} } = {}) {
-  if (!registry || typeof registry.get !== 'function') throw new TypeError('A provider registry is required.');
-  function candidatesFor(taskType, preferredProvider) {
-    const configured = routes[taskType] || routes.default || null;
-    const fallback = Array.isArray(fallbacks[taskType]) ? fallbacks[taskType] : [];
-    return [preferredProvider, configured, ...fallback].filter(Boolean).map((item) => typeof item === 'string' ? { providerId: item, modelId: null } : item);
-  }
-
-  function selectCandidates({ taskType = 'general', preferredProvider = null, preferredModel = null, requireToolCalling = false } = {}) {
-    const selected = [];
-    const seen = new Set();
-    const candidates = candidatesFor(taskType, preferredProvider);
-    for (let index = 0; index < candidates.length; index++) {
-      const candidate = candidates[index];
-      const providerId = String(candidate.providerId || candidate.provider || '').toLowerCase();
-      const adapter = registry.get(providerId);
-      if (!adapter || !['free', 'paid'].includes(adapter.pricingTier) || adapter.costPolicy?.paidFallback !== false) continue;
-      const requestedModel = candidate.modelId || candidate.model || (index === 0 ? preferredModel : null);
-      const model = requestedModel
-        ? adapter.models.find((item) => item.id === requestedModel && item.pricingTier === adapter.pricingTier)
-        : adapter.models.find((item) => item.pricingTier === adapter.pricingTier);
-      if (!model) continue;
-      if (requireToolCalling && !model.capabilities.some(capability => ['tool-calling', 'tool-orchestration'].includes(capability))) continue;
-      const key = providerId + ':' + model.id;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      selected.push(Object.freeze({ providerId, modelId: model.id, adapter, model, taskType }));
-    }
-    return selected;
-  }
-
-  function select(input = {}) {
-    return selectCandidates(input)[0] || null;
-  }
-
-  return Object.freeze({ select, selectCandidates, getStatus: () => ({ providerCount: registry.size(), providers: registry.list() }) });
-}
-
-module.exports = { validateProviderAdapter, createProviderRegistry, createModelRouter };
+test('provider registry and router support explicitly budgeted paid profiles without mixing tiers', () => {
+  const registry = createProviderRegistry();
+  const paid = {
+    id: 'frontier-provider', name: 'Frontier provider', pricingTier: 'paid',
+    costPolicy: { currency: 'USD', dailyBudgetUsd: 1, monthlyBudgetUsd: 10, maxRequestUsd: 0.5, billingRequired: true, paidFallback: false },
+    models: [{ id: 'frontier-model', label: 'Frontier', pricingTier: 'paid', inputUsdPerMillion: 2, outputUsdPerMillion: 8, capabilities: ['tool-calling'] }],
+    async generate() { return { text: 'ok' }; }
+  };
+  registry.register(paid);
+  const router = createModelRouter({ registry, routes: { specialist: { providerId: 'frontier-provider', modelId: 'frontier-model' } } });
+  assert.equal(router.select({ taskType: 'specialist' }).modelId, 'frontier-model');
+  assert.equal(router.select({ taskType: 'specialist', requireToolCalling: true }).modelId, 'frontier-model');
+  assert.equal(registry.describe('frontier-provider').pricingTier, 'paid');
+  assert.equal(registry.describe('frontier-provider').costPolicy.monthlyBudgetUsd, 10);
+  assert.throws(() => validateProviderAdapter({ ...paid, costPolicy: { ...paid.costPolicy, paidFallback: true } }), /disable automatic paid fallback/);
+  assert.throws(() => validateProviderAdapter({ ...paid, costPolicy: { ...paid.costPolicy, maxRequestUsd: 0 } }), /positive USD daily, monthly and per-request/);
+});
