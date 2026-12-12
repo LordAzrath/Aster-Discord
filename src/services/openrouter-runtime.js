@@ -55,6 +55,7 @@ function createOpenRouterRuntime({
       billingRequired: false,
       paidFallback: false,
       models: Object.values(AGENT_ROLES).map((role) => ({ role: role.id, modelId: role.model.id, pricingTier: role.model.pricingTier })),
+      orchestration: { mode: 'on-demand-coordinator', coordinatorRole: 'fallback', coordinatorModel: AGENT_ROLES.fallback.model.id, maxParallelHelpers: 2 },
       providerStatus: adapter ? adapter.getStatus() : null,
       quota: ledger ? ledger.getStatus() : {
         dailyLimit: Math.max(1, Math.min(1000, Number(dailyLimit) || 1000)),
