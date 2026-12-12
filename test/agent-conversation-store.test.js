@@ -176,3 +176,15 @@ test('cross-session retrieval stays within the same user and server and excludes
   assert.equal(found[0].sessionId, 'old-chat');
   assert.match(found[0].content, /imperial heir/);
 });
+
+test('conversation archive creates its first verified backup on the first save', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-conversation-first-backup-'));
+  const storagePath = path.join(root, 'agent-conversations.json');
+  try {
+    const store = createAgentConversationStore({ storagePath });
+    store.append({ userId: USER, channelId: 'first-save', role: 'user', content: 'first saved message' });
+    assert.equal(fs.existsSync(storagePath + '.bak'), true);
+    assert.deepEqual(JSON.parse(fs.readFileSync(storagePath + '.bak', 'utf8')).sessions[0].messages[0].content, 'first saved message');
+    assert.equal(store.getStatus().backupPath, storagePath + '.bak');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

@@ -56,10 +56,20 @@ function createAgentConversationStore({
     if (fs.existsSync(filePath)) {
       fs.copyFileSync(filePath, backupTemporary);
       try { fs.chmodSync(backupTemporary, 0o600); } catch {}
+      const backupFd = fs.openSync(backupTemporary, 'r');
+      try { fs.fsyncSync(backupFd); } finally { fs.closeSync(backupFd); }
       fs.renameSync(backupTemporary, backupPath);
     }
     fs.renameSync(temporary, filePath);
     try { fs.chmodSync(filePath, 0o600); } catch {}
+    // Ensure even a brand-new archive has a recovery copy after its first save.
+    if (!fs.existsSync(backupPath)) {
+      fs.copyFileSync(filePath, backupTemporary);
+      try { fs.chmodSync(backupTemporary, 0o600); } catch {}
+      const backupFd = fs.openSync(backupTemporary, 'r');
+      try { fs.fsyncSync(backupFd); } finally { fs.closeSync(backupFd); }
+      fs.renameSync(backupTemporary, backupPath);
+    }
     try {
       const directoryFd = fs.openSync(directory, 'r');
       try { fs.fsyncSync(directoryFd); } finally { fs.closeSync(directoryFd); }
@@ -101,6 +111,8 @@ function createAgentConversationStore({
     const temporary = filePath + '.restore-' + process.pid;
     fs.copyFileSync(backupPath, temporary);
     try { fs.chmodSync(temporary, 0o600); } catch {}
+    const restoreFd = fs.openSync(temporary, 'r');
+    try { fs.fsyncSync(restoreFd); } finally { fs.closeSync(restoreFd); }
     fs.renameSync(temporary, filePath);
   }
 
