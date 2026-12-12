@@ -2,10 +2,23 @@
 
 Aster is a private, local-first Discord bot and control centre for Android and Windows. It brings Discord server tools, a local dashboard, an authenticated REST API, an MCP interface and native Companion apps together in one self-hosted project.
 
-Coordinated release: **1.3.3.12** · Node package **1.3.3.12** · Android Companion **1.3.3.13** (version code **71**) · Windows Companion **1.3.3.12**
+Coordinated release: **1.3.3.14** · Node package **1.3.3.14** · Android Companion **1.3.3.14** (version code **72**) · Windows Companion **1.3.3.14**
 
 Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 
+
+## 1.3.3.14 reliability and autonomy repairs
+
+This release closes several integration gaps found in the full source audit:
+
+- Android Chat continuously refreshes the open conversation, so unsolicited Aster messages appear without leaving and reopening the chat. Transcript fetches acknowledge pending assistant messages; messages are no longer marked delivered merely because they were saved.
+- Autonomous Companion decisions receive recent context from multiple existing conversations and can select the conversation that best fits the follow-up, rather than always targeting the newest session.
+- Agent Tasks now have a background executor. It processes queued steps in order, checkpoints completed work, preserves interrupted work for review after restart, and uses the normal Aster tool permissions and approval rules. The Android Tasks tab can create tasks directly.
+- Task collection creation is correctly owner-authenticated. Paused work no longer counts as active execution or blocks passive activity indefinitely, and an approved pause can be resumed when no uncertain step exists.
+- OpenRouter HTTP 429 responses now stop model cycling and trigger a temporary backoff. Aster's local usage ledger honours its configured 10,000/day and 500/minute ceilings; upstream provider limits remain separate and cannot be raised by local settings.
+- Added regression coverage for task execution, task creation permissions, transcript delivery acknowledgement, and autonomous conversation selection.
+
+The Android app is version code 72. Existing local data and credentials are retained. This release does not bypass OpenRouter account quotas or Discord approval requirements.
 
 ## Model profiles
 
