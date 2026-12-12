@@ -27,7 +27,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
     const chatReady = active && Boolean(router) && quotaReady && !providerRateLimited;
     const chatUnavailableReason = !active ? 'AI is disabled.'
       : !router ? 'No approved model provider is configured for the selected profile.'
-        : !quotaReady ? (architecture.pricingTier === 'paid' ? 'The Architect 2 paid-model budget or request allowance is exhausted.' : 'The local daily or per-minute request allowance is exhausted.')
+        : !quotaReady ? 'The local daily or per-minute free-model request allowance is exhausted.'
         : providerRateLimited ? 'OpenRouter has temporarily rate-limited this account. Aster is waiting before retrying instead of cycling through every model.'
           : null;
     return Object.freeze({
