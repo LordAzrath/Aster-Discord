@@ -170,7 +170,7 @@ test('every new message freshly discovers and receives the full MCP catalogue, e
   assert.match(generated.messages[0].content, /inputSchema/);
 });
 
-test('agent runtime retries once through the free fallback and reports total failure', async () => {
+test('agent runtime stops fallback cycling on OpenRouter rate limits and backs off', async () => {
   let firstCalls = 0;
   let fallbackCalls = 0;
   const selection = (providerId, generate) => ({ providerId, modelId: providerId + '-model', model: { id: providerId + '-model' }, adapter: { generate } });
@@ -181,11 +181,12 @@ test('agent runtime retries once through the free fallback and reports total fai
   const runtime = createAgentRuntime({ contextAssembler, router, ownerUserIds: [OWNER] });
   runtime.setEnabled(true, { actorId: OWNER });
   const result = await runtime.respond({ skipCoordinator: true, message: 'hello' });
-  assert.equal(result.status, 'complete');
-  assert.equal(result.provider, 'fallback');
-  assert.equal(result.attempts, 2);
+  assert.equal(result.status, 'failed');
+  assert.equal(result.attempts, 1);
   assert.equal(firstCalls, 1);
-  assert.equal(fallbackCalls, 1);
+  assert.equal(fallbackCalls, 0);
+  assert.equal(runtime.getStatus().chatReady, false);
+  assert.ok(runtime.getStatus().providerBackoffRemainingMs > 0);
 
   const failing = createAgentRuntime({
     contextAssembler, ownerUserIds: [OWNER],
