@@ -1275,6 +1275,7 @@ class CompanionUi(
         content.addView(actionButton("Open notification inbox", false) { actions["inbox"]?.invoke() }, matchWrap(dp(48)))
         content.addView(actionButton("Clear queued commands", false) { actions["cancelQueue"]?.invoke() }, matchWrap(dp(48)))
         content.addView(actionButton("Refresh history", false) { showTab(2) }, matchWrap(dp(48)))
+        content.addView(actionButton("View runtime and maintenance logs", false) { runOperation("logs", true) }, matchWrap(dp(48)).apply { topMargin = dp(7) })
         return scroll
     }
 
