@@ -240,7 +240,6 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         context
       };
     }
-    const coordination = { plan: { primaryRole: agentRole, parallelRoles: [], review: false, rationale: 'Direct deterministic role routing.' }, helpers: [], coordinatorUsed: false };
     const routeInput = { taskType: agentRole, preferredProvider: input.preferredProvider || null, preferredModel: input.preferredModel || null, requireToolCalling: requiresTools };
     const selections = typeof router.selectCandidates === 'function'
       ? router.selectCandidates(routeInput).slice(0, 4)
