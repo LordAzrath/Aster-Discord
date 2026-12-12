@@ -18,6 +18,7 @@ function startApiServer({
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
   credentials = null,
   accessFilePath = path.join(__dirname, '..', 'data', 'access-control.json'),
+  requestLimiterPath = null,
   approvalBroker = null
 } = {}) {
   if (!client || !config || !discordService) throw new TypeError('client, config and discordService are required.');
@@ -25,7 +26,7 @@ function startApiServer({
   if (host !== '127.0.0.1') throw new Error('Aster API may bind only to 127.0.0.1.');
   const auth = credentials || ensureApiCredentials(credentialsPath);
   const broker = approvalBroker || createApprovalBroker({ discordService, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
-  const requestLimiter = createRequestLimiter();
+  const requestLimiter = createRequestLimiter({ filePath: requestLimiterPath });
   const inFlightAgentChats = new Map();
   const autonomousConversationRunner = createAutonomousConversationRunner({
     storagePath: path.join(__dirname, '..', 'data', 'autonomous-conversations.json'),
@@ -1388,7 +1389,7 @@ function startApiServer({
   return Object.freeze({
     ready,
     get url() { const address = server.address(); return address ? 'http://127.0.0.1:' + address.port : null; },
-    close() { autonomousConversationRunner.close(); if (server.listening) server.close(); },
+    close() { autonomousConversationRunner.close(); requestLimiter.close(); if (server.listening) server.close(); },
     broker
   });
 }
