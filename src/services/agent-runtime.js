@@ -200,6 +200,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
     if (visibilityStore) context = visibilityStore.apply(context);
     let agentRole = intelligence.route({ taskType: input.taskType || '', message: input.message || '', requestedRole: input.agentRole || input.requestedRole || null });
     if (!active) return { status: 'disabled', reason: 'AI is not enabled. No provider request was made.', agentRole, context };
+    if (Date.now() < providerBackoffUntil) return { status: 'unavailable', reason: 'OpenRouter has temporarily rate-limited this account. Aster is waiting before retrying.', agentRole, context };
     if (!router || (typeof router.select !== 'function' && typeof router.selectCandidates !== 'function')) return { status: 'unavailable', reason: 'No approved provider is configured for the selected profile.', agentRole, context };
     const message = String(input.message || '').slice(0, 48000);
     if (!message.trim()) return { status: 'invalid', reason: 'A non-empty user message is required.', agentRole, context };
