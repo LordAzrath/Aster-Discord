@@ -124,7 +124,7 @@ No remote API or MCP server is being added in 0.9.8. The local service layer is 
 
 ## Aster 1.3.4.2 Code workspace
 
-The Code workspace is a separate directory under the local Memory root. It is not a general filesystem browser and does not expose arbitrary shell access.
+The Code workspace is a separate directory under the local application data folder (`data/code-workspace`), outside the Memory store. Its approval journal is stored separately at `data/code-approvals.json`. It is not a general filesystem browser and does not expose arbitrary shell access.
 
 - The AI receives narrow tools to list and read workspace files and to propose create, edit, delete or run operations.
 - Every mutation and every execution is stored as a durable, expiring owner-approval request. Nothing changes or runs when the AI merely proposes it.
