@@ -43,7 +43,7 @@ while [ "$stop_requested" -eq 0 ]; do
   printf '%s\n' "$now" >> "$history_tmp"
   mv -f "$history_tmp" "$RESTART_HISTORY"
   restart_count="$(wc -l < "$RESTART_HISTORY" | tr -d ' ')"
-  if [ "$restart_count" -gt "$MAX_RESTARTS_IN_WINDOW" ]; then
+  if [ "$restart_count" -ge "$MAX_RESTARTS_IN_WINDOW" ]; then
     printf '[Aster supervisor] CRASH LOOP: Node exited %s times within %s seconds. Automatic restarts are paused. Inspect %s, fix the cause, then run Start manually. Last exit code: %s.\n' "$restart_count" "$RESTART_WINDOW_SECONDS" "$LOG_FILE" "$exit_code" >> "$LOG_FILE"
     break
   fi

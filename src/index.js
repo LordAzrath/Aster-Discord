@@ -59,7 +59,8 @@ const convenienceKit = createConvenienceKit({ ownerUserIds: config.ownerUserIds,
 const memoryIntelligence = createMemoryIntelligence({ memoryStore, memoryWorkspace, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds });
 const memoryMaintenance = createMemoryMaintenance({ memoryStore, memoryWorkspace, ownerUserIds: config.ownerUserIds });
 const historian = createHistorian({ memoryStore, allowedGuildIds: config.allowedGuildIds });
-const contextAssembler = createContextAssembler({ memoryStore, identityProfile });
+const agentConversationStore = createAgentConversationStore({ storagePath: path.join(__dirname, '..', 'data', 'agent-conversations.json'), maxSessions: 1000, maxMessages: 1000 });
+const contextAssembler = createContextAssembler({ memoryStore, identityProfile, conversationStore: agentConversationStore });
 const thoughtArchive = createThoughtArchive({ root: memoryStore.root, checkpointMs: 15000 });
 const agentTaskStore = createAgentTaskStore({ root: memoryStore.root, ownerUserIds: config.ownerUserIds, allowedUserIds: config.authorisedUserIds });
 const idleThoughtScheduler = createIdleThoughtScheduler({
@@ -81,7 +82,7 @@ const openRouterRuntime = createOpenRouterRuntime({
   perMinuteLimit: config.aiPerMinuteRequestLimit
 });
 let agentRuntime = null;
-const agentConversationStore = createAgentConversationStore({ storagePath: path.join(__dirname, '..', 'data', 'agent-conversations.json'), maxSessions: 1000, maxMessages: 1000 });
+
 const agentVisibilityStore = createAgentVisibilityStore({ storagePath: path.join(__dirname, '..', 'data', 'agent-visibility.json') });
 const mcpAgentClient = createMcpAgentClient({ args: [path.join(__dirname, 'mcp-server.js')], cwd: __dirname });
 console.log('Thought archive active with periodic checkpoints; passive thinking activates after the AI runtime and explicit external-processing consent are ready.');

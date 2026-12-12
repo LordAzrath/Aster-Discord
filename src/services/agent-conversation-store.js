@@ -255,6 +255,36 @@ function createAgentConversationStore({
     return removed;
   }
 
+  function searchMessages(input = {}) {
+    expire();
+    const userId = String(input.userId || '');
+    const guildId = input.guildId == null || input.guildId === '' ? null : String(input.guildId);
+    const excludedSession = String(input.excludeChannelId || '');
+    if (!/^\d{17,20}$/.test(userId)) return [];
+    const query = String(input.query || '').toLowerCase().normalize('NFKC');
+    const terms = [...new Set(query.match(/[\p{L}\p{N}]{3,}/gu) || [])].slice(0, 12);
+    if (!terms.length) return [];
+    const matches = [];
+    for (const session of sessions.values()) {
+      if (session.userId !== userId || session.guildId !== guildId || session.channelId === excludedSession) continue;
+      for (const message of session.messages) {
+        const content = String(message.content || '');
+        const searchable = content.toLowerCase().normalize('NFKC');
+        const matchedTerms = terms.filter(term => searchable.includes(term));
+        if (!matchedTerms.length) continue;
+        const ageDays = Math.max(0, (now() - new Date(message.createdAt).getTime()) / 86400000);
+        const score = matchedTerms.length / terms.length + 0.15 / (1 + ageDays / 30);
+        matches.push({
+          role: message.role, content: content.slice(0, 6000), messageId: message.messageId,
+          createdAt: message.createdAt, source: message.source, sessionId: session.channelId,
+          sessionTitle: session.title || 'Previous conversation', matchedTerms, score
+        });
+      }
+    }
+    return matches.sort((a, b) => b.score - a.score || String(b.createdAt).localeCompare(String(a.createdAt)))
+      .slice(0, Math.max(1, Math.min(20, Number(input.limit) || 8)));
+  }
+
   function getStatus() {
     expire();
     return {
@@ -264,7 +294,7 @@ function createAgentConversationStore({
   }
 
   load();
-  return Object.freeze({ append, get, getSession, listSessions, setMessageStatus, rename, fork, clear, getStatus });
+  return Object.freeze({ append, get, getSession, listSessions, searchMessages, setMessageStatus, rename, fork, clear, getStatus });
 }
 
 module.exports = { createAgentConversationStore };
