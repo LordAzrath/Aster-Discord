@@ -1614,7 +1614,7 @@ class CompanionUi(
                     row.addView(actionButton("Edit", false) { editCodeFile(name, list) }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
                     item.addView(row, matchWrap())
                     val controls = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                    if (ext in setOf(".JS", ".MJS", ".CJS")) {
+                    if (ext in setOf(".JS", ".MJS", ".CJS") && file.optBoolean("canRun")) {
                         controls.addView(actionButton("Run", true) {
                             proposeCodeAction("run", name, null) { error, action ->
                                 if (error != null) CompanionFeedback.showError(activity, "Run request failed: " + error.take(180))
@@ -1623,8 +1623,8 @@ class CompanionUi(
                                     .setNegativeButton("Close", null).setPositiveButton("Open Work") { _, _ -> showTab(5) }.show()
                             }
                         }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) })
-                    } else if (ext == ".PY") {
-                        controls.addView(label("Python run requires an OS sandbox", 10f, warning, false), LinearLayout.LayoutParams(0, dp(40), 1f).apply { weight = 1f })
+                    } else if (ext in setOf(".JS", ".MJS", ".CJS", ".PY")) {
+                        controls.addView(label(file.optString("runDisabledReason", "Execution is not available on this runtime."), 10f, warning, false), LinearLayout.LayoutParams(0, dp(40), 1f).apply { weight = 1f })
                     }
                     controls.addView(actionButton("Delete", false) {
                         AlertDialog.Builder(activity).setTitle("Request file deletion")
