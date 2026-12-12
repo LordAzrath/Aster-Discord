@@ -1016,7 +1016,7 @@ function startApiServer({
         return send(res, 404, { error: 'Unknown runtime journal route.' });
       }
       if (url.pathname.startsWith('/api/v1/code/')) {
-        if (!ownerCompanion) return send(res, 403, { error: 'Code workspace controls require an authenticated owner in Aster Companion.' });
+        if (!(ownerCompanion || (clientName === 'mcp' && identityOwnerReady))) return send(res, 403, { error: 'Code workspace access requires the configured owner identity.' });
         if (!codeWorkspace) return send(res, 503, { error: 'Code workspace is unavailable.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/code/files') return send(res, 200, { files: codeWorkspace.listFiles() });
         const fileMatch = url.pathname.match(/^\/api\/v1\/code\/files\/([^/]+)$/);
