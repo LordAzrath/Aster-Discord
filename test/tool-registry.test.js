@@ -3,6 +3,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createToolRegistry } = require('../src/services/tool-registry');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createCodeWorkspace } = require('../src/services/code-workspace');
 
 const GUILD = '12345678901234567';
 const OTHER = '22345678901234567';
@@ -63,6 +67,20 @@ test('registration rejects duplicate and unsafe tool classifications', () => {
   const { registry } = fixture();
   assert.throws(() => registry.register({ name: 'memory.search', risk: 'read-only', schema: { properties: {} }, handler() {} }), /invalid or already registered/);
   assert.throws(() => registry.register({ name: 'shell.run', risk: 'unrestricted', schema: { properties: {} }, handler() {} }), /Only read-only/);
+});
+
+test('Code tools are owner-only and only create approval proposals', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-code-tools-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const codeWorkspace = createCodeWorkspace({ root: path.join(root, 'Code'), approvalsPath: path.join(root, 'code-approvals.json') });
+  const registry = createToolRegistry({ codeWorkspace });
+  assert.deepEqual(registry.list({ category: 'code' }).map(item => item.name), ['code.list', 'code.read', 'code.propose']);
+  await assert.rejects(() => registry.execute('code.propose', { operation: 'create', name: 'draft.txt', content: 'draft' }, { scope: 'read' }), /required tool scope/);
+  const proposal = await registry.execute('code.propose', { operation: 'create', name: 'draft.txt', content: 'draft' }, { scope: 'owner', userId: '12345678901234567' });
+  assert.equal(proposal.result.approvalRequired, true);
+  assert.equal(codeWorkspace.listFiles().length, 0);
+  await codeWorkspace.approve(proposal.result.action.id);
+  assert.equal(codeWorkspace.readFile('draft.txt').content, 'draft');
 });
 
 test('audit entries record only metadata and are bounded', async () => {
