@@ -61,7 +61,7 @@ function loadConfig() {
     aiExternalProcessingEnabled: process.env.AI_EXTERNAL_PROCESSING_ENABLED === 'true',
     aiEnabled: process.env.AI_ENABLED === 'true',
     aiDailyRequestLimit: Math.max(1, Math.min(1000, Number(process.env.AI_DAILY_REQUEST_LIMIT) || 1000)),
-    aiPerMinuteRequestLimit: Math.max(1, Math.min(20, Number(process.env.AI_PER_MINUTE_REQUEST_LIMIT) || 15))
+    aiPerMinuteRequestLimit: Math.max(1, Math.min(60, Number(process.env.AI_PER_MINUTE_REQUEST_LIMIT) || 60))
   });
 }
 

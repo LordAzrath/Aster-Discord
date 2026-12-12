@@ -136,7 +136,7 @@ stop_aster() {
     return 0
   fi
   local attempt remaining pid
-  for attempt in $(seq 1 40); do
+  for attempt in $(seq 1 120); do
     remaining=0
     for pid in "${pids[@]}"; do pid_is_aster "$pid" && remaining=$((remaining + 1)); done
     if [ "$remaining" -eq 0 ] && { ! [[ "$supervisor_pid" =~ ^[0-9]+$ ]] || ! kill -0 "$supervisor_pid" 2>/dev/null; }; then break; fi

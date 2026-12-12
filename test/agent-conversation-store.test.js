@@ -126,3 +126,41 @@ test('conversation titles can be renamed and continued into a new session with c
   assert.equal(store.get(source).length, 2);
   assert.equal(store.get({ userId: USER, channelId: 'continued-chat' }).length, 3);
 });
+
+test('conversation archive preserves old sessions instead of evicting them at capacity', () => {
+  const store = createAgentConversationStore({ maxSessions: 2 });
+  store.append({ userId: USER, channelId: 'first', content: 'first chat' });
+  store.append({ userId: USER, channelId: 'second', content: 'second chat' });
+  assert.throws(() => store.append({ userId: USER, channelId: 'third', content: 'third chat' }), /Existing conversations were preserved/);
+  assert.equal(store.get({ userId: USER, channelId: 'first' })[0].content, 'first chat');
+  assert.equal(store.get({ userId: USER, channelId: 'second' })[0].content, 'second chat');
+});
+
+test('corrupt primary conversation archive is recovered from the last verified backup', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-conversation-recovery-'));
+  const storagePath = path.join(root, 'agent-conversations.json');
+  const scope = { userId: USER, channelId: 'recoverable-chat' };
+  try {
+    const first = createAgentConversationStore({ storagePath });
+    first.append({ ...scope, role: 'user', content: 'first durable message' });
+    first.append({ ...scope, role: 'assistant', content: 'second durable message' });
+    fs.writeFileSync(storagePath, '{ damaged primary archive');
+    const recovered = createAgentConversationStore({ storagePath });
+    assert.deepEqual(recovered.get(scope).map(item => item.content), ['first durable message']);
+    assert.equal(recovered.getStatus().recoveredFromBackup, true);
+    assert.doesNotThrow(() => JSON.parse(fs.readFileSync(storagePath, 'utf8')));
+    assert.equal(fs.existsSync(storagePath + '.bak'), true);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('unrecoverable conversation archive fails closed without overwriting either copy', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-conversation-fail-closed-'));
+  const storagePath = path.join(root, 'agent-conversations.json');
+  try {
+    fs.writeFileSync(storagePath, '{ damaged primary');
+    fs.writeFileSync(storagePath + '.bak', '{ damaged backup');
+    assert.throws(() => createAgentConversationStore({ storagePath }), /refusing to start with an empty conversation list/);
+    assert.equal(fs.readFileSync(storagePath, 'utf8'), '{ damaged primary');
+    assert.equal(fs.readFileSync(storagePath + '.bak', 'utf8'), '{ damaged backup');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

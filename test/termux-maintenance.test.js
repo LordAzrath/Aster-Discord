@@ -448,3 +448,20 @@ test('Publicity is a read-only repository exposure audit with secret-safe report
   assert.match(audit, /Do NOT change repository visibility/);
   assert.match(fs.readFileSync(path.join(root, 'scripts/aster-command.js'), 'utf8'), /case 'publicity':[\s\S]*?aster-publicity\.sh/);
 });
+test('Termux supervisor pauses repeated crashes instead of restarting forever', () => {
+  const supervisor = fs.readFileSync(path.join(root, 'scripts/aster-supervisor.sh'), 'utf8');
+  assert.match(supervisor, /RESTART_WINDOW_SECONDS=600/);
+  assert.match(supervisor, /MAX_RESTARTS_IN_WINDOW=5/);
+  assert.match(supervisor, /CRASH LOOP/);
+  assert.match(supervisor, /restart_count/);
+  assert.match(supervisor, /Node exited cleanly without a stop request/);
+});
+
+test('conversation handling journals model output before Discord delivery', () => {
+  const source = fs.readFileSync(path.join(root, 'src/index.js'), 'utf8');
+  const journal = source.indexOf("deliveryStatus: 'pending' });");
+  const delivery = source.indexOf("await message.channel.send({ content: output.slice", journal);
+  assert.ok(journal >= 0 && delivery > journal);
+  assert.match(source, /agentConversationStore\.setMessageStatus\(scope, responseMessageId, 'sent'\)/);
+  assert.match(source, /agentConversationStore\.setMessageStatus\(responseScope, responseMessageId, 'failed'\)/);
+});

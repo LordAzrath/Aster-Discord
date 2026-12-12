@@ -1,6 +1,6 @@
 'use strict';
 
-const DEFAULT_LIMITS = Object.freeze({ conversationMessages: 30, historyMessages: 16, maxMessageChars: 12000, maxTotalChars: 48000 });
+const DEFAULT_LIMITS = Object.freeze({ conversationMessages: 50, historyMessages: 24, maxMessageChars: 12000, maxTotalChars: 48000 });
 
 function cleanText(value, max) {
   return String(value ?? '').replace(/\u0000/g, '').slice(0, max);

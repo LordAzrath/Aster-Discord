@@ -81,7 +81,7 @@ const openRouterRuntime = createOpenRouterRuntime({
   perMinuteLimit: config.aiPerMinuteRequestLimit
 });
 let agentRuntime = null;
-const agentConversationStore = createAgentConversationStore({ storagePath: path.join(__dirname, '..', 'data', 'agent-conversations.json'), maxSessions: 100, maxMessages: 1000 });
+const agentConversationStore = createAgentConversationStore({ storagePath: path.join(__dirname, '..', 'data', 'agent-conversations.json'), maxSessions: 1000, maxMessages: 1000 });
 const agentVisibilityStore = createAgentVisibilityStore({ storagePath: path.join(__dirname, '..', 'data', 'agent-visibility.json') });
 const mcpAgentClient = createMcpAgentClient({ args: [path.join(__dirname, 'mcp-server.js')], cwd: __dirname });
 console.log('Thought archive active with periodic checkpoints; passive thinking activates after the AI runtime and explicit external-processing consent are ready.');
@@ -537,27 +537,34 @@ client.on(Events.MessageCreate, async (message) => {
   // Assemble a bounded, strictly scoped working conversation on every addressed
   // message. The runtime remains disabled until a provider is explicitly approved.
   if (message.content && /^\d{17,20}$/.test(String(message.author.id))) {
+    let responseScope = null;
+    let responseMessageId = null;
     try {
       const scope = { guildId: message.guild?.id || null, channelId: message.channel.id, userId: message.author.id };
+      responseScope = scope;
       const prompt = String(message.content || '').replace(/^aster(?:[,!:])?\s*/i, '').trim();
       if (!prompt) return;
-      agentConversationStore.append({ ...scope, role: 'user', content: prompt, messageId: message.id, source: 'discord' });
-      const response = await agentRuntime.respond({
-        ...scope, message: prompt,
-        conversation: agentConversationStore.get(scope)
-      });
+      // Journal inbound content before any provider call so a crash cannot erase it.
+      agentConversationStore.append({ ...scope, role: 'user', content: prompt, messageId: message.id, source: 'discord', deliveryStatus: 'sent' });
+      const response = await agentRuntime.respond({ ...scope, message: prompt, conversation: agentConversationStore.get(scope) });
       if (response.status === 'complete' && response.text && typeof message.channel?.send === 'function') {
         const output = String(response.text).slice(0, 12000);
+        responseMessageId = 'aster-response-' + message.id;
+        // Save the complete answer before network delivery; startup marks pending
+        // responses interrupted if the process stops before delivery completes.
+        agentConversationStore.append({ ...scope, role: 'assistant', content: output, messageId: responseMessageId, source: 'agent-runtime', deliveryStatus: 'pending' });
         for (let offset = 0; offset < output.length; offset += 1900) {
-          const sent = await message.channel.send({ content: output.slice(offset, offset + 1900), allowedMentions: { parse: [] } });
-          if (offset === 0) {
-            try { agentConversationStore.append({ ...scope, role: 'assistant', content: output, messageId: sent.id, source: 'agent-runtime' }); } catch {}
-          }
+          await message.channel.send({ content: output.slice(offset, offset + 1900), allowedMentions: { parse: [] } });
         }
+        agentConversationStore.setMessageStatus(scope, responseMessageId, 'sent');
       }
     } catch (error) {
-      console.warn('Agent context preparation failed:', String(error?.message || error).slice(0, 180));
-      eventEngine.publish({ source: 'agent', category: 'warning', severity: 'warning', title: 'Agent context unavailable', body: 'Aster could not prepare this conversation context. No model request was made.', dedupeKey: 'agent-context:' + message.id });
+      if (responseScope && responseMessageId) {
+        try { agentConversationStore.setMessageStatus(responseScope, responseMessageId, 'failed'); }
+        catch (saveError) { console.error('Could not record failed Companion delivery:', String(saveError?.message || saveError).slice(0, 160)); }
+      }
+      console.warn('Agent turn failed; the incoming message remains saved:', String(error?.message || error).slice(0, 180));
+      eventEngine.publish({ source: 'agent', category: 'warning', severity: 'warning', title: 'Agent turn was interrupted', body: 'Aster retained the incoming message. Any response that could not be delivered is marked failed and can be inspected in conversation history.', dedupeKey: 'agent-context:' + message.id });
     }
   }
 
