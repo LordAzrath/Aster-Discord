@@ -1,5 +1,6 @@
 'use strict';
 
+const { AGENT_ROLES } = require('./agent-intelligence');
 const ROLES = Object.freeze(['flash', 'specialist', 'companion']);
 
 function parsePlan(text, fallbackRole) {
@@ -30,7 +31,9 @@ function createAgentOrchestrator({ router, maxParallel = 2 } = {}) {
 
   function select(role) {
     if (!router || typeof router.selectCandidates !== 'function') return null;
-    return router.selectCandidates({ taskType: role, requireToolCalling: false })?.[0] || null;
+    const selected = router.selectCandidates({ taskType: role, requireToolCalling: false })?.[0] || null;
+    if (role === 'fallback' && selected?.model?.id !== AGENT_ROLES.fallback.model.id) return null;
+    return selected;
   }
 
   async function coordinate({ message, taskType = 'general', initialRole = 'flash', requestedRole = null } = {}) {
