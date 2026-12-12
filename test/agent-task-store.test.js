@@ -228,6 +228,7 @@ test('task ownership and handover are owner-approved, bounded and persistent', t
 test('an owner can resume an approved paused task that has no uncertain in-flight step', t => {
   const { store } = fixture(t);
   const task = store.createTask({ title: 'Paused before work', steps: ['Inspect'] });
+  store.transition(task.id, 'running');
   store.transition(task.id, 'paused');
   assert.equal(store.resume(task.id, { approved: true }).status, 'queued');
 });
