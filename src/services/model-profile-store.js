@@ -22,6 +22,7 @@ function createModelProfileStore({ storagePath = path.join(process.cwd(), 'data'
     let value;
     try { value = JSON.parse(raw); } catch { throw new Error('Model profile settings contain invalid JSON. Repair data/model-profile.json before restarting.'); }
     const profileId = String(value?.profileId || '');
+    if (profileId === 'architect2') return { profileId: 'architect1', updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : null };
     if (!Object.hasOwn(MODEL_PROFILES, profileId)) throw new Error('Model profile settings contain an unsupported profile. Refusing to select a different model automatically.');
     if (profileId !== 'architect1') return { profileId: 'architect1', updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : null };
     return { profileId, updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : null };
