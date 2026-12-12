@@ -30,6 +30,7 @@ function createModelProfileStore({ storagePath = path.join(process.cwd(), 'data'
 
   function set(profileId) {
     const id = String(profileId || '').toLowerCase();
+    if (id === 'architect2') throw new Error('Architect 1 is the only available model profile.');
     if (!Object.hasOwn(MODEL_PROFILES, id)) throw new Error('Unknown model profile: ' + id);
     if (id !== 'architect1') throw new Error('Architect 1 is the only available model profile.');
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
