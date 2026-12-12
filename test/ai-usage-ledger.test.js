@@ -60,6 +60,21 @@ test('AI usage ledger enforces the per-minute ceiling and rejects paid model IDs
   }
 });
 
+test('AI usage ledger enforces the 10000-request daily ceiling across rolling minute windows', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-ai-daily-ten-thousand-'));
+  const filePath = path.join(root, 'usage.sqlite');
+  let current = new Date('2026-12-12T00:00:00.000Z');
+  const ledger = createAiUsageLedger({ filePath, dailyLimit: 10000, perMinuteLimit: 500, now: () => current });
+  try {
+    for (let index = 0; index < 10000; index++) {
+      if (index > 0 && index % 500 === 0) current = new Date(current.getTime() + 60001);
+      ledger.reserveRequest('meta/muse-ember-1.1:free');
+    }
+    assert.equal(ledger.getStatus().dailyUsed, 10000);
+    assert.throws(() => ledger.reserveRequest('meta/muse-ember-1.1:free'), { code: 'AI_DAILY_LIMIT' });
+  } finally { ledger.close(); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('free-model request ledger accepts a 500-request minute budget and rejects request 501', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-usage-sixty-'));
   const filePath = path.join(root, 'usage.sqlite');
