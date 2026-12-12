@@ -180,11 +180,12 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     return { name, exitCode: Number.isInteger(result.status) ? result.status : -1, timedOut: result.signal === 'SIGTERM', stdout, stderr, outputTruncated: Buffer.byteLength(stdout + stderr, 'utf8') >= OUTPUT_LIMIT };
   }
 
-  async function approve(id, { actor = 'owner-companion' } = {}) {
+  async function approve(id, { actor = 'owner-companion', confirmation = '' } = {}) {
     const item = pending.find(entry => entry.id === String(id));
     if (!item || item.status !== 'pending' || item.expiresAtMs <= now()) throw new Error('This Code request is no longer pending or has expired.');
     // Revalidate against current disk state immediately before the approved operation.
     const action = validateAction(item.data);
+    if (action.operation === 'delete' && confirmation !== 'DELETE FILE ' + action.name) throw new Error('File deletion requires the exact secondary confirmation: DELETE FILE ' + action.name);
     item.status = 'executing';
     persist();
     try {
