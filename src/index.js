@@ -692,7 +692,7 @@ async function runHealthMonitor() {
   }
 }
 const healthMonitorTimer = setInterval(() => { void runHealthMonitor(); }, 5 * 60 * 1000);
-passiveActivityTimer.unref?.();
+// The passive timer is created only after Discord becomes ready; schedulePassiveActivity unrefs it when created.
 healthMonitorTimer.unref?.();
 client.once(Events.ClientReady, () => { agentTaskExecutor?.start(); void runHealthMonitor(); schedulePassiveActivity(60 * 1000); });
 
