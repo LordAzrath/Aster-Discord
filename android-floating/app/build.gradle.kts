@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.3.3.13 Android hotfix: Companion navigation, command feedback and notification reliability [build-apk]
+// 1.3.3.14 Companion transcript and task execution repair: Companion navigation, command feedback and notification reliability [build-apk]
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 71
-        versionName = "1.3.3.13"
+        versionCode = 72
+        versionName = "1.3.3.14"
     }
 
     signingConfigs {
