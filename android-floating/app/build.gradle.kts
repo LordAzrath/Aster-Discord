@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.3.3.14 Companion transcript and task execution repair: Companion navigation, command feedback and notification reliability [build-apk]
+// 1.3.4.1 Companion release aligned with the Aster 1.3.4.1 Termux runtime [build-apk]
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 72
-        versionName = "1.3.3.14"
+        versionCode = 73
+        versionName = "1.3.4.1"
     }
 
     signingConfigs {
