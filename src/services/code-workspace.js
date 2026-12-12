@@ -1,0 +1,226 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+
+const ALLOWED_EXTENSIONS = new Set(['.txt', '.json', '.js', '.mjs', '.cjs', '.py', '.md', '.csv', '.html', '.css', '.xml', '.yaml', '.yml']);
+const MAX_FILE_BYTES = 256 * 1024;
+const MAX_FILES = 100;
+const MAX_PENDING = 50;
+const APPROVAL_TTL_MS = 10 * 60 * 1000;
+const OUTPUT_LIMIT = 48 * 1024;
+
+function cleanText(value, limit) {
+  return String(value ?? '').replace(/\u0000/g, '').slice(0, limit);
+}
+
+function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(), timeoutMs = 5000 } = {}) {
+  if (!root) throw new TypeError('A code workspace root is required.');
+  const workspace = path.resolve(root);
+  fs.mkdirSync(workspace, { recursive: true, mode: 0o700 });
+  const rootStat = fs.lstatSync(workspace);
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) throw new Error('Code workspace must be a real directory.');
+  if (process.platform !== 'win32') fs.chmodSync(workspace, 0o700);
+  const approvalFile = approvalsPath ? path.resolve(approvalsPath) : path.join(workspace, 'approvals.json');
+  let pending = [];
+  let audit = [];
+
+  function safeName(value) {
+    const name = cleanText(value, 120).trim();
+    if (!name || name === '.' || name === '..' || name.includes('/') || name.includes('\\') || name.includes('..') || !/^[A-Za-z0-9][A-Za-z0-9._ -]{0,119}$/.test(name)) {
+      throw new Error('Use a simple file name without folders or path traversal.');
+    }
+    const ext = path.extname(name).toLowerCase();
+    if (!ALLOWED_EXTENSIONS.has(ext)) throw new Error('This file type is not supported in the Code workspace.');
+    return name;
+  }
+
+  function targetFor(name) {
+    const clean = safeName(name);
+    const target = path.resolve(workspace, clean);
+    if (path.dirname(target) !== workspace) throw new Error('File path escaped the Code workspace.');
+    if (fs.existsSync(target)) {
+      const stat = fs.lstatSync(target);
+      if (stat.isSymbolicLink() || !stat.isFile()) throw new Error('Code workspace entries must be regular files.');
+    }
+    return target;
+  }
+
+  function persist() {
+    const temp = approvalFile + '.' + crypto.randomBytes(6).toString('hex') + '.tmp';
+    fs.mkdirSync(path.dirname(approvalFile), { recursive: true, mode: 0o700 });
+    if (fs.existsSync(approvalFile)) {
+      const stat = fs.lstatSync(approvalFile);
+      if (stat.isSymbolicLink() || !stat.isFile()) throw new Error('Code approval state must be a regular file.');
+    }
+    const fd = fs.openSync(temp, 'wx', 0o600);
+    try {
+      fs.writeFileSync(fd, JSON.stringify({ schemaVersion: 1, pending, audit: audit.slice(-200) }, null, 2) + '\n', 'utf8');
+      fs.fsyncSync(fd);
+    } finally { fs.closeSync(fd); }
+    try { fs.renameSync(temp, approvalFile); if (process.platform !== 'win32') fs.chmodSync(approvalFile, 0o600); }
+    catch (error) { try { fs.unlinkSync(temp); } catch {} throw error; }
+  }
+
+  function record(entry) {
+    audit.push({ ...entry, at: new Date(now()).toISOString() });
+    if (audit.length > 200) audit = audit.slice(-200);
+    persist();
+  }
+
+  function restore() {
+    if (!fs.existsSync(approvalFile)) return;
+    const stat = fs.lstatSync(approvalFile);
+    if (stat.isSymbolicLink() || !stat.isFile()) throw new Error('Code approval state must be a regular file.');
+    let saved;
+    try { saved = JSON.parse(fs.readFileSync(approvalFile, 'utf8')); }
+    catch { throw new Error('Code approval state is invalid JSON; it was not overwritten.'); }
+    if (!saved || saved.schemaVersion !== 1 || !Array.isArray(saved.pending) || !Array.isArray(saved.audit)) throw new Error('Code approval state has an unsupported schema.');
+    audit = saved.audit.filter(item => item && typeof item === 'object').slice(-200);
+    pending = saved.pending.filter(item => item && /^[a-f0-9-]{36}$/i.test(String(item.id || '')) && item.status === 'pending' && Number(item.expiresAtMs) > now()).slice(-MAX_PENDING);
+    persist();
+  }
+
+  function listFiles() {
+    return fs.readdirSync(workspace, { withFileTypes: true })
+      .filter(item => item.isFile() && !item.isSymbolicLink() && ALLOWED_EXTENSIONS.has(path.extname(item.name).toLowerCase()))
+      .map(item => {
+        const target = targetFor(item.name);
+        const stat = fs.statSync(target);
+        return { name: item.name, extension: path.extname(item.name).toLowerCase(), size: stat.size, modifiedAt: stat.mtime.toISOString() };
+      }).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  function readFile(name) {
+    const target = targetFor(name);
+    if (!fs.existsSync(target)) throw new Error('File not found.');
+    const stat = fs.statSync(target);
+    if (stat.size > MAX_FILE_BYTES) throw new Error('File is too large to display.');
+    return { name: path.basename(target), content: fs.readFileSync(target, 'utf8'), size: stat.size };
+  }
+
+  function validateAction(input) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('A code action object is required.');
+    const operation = String(input.operation || '');
+    if (!['create', 'edit', 'delete', 'run'].includes(operation)) throw new Error('Unsupported Code action.');
+    const name = safeName(input.name);
+    const content = input.content === undefined ? '' : String(input.content);
+    if (Buffer.byteLength(content, 'utf8') > MAX_FILE_BYTES) throw new Error('Code files are limited to 256 KiB.');
+    if (operation === 'create' && fs.existsSync(targetFor(name))) throw new Error('That file already exists.');
+    if (operation !== 'create' && !fs.existsSync(targetFor(name))) throw new Error('The selected file does not exist.');
+    if (operation === 'edit' && input.content === undefined) throw new Error('Edited file content is required.');
+    if (operation === 'run' && !['.js', '.mjs', '.cjs', '.py'].includes(path.extname(name).toLowerCase())) throw new Error('Only JavaScript and Python source files can be run.');
+    if (operation === 'run' && input.content !== undefined) throw new Error('Run the saved file; execution content cannot be substituted in an approval request.');
+    return { operation, name, ...(operation === 'create' || operation === 'edit' ? { content } : {}) };
+  }
+
+  function propose(input, { client = 'companion' } = {}) {
+    const action = validateAction(input);
+    if (pending.filter(item => item.status === 'pending').length >= MAX_PENDING) throw new Error('The Code approval queue is full.');
+    const createdAtMs = now();
+    const item = {
+      id: crypto.randomUUID(), client: cleanText(client, 80) || 'companion',
+      type: 'code_workspace', title: ({ create: 'Create code file', edit: 'Edit code file', delete: 'Delete code file', run: 'Run code file' })[action.operation],
+      targetName: action.name, operation: action.operation,
+      preview: action.operation === 'delete' ? 'Permanently delete ' + action.name + '.'
+        : action.operation === 'run' ? 'Execute the saved ' + action.name + ' in the restricted Code runtime. No network or child-process access is granted.'
+          : action.operation === 'create' ? 'Create ' + action.name + ' (' + Buffer.byteLength(action.content, 'utf8') + ' bytes).'
+            : 'Replace ' + action.name + ' (' + Buffer.byteLength(action.content, 'utf8') + ' bytes).',
+      data: action, status: 'pending', createdAtMs, expiresAtMs: createdAtMs + APPROVAL_TTL_MS
+    };
+    pending.push(item);
+    record({ id: item.id, type: item.type, operation: item.operation, name: item.targetName, status: 'proposed' });
+    return publicAction(item);
+  }
+
+  function publicAction(item) {
+    return {
+      id: item.id, client: item.client, type: item.type, title: item.title,
+      targetName: item.targetName, operation: item.operation, preview: item.preview,
+      status: item.status, createdAt: new Date(item.createdAtMs).toISOString(),
+      expiresAt: new Date(item.expiresAtMs).toISOString()
+    };
+  }
+
+  function listPending() {
+    const current = now();
+    for (const item of pending) if (item.status === 'pending' && item.expiresAtMs <= current) {
+      item.status = 'expired';
+      audit.push({ id: item.id, type: item.type, operation: item.operation, name: item.targetName, status: 'expired', at: new Date(current).toISOString() });
+    }
+    persist();
+    return pending.filter(item => item.status === 'pending').map(publicAction);
+  }
+
+  function runFile(name) {
+    const target = targetFor(name);
+    const ext = path.extname(name).toLowerCase();
+    if (ext === '.py') {
+      // Python is intentionally fail-closed until an OS-level sandbox is available.
+      const sandbox = process.env.ASTER_PYTHON_SANDBOX || '';
+      if (!sandbox) throw new Error('Python execution is disabled because this device has no configured OS-level sandbox. You can still create, edit and inspect .py files.');
+      throw new Error('The configured Python sandbox is not supported by this build.');
+    }
+    const args = [
+      '--permission',
+      '--allow-fs-read=' + workspace,
+      process.execPath.includes(path.sep) ? '--allow-fs-read=' + process.execPath : '',
+      target
+    ].filter(Boolean);
+    const result = spawnSync(process.execPath, args, {
+      cwd: workspace, encoding: 'utf8', timeout: Math.max(1000, Math.min(10000, timeoutMs)),
+      maxBuffer: OUTPUT_LIMIT, windowsHide: true,
+      env: { PATH: process.env.PATH || '', NODE_NO_WARNINGS: '1' }
+    });
+    if (result.error) throw new Error('Execution failed: ' + cleanText(result.error.message, 300));
+    const stdout = cleanText(result.stdout, OUTPUT_LIMIT);
+    const stderr = cleanText(result.stderr, OUTPUT_LIMIT);
+    return { name, exitCode: Number.isInteger(result.status) ? result.status : -1, timedOut: result.signal === 'SIGTERM', stdout, stderr, outputTruncated: Buffer.byteLength(stdout + stderr, 'utf8') >= OUTPUT_LIMIT };
+  }
+
+  async function approve(id, { actor = 'owner-companion' } = {}) {
+    const item = pending.find(entry => entry.id === String(id));
+    if (!item || item.status !== 'pending' || item.expiresAtMs <= now()) throw new Error('This Code request is no longer pending or has expired.');
+    // Revalidate against current disk state immediately before the approved operation.
+    const action = validateAction(item.data);
+    item.status = 'executing';
+    persist();
+    try {
+      let result;
+      if (action.operation === 'create' || action.operation === 'edit') {
+        const target = targetFor(action.name);
+        const temp = target + '.' + crypto.randomBytes(6).toString('hex') + '.tmp';
+        const fd = fs.openSync(temp, 'wx', 0o600);
+        try { fs.writeFileSync(fd, action.content, 'utf8'); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+        try { fs.renameSync(temp, target); if (process.platform !== 'win32') fs.chmodSync(target, 0o600); }
+        catch (error) { try { fs.unlinkSync(temp); } catch {} throw error; }
+        result = { name: action.name, size: Buffer.byteLength(action.content, 'utf8') };
+      } else if (action.operation === 'delete') {
+        fs.unlinkSync(targetFor(action.name));
+        result = { name: action.name, deleted: true };
+      } else result = runFile(action.name);
+      item.status = 'completed';
+      record({ id: item.id, actor: cleanText(actor, 80), type: item.type, operation: item.operation, name: item.targetName, status: 'completed' });
+      return { id: item.id, status: item.status, result };
+    } catch (error) {
+      item.status = 'failed';
+      record({ id: item.id, actor: cleanText(actor, 80), type: item.type, operation: item.operation, name: item.targetName, status: 'failed', error: cleanText(error.message, 240) });
+      throw error;
+    }
+  }
+
+  function reject(id, { actor = 'owner-companion' } = {}) {
+    const item = pending.find(entry => entry.id === String(id));
+    if (!item || item.status !== 'pending') throw new Error('This Code request is no longer pending or has expired.');
+    item.status = 'rejected';
+    record({ id: item.id, actor: cleanText(actor, 80), type: item.type, operation: item.operation, name: item.targetName, status: 'rejected' });
+    return { id: item.id, status: item.status };
+  }
+
+  restore();
+  return Object.freeze({ listFiles, readFile, propose, listPending, approve, reject, getAudit: () => audit.slice(-200).map(item => ({ ...item })) });
+}
+
+module.exports = { createCodeWorkspace, ALLOWED_EXTENSIONS, MAX_FILE_BYTES };
