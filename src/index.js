@@ -37,6 +37,7 @@ const { createToolRegistry } = require('./services/tool-registry');
 const { parsePassiveDecision, PASSIVE_DECISION_DEFAULT_MS, PASSIVE_DECISION_MAX_MS } = require('./services/autonomous-activity-decision');
 const { createAgentTaskStore } = require('./services/agent-task-store');
 const { createAgentTaskExecutor } = require('./services/agent-task-executor');
+const { createCodeWorkspace } = require('./services/code-workspace');
 const { createThoughtArchive, createIdleThoughtScheduler } = require('./services/thought-archive');
 const { createConvenienceKit, formatDiscordTimestamp, parseDiscordMessageLink, formatMention } = require('./services/convenience-kit');
 
@@ -69,6 +70,7 @@ const agentConversationStore = createAgentConversationStore({ storagePath: path.
 const contextAssembler = createContextAssembler({ memoryStore, identityProfile, conversationStore: agentConversationStore });
 const thoughtArchive = createThoughtArchive({ root: memoryStore.root, checkpointMs: 15000 });
 const agentTaskStore = createAgentTaskStore({ root: memoryStore.root, ownerUserIds: config.ownerUserIds, allowedUserIds: config.authorisedUserIds });
+const codeWorkspace = createCodeWorkspace({ root: path.join(memoryStore.root, 'Code'), approvalsPath: path.join(memoryStore.root, 'code-approvals.json') });
 const idleThoughtScheduler = createIdleThoughtScheduler({
   archive: thoughtArchive,
   enabled: false,
@@ -127,7 +129,7 @@ const client = new Client({
 const discordService = createDiscordService({ client, config });
 const accessControlStore = createAccessControlStore({ config, storagePath: path.join(__dirname, '..', 'data', 'access-control.json') });
 const approvalBroker = createApprovalBroker({ discordService, accessControlStore, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
-const toolRegistry = createToolRegistry({ memoryStore, historian, client, allowedGuildIds: config.allowedGuildIds });
+const toolRegistry = createToolRegistry({ memoryStore, historian, client, allowedGuildIds: config.allowedGuildIds, codeWorkspace });
 agentRuntime = createAgentRuntime({ contextAssembler, router: openRouterRuntime.router, toolRegistry, mcpClient: mcpAgentClient, visibilityStore: agentVisibilityStore, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore, intelligence: agentIntelligence });
 const agentTaskOwnerId = String(config.ownerUserIds[0] || '');
 const agentTaskExecutor = /^\d{17,20}$/.test(agentTaskOwnerId) && config.authorisedUserIds.includes(agentTaskOwnerId) ? createAgentTaskExecutor({
@@ -1007,7 +1009,7 @@ process.on('SIGINT', () => { shutdownAster('SIGINT').catch((error) => { console.
 process.on('SIGTERM', () => { shutdownAster('SIGTERM').catch((error) => { console.error('Aster shutdown failed:', error); process.exitCode = 1; }); });
 
 const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter(item => !item.alert)].slice(0, 100);
-const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, agentRuntime, agentConversationStore, identityProfile, convenienceKit, approvalBroker });
+const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, agentRuntime, agentConversationStore, identityProfile, convenienceKit, codeWorkspace, approvalBroker });
 let apiServer = { close() {} };
 try {
   apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, capabilityWorkspace, historian, memoryIntelligence, memoryMaintenance, agentRuntime, providerRuntime: openRouterRuntime, mcpAgentClient, agentConversationStore, agentVisibilityStore, accessControlStore, toolRegistry, identityProfile, thoughtArchive, idleThoughtScheduler, convenienceKit, approvalBroker, requestLimiterPath: path.join(__dirname, '..', 'data', 'api-requests.sqlite') });
