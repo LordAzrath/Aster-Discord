@@ -242,3 +242,16 @@ test('Android Settings actions remain on Settings instead of jumping to Agent Ta
     assert.doesNotMatch(body, /showTab\(5\)/, name + ' must not jump to Tasks');
   }
 });
+
+
+test('Android Companion reads full conversation responses without silently truncating JSON', () => {
+  const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
+  const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
+  assert.match(activity, /maxResponseBytes: Int = 8 \* 1024 \* 1024/);
+  assert.match(activity, /ByteArrayOutputStream\(\)/);
+  assert.match(activity, /output\.size\(\) \+ count > maxResponseBytes/);
+  assert.doesNotMatch(activity, /readText\(\)\.take\(100000\)/);
+  assert.match(activity, /readTimeoutMs = 30000, maxResponseBytes = 16 \* 1024 \* 1024/);
+  assert.match(activity, /readTimeoutMs = 60000, maxResponseBytes = 64 \* 1024 \* 1024/);
+  assert.match(ui, /activeChatSessionId != sessionId \|\| selectedTab != 1/);
+});
