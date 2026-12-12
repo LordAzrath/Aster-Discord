@@ -31,7 +31,7 @@ function startApiServer({
     storagePath: path.join(__dirname, '..', 'data', 'autonomous-conversations.json'),
     respond: async input => agentRuntime.respond({ ...input, conversation: agentConversationStore.get(input) }),
     append: entry => {
-      const saved = agentConversationStore.append(entry);
+      const saved = agentConversationStore.append({ ...entry, deliveryStatus: 'pending' });
       eventEngine?.publish?.({ source: 'companion', category: 'companion', severity: 'info', title: 'Aster continued the conversation', body: String(entry.content || '').slice(0, 1200), notify: true, dedupeKey: 'autonomous-companion:' + entry.messageId });
       return saved;
     }
