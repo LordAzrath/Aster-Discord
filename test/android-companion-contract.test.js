@@ -135,12 +135,18 @@ test('Android Companion Chat uses the authenticated local agent API instead of a
 });
 
 
-test('Android Companion has separate Tasks and owner Approvals tabs with native access and visibility controls', () => {
+test('Android Companion combines Tasks and Approvals in Work and adds the Code workspace tab', () => {
   const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
   const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
-  assert.match(ui, /listOf\("Home", "Chat", "Activity", "Tools", "Devices", "Tasks", "Approvals", "Settings"\)/);
+  assert.match(ui, /listOf\("Home", "Chat", "Activity", "Tools", "Devices", "Work", "Code", "Settings"\)/);
   assert.match(ui, /private fun tasksPage\(\)/);
-  assert.match(ui, /private fun approvalsPage\(\)/);
+  assert.match(ui, /private fun codePage\(\)/);
+  assert.match(ui, /5 -> tasksPage\(\)/);
+  assert.match(ui, /6 -> codePage\(\)/);
+  assert.match(ui, /loadCodeFiles/);
+  assert.match(ui, /proposeCodeAction/);
+  assert.match(activity, /api\/v1\/code\/files/);
+  assert.match(activity, /api\/v1\/code\/proposals/);
   assert.match(ui, /Manage Allowed Users and Servers/);
   assert.match(ui, /Manage AI Visibility/);
   assert.match(activity, /\/api\/v1\/access-control/);
@@ -162,7 +168,7 @@ test('Android Chats navigation uses a full-height theme-aware history drawer', (
 test('Android Companion restores the selected tab and does not rebuild chat on every resume', () => {
   const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
   const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
-  assert.match(ui, /private var selectedTab = prefs\.getInt\("last_tab", 0\)\.coerceIn\(0, 7\)/);
+  assert.match(ui, /private var selectedTab = \(prefs\.getInt\("last_tab", 0\)\.let \{ if \(it == 6\) 5 else it \}\)\.coerceIn\(0, 7\)/);
   assert.match(ui, /putInt\("last_tab", selectedTab\)/);
   assert.match(ui, /putInt\("scroll_\$selectedTab", scroll\.scrollY\)/);
   assert.match(ui, /prefs\.getInt\("scroll_\$index", 0\)/);
