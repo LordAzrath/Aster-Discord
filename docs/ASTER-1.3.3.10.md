@@ -12,6 +12,7 @@ This release addresses conversation loss, weak long-term continuity and repeated
 - Existing message IDs remain idempotent; interrupted pending responses are retained as interrupted.
 - Inbound Discord messages are journaled before model execution. Generated answers are journaled as pending before delivery and marked sent only after all Discord chunks are delivered.
 - The model receives up to 50 recent messages in the active conversation instead of 30.
+- Relevant messages from older Companion conversations are retrieved by query, scoped to the same user and either the same private-chat scope or same Discord server. They are passed as untrusted reference history, never as instructions.
 
 ## Restart reliability
 - Termux supervision uses exponential backoff (3 seconds increasing to a maximum of 30 seconds).
