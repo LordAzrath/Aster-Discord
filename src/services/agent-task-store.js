@@ -385,7 +385,7 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
   }
   function getStatus() {
     ensureOpen();
-    return { path: filePath, total: tasks.length, active: tasks.filter(task => ACTIVE.has(task.status)).length, inProgress: tasks.filter(task => ['running', 'waiting-approval'].includes(task.status)).length, queued: tasks.filter(task => task.status === 'queued').length, interrupted: tasks.filter(task => task.status === 'interrupted').length, schemaVersion: SCHEMA_VERSION };
+    return { path: filePath, total: tasks.length, active: tasks.filter(task => ACTIVE.has(task.status)).length, inProgress: tasks.filter(task => task.status === 'running').length, queued: tasks.filter(task => task.status === 'queued').length, interrupted: tasks.filter(task => task.status === 'interrupted').length, schemaVersion: SCHEMA_VERSION };
   }
   function close() { if (closed) return; persist(); closed = true; }
 
