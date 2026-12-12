@@ -70,10 +70,9 @@ function createAgentConversationStore({
           if (!messages.length) continue;
           const updatedAt = Number(raw.updatedAt) || now();
           sessions.set(target.key, {
-            ...target, messages,
-            createdAt: Number(raw.createdAt) || updatedAt,
-            updatedAt,
-            expiresAt: lifetime ? updatedAt + lifetime : null
+            ...target, messages, title: typeof raw.title === 'string' ? raw.title.trim().slice(0,100) : '',
+            parentSessionId: typeof raw.parentSessionId === 'string' ? raw.parentSessionId.slice(0,80) : null,
+            createdAt: Number(raw.createdAt) || updatedAt, updatedAt, expiresAt: lifetime ? updatedAt + lifetime : null
           });
         } catch {}
       }
@@ -110,7 +109,7 @@ function createAgentConversationStore({
         const oldest = [...sessions.entries()].sort((a, b) => a[1].updatedAt - b[1].updatedAt)[0];
         if (oldest) sessions.delete(oldest[0]);
       }
-      session = { ...target, messages: [], createdAt: now(), updatedAt: now(), expiresAt: lifetime ? now() + lifetime : null };
+      session = { ...target, messages: [], title: '', parentSessionId: null, createdAt: now(), updatedAt: now(), expiresAt: lifetime ? now() + lifetime : null };
       sessions.set(target.key, session);
     }
     if (messageId && session.messages.some(item => item.messageId === messageId)) return get(input);
@@ -122,10 +121,9 @@ function createAgentConversationStore({
       modelInfo: normaliseModelInfo(input.modelInfo)
     });
     if (session.messages.length > messagesPerSession) session.messages.splice(0, session.messages.length - messagesPerSession);
-    session.updatedAt = now();
-    session.expiresAt = lifetime ? now() + lifetime : null;
-    persist();
-    return get(input);
+    if (!session.title && role === 'user') session.title = content.slice(0,100);
+    session.updatedAt = now(); session.expiresAt = lifetime ? now() + lifetime : null;
+    persist(); return get(input);
   }
 
   function get(input = {}) {
@@ -145,8 +143,8 @@ function createAgentConversationStore({
       createdAt: new Date(session.createdAt).toISOString(),
       updatedAt: new Date(session.updatedAt).toISOString(),
       messageCount: session.messages.length,
-      title: (session.messages.find(item => item.role === 'user')?.content || 'New conversation').slice(0, 100),
-      messages: get(input)
+      title: session.title || (session.messages.find(item => item.role === 'user')?.content || 'New conversation').slice(0,100),
+      parentSessionId: session.parentSessionId || null, messages: get(input)
     };
   }
 
@@ -164,8 +162,8 @@ function createAgentConversationStore({
         createdAt: new Date(session.createdAt).toISOString(),
         updatedAt: new Date(session.updatedAt).toISOString(),
         messageCount: session.messages.length,
-        title: (session.messages.find(item => item.role === 'user')?.content || 'New conversation').slice(0, 100),
-        preview: (session.messages.at(-1)?.content || '').slice(0, 160),
+        title: session.title || (session.messages.find(item => item.role === 'user')?.content || 'New conversation').slice(0,100),
+        parentSessionId: session.parentSessionId || null, preview: (session.messages.at(-1)?.content || '').slice(0, 160),
         lastRole: session.messages.at(-1)?.role || null
       }));
   }
@@ -186,6 +184,25 @@ function createAgentConversationStore({
     return true;
   }
 
+  function rename(input = {}, title) {
+    const target=scope(input), session=sessions.get(target.key);
+    if(!session)throw new Error('Conversation not found.');
+    const value=String(title||'').replace(/\u0000/g,'').trim().replace(/\s+/g,' ').slice(0,100);
+    if(!value)throw new Error('A conversation title is required.');
+    session.title=value;session.updatedAt=now();session.expiresAt=lifetime?now()+lifetime:null;persist();return getSession(input);
+  }
+  function fork(input = {}, newSessionId, title = '') {
+    const source=scope(input), original=sessions.get(source.key);
+    if(!original)throw new Error('Conversation not found.');
+    const target=scope({userId:source.userId,guildId:source.guildId,channelId:newSessionId});
+    if(sessions.has(target.key))throw new Error('The destination conversation already exists.');
+    const timestamp=now();
+    sessions.set(target.key,{...target,title:String(title||'').trim().slice(0,100)||('Continuation: '+(original.title||'New conversation')).slice(0,100),
+      parentSessionId:source.channelId,messages:original.messages.map(item=>({...item,deliveryStatus:item.deliveryStatus==='pending'?'interrupted':item.deliveryStatus})),
+      createdAt:timestamp,updatedAt:timestamp,expiresAt:lifetime?timestamp+lifetime:null});
+    persist();return getSession(target);
+  }
+
   function clear(input = {}) {
     const target = scope(input);
     const removed = sessions.delete(target.key);
@@ -202,7 +219,7 @@ function createAgentConversationStore({
   }
 
   load();
-  return Object.freeze({ append, get, getSession, listSessions, setMessageStatus, clear, getStatus });
+  return Object.freeze({ append, get, getSession, listSessions, setMessageStatus, rename, fork, clear, getStatus });
 }
 
 module.exports = { createAgentConversationStore };

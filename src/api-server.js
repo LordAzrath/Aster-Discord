@@ -24,6 +24,7 @@ function startApiServer({
   const auth = credentials || ensureApiCredentials(credentialsPath);
   const broker = approvalBroker || createApprovalBroker({ discordService, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
   const rateLimits = new Map();
+  const inFlightAgentChats = new Map();
   const swaggerDir = require('swagger-ui-dist').getAbsoluteFSPath();
   const swaggerAssets = new Map([
     ['swagger-ui.css', 'text/css; charset=utf-8'],
@@ -432,12 +433,14 @@ function startApiServer({
     const isActionPreview = req.method === 'POST' && url.pathname === '/api/v1/actions/preview';
     const isWrite = ['POST', 'PATCH', 'DELETE'].includes(req.method) && !isToolExecution && !isActionPreview;
     const isAgentChat = req.method === 'POST' && url.pathname === '/api/v1/agent/chat';
+    const isAgentConversationMutation = (req.method === 'PATCH' && /^\/api\/v1\/agent\/conversations\/[A-Za-z0-9_-]{1,80}$/.test(url.pathname)) ||
+      (req.method === 'POST' && /^\/api\/v1\/agent\/conversations\/[A-Za-z0-9_-]{1,80}\/fork$/.test(url.pathname));
     const isIdentityControl = req.method === 'POST' && url.pathname.startsWith('/api/v1/identity/');
     const isMemoryMaintenance = req.method === 'POST' && url.pathname === '/api/v1/memory/optimize';
     const isMemoryManagement = req.method === 'POST' && url.pathname === '/api/v1/memory/manage';
     const isOwnerControl = (req.method === 'PUT' && url.pathname === '/api/v1/access-control') || (req.method === 'POST' && (url.pathname === '/api/v1/agent/visibility' || url.pathname === '/api/v1/agent/provider-test'));
     const isTaskControl = url.pathname.startsWith('/api/v1/agent/tasks/');
-    const requiredScope = (isAgentChat || isToolExecution || isIdentityControl || isMemoryMaintenance || isMemoryManagement || isTaskControl || isActionPreview || isOwnerControl) ? 'read' : url.pathname.includes('/approve') ? 'approve'
+    const requiredScope = (isAgentChat || isAgentConversationMutation || isToolExecution || isIdentityControl || isMemoryMaintenance || isMemoryManagement || isTaskControl || isActionPreview || isOwnerControl) ? 'read' : url.pathname.includes('/approve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
         : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' || url.pathname === '/api/v1/tools/audit' ? 'review'
           : isWrite ? 'propose' : 'read';
@@ -561,22 +564,36 @@ function startApiServer({
         const result = await providerRuntime.testConnection();
         return send(res, result.connected ? 200 : 502, result);
       }
-      const conversationListPath = '/api/v1/agent/conversations';
-      const conversationPrefix = conversationListPath + '/';
-      const requestedConversationId = url.pathname.startsWith(conversationPrefix) ? url.pathname.slice(conversationPrefix.length) : '';
-      if (req.method === 'GET' && (url.pathname === conversationListPath || requestedConversationId)) {
-        if (!agentConversationStore) return send(res, 503, { error: 'The local conversation archive is unavailable.' });
-        if (!/^companion(?:Windows)?$/i.test(clientName)) return send(res, 403, { error: 'Conversation history is available only to an authenticated Aster Companion.' });
-        const ownerId = String(config.ownerUserIds?.[0] || '');
-        if (!/^\d{17,20}$/.test(ownerId) || !config.authorisedUserIds?.includes(ownerId)) {
-          return send(res, 403, { error: 'A configured, authorised Aster owner is required for Companion conversation history.' });
+      const conversationListPath='/api/v1/agent/conversations';
+      const conversationPrefix=conversationListPath+'/';
+      const conversationPath=url.pathname.startsWith(conversationPrefix)?url.pathname.slice(conversationPrefix.length):'';
+      const requestedConversationId=conversationPath.split('/')[0]||'';
+      if((req.method==='GET'&&(url.pathname===conversationListPath||requestedConversationId))||isAgentConversationMutation){
+        if(!agentConversationStore)return send(res,503,{error:'The local conversation archive is unavailable.'});
+        if(!/^companion(?:Windows)?$/i.test(clientName))return send(res,403,{error:'Conversation history is available only to an authenticated Aster Companion.'});
+        const ownerId=String(config.ownerUserIds?.[0]||'');
+        if(!/^\d{17,20}$/.test(ownerId)||!config.authorisedUserIds?.includes(ownerId))return send(res,403,{error:'A configured, authorised Aster owner is required for Companion conversation history.'});
+        if(req.method==='GET'&&url.pathname===conversationListPath)return send(res,200,{conversations:agentConversationStore.listSessions({userId:ownerId,guildId:null})});
+        if(!/^[A-Za-z0-9_-]{1,80}$/.test(requestedConversationId))return send(res,404,{error:'Conversation not found.'});
+        const scope={userId:ownerId,guildId:null,channelId:requestedConversationId};
+        if(req.method==='GET'){
+          if(conversationPath!==requestedConversationId)return send(res,404,{error:'Conversation not found.'});
+          const conversation=agentConversationStore.getSession(scope);
+          return conversation?send(res,200,conversation):send(res,404,{error:'Conversation not found.'});
         }
-        if (url.pathname === conversationListPath) {
-          return send(res, 200, { conversations: agentConversationStore.listSessions({ userId: ownerId, guildId: null }) });
+        const body=await readBody(req);
+        if(req.method==='PATCH'){
+          if(conversationPath!==requestedConversationId)return send(res,404,{error:'Conversation not found.'});
+          try{return send(res,200,{conversation:agentConversationStore.rename(scope,body.title)});}
+          catch(error){return send(res,/not found/i.test(error.message)?404:400,{error:error.message});}
         }
-        if (!/^[A-Za-z0-9_-]{1,80}$/.test(requestedConversationId)) return send(res, 404, { error: 'Conversation not found.' });
-        const conversation = agentConversationStore.getSession({ userId: ownerId, channelId: requestedConversationId });
-        return conversation ? send(res, 200, conversation) : send(res, 404, { error: 'Conversation not found.' });
+        if(req.method==='POST'&&conversationPath===requestedConversationId+'/fork'){
+          const newSessionId=String(body.newSessionId||'');
+          if(!/^[A-Za-z0-9_-]{1,80}$/.test(newSessionId))return send(res,400,{error:'A valid newSessionId is required.'});
+          try{return send(res,201,{conversation:agentConversationStore.fork(scope,newSessionId,body.title||'')});}
+          catch(error){return send(res,/not found/i.test(error.message)?404:400,{error:error.message});}
+        }
+        return send(res,404,{error:'Conversation operation not found.'});
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/agent/chat') {
         if (!agentRuntime || !agentConversationStore) return send(res, 503, { status: 'unavailable', error: 'The local agent runtime is unavailable.' });
@@ -618,9 +635,12 @@ function startApiServer({
         agentConversationStore.append({ ...scope, role: 'user', content: message, messageId, deliveryStatus: 'pending', source: 'companion' });
         agentConversationStore.setMessageStatus(scope, messageId, 'pending');
         let result;
-        try {
-          result = await agentRuntime.respond({ ...scope, message, conversation: priorConversation });
-        } catch (error) {
+        const requestKey=ownerId+':'+sessionId+':'+messageId;
+        let generation=inFlightAgentChats.get(requestKey);
+        if(!generation){generation=Promise.resolve().then(()=>agentRuntime.respond({...scope,message,conversation:priorConversation}));inFlightAgentChats.set(requestKey,generation);}
+        try { result=await generation; }
+        catch (error) {
+          if(inFlightAgentChats.get(requestKey)===generation)inFlightAgentChats.delete(requestKey);
           agentConversationStore.setMessageStatus(scope, messageId, 'failed');
           return send(res, 503, {
             status: 'unavailable', messageId,
@@ -628,6 +648,7 @@ function startApiServer({
             detail: String(error?.message || 'runtime-error').replace(/Bearer\s+[^\s]+/gi, 'Bearer [REDACTED]').replace(/(key|token|secret)[=: ]+[^\s,;]+/gi, '$1=[REDACTED]').slice(0, 240)
           });
         }
+        if(inFlightAgentChats.get(requestKey)===generation)inFlightAgentChats.delete(requestKey);
         if (result.status !== 'complete' || !result.text) {
           agentConversationStore.setMessageStatus(scope, messageId, 'failed');
           return send(res, 503, {
