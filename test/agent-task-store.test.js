@@ -244,3 +244,13 @@ test('an approval-waiting task resumes only after explicit owner confirmation an
   assert.equal(resumed.steps[0].status, 'completed');
   assert.equal(resumed.recovery.status, 'owner-approved-approval-resume');
 });
+
+test('paused and interrupted tasks do not count as active execution that blocks autonomy', t => {
+  const { store } = fixture(t);
+  const task = store.createTask({ title: 'Paused work', steps: ['Read-only step'] });
+  store.transition(task.id, 'running');
+  store.transition(task.id, 'paused');
+  const status = store.getStatus();
+  assert.equal(status.active, 0);
+  assert.equal(status.inProgress, 0);
+});
