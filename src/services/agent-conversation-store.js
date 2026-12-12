@@ -59,7 +59,7 @@ function createAgentConversationStore({
     try {
       fd = fs.openSync(temporary, 'w', 0o600);
       fs.writeFileSync(fd, payload, 'utf8');
-      fs.fsyncSync(fd);
+      syncFileBestEffort(fd);
     } finally { if (fd !== undefined) fs.closeSync(fd); }
     try { fs.chmodSync(temporary, 0o600); } catch {}
     if (fs.existsSync(filePath)) {
@@ -76,7 +76,7 @@ function createAgentConversationStore({
       fs.copyFileSync(filePath, backupTemporary);
       try { fs.chmodSync(backupTemporary, 0o600); } catch {}
       const backupFd = fs.openSync(backupTemporary, 'r');
-      try { fs.fsyncSync(backupFd); } finally { fs.closeSync(backupFd); }
+      try { syncFileBestEffort(backupFd); } finally { fs.closeSync(backupFd); }
       fs.renameSync(backupTemporary, backupPath);
     }
     try {
@@ -121,7 +121,7 @@ function createAgentConversationStore({
     fs.copyFileSync(backupPath, temporary);
     try { fs.chmodSync(temporary, 0o600); } catch {}
     const restoreFd = fs.openSync(temporary, 'r');
-    try { fs.fsyncSync(restoreFd); } finally { fs.closeSync(restoreFd); }
+    try { syncFileBestEffort(restoreFd); } finally { fs.closeSync(restoreFd); }
     fs.renameSync(temporary, filePath);
   }
 
@@ -131,8 +131,22 @@ function createAgentConversationStore({
     if (!hasPrimary && !hasBackup) return;
     let primaryError = null;
     if (hasPrimary) {
-      try { readArchive(filePath); expire(); return; }
-      catch (error) { primaryError = error; }
+      try {
+        readArchive(filePath);
+        const bootstrapTemporary = backupPath + '.bootstrap-' + process.pid;
+        try {
+          fs.copyFileSync(filePath, bootstrapTemporary);
+          try { fs.chmodSync(bootstrapTemporary, 0o600); } catch {}
+          const backupFd = fs.openSync(bootstrapTemporary, 'r');
+          try { syncFileBestEffort(backupFd); } finally { fs.closeSync(backupFd); }
+          fs.renameSync(bootstrapTemporary, backupPath);
+        } catch (backupError) {
+          try { fs.unlinkSync(bootstrapTemporary); } catch {}
+          process.emitWarning('Aster loaded its valid Companion archive but could not refresh its recovery copy: ' + String(backupError?.message || backupError));
+        }
+        expire();
+        return;
+      } catch (error) { primaryError = error; }
     }
     if (hasBackup) {
       try {
