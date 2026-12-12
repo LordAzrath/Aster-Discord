@@ -6,7 +6,7 @@ const packageInfo = require('../package.json');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createMcpApiClient } = require('./services/mcp-api-client');
-const { searchWeb, openPage, researchWeb, getLiveNews } = require('./services/web-research');
+const { searchWeb, openPage } = require('./services/web-research');
 
 const credentialsPath = process.env.ASTER_API_CREDENTIALS_PATH || path.join(__dirname, '..', 'data', 'api-credentials.json');
 
