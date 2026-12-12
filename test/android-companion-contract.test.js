@@ -116,7 +116,7 @@ test('Android Companion Chat uses the authenticated local agent API instead of a
   assert.match(activity, /600000/);
   assert.match(activity, /checkAgentChatStatus/);
   assert.ok(ui.includes("getPackageInfo(activity.packageName, 0)"));
-  assert.doesNotMatch(ui, /Companion version: 1\\.2\\.15/);
+  assert.doesNotMatch(ui, /Companion version: 1\.2\.15/);
   assert.match(ui, /checkChatStatus/);
   assert.match(ui, /chat_draft_/);
   assert.match(ui, /val ime = insets\.getInsets\(WindowInsetsCompat\.Type\.ime\(\)\)/);
@@ -179,9 +179,9 @@ test('Android Companion uses native themed button states, error-only feedback an
   const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
   const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
   const feedback = read('android-floating/app/src/main/java/com/aster/floating/CompanionFeedback.kt');
-  assert.doesNotMatch(ui, /Toast\\.|CompanionFeedback\\.show\\(/);
-  assert.doesNotMatch(activity, /Toast\\.|CompanionFeedback\\.show\\(/);
-  assert.match(ui, /CompanionFeedback\\.showError/);
+  assert.doesNotMatch(ui, /Toast\.|CompanionFeedback\.show\(/);
+  assert.doesNotMatch(activity, /Toast\.|CompanionFeedback\.show\(/);
+  assert.match(ui, /CompanionFeedback\.showError/);
   assert.match(feedback, /AlertDialog/);
   assert.match(feedback, /Couldn't complete that/);
   assert.match(ui, /RippleDrawable/);
