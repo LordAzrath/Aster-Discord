@@ -225,5 +225,6 @@ if [ -n "$(git status --short)" ]; then
   git status --short
 fi
 echo
+echo "Installed source version: $(node -p "require('./package.json').version")"
 echo "Aster Update complete. The bot was NOT started or restarted."
 echo "Use Run (or Aster Run) when you want to bring Aster online."
