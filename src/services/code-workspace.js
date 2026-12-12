@@ -157,6 +157,8 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
   function runFile(name) {
     const target = targetFor(name);
     const ext = path.extname(name).toLowerCase();
+    const nodeMajor = Number(String(process.versions.node || '0').split('.')[0]);
+    if (nodeMajor < 25) throw new Error('JavaScript execution is disabled on this Node.js version because it cannot enforce the no-network permission. Node.js 25 or newer is required.');
     if (ext === '.py') {
       // Python is intentionally fail-closed until an OS-level sandbox is available.
       const sandbox = process.env.ASTER_PYTHON_SANDBOX || '';
