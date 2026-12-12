@@ -458,7 +458,7 @@ function startApiServer({
     const isMemoryMaintenance = req.method === 'POST' && url.pathname === '/api/v1/memory/optimize';
     const isMemoryManagement = req.method === 'POST' && url.pathname === '/api/v1/memory/manage';
     const isOwnerControl = (req.method === 'PUT' && url.pathname === '/api/v1/access-control') || (req.method === 'POST' && (url.pathname === '/api/v1/agent/visibility' || url.pathname === '/api/v1/agent/provider-test'));
-    const isTaskControl = url.pathname.startsWith('/api/v1/agent/tasks/');
+    const isTaskControl = url.pathname === '/api/v1/agent/tasks' || url.pathname.startsWith('/api/v1/agent/tasks/');
     const requiredScope = (isAgentChat || isAgentConversationMutation || isToolExecution || isIdentityControl || isMemoryMaintenance || isMemoryManagement || isTaskControl || isActionPreview || isOwnerControl) ? 'read' : url.pathname.includes('/approve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
         : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' || url.pathname === '/api/v1/tools/audit' ? 'review'
@@ -598,8 +598,16 @@ function startApiServer({
         const scope={userId:ownerId,guildId:null,channelId:requestedConversationId};
         if(req.method==='GET'){
           if(conversationPath!==requestedConversationId)return send(res,404,{error:'Conversation not found.'});
-          const conversation=agentConversationStore.getSession(scope);
-          return conversation?send(res,200,conversation):send(res,404,{error:'Conversation not found.'});
+          let conversation=agentConversationStore.getSession(scope);
+          if (conversation) {
+            // A Companion transcript fetch is the delivery acknowledgement for unsolicited messages.
+            for (const item of conversation.messages || []) {
+              if (item.role === 'assistant' && item.deliveryStatus === 'pending' && item.messageId) agentConversationStore.setMessageStatus(scope, item.messageId, 'sent');
+            }
+            conversation=agentConversationStore.getSession(scope);
+            return send(res,200,conversation);
+          }
+          return send(res,404,{error:'Conversation not found.'});
         }
         const body=await readBody(req);
         if(req.method==='PATCH'){
@@ -683,7 +691,7 @@ function startApiServer({
         // If Aster stops between the save and status update, startup marks it interrupted.
         agentConversationStore.append({ ...scope, role: 'assistant', content: result.text, messageId: assistantMessageId, deliveryStatus: 'pending', source: 'agent-runtime', modelInfo: result.modelInfo || null });
         agentConversationStore.setMessageStatus(scope, messageId, 'sent');
-        agentConversationStore.setMessageStatus(scope, assistantMessageId, 'sent');
+        // The assistant response remains pending until Companion fetches the saved transcript.
         const autonomousContinuation = autonomousConversationRunner.schedule({ scope, message });
         return send(res, 200, {
           status: 'complete',
