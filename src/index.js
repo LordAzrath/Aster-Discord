@@ -89,9 +89,6 @@ const openRouterRuntime = createOpenRouterRuntime({
   dailyLimit: config.aiDailyRequestLimit,
   perMinuteLimit: config.aiPerMinuteRequestLimit,
   profileId: activeModelProfile,
-  dailyPaidBudgetUsd: config.aiPaidDailyBudgetUsd,
-  monthlyPaidBudgetUsd: config.aiPaidMonthlyBudgetUsd,
-  maxPaidRequestUsd: config.aiPaidMaxRequestUsd
 });
 const agentIntelligence = createAgentIntelligenceArchitecture({ profileId: activeModelProfile });
 console.log('Aster model profile: ' + openRouterRuntime.profile.name + ' (' + openRouterRuntime.profile.pricingTier + ').');
