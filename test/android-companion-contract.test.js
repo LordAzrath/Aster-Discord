@@ -51,8 +51,10 @@ test('Android Companion theme and mode choices render real selectable buttons', 
   assert.match(chooser, /onSelect\(option\)/);
   assert.match(chooser, /"Minimal", "Celestial", "Fantasy", "Aurora", "Ember"/);
   assert.match(chooser, /"Light", "Ash Dark"/);
-  assert.match(ui, /\$selected theme applied/);
-  assert.match(ui, /\$selected mode applied/);
+  assert.match(ui, /prefs\.edit\(\)\.putString\("theme_style", selected\)/);
+  assert.match(ui, /prefs\.edit\(\)\.putString\("theme_mode", if \(selected == "Light"\) "Light" else "Dark"\)/);
+  assert.match(ui, /refreshThemeColors\(\)/);
+  assert.doesNotMatch(ui, /theme applied|mode applied/);
 });
 
 test('Android settings rows remain responsive without nested Open buttons', () => {
