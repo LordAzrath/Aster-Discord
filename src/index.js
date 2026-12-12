@@ -70,7 +70,7 @@ const agentConversationStore = createAgentConversationStore({ storagePath: path.
 const contextAssembler = createContextAssembler({ memoryStore, identityProfile, conversationStore: agentConversationStore });
 const thoughtArchive = createThoughtArchive({ root: memoryStore.root, checkpointMs: 15000 });
 const agentTaskStore = createAgentTaskStore({ root: memoryStore.root, ownerUserIds: config.ownerUserIds, allowedUserIds: config.authorisedUserIds });
-const codeWorkspace = createCodeWorkspace({ root: path.join(memoryStore.root, 'Code'), approvalsPath: path.join(memoryStore.root, 'code-approvals.json') });
+const codeWorkspace = createCodeWorkspace({ root: path.join(__dirname, '..', 'data', 'code-workspace'), approvalsPath: path.join(__dirname, '..', 'data', 'code-approvals.json') });
 const idleThoughtScheduler = createIdleThoughtScheduler({
   archive: thoughtArchive,
   enabled: false,
