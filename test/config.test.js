@@ -48,23 +48,21 @@ test('malformed or structurally invalid access-control files fail closed', () =>
   }
 });
 
-test('legacy local request defaults upgrade to 500 per minute and 10000 per day', () => {
+test('free-model request limits cannot exceed the conservative provider allowance', () => {
   const keys = ['DISCORD_APPLICATION_ID', 'AI_PER_MINUTE_REQUEST_LIMIT', 'AI_DAILY_REQUEST_LIMIT', 'ALLOWED_USER_IDS', 'OWNER_USER_IDS', 'ALLOWED_GUILD_IDS'];
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   try {
     process.env.DISCORD_APPLICATION_ID = '12345678901234567';
-    process.env.AI_PER_MINUTE_REQUEST_LIMIT = '60';
-    process.env.AI_DAILY_REQUEST_LIMIT = '1000';
-    assert.equal(require('../src/config').loadConfig().aiPerMinuteRequestLimit, 500);
-    assert.equal(require('../src/config').loadConfig().aiDailyRequestLimit, 10000);
-    process.env.AI_PER_MINUTE_REQUEST_LIMIT = '300';
-    process.env.AI_DAILY_REQUEST_LIMIT = '8000';
-    assert.equal(require('../src/config').loadConfig().aiPerMinuteRequestLimit, 300);
-    assert.equal(require('../src/config').loadConfig().aiDailyRequestLimit, 8000);
-    process.env.AI_PER_MINUTE_REQUEST_LIMIT = '600';
-    process.env.AI_DAILY_REQUEST_LIMIT = '12000';
-    assert.equal(require('../src/config').loadConfig().aiPerMinuteRequestLimit, 500);
-    assert.equal(require('../src/config').loadConfig().aiDailyRequestLimit, 10000);
+    delete process.env.AI_PER_MINUTE_REQUEST_LIMIT;
+    delete process.env.AI_DAILY_REQUEST_LIMIT;
+    let config = require('../src/config').loadConfig();
+    assert.equal(config.aiPerMinuteRequestLimit, 20);
+    assert.equal(config.aiDailyRequestLimit, 50);
+    process.env.AI_PER_MINUTE_REQUEST_LIMIT = '500';
+    process.env.AI_DAILY_REQUEST_LIMIT = '10000';
+    config = require('../src/config').loadConfig();
+    assert.equal(config.aiPerMinuteRequestLimit, 20);
+    assert.equal(config.aiDailyRequestLimit, 50);
   } finally {
     for (const key of keys) {
       if (previous[key] === undefined) delete process.env[key];
