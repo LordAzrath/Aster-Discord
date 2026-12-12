@@ -72,6 +72,21 @@ test('JavaScript execution fails closed unless Node can enforce network restrict
   assert.match(result.result.stdout, /safe run/);
 });
 
+test('a run approval is invalidated if its source file changes', async t => {
+  const major = Number(process.versions.node.split('.')[0]);
+  if (major < 25) return;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-code-hash-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const workspaceRoot = path.join(root, 'workspace');
+  const workspace = createCodeWorkspace({ root: workspaceRoot, approvalsPath: path.join(root, 'approvals.json') });
+  const create = workspace.propose({ operation: 'create', name: 'bound.js', content: 'console.log("original")' });
+  await workspace.approve(create.id);
+  const run = workspace.propose({ operation: 'run', name: 'bound.js' });
+  const target = path.join(workspaceRoot, 'bound.js');
+  fs.writeFileSync(target, 'console.log("changed")');
+  await assert.rejects(() => workspace.approve(run.id), /file changed after the run request/);
+});
+
 test('Python source can be stored but cannot run without an OS sandbox', async t => {
   const workspace = fixture(t);
   const create = workspace.propose({ operation: 'create', name: 'hello.py', content: 'print("hello")' });
