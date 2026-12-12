@@ -18,6 +18,7 @@ function startApiServer({
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
   credentials = null,
   accessFilePath = path.join(__dirname, '..', 'data', 'access-control.json'),
+  requestLimiterPath = null,
   approvalBroker = null
 } = {}) {
   if (!client || !config || !discordService) throw new TypeError('client, config and discordService are required.');
@@ -25,13 +26,13 @@ function startApiServer({
   if (host !== '127.0.0.1') throw new Error('Aster API may bind only to 127.0.0.1.');
   const auth = credentials || ensureApiCredentials(credentialsPath);
   const broker = approvalBroker || createApprovalBroker({ discordService, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
-  const requestLimiter = createRequestLimiter();
+  const requestLimiter = createRequestLimiter({ filePath: requestLimiterPath });
   const inFlightAgentChats = new Map();
   const autonomousConversationRunner = createAutonomousConversationRunner({
     storagePath: path.join(__dirname, '..', 'data', 'autonomous-conversations.json'),
     respond: async input => agentRuntime.respond({ ...input, conversation: agentConversationStore.get(input) }),
     append: entry => {
-      const saved = agentConversationStore.append(entry);
+      const saved = agentConversationStore.append({ ...entry, deliveryStatus: 'pending' });
       eventEngine?.publish?.({ source: 'companion', category: 'companion', severity: 'info', title: 'Aster continued the conversation', body: String(entry.content || '').slice(0, 1200), notify: true, dedupeKey: 'autonomous-companion:' + entry.messageId });
       return saved;
     }
@@ -458,7 +459,7 @@ function startApiServer({
     const isMemoryMaintenance = req.method === 'POST' && url.pathname === '/api/v1/memory/optimize';
     const isMemoryManagement = req.method === 'POST' && url.pathname === '/api/v1/memory/manage';
     const isOwnerControl = (req.method === 'PUT' && url.pathname === '/api/v1/access-control') || (req.method === 'POST' && (url.pathname === '/api/v1/agent/visibility' || url.pathname === '/api/v1/agent/provider-test'));
-    const isTaskControl = url.pathname.startsWith('/api/v1/agent/tasks/');
+    const isTaskControl = url.pathname === '/api/v1/agent/tasks' || url.pathname.startsWith('/api/v1/agent/tasks/');
     const requiredScope = (isAgentChat || isAgentConversationMutation || isToolExecution || isIdentityControl || isMemoryMaintenance || isMemoryManagement || isTaskControl || isActionPreview || isOwnerControl) ? 'read' : url.pathname.includes('/approve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
         : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' || url.pathname === '/api/v1/tools/audit' ? 'review'
@@ -598,8 +599,16 @@ function startApiServer({
         const scope={userId:ownerId,guildId:null,channelId:requestedConversationId};
         if(req.method==='GET'){
           if(conversationPath!==requestedConversationId)return send(res,404,{error:'Conversation not found.'});
-          const conversation=agentConversationStore.getSession(scope);
-          return conversation?send(res,200,conversation):send(res,404,{error:'Conversation not found.'});
+          let conversation=agentConversationStore.getSession(scope);
+          if (conversation) {
+            // A Companion transcript fetch is the delivery acknowledgement for unsolicited messages.
+            for (const item of conversation.messages || []) {
+              if (item.role === 'assistant' && item.deliveryStatus === 'pending' && item.messageId) agentConversationStore.setMessageStatus(scope, item.messageId, 'sent');
+            }
+            conversation=agentConversationStore.getSession(scope);
+            return send(res,200,conversation);
+          }
+          return send(res,404,{error:'Conversation not found.'});
         }
         const body=await readBody(req);
         if(req.method==='PATCH'){
@@ -640,7 +649,7 @@ function startApiServer({
           return send(res, 503, {
             status: 'unavailable',
             error: !config.aiEnabled ? 'AI is disabled because AI_ENABLED is not true in the local .env file.' : !config.aiExternalProcessingEnabled ? 'AI is disabled because AI_EXTERNAL_PROCESSING_ENABLED is not true.' : !config.openRouterApiKey ? 'OpenRouter is not configured: OPENROUTER_API_KEY is missing.' : providerRuntime?.getStatus?.().reason === 'unsupported-provider' ? 'The configured AI provider is not supported. Set AI_PROVIDER=openrouter.' : runtimeStatus.chatUnavailableReason || 'Aster has no available model in the selected profile right now.',
-            retryAfterSeconds: runtimeStatus.lastProviderFailure ? 30 : null
+            retryAfterSeconds: runtimeStatus.providerBackoffRemainingMs > 0 ? Math.ceil(runtimeStatus.providerBackoffRemainingMs / 1000) : runtimeStatus.lastProviderFailure ? 30 : null
           });
         }
         const scope = { guildId, channelId, userId: ownerId };
@@ -676,14 +685,14 @@ function startApiServer({
             messageId,
             error: result.reason || 'Aster could not reach a model in the selected profile. Your message has been saved and can be retried.',
             failures: (result.failures || []).map(item => ({ model: item.model, reason: item.reason, detail: item.detail, providerStatus: item.providerStatus })),
-            retryAfterSeconds: 30
+            retryAfterSeconds: Math.max(30, Math.ceil(Number(agentRuntime.getStatus?.().providerBackoffRemainingMs || 0) / 1000))
           });
         }
         // Journal the generated assistant response before returning it to the app.
         // If Aster stops between the save and status update, startup marks it interrupted.
         agentConversationStore.append({ ...scope, role: 'assistant', content: result.text, messageId: assistantMessageId, deliveryStatus: 'pending', source: 'agent-runtime', modelInfo: result.modelInfo || null });
         agentConversationStore.setMessageStatus(scope, messageId, 'sent');
-        agentConversationStore.setMessageStatus(scope, assistantMessageId, 'sent');
+        // The assistant response remains pending until Companion fetches the saved transcript.
         const autonomousContinuation = autonomousConversationRunner.schedule({ scope, message });
         return send(res, 200, {
           status: 'complete',
@@ -1380,7 +1389,7 @@ function startApiServer({
   return Object.freeze({
     ready,
     get url() { const address = server.address(); return address ? 'http://127.0.0.1:' + address.port : null; },
-    close() { autonomousConversationRunner.close(); if (server.listening) server.close(); },
+    close() { autonomousConversationRunner.close(); requestLimiter.close(); if (server.listening) server.close(); },
     broker
   });
 }

@@ -110,7 +110,7 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
                     : response.status >= 500 ? 'OpenRouter or the selected model provider is temporarily unavailable.'
                       : 'OpenRouter could not complete the request.',
           code,
-          { providerStatus: response.status, ...(providerMessage ? { providerMessage } : {}), ...(Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfterSeconds: Math.min(3600, retryAfter) } : {}) }
+          { providerStatus: response.status, ...(providerMessage ? { providerMessage } : {}), ...(response.status === 429 ? { rateLimitScope: /daily|per\s+day|day\s+limit/i.test(providerMessage) ? 'daily' : 'minute' } : {}), ...(Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfterSeconds: Math.min(86400, retryAfter) } : {}) }
         );
       }
       const message = payload?.choices?.[0]?.message;

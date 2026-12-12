@@ -35,8 +35,8 @@ test('Android Companion exposes five complete visual themes and a separate brigh
   assert.doesNotMatch(ui, /private fun chooseAccent/);
   assert.doesNotMatch(ui, /private fun chooseAppIcon/);
   assert.match(ui, /fun styleCommandOutput/);
-  assert.match(gradle, /versionCode = 71/);
-  assert.match(gradle, /versionName = "1.3.3.13"/);
+  assert.match(gradle, /versionCode = 72/);
+  assert.match(gradle, /versionName = "1.3.3.14"/);
 });
 
 test('Android Companion theme and mode choices render real selectable buttons', () => {
@@ -117,6 +117,10 @@ test('Android Companion Chat uses the authenticated local agent API instead of a
   assert.match(ui, /loadChatSession\(sessionId\)/);
   assert.match(activity, /600000/);
   assert.match(activity, /checkAgentChatStatus/);
+  assert.match(ui, /showCreateTaskDialog/);
+  assert.match(ui, /Resume after approval/);
+  assert.match(activity, /\/api\/v1\/agent\/tasks/);
+  assert.match(activity, /resumeAgentTask/);
   assert.ok(ui.includes("getPackageInfo(activity.packageName, 0)"));
   assert.doesNotMatch(ui, /Companion version: 1\.2\.15/);
   assert.match(ui, /checkChatStatus/);
@@ -254,4 +258,6 @@ test('Android Companion reads full conversation responses without silently trunc
   assert.match(activity, /readTimeoutMs = 30000, maxResponseBytes = 16 \* 1024 \* 1024/);
   assert.match(activity, /readTimeoutMs = 60000, maxResponseBytes = 64 \* 1024 \* 1024/);
   assert.match(ui, /activeChatSessionId != sessionId \|\| selectedTab != 1/);
+  assert.match(ui, /transcriptSignature/);
+  assert.match(ui, /postDelayed\(\{ pollPendingConversation\(\) \}, 3000\)/);
 });

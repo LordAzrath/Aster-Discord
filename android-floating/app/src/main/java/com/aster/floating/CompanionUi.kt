@@ -46,6 +46,8 @@ class CompanionUi(
     private val checkChatStatus: ((String?, String?) -> Unit) -> Unit,
     private val loadPendingActions: ((String?, JSONArray?) -> Unit) -> Unit,
     private val loadAgentTasks: ((String?, JSONArray?) -> Unit) -> Unit,
+    private val createAgentTask: (String, String, (String?, String?) -> Unit) -> Unit,
+    private val resumeAgentTask: (String, (String?, String?) -> Unit) -> Unit,
     private val reviewApproval: (JSONObject) -> Unit,
     private val rejectApproval: (JSONObject) -> Unit
 ) {
@@ -993,16 +995,34 @@ class CompanionUi(
         }
 
         fun pollPendingConversation() {
+            if (activeChatSessionId != sessionId || selectedTab != 1) return
             loadChatSession(sessionId) { latest, _ ->
+                if (activeChatSessionId != sessionId || selectedTab != 1) return@loadChatSession
                 if (latest != null) {
                     val latestMessages = JSONObject(latest).optJSONArray("messages") ?: JSONArray()
-                    val pending = (0 until latestMessages.length()).any { index ->
-                        val message = latestMessages.optJSONObject(index)
-                        message?.optString("role") == "user" && message.optString("deliveryStatus") == "pending"
+                    val cachedMessages = try { JSONArray(prefs.getString(transcriptCacheKey, "[]")) } catch (_: Exception) { JSONArray() }
+                    fun transcriptSignature(items: JSONArray): String = (maxOf(0, items.length() - 30) until items.length()).mapNotNull { index ->
+                        items.optJSONObject(index)?.let { item ->
+                            item.optString("messageId") + ":" + item.optString("deliveryStatus") + ":" + item.optString("content").hashCode()
+                        }
+                    }.joinToString("|")
+                    if (transcriptSignature(latestMessages) != transcriptSignature(cachedMessages)) {
+                        val previousScrollY = conversationScroll.scrollY
+                        val wasAtBottom = conversationScroll.getChildAt(0)?.let {
+                            it.bottom - conversationScroll.scrollY <= conversationScroll.height + dp(48)
+                        } ?: true
+                        persistTranscriptCache(latestMessages)
+                        transcript.removeAllViews()
+                        for (index in 0 until latestMessages.length()) {
+                            val item = latestMessages.getJSONObject(index)
+                            val mine = item.optString("role") == "user"
+                            addMessage(if (mine) "YOU" else "ASTER", item.optString("content"), mine, item.optString("deliveryStatus", "sent"), modelDisplay(item.optJSONObject("modelInfo")))
+                        }
+                        if (wasAtBottom) conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
+                        else conversationScroll.post { conversationScroll.scrollTo(0, previousScrollY) }
                     }
-                    if (!pending) { if (activeChatSessionId == sessionId && selectedTab == 1) refreshVisiblePage() }
-                    else conversationScroll.postDelayed({ if (activeChatSessionId == sessionId && selectedTab == 1) pollPendingConversation() }, 2500)
                 }
+                conversationScroll.postDelayed({ pollPendingConversation() }, 3000)
             }
         }
         restoreTranscriptCache()
@@ -1031,11 +1051,7 @@ class CompanionUi(
                                 }
                             }
                             if (messages.length() > 0) conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
-                            val hasPending = (0 until messages.length()).any { index ->
-                                val message = messages.optJSONObject(index)
-                                message?.optString("role") == "user" && message.optString("deliveryStatus") == "pending"
-                            }
-                            if (hasPending) conversationScroll.postDelayed({ if (activeChatSessionId == sessionId && selectedTab == 1) pollPendingConversation() }, 2500)
+                            conversationScroll.postDelayed({ if (activeChatSessionId == sessionId && selectedTab == 1) pollPendingConversation() }, 3000)
                         } catch (_: Exception) {
                             setChatAvailability(false, "Saved conversation could not be read")
                         }
@@ -1537,9 +1553,10 @@ class CompanionUi(
     private fun tasksPage(): View {
         val (scroll, content) = scrollPage()
         val tasks = card(content, "Agent Tasks", "Persistent work assigned to Aster, with checkpoints, notes and status history.")
-        tasks.addView(label("Active, paused, completed and interrupted work appears here. Pending approvals are listed immediately underneath.", 12f, muted, false))
+        tasks.addView(label("Aster works through queued steps in the background. High-impact Discord actions still wait for owner approval.", 12f, muted, false))
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         tasks.addView(list, matchWrap())
+        tasks.addView(actionButton("＋  Create task", true) { showCreateTaskDialog(list) }, matchWrap(dp(46)))
         tasks.addView(smallAction("↻", "Refresh tasks") { renderTasks(list) }.apply {
             layoutParams = LinearLayout.LayoutParams(-1, dp(42))
         })
@@ -1547,6 +1564,63 @@ class CompanionUi(
         renderTasks(list)
         addApprovalsCard(content)
         return scroll
+    }
+
+    private fun showCreateTaskDialog(list: LinearLayout) {
+        val panel = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(8), dp(4), 0)
+        }
+        val titleInput = EditText(activity).apply {
+            hint = "Task title"
+            setTextColor(this@CompanionUi.text)
+            setHintTextColor(muted)
+            setSingleLine(true)
+            textSize = 14f
+            background = rounded(surface, outline, 12)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val goalInput = EditText(activity).apply {
+            hint = "What should Aster do?"
+            setTextColor(this@CompanionUi.text)
+            setHintTextColor(muted)
+            minLines = 3
+            maxLines = 5
+            textSize = 14f
+            gravity = Gravity.TOP
+            background = rounded(surface, outline, 12)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        panel.addView(titleInput, matchWrap(dp(48)))
+        panel.addView(goalInput, matchWrap(dp(112)).apply { topMargin = dp(9) })
+        val dialog = AlertDialog.Builder(activity).setTitle("Create an Aster task")
+            .setView(panel)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Create", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val titleValue = titleInput.text.toString().trim()
+                val goalValue = goalInput.text.toString().trim()
+                if (titleValue.isBlank() || goalValue.isBlank()) {
+                    CompanionFeedback.showError(activity, "Enter a task title and what Aster should do.")
+                    return@setOnClickListener
+                }
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                createAgentTask(titleValue, goalValue) { failure, _ ->
+                    activity.runOnUiThread {
+                        if (failure != null) {
+                            CompanionFeedback.showError(activity, "Task was not created: " + failure.take(180))
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                        } else {
+                            dialog.dismiss()
+                            renderTasks(list)
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun renderTasks(list: LinearLayout) {
@@ -1583,6 +1657,26 @@ class CompanionUi(
                         if (steps.length() > 6) item.addView(label("+ ${steps.length() - 6} more checkpoints", 9f, muted, false))
                     }
                     task.optString("resultSummary").takeIf { it.isNotBlank() }?.let { item.addView(label(it, 10f, muted, false)) }
+                    if (state == "WAITING APPROVAL") {
+                        item.addView(label("Review and approve the related request in Approvals first. Resume only after it has been approved.", 10f, warning, false))
+                        item.addView(actionButton("Resume after approval", true) {
+                            resumeAgentTask(task.optString("id")) { failure, _ ->
+                                activity.runOnUiThread {
+                                    if (failure != null) CompanionFeedback.showError(activity, "Task could not resume: " + failure.take(180))
+                                    else renderTasks(list)
+                                }
+                            }
+                        }, matchWrap(dp(42)))
+                    } else if (state == "PAUSED") {
+                        item.addView(actionButton("Resume task", false) {
+                            resumeAgentTask(task.optString("id")) { failure, _ ->
+                                activity.runOnUiThread {
+                                    if (failure != null) CompanionFeedback.showError(activity, "Task could not resume: " + failure.take(180))
+                                    else renderTasks(list)
+                                }
+                            }
+                        }, matchWrap(dp(42)))
+                    }
                     item.addView(label("Updated " + task.optString("updatedAt", "unknown"), 9f, muted, false))
                     list.addView(item, matchWrap())
                 }

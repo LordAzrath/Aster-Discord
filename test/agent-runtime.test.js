@@ -170,7 +170,7 @@ test('every new message freshly discovers and receives the full MCP catalogue, e
   assert.match(generated.messages[0].content, /inputSchema/);
 });
 
-test('agent runtime retries once through the free fallback and reports total failure', async () => {
+test('agent runtime stops fallback cycling on OpenRouter rate limits and backs off', async () => {
   let firstCalls = 0;
   let fallbackCalls = 0;
   const selection = (providerId, generate) => ({ providerId, modelId: providerId + '-model', model: { id: providerId + '-model' }, adapter: { generate } });
@@ -181,11 +181,16 @@ test('agent runtime retries once through the free fallback and reports total fai
   const runtime = createAgentRuntime({ contextAssembler, router, ownerUserIds: [OWNER] });
   runtime.setEnabled(true, { actorId: OWNER });
   const result = await runtime.respond({ skipCoordinator: true, message: 'hello' });
-  assert.equal(result.status, 'complete');
-  assert.equal(result.provider, 'fallback');
-  assert.equal(result.attempts, 2);
+  assert.equal(result.status, 'failed');
+  assert.equal(result.attempts, 1);
   assert.equal(firstCalls, 1);
-  assert.equal(fallbackCalls, 1);
+  assert.equal(fallbackCalls, 0);
+  assert.equal(runtime.getStatus().chatReady, false);
+  assert.ok(runtime.getStatus().providerBackoffRemainingMs > 0);
+  const duringBackoff = await runtime.respond({ skipCoordinator: true, message: 'try again' });
+  assert.equal(duringBackoff.status, 'unavailable');
+  assert.equal(firstCalls, 1);
+  assert.equal(fallbackCalls, 0);
 
   const failing = createAgentRuntime({
     contextAssembler, ownerUserIds: [OWNER],
@@ -199,6 +204,24 @@ test('agent runtime retries once through the free fallback and reports total fai
   assert.equal(failed.status, 'failed');
   assert.equal(failed.attempts, 2);
   assert.equal(JSON.stringify(failed).includes('secret error detail'), false);
+});
+
+test('agent runtime waits for the next UTC day after a provider daily quota response', async () => {
+  const daily = createAgentRuntime({
+    contextAssembler, ownerUserIds: [OWNER],
+    router: { selectCandidates: () => [
+      { providerId: 'openrouter', modelId: 'free-model', model: { id: 'free-model' }, adapter: {
+        async generate() { throw Object.assign(new Error('rate limited'), { code: 'RATE_LIMIT', rateLimitScope: 'daily', providerMessage: 'Free models per day limit reached' }); }
+      } }
+    ] }
+  });
+  daily.setEnabled(true, { actorId: OWNER });
+  const before = new Date();
+  const expectedReset = Date.UTC(before.getUTCFullYear(), before.getUTCMonth(), before.getUTCDate() + 1);
+  const result = await daily.respond({ skipCoordinator: true, message: 'hello' });
+  assert.equal(result.status, 'failed');
+  assert.equal(Date.parse(daily.getStatus().providerBackoffUntil), expectedReset);
+  assert.match(daily.getStatus().chatUnavailableReason, /waiting before retrying/);
 });
 
 test('agent runtime exposes task templates and owner-approved retry delegation without enabling AI', () => {

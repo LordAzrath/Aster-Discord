@@ -2,6 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { createRequestLimiter } = require('../src/services/request-limiter');
 
 test('per-client request limiter accepts 500 requests per rolling minute and rejects request 501', () => {
@@ -42,4 +45,23 @@ test('request limiter shares one budget across reads and writes by client identi
   time += 60001;
   assert.equal(limiter.consume('companion').allowed, true);
   assert.equal(limiter.consume('companion').reason, 'daily');
+});
+
+test('persistent request budgets survive API process restarts', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-request-limiter-'));
+  const filePath = path.join(root, 'api-requests.sqlite');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  let time = Date.UTC(2026, 11, 12, 12, 0, 0);
+  const first = createRequestLimiter({ filePath, perMinuteLimit: 2, dailyLimit: 3, now: () => time });
+  assert.equal(first.persistent, true);
+  assert.equal(first.consume('companion').allowed, true);
+  assert.equal(first.consume('companion').allowed, true);
+  first.close();
+
+  const restarted = createRequestLimiter({ filePath, perMinuteLimit: 2, dailyLimit: 3, now: () => time });
+  assert.equal(restarted.consume('companion').reason, 'minute');
+  time += 60001;
+  assert.equal(restarted.consume('companion').allowed, true);
+  assert.equal(restarted.consume('companion').reason, 'daily');
+  restarted.close();
 });

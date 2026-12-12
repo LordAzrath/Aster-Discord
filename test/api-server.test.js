@@ -156,6 +156,39 @@ async function setup(t, options = {}) {
 }
 
 
+test('owner Companion can create durable tasks at the collection endpoint', async (t) => {
+  const h = await setup(t, {
+    agentRuntimeOverride: {
+      createTask: input => ({ id: 'task-created', ...input }),
+      listTasks: () => []
+    }
+  });
+  const created = await fetch(h.base + '/api/v1/agent/tasks', {
+    method: 'POST',
+    headers: { ...h.companion, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Test task', goal: 'Run a safe check', steps: ['Run a safe check'] })
+  });
+  assert.equal(created.status, 201);
+  assert.equal((await created.json()).task.id, 'task-created');
+  const denied = await fetch(h.base + '/api/v1/agent/tasks', {
+    method: 'POST',
+    headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Not owner', steps: ['No'] })
+  });
+  assert.equal(denied.status, 403);
+});
+
+test('Companion transcript fetch acknowledges pending unsolicited assistant messages', async (t) => {
+  const h = await setup(t);
+  const scope = { userId: MEMBER_ID, guildId: null, channelId: 'autonomous-chat' };
+  h.agentConversationStore.append({ ...scope, role: 'assistant', content: 'An unsolicited update.', messageId: 'passive-test-001', deliveryStatus: 'pending', source: 'passive-activity' });
+  const response = await fetch(h.base + '/api/v1/agent/conversations/autonomous-chat', { headers: h.companion });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.messages[0].deliveryStatus, 'sent');
+  assert.equal(h.agentConversationStore.get(scope)[0].deliveryStatus, 'sent');
+});
+
 test('OpenRouter connection test is available only to the authenticated owner Companion', async (t) => {
   let calls = 0;
   const h = await setup(t, {
@@ -857,7 +890,7 @@ test('Companion chat saves the user message before generation and retries the sa
   assert.equal((await recovered.json()).reply, 'I recovered.');
   const saved = h.agentConversationStore.get({ userId: MEMBER_ID, channelId: 'retry-session' });
   assert.deepEqual(saved.map(item => item.role), ['user', 'assistant']);
-  assert.deepEqual(saved.map(item => item.deliveryStatus), ['sent', 'sent']);
+  assert.deepEqual(saved.map(item => item.deliveryStatus), ['sent', 'pending']);
   assert.equal(saved[0].messageId, 'stable-message-id');
   assert.equal(seenConversations[1].some(item => item.messageId === 'stable-message-id'), false);
 
@@ -895,12 +928,12 @@ test('Companion chat accepts 48,000 characters and rejects oversized messages wi
   assert.match((await oversized.json()).error, /48,000 characters/);
 });
 
-test('Companion assistant responses are journaled before their delivery status is committed', () => {
+test('Companion assistant responses are journaled before transcript acknowledgement', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'api-server.js'), 'utf8');
   const journal = source.indexOf("deliveryStatus: 'pending', source: 'agent-runtime'");
   const userDelivered = source.indexOf("agentConversationStore.setMessageStatus(scope, messageId, 'sent')", journal);
-  const assistantDelivered = source.indexOf("agentConversationStore.setMessageStatus(scope, assistantMessageId, 'sent')", journal);
-  assert.ok(journal >= 0 && userDelivered > journal && assistantDelivered > userDelivered);
+  const transcriptAcknowledged = source.indexOf("agentConversationStore.setMessageStatus(scope, item.messageId, 'sent')");
+  assert.ok(journal >= 0 && userDelivered > journal && transcriptAcknowledged >= 0);
   assert.match(source, /createHash\('sha256'\)\.update\(messageId\)/);
 });
 

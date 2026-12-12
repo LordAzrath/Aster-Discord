@@ -11,8 +11,8 @@ function createOpenRouterRuntime({
   apiKey = '',
   externalProcessingEnabled = false,
   usageLedgerPath = path.join(process.cwd(), 'data', 'ai-usage.sqlite'),
-  dailyLimit = 1000,
-  perMinuteLimit = 60,
+  dailyLimit = 10000,
+  perMinuteLimit = 500,
   profileId = 'architect1',
   dailyPaidBudgetUsd = null,
   monthlyPaidBudgetUsd = null,
@@ -81,12 +81,12 @@ function createOpenRouterRuntime({
 
   function getStatus() {
     const quota = ledger ? ledger.getStatus() : {
-      dailyLimit: Math.max(1, Math.min(1000, Number(dailyLimit) || 1000)),
+      dailyLimit: Math.max(1, Math.min(10000, Number(dailyLimit) || 10000)),
       dailyUsed: 0,
-      dailyRemaining: Math.max(0, Math.min(1000, Number(dailyLimit) || 1000)),
-      perMinuteLimit: Math.max(1, Math.min(60, Number(perMinuteLimit) || 60)),
+      dailyRemaining: Math.max(0, Math.min(10000, Number(dailyLimit) || 10000)),
+      perMinuteLimit: Math.max(1, Math.min(500, Number(perMinuteLimit) || 500)),
       minuteUsed: 0,
-      minuteRemaining: Math.max(1, Math.min(60, Number(perMinuteLimit) || 60)),
+      minuteRemaining: Math.max(1, Math.min(500, Number(perMinuteLimit) || 500)),
       billingRequired: profile.pricingTier === 'paid',
       paidFallback: false,
       dailyBudgetUsd: costPolicy.dailyBudgetUsd || null,

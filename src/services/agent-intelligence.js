@@ -128,7 +128,7 @@ function createAgentIntelligenceArchitecture({ profileId = 'architect1' } = {}) 
   }
   function getStatus() {
     return Object.freeze({
-      version: '1.3.3.12',
+      version: '1.3.3.14',
       profileId: profile.id,
       profileName: profile.name,
       pricingTier: profile.pricingTier,
@@ -139,7 +139,7 @@ function createAgentIntelligenceArchitecture({ profileId = 'architect1' } = {}) 
       providerCount: 1,
       modelCallsEnabled: false,
       providerAdaptersRegistered: true,
-      liveActivationRelease: '1.3.3.12',
+      liveActivationRelease: '1.3.3.14',
       costPolicy: profile.pricingTier === 'free' ? { ...FREE_USAGE_POLICY } : { ...profile.costPolicy, billingRequired: true, paidFallback: false },
       note: profile.pricingTier === 'free' ? 'Four free OpenRouter models are available through an on-demand coordinator.' : 'Four approved paid OpenRouter models are available only while Architect 2 is selected and within its explicit USD spend limits. No automatic profile fallback is permitted.'
     });

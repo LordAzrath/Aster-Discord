@@ -80,6 +80,26 @@ test('OpenRouter adapter sanitises provider errors and records failed attempts',
 });
 
 
+test('OpenRouter 429 responses identify daily and minute quota scopes safely', async t => {
+  const ledger = makeLedger(t);
+  for (const [message, expected] of [['Free models per day limit reached', 'daily'], ['Too many requests per minute', 'minute']]) {
+    const adapter = createOpenRouterAdapter({
+      apiKey: 'private-key-value',
+      usageLedger: ledger,
+      fetchImpl: async () => ({
+        ok: false, status: 429,
+        headers: { get: name => name.toLowerCase() === 'retry-after' ? '45' : null },
+        json: async () => ({ error: { message: message + ' private-key-value' } })
+      })
+    });
+    await assert.rejects(
+      adapter.generate({ model: AGENT_ROLES.flash.model.id, messages: [{ role: 'user', content: 'hello' }] }),
+      error => error.code === 'RATE_LIMIT' && error.rateLimitScope === expected &&
+        error.retryAfterSeconds === 45 && !error.providerMessage.includes('private-key-value')
+    );
+  }
+});
+
 test('OpenRouter adapter preserves safe provider diagnostics without leaking the API key', async (t) => {
   const ledger = makeLedger(t);
   const adapter = createOpenRouterAdapter({

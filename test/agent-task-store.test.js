@@ -224,3 +224,34 @@ test('task ownership and handover are owner-approved, bounded and persistent', t
   assert.equal(reopened.getTask(task.id).owner.label, 'Delegate');
   reopened.close();
 });
+
+test('an owner can resume an approved paused task that has no uncertain in-flight step', t => {
+  const { store } = fixture(t);
+  const task = store.createTask({ title: 'Paused before work', steps: ['Inspect'] });
+  store.transition(task.id, 'running');
+  store.transition(task.id, 'paused');
+  assert.equal(store.resume(task.id, { approved: true }).status, 'queued');
+});
+
+test('an approval-waiting task resumes only after explicit owner confirmation and does not replay the approved action', t => {
+  const { store } = fixture(t);
+  const task = store.createTask({ title: 'Owner-approved action', steps: ['Request a restricted action'] });
+  store.transition(task.id, 'running');
+  store.checkpoint(task.id, { stepId: 'step-1', status: 'running' });
+  store.transition(task.id, 'waiting-approval');
+  assert.throws(() => store.resume(task.id), /explicit owner approval/);
+  const resumed = store.resume(task.id, { approved: true });
+  assert.equal(resumed.status, 'queued');
+  assert.equal(resumed.steps[0].status, 'completed');
+  assert.equal(resumed.recovery.status, 'owner-approved-approval-resume');
+});
+
+test('paused and interrupted tasks do not count as active execution that blocks autonomy', t => {
+  const { store } = fixture(t);
+  const task = store.createTask({ title: 'Paused work', steps: ['Read-only step'] });
+  store.transition(task.id, 'running');
+  store.transition(task.id, 'paused');
+  const status = store.getStatus();
+  assert.equal(status.active, 0);
+  assert.equal(status.inProgress, 0);
+});

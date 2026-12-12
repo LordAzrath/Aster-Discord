@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const SCHEMA_VERSION = 1;
 const MAX_TASKS = 200;
 const MAX_STEPS = 25;
-const ACTIVE = new Set(['queued', 'running', 'waiting-approval', 'paused']);
+const ACTIVE = new Set(['queued', 'running', 'waiting-approval']);
 const TERMINAL = new Set(['completed', 'failed', 'cancelled']);
 
 function text(value, limit = 1000) {
@@ -334,15 +334,24 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
   function resume(id, { approved = false } = {}) {
     ensureOpen();
     const task = find(id);
-    if (!task || !['interrupted', 'paused'].includes(task.status)) throw new Error('Only an interrupted or paused task can be resumed.');
+    if (!task || !['interrupted', 'paused', 'waiting-approval'].includes(task.status)) throw new Error('Only an interrupted, paused or approval-waiting task can be resumed.');
     if (approved !== true) throw new Error('Resuming an interrupted task requires explicit owner approval.');
+    const wasWaitingApproval = task.status === 'waiting-approval';
     const interrupted = task.steps.filter(step => step.status === 'interrupted');
-    if (!interrupted.length || interrupted.some(step => !step.replaySafe || !step.idempotencyKey)) {
+    if (interrupted.some(step => !step.replaySafe || !step.idempotencyKey)) {
       throw new Error('This task contains an uncertain step. Review it manually and create a new task instead of replaying it.');
     }
     for (const step of interrupted) step.status = 'pending';
+    if (task.status === 'waiting-approval') {
+      for (const step of task.steps) {
+        if (step.status === 'running') {
+          step.status = 'completed';
+          step.checkpoint = { summary: 'Owner confirmed the associated approval was completed before resuming this task.', at: now().toISOString() };
+        }
+      }
+    }
     task.status = 'queued';
-    task.recovery = { status: 'owner-approved-resume', approvedAt: now().toISOString() };
+    task.recovery = { status: wasWaitingApproval ? 'owner-approved-approval-resume' : 'owner-approved-resume', approvedAt: now().toISOString() };
     task.updatedAt = now().toISOString();
     persist();
     return snapshot(task);
@@ -376,7 +385,7 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
   }
   function getStatus() {
     ensureOpen();
-    return { path: filePath, total: tasks.length, active: tasks.filter(task => ACTIVE.has(task.status) || task.status === 'interrupted').length, interrupted: tasks.filter(task => task.status === 'interrupted').length, schemaVersion: SCHEMA_VERSION };
+    return { path: filePath, total: tasks.length, active: tasks.filter(task => ACTIVE.has(task.status)).length, inProgress: tasks.filter(task => task.status === 'running').length, queued: tasks.filter(task => task.status === 'queued').length, interrupted: tasks.filter(task => task.status === 'interrupted').length, schemaVersion: SCHEMA_VERSION };
   }
   function close() { if (closed) return; persist(); closed = true; }
 
