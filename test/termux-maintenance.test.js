@@ -418,7 +418,7 @@ test('Aster 1.3.4.1 aligns Android Companion release metadata while Windows rema
   assert.equal(packageInfo.version, '1.3.4.1');
   assert.match(gradle, /versionCode = 73/);
   assert.match(gradle, /versionName = "1.3.4.1"/);
-  assert.ok(windows.includes('<Version>1.3.3.14</Version>'));
+  assert.ok(windows.includes('<Version>1.3.4.1</Version>'));
 });
 
 
