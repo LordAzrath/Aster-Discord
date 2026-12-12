@@ -21,6 +21,10 @@ This release addresses conversation loss, weak long-term continuity and repeated
 - Manual Start begins a fresh supervision window.
 - The service manager allows up to 60 seconds for graceful shutdown before its existing force-stop fallback.
 
+## Message and model request limits
+- Companion API write requests and dashboard actions allow up to 60 requests per authenticated client/IP in any rolling 60-second window (API reads remain capped at 120 per minute).
+- The separate model-inference limit is also 60 requests in any rolling 60-second window. The free provider's own quota may be lower, so 60 accepted chat messages do not guarantee 60 completed model responses.
+
 ## Model request limit
 - The persistent OpenRouter usage ledger supports up to 60 model requests in any rolling 60-second window, configurable with `AI_PER_MINUTE_REQUEST_LIMIT`.
 - The default is 60; the existing daily cap, free-only routing, £0 cost ceiling, and explicit external-processing consent are unchanged.
