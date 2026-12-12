@@ -284,3 +284,76 @@ test('Discord moderation service rejects unallowlisted guilds and protected role
   const service = createDiscordService({ client, config: { allowedGuildIds: [] } });
   await assert.rejects(service.kickMember({ guildId: '33333333333333333', memberId: '44444444444444444' }), /not allowlisted/);
 });
+
+
+test('Discord service applies owner-approved AutoMod, thread, prune and permission-overwrite actions', async () => {
+  const guildId = '33333333333333333';
+  const threadId = '44444444444444444';
+  const channelId = '55555555555555555';
+  const memberId = '66666666666666666';
+  const roleId = '77777777777777777';
+  const calls = [];
+  const actor = { permissions: { has: () => true }, roles: { highest: { position: 20 } } };
+  const role = { id: roleId, guild: { id: guildId }, position: 2, managed: false };
+  const target = { id: memberId };
+  const thread = {
+    id: threadId, guildId, isThread: () => true,
+    setArchived: async (value, reason) => calls.push(['archive', value, reason]),
+    setLocked: async (value, reason) => calls.push(['lock', value, reason]),
+    delete: async reason => calls.push(['thread-delete', reason])
+  };
+  const textChannel = {
+    id: channelId, guildId,
+    permissionOverwrites: { delete: async (item, reason) => calls.push(['overwrite-delete', item.id, reason]) },
+    isVoiceBased: () => false
+  };
+  const voiceChannel = { id: '88888888888888888', guildId, isVoiceBased: () => true };
+  const rule = {
+    id: '99999999999999999', name: 'Block scam links',
+    edit: async (patch) => calls.push(['automod-edit', patch]),
+    delete: async () => calls.push(['automod-delete'])
+  };
+  const guild = {
+    members: {
+      fetch: async id => id === 'aster-user' ? actor : target,
+      prune: async options => { calls.push(['prune', options]); return 3; }
+    },
+    channels: { fetch: async id => id === threadId ? thread : id === voiceChannel.id ? voiceChannel : textChannel },
+    roles: { fetch: async () => role },
+    autoModerationRules: {
+      create: async options => { calls.push(['automod-create', options]); return { id: rule.id, name: options.name }; },
+      fetch: async () => rule
+    },
+    edit: async patch => calls.push(['guild-edit', patch])
+  };
+  const service = createDiscordService({ client: { user: { id: 'aster-user' }, isReady: () => true, guilds: { fetch: async () => guild } }, config: { allowedGuildIds: [guildId] } });
+  await service.manageThread({ guildId, channelId: threadId, operation: 'archive' });
+  await service.manageThread({ guildId, channelId: threadId, operation: 'lock' });
+  await service.manageThread({ guildId, channelId: threadId, operation: 'delete' });
+  await service.manageAutoModerationRule({
+    guildId, ruleOperation: 'create', name: 'Block scam links', eventType: 1, triggerType: 1,
+    triggerMetadata: { keywordFilter: ['scam-link'] }, actions: [{ type: 1 }]
+  });
+  await service.manageAutoModerationRule({ guildId, ruleOperation: 'edit', ruleId: rule.id, enabled: false });
+  await service.manageAutoModerationRule({ guildId, ruleOperation: 'delete', ruleId: rule.id });
+  const prune = await service.pruneMembers({ guildId, days: 30, roleIds: [roleId] });
+  assert.equal(prune.pruned, 3);
+  await service.executeStructuralAction({ guildId, operation: 'delete_channel_permission', channelId, targetId: memberId, targetType: 'member' });
+  await service.executeStructuralAction({
+    guildId, operation: 'edit_server', verificationLevel: 3, explicitContentFilter: 2, afkTimeout: 900,
+    afkChannelId: voiceChannel.id, systemChannelId: channelId
+  });
+  assert.deepEqual(calls.map(item => item[0]), ['archive', 'lock', 'thread-delete', 'automod-create', 'automod-edit', 'automod-delete', 'prune', 'overwrite-delete', 'guild-edit']);
+  assert.equal(calls[6][1].days, 30);
+  assert.equal(calls[8][1].afkChannel, voiceChannel.id);
+  assert.equal(calls[8][1].systemChannel, channelId);
+});
+
+test('Discord service rejects AutoMod rules and thread moderation outside the server allowlist', async () => {
+  const service = createDiscordService({
+    client: { user: { id: 'aster-user' }, isReady: () => true, guilds: { fetch: async () => { throw new Error('must not fetch'); } } },
+    config: { allowedGuildIds: [] }
+  });
+  await assert.rejects(service.manageThread({ guildId: '33333333333333333', channelId: '44444444444444444', operation: 'delete' }), /not allowlisted/);
+  await assert.rejects(service.manageAutoModerationRule({ guildId: '33333333333333333', ruleOperation: 'delete', ruleId: '55555555555555555' }), /not allowlisted/);
+});

@@ -4,9 +4,11 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
@@ -25,7 +27,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import org.json.JSONArray
@@ -82,7 +83,7 @@ class CompanionUi(
             click()
         } catch (error: Exception) {
             recordActivity(activity, "Companion UI action", false, "Could not complete: " + error.javaClass.simpleName)
-            CompanionFeedback.show(activity, "Action failed (" + error.javaClass.simpleName + "). Check Activity or Devices for details.", Toast.LENGTH_LONG)
+            CompanionFeedback.showError(activity, "Action failed (" + error.javaClass.simpleName + "). Check Activity or Devices for details.")
         }
     }
 
@@ -143,6 +144,7 @@ class CompanionUi(
                 setTextColor(this@CompanionUi.text)
                 backgroundTintList = null
                 background = rounded(if (selectedOption) surfaceAlt else surface, if (selectedOption) accent else outline, 12)
+                foreground = RippleDrawable(ColorStateList.valueOf(Color.argb(42, Color.red(accent), Color.green(accent), Color.blue(accent))), null, null)
                 stateListAnimator = null
                 minHeight = dp(50)
                 minimumHeight = dp(50)
@@ -172,7 +174,7 @@ class CompanionUi(
             prefs.edit().putString("theme_style", selected).apply()
             refreshThemeColors()
             showTab(5)
-            CompanionFeedback.show(activity, "$selected theme applied.", Toast.LENGTH_SHORT)
+            
         }
     }
 
@@ -188,7 +190,7 @@ class CompanionUi(
             prefs.edit().putString("theme_mode", if (selected == "Light") "Light" else "Dark").apply()
             refreshThemeColors()
             showTab(5)
-            CompanionFeedback.show(activity, "$selected mode applied.", Toast.LENGTH_SHORT)
+            
         }
     }
 
@@ -416,17 +418,23 @@ class CompanionUi(
     private fun homePage(): View {
         val (scroll, content) = scrollPage()
         val cards = homeCards()
-        homeCardOrder().filter { cards.contains(it) }.forEach { key ->
+        // Keep approvals directly beneath Tasks on Home rather than making
+        // the owner open a separate page just to see what is waiting.
+        homeCardOrder().filter { cards.contains(it) && it != "approvals" }.forEach { key ->
             when (key) {
                 "status" -> addStatusCard(content)
                 "quick" -> addQuickActions(content)
                 "activity" -> addRecentActivityCard(content)
                 "notifications" -> addNotificationsCard(content)
                 "termux" -> addTermuxCard(content)
-                "tasks" -> addTasksCard(content)
+                "tasks" -> {
+                    addTasksCard(content)
+                    if (cards.contains("approvals")) addApprovalsCard(content)
+                }
                 "updates" -> addUpdateCard(content)
             }
         }
+        if (cards.contains("approvals") && !cards.contains("tasks")) addApprovalsCard(content)
         val customisation = card(content, "Personalise Home", "Choose the cards, quick actions and sizing you want.")
         val firstRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         firstRow.addView(actionButton("Edit cards", false) { showHomeCustomiser() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
@@ -574,10 +582,25 @@ class CompanionUi(
     }
 
     private fun addTasksCard(parent: LinearLayout) {
-        val card = card(parent, "Tasks", "Task information is managed by Aster's task workspace.")
-        card.addView(label("Open the Aster dashboard to view and manage existing tasks.", 12f, muted, false))
-        card.addView(actionButton("Open dashboard", false) { actions["browser"]?.invoke() }, matchWrap(dp(48)))
-        parent.addView(card, matchWrap())
+        val panel = card(parent, "Tasks", "Current work and checkpoints, shown directly on Home.")
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        panel.addView(list, matchWrap())
+        panel.addView(smallAction("↻", "Refresh tasks") { renderTasks(list) }.apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(38))
+        })
+        parent.addView(panel, matchWrap())
+        renderTasks(list)
+    }
+
+    private fun addApprovalsCard(parent: LinearLayout) {
+        val panel = card(parent, "Approvals", "Owner decisions waiting for you.")
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        panel.addView(list, matchWrap())
+        panel.addView(smallAction("↻", "Refresh approvals") { renderApprovals(list) }.apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(38))
+        })
+        parent.addView(panel, matchWrap())
+        renderApprovals(list)
     }
 
     private fun addUpdateCard(parent: LinearLayout) {
@@ -673,13 +696,13 @@ class CompanionUi(
         chatHeader.addView(smallAction("⚡", "Test OpenRouter connection") { actions["testProvider"]?.invoke() })
         chatHeader.addView(smallAction("☷", "Chats") {
             if (!chatConnected()) {
-                CompanionFeedback.show(activity, "Connect the Companion API first.", Toast.LENGTH_LONG)
+                CompanionFeedback.showError(activity, "Connect the Companion API first.")
                 return@smallAction
             }
             listChatSessions { response, failure ->
                 activity.runOnUiThread {
                     if (response == null) {
-                        CompanionFeedback.show(activity, failure ?: "Could not load conversation history.", Toast.LENGTH_LONG)
+                        CompanionFeedback.showError(activity, failure ?: "Could not load conversation history.")
                         return@runOnUiThread
                     }
                     try {
@@ -785,14 +808,14 @@ class CompanionUi(
                                                             .setNegativeButton("Cancel", null)
                                                             .setPositiveButton("Save") { _, _ ->
                                                                 renameChatSession(id, titleInput.text.toString()) { _, failure ->
-                                                                    if (failure != null) CompanionFeedback.show(activity, failure, Toast.LENGTH_LONG)
-                                                                    else { item.put("title", titleInput.text.toString().trim()); renderConversations(search.text.toString()); CompanionFeedback.show(activity, "Conversation renamed.", Toast.LENGTH_SHORT) }
+                                                                    if (failure != null) CompanionFeedback.showError(activity, failure)
+                                                                    else { item.put("title", titleInput.text.toString().trim()); renderConversations(search.text.toString());  }
                                                                 }
                                                             }.show()
                                                     } else if (choice == 1) {
                                                         val newId = "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")
                                                         forkChatSession(id, newId, ("Continuation: " + currentTitle).take(100)) { _, failure ->
-                                                            if (failure != null) CompanionFeedback.show(activity, failure, Toast.LENGTH_LONG)
+                                                            if (failure != null) CompanionFeedback.showError(activity, failure)
                                                             else { prefs.edit().putString("chat_session_id", newId).commit(); dialogHolder?.dismiss(); refreshVisiblePage() }
                                                         }
                                                     }
@@ -823,7 +846,7 @@ class CompanionUi(
                             setGravity(Gravity.START)
                         }
                     } catch (_: Exception) {
-                        CompanionFeedback.show(activity, "Aster returned an unreadable conversation list.", Toast.LENGTH_LONG)
+                        CompanionFeedback.showError(activity, "Aster returned an unreadable conversation list.")
                     }
                 }
             }
@@ -1406,7 +1429,7 @@ class CompanionUi(
         if (!favourites.add(id)) favourites.remove(id)
         prefs.edit().putStringSet("favourite_tools", favourites).apply()
         showTab(3)
-        CompanionFeedback.show(activity, if (favourites.contains(id)) "Tool added to favourites." else "Tool removed from favourites.", Toast.LENGTH_SHORT)
+        
     }
 
     private fun devicesPage(): View {
@@ -1510,7 +1533,7 @@ class CompanionUi(
     private fun tasksPage(): View {
         val (scroll, content) = scrollPage()
         val tasks = card(content, "Agent Tasks", "Persistent work assigned to Aster, with checkpoints, notes and status history.")
-        tasks.addView(label("Active, paused, completed and interrupted work appears here. Tasks remain separate from approval requests.", 12f, muted, false))
+        tasks.addView(label("Active, paused, completed and interrupted work appears here. Pending approvals are listed immediately underneath.", 12f, muted, false))
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         tasks.addView(list, matchWrap())
         tasks.addView(smallAction("↻", "Refresh tasks") { renderTasks(list) }.apply {
@@ -1518,6 +1541,7 @@ class CompanionUi(
         })
         content.addView(tasks, matchWrap())
         renderTasks(list)
+        addApprovalsCard(content)
         return scroll
     }
 
@@ -1648,7 +1672,8 @@ class CompanionUi(
         privacy.addView(settingRow("Clipboard", "Foreground only", "Read clipboard only when explicitly opened") { actions["clipboard"]?.invoke() })
         content.addView(privacy, matchWrap())
         val app = card(content, "Application", "Aster Companion Android release.")
-        addStatusRow(app, "Companion version", "1.3.1.2", text)
+        val companionVersion = try { activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: "Unknown" } catch (_: Exception) { "Unknown" }
+        addStatusRow(app, "Companion version", companionVersion, text)
         addStatusRow(app, "Android API", Build.VERSION.SDK_INT.toString(), muted)
         app.addView(actionButton("Check for Companion update", false) { actions["confirmAppUpdate"]?.invoke() }, matchWrap(dp(48)))
         app.addView(actionButton("Open project dashboard", false) { actions["browser"]?.invoke() }, matchWrap(dp(48)).apply { topMargin = dp(7) })
@@ -1672,7 +1697,7 @@ class CompanionUi(
                 val limit = options[which].toInt()
                 prefs.edit().putInt("retention", limit).apply()
                 dialog.dismiss()
-                CompanionFeedback.show(activity, "Inbox retention set to " + limit + " items.", Toast.LENGTH_SHORT)
+                
             }.setNegativeButton("Cancel", null).show()
     }
 
@@ -1705,7 +1730,7 @@ class CompanionUi(
             .setSingleChoiceItems(values, prefs.getInt("default_tab", 0).coerceIn(0, 7)) { dialog, which ->
                 prefs.edit().putInt("default_tab", which).apply()
                 dialog.dismiss()
-                CompanionFeedback.show(activity, "Default opening tab saved.", Toast.LENGTH_SHORT)
+                
                 showTab(5)
             }.setNegativeButton("Cancel", null).show()
     }
@@ -1718,9 +1743,10 @@ class CompanionUi(
             "notifications" to "Notifications",
             "termux" to "Termux Status",
             "tasks" to "Tasks",
+            "approvals" to "Approvals",
             "updates" to "Update Actions"
         )
-        val defaults = listOf("status", "quick", "activity", "notifications", "termux", "tasks", "updates")
+        val defaults = listOf("status", "quick", "activity", "notifications", "termux", "tasks", "approvals", "updates")
         val selected = homeCards().toMutableSet()
         val ordered = homeCardOrder().toMutableList()
         val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -1768,11 +1794,11 @@ class CompanionUi(
             .setNegativeButton("Cancel", null)
             .setNeutralButton("Restore defaults") { _, _ ->
                 prefs.edit()
-                    .putStringSet("home_cards", setOf("status", "quick", "activity", "notifications", "termux"))
+                    .putStringSet("home_cards", setOf("status", "quick", "activity", "notifications", "termux", "tasks", "approvals"))
                     .putString("home_card_order", JSONArray(defaults).toString())
                     .apply()
                 showTab(0)
-                CompanionFeedback.show(activity, "Default Home layout restored.", Toast.LENGTH_SHORT)
+                
             }
             .setPositiveButton("Save") { _, _ ->
                 val enabled = selected.filter { names.containsKey(it) }.toMutableSet().apply { add("status") }
@@ -1781,12 +1807,12 @@ class CompanionUi(
                     .putString("home_card_order", JSONArray(ordered).toString())
                     .apply()
                 showTab(0)
-                CompanionFeedback.show(activity, "Home cards and order saved.", Toast.LENGTH_SHORT)
+                
             }.show()
     }
 
     private fun homeCardOrder(): List<String> {
-        val defaults = listOf("status", "quick", "activity", "notifications", "termux", "tasks", "updates")
+        val defaults = listOf("status", "quick", "activity", "notifications", "termux", "tasks", "approvals", "updates")
         val saved = try {
             val array = JSONArray(prefs.getString("home_card_order", "[]") ?: "[]")
             (0 until array.length()).map { array.optString(it) }.filter { it in defaults }
@@ -1795,8 +1821,8 @@ class CompanionUi(
     }
 
     private fun homeCards(): Set<String> =
-        (prefs.getStringSet("home_cards", setOf("status", "quick", "activity", "notifications", "termux"))?.toSet()
-            ?: setOf("status", "quick", "activity", "notifications", "termux")) + "status"
+        (prefs.getStringSet("home_cards", setOf("status", "quick", "activity", "notifications", "termux", "tasks", "approvals"))?.toSet()
+            ?: setOf("status", "quick", "activity", "notifications", "termux", "tasks", "approvals")) + "status"
 
     private fun showQuickActionCustomiser() {
         val options = linkedMapOf(
@@ -1826,7 +1852,7 @@ class CompanionUi(
                 setOnCheckedChangeListener { button, checked ->
                     if (checked && selected.size >= 8 && !selected.contains(id)) {
                         button.isChecked = false
-                        CompanionFeedback.show(activity, "Home supports up to eight quick actions.", Toast.LENGTH_SHORT)
+                        CompanionFeedback.showError(activity, "Home supports up to eight quick actions.")
                     } else if (checked) {
                         selected.add(id)
                     } else {
@@ -1844,17 +1870,17 @@ class CompanionUi(
             .setNeutralButton("Restore defaults") { _, _ ->
                 prefs.edit().putStringSet("quick_actions", defaults).apply()
                 showTab(0)
-                CompanionFeedback.show(activity, "Default quick actions restored.", Toast.LENGTH_SHORT)
+                
             }
             .setPositiveButton("Save") { _, _ ->
                 prefs.edit().putStringSet("quick_actions", selected).apply()
                 showTab(0)
-                CompanionFeedback.show(activity, "Quick actions saved.", Toast.LENGTH_SHORT)
+                
             }.show()
     }
 
     private fun showCardSizeEditor() {
-        val cards = arrayOf("Aster Status", "Quick Actions", "Recent Activity", "Notifications", "Termux", "Tasks", "Updates")
+        val cards = arrayOf("Aster Status", "Quick Actions", "Recent Activity", "Notifications", "Termux", "Tasks", "Approvals", "Updates")
         AlertDialog.Builder(activity).setTitle("Choose a card")
             .setItems(cards) { _, index ->
                 val key = "home_card_size_" + cards[index].lowercase().replace(Regex("[^a-z0-9]+"), "_")
@@ -1865,7 +1891,7 @@ class CompanionUi(
                         prefs.edit().putString(key, sizes[which]).apply()
                         dialog.dismiss()
                         showTab(0)
-                        CompanionFeedback.show(activity, cards[index] + " size saved.", Toast.LENGTH_SHORT)
+                        
                     }.setNegativeButton("Cancel", null).show()
             }.setNegativeButton("Close", null).show()
     }
@@ -1879,7 +1905,7 @@ class CompanionUi(
                 prefs.all.keys.filter { it.startsWith("home_card_size_") }.forEach { editor.remove(it) }
                 editor.apply()
                 showTab(5)
-                CompanionFeedback.show(activity, "Default layout restored.", Toast.LENGTH_SHORT)
+                
             }.show()
     }
 
@@ -1890,7 +1916,7 @@ class CompanionUi(
             .setPositiveButton("Clear history") { _, _ ->
                 prefs.edit().remove("activity").apply()
                 showTab(2)
-                CompanionFeedback.show(activity, "Local activity history cleared.", Toast.LENGTH_SHORT)
+                
             }.show()
     }
 
@@ -1996,7 +2022,10 @@ class CompanionUi(
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(if (primary) Color.rgb(12, 30, 39) else this@CompanionUi.text)
             backgroundTintList = null
-            background = rounded(if (primary) accent else surfaceAlt, if (primary) accent else outline, 12)
+            val fill = if (primary) accent else surfaceAlt
+            val ripple = ColorStateList.valueOf(Color.argb(58, Color.red(accent), Color.green(accent), Color.blue(accent)))
+            background = RippleDrawable(ripple, rounded(fill, if (primary) accent else outline, 12), rounded(Color.WHITE, Color.TRANSPARENT, 12))
+            foreground = null
             stateListAnimator = null
             minHeight = dp(48)
             minimumHeight = dp(48)
@@ -2022,6 +2051,11 @@ class CompanionUi(
             gravity = Gravity.CENTER
             setTextColor(muted)
             contentDescription = description
+            background = RippleDrawable(
+                ColorStateList.valueOf(Color.argb(58, Color.red(accent), Color.green(accent), Color.blue(accent))),
+                rounded(surfaceAlt, outline, 12),
+                rounded(Color.WHITE, Color.TRANSPARENT, 12)
+            )
             minWidth = dp(48)
             minHeight = dp(48)
             isClickable = true
@@ -2068,7 +2102,7 @@ class CompanionUi(
     private fun copyText(value: String) {
         val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Aster activity", value))
-        CompanionFeedback.show(activity, "Copied to clipboard.", Toast.LENGTH_SHORT)
+        
     }
 
     private fun readActivity(): List<JSONObject> {

@@ -35,7 +35,7 @@ test('Android Companion exposes five complete visual themes and a separate brigh
   assert.doesNotMatch(ui, /private fun chooseAccent/);
   assert.doesNotMatch(ui, /private fun chooseAppIcon/);
   assert.match(ui, /fun styleCommandOutput/);
-  assert.match(gradle, /versionCode = 68/);
+  assert.match(gradle, /versionCode = 69/);
   assert.match(gradle, /versionName = "1.3.3.11"/);
 });
 
@@ -51,8 +51,10 @@ test('Android Companion theme and mode choices render real selectable buttons', 
   assert.match(chooser, /onSelect\(option\)/);
   assert.match(chooser, /"Minimal", "Celestial", "Fantasy", "Aurora", "Ember"/);
   assert.match(chooser, /"Light", "Ash Dark"/);
-  assert.match(ui, /\$selected theme applied/);
-  assert.match(ui, /\$selected mode applied/);
+  assert.match(ui, /prefs\.edit\(\)\.putString\("theme_style", selected\)/);
+  assert.match(ui, /prefs\.edit\(\)\.putString\("theme_mode", if \(selected == "Light"\) "Light" else "Dark"\)/);
+  assert.match(ui, /refreshThemeColors\(\)/);
+  assert.doesNotMatch(ui, /theme applied|mode applied/);
 });
 
 test('Android settings rows remain responsive without nested Open buttons', () => {
@@ -116,7 +118,7 @@ test('Android Companion Chat uses the authenticated local agent API instead of a
   assert.match(activity, /600000/);
   assert.match(activity, /checkAgentChatStatus/);
   assert.ok(ui.includes("getPackageInfo(activity.packageName, 0)"));
-  assert.doesNotMatch(ui, /Companion version: 1\\.2\\.15/);
+  assert.doesNotMatch(ui, /Companion version: 1\.2\.15/);
   assert.match(ui, /checkChatStatus/);
   assert.match(ui, /chat_draft_/);
   assert.match(ui, /val ime = insets\.getInsets\(WindowInsetsCompat\.Type\.ime\(\)\)/);
@@ -175,20 +177,26 @@ test('Android Companion restores the selected tab and does not rebuild chat on e
 });
 
 
-test('Android Companion replaces grey system Toasts with branded feedback and lists Tasks and Approvals inline', () => {
+test('Android Companion uses native themed button states, error-only feedback and inline Home tasks/approvals', () => {
   const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
   const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
   const feedback = read('android-floating/app/src/main/java/com/aster/floating/CompanionFeedback.kt');
-  assert.doesNotMatch(ui, /Toast\.makeText/);
-  assert.doesNotMatch(activity, /Toast\.makeText/);
-  assert.match(ui, /CompanionFeedback\.show/);
-  assert.match(feedback, /GradientDrawable/);
-  assert.match(feedback, /aster_companion_feedback/);
+  assert.doesNotMatch(ui, /Toast\.|CompanionFeedback\.show\(/);
+  assert.doesNotMatch(activity, /Toast\.|CompanionFeedback\.show\(/);
+  assert.match(ui, /CompanionFeedback\.showError/);
+  assert.match(feedback, /AlertDialog/);
+  assert.match(feedback, /Couldn't complete that/);
+  assert.match(ui, /RippleDrawable/);
+  assert.match(activity, /RippleDrawable/);
+  assert.match(ui, /addApprovalsCard/);
+  assert.match(ui, /Current work and checkpoints, shown directly on Home/);
+  assert.match(ui, /Owner decisions waiting for you/);
   assert.match(ui, /loadPendingActions/);
   assert.match(ui, /loadAgentTasks/);
   assert.match(ui, /renderApprovals/);
   assert.match(ui, /renderTasks/);
   assert.match(ui, /Review & Approve/);
-  assert.doesNotMatch(ui, /Review Pending Requests|Open Tasks/);
-  assert.doesNotMatch(ui, /Review pending approvals/);
+  assert.doesNotMatch(ui, /Open the Aster dashboard to view and manage existing tasks/);
+  assert.match(activity, /Confirm inactive-member prune/);
+  assert.match(activity, /DELETE AUTOMOD/);
 });

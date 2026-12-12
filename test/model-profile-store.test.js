@@ -7,17 +7,19 @@ const os = require('node:os');
 const path = require('node:path');
 const { createModelProfileStore } = require('../src/services/model-profile-store');
 
-test('model profile defaults to Architect 1 and persists an explicit switch to Architect 2', () => {
+test('model profile defaults to free-only Architect 1 and requires an explicit paid-profile gate', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-model-profile-'));
   const filePath = path.join(root, 'model-profile.json');
   try {
     const store = createModelProfileStore({ storagePath: filePath });
     assert.equal(store.get().profileId, 'architect1');
     assert.equal(store.get().profile.name, 'Architect 1');
-    assert.equal(store.set('architect2').profileId, 'architect2');
-    const restarted = createModelProfileStore({ storagePath: filePath });
-    assert.equal(restarted.get().profile.name, 'Architect 2');
-    assert.throws(() => restarted.set('unknown'), /Unknown model profile/);
+    assert.throws(() => store.set('architect2'), /AI_ENABLE_PAID_PROFILE=true/);
+    const explicitlyEnabled = createModelProfileStore({ storagePath: filePath, allowPaidProfiles: true });
+    assert.equal(explicitlyEnabled.set('architect2').profileId, 'architect2');
+    const safeDefault = createModelProfileStore({ storagePath: filePath });
+    assert.equal(safeDefault.get().profile.name, 'Architect 1');
+    assert.throws(() => safeDefault.set('unknown'), /Unknown model profile/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 

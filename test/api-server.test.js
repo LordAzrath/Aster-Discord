@@ -936,9 +936,19 @@ test('API exposes expanded moderation proposals only through the owner approval 
     body: JSON.stringify({ type: 'purge_messages', input: { guildId: GUILD_ID, channelId: CHANNEL_ID, messageIds: [MESSAGE_ID] } })
   });
   assert.equal(purge.status, 202);
+  for (const [type, input] of [
+    ['thread_moderation', { guildId: GUILD_ID, channelId: CHANNEL_ID, operation: 'archive' }],
+    ['automod_rule_change', { guildId: GUILD_ID, ruleOperation: 'create', name: 'Block scam links', eventType: 1, triggerType: 1, triggerMetadata: { keywordFilter: ['scam-link'] }, actions: [{ type: 1 }] }],
+    ['prune_members', { guildId: GUILD_ID, days: 30 }]
+  ]) {
+    const response = await fetch(base + '/api/v1/actions/moderation', {
+      method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' }, body: JSON.stringify({ type, input })
+    });
+    assert.equal(response.status, 202, type + ' must enter the owner approval queue');
+  }
   const pending = await fetch(base + '/api/v1/actions/pending', { headers: companion });
   const actions = (await pending.json()).actions;
-  assert.deepEqual(actions.map(item => item.type), ['kick_member', 'purge_messages']);
+  assert.deepEqual(actions.map(item => item.type), ['kick_member', 'purge_messages', 'thread_moderation', 'automod_rule_change', 'prune_members']);
   assert.equal((await fetch(base + '/api/v1/actions/pending', { headers: mcp })).status, 403);
 });
 
@@ -957,7 +967,7 @@ test('direct Discord timeouts remain capped at five minutes while extended timeo
 test('API capabilities advertise the expanded owner-approved moderation surface', async (t) => {
   const { base, mcp } = await setup(t);
   const capabilities = await (await fetch(base + '/api/v1/capabilities', { headers: mcp })).json();
-  for (const action of ['kick-member', 'ban-member', 'unban-member', 'clear-timeout', 'purge-selected-messages', 'member-nickname', 'member-role-assignment', 'voice-moderation', 'permission-overwrites', 'create-delete-edit-channel']) {
+  for (const action of ['kick-member', 'ban-member', 'unban-member', 'clear-timeout', 'purge-selected-messages', 'member-nickname', 'member-role-assignment', 'voice-moderation', 'permission-overwrites', 'create-delete-edit-channel', 'automod-rule-create-edit-delete', 'thread-moderation', 'inactive-member-prune', 'delete-permission-overwrites', 'server-moderation-settings']) {
     assert.ok(capabilities.ownerApproval.includes(action), 'missing capability ' + action);
   }
 });

@@ -1222,8 +1222,8 @@ function startApiServer({
           toolRegistry: toolRegistry?.list?.().map(item => ({ name: item.name, risk: item.risk, category: item.category })) || [],
           memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
           writes: ['direct-message-send', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message', 'timeout-up-to-5-minutes'],
-          ownerApproval: ['kick-member', 'ban-member', 'unban-member', 'timeout-over-5-minutes', 'clear-timeout', 'purge-selected-messages', 'member-nickname', 'member-role-assignment', 'voice-moderation', 'create-delete-edit-channel', 'create-delete-edit-role', 'permission-overwrites', 'server-settings', 'allowed-users-and-servers'],
-          writeMode: 'routine-actions-execute-after-live-permission-checks; member-moderation-bans-kicks-unbans-purges-role-permission-channel-and-server-changes-require-owner-approval', approvalSurface: 'Aster Companion → Approvals',
+          ownerApproval: ['kick-member', 'ban-member', 'unban-member', 'timeout-over-5-minutes', 'clear-timeout', 'purge-selected-messages', 'member-nickname', 'member-role-assignment', 'voice-moderation', 'automod-rule-create-edit-delete', 'thread-moderation', 'inactive-member-prune', 'create-delete-edit-channel', 'create-delete-edit-role', 'permission-overwrites', 'delete-permission-overwrites', 'server-moderation-settings', 'allowed-users-and-servers'],
+          writeMode: 'routine-actions-execute-after-live-permission-checks; member-moderation-bans-kicks-unbans-purges-role-permission-channel-server-settings-AutoMod-thread-management-and-member-pruning-require-owner-approval', approvalSurface: 'Aster Companion → Approvals',
           deferred: ['create-delete-discord-guilds (not supported by Discord bots)', 'bulk-member-listing', 'arbitrary-shell', 'filesystem']
         });
       }
@@ -1288,7 +1288,7 @@ function startApiServer({
       if (req.method === 'POST' && url.pathname === '/api/v1/actions/moderation') {
         const body = await readBody(req);
         const type = String(body.type || '');
-        if (!['timeout_member', 'ban_member', 'kick_member', 'unban_member', 'clear_timeout_member', 'purge_messages', 'set_member_nickname', 'member_role_change', 'voice_member_action'].includes(type)) return send(res, 400, { error: 'Unsupported moderation proposal.' });
+        if (!['timeout_member', 'ban_member', 'kick_member', 'unban_member', 'clear_timeout_member', 'purge_messages', 'set_member_nickname', 'member_role_change', 'voice_member_action', 'thread_moderation', 'automod_rule_change', 'prune_members'].includes(type)) return send(res, 400, { error: 'Unsupported moderation proposal.' });
         const proposal = broker.propose({ client: clientName, type, input: body.input || {}, idempotencyKey: req.headers['idempotency-key'] || '' });
         publishPendingAction(proposal);
         return send(res, 202, { action: proposal, approvalRequired: true });

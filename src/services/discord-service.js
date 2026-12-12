@@ -296,6 +296,17 @@ function createDiscordService({ client, config } = {}) {
       await role.edit(patch, 'Owner-approved Aster structural action');
       return { operation, guildId, roleId, updated: Object.keys(patch) };
     }
+    if (operation === 'delete_channel_permission') {
+      requirePermission(PermissionFlagsBits.ManageRoles, 'Manage Roles');
+      const channelId = requireSnowflake(input.channelId, 'channelId');
+      const targetId = requireSnowflake(input.targetId, 'targetId');
+      const channel = await guild.channels.fetch(channelId);
+      if (!channel || channel.guildId !== guildId || !channel.permissionOverwrites) throw new Error('Channel is not in the selected server or does not support permission overwrites.');
+      const target = input.targetType === 'role' ? await guild.roles.fetch(targetId) : input.targetType === 'member' ? await guild.members.fetch(targetId) : null;
+      if (!target) throw new Error('targetType must be role or member and the target must exist in this server.');
+      await channel.permissionOverwrites.delete(target, 'Owner-approved Aster permission overwrite removal');
+      return { operation, guildId, channelId, targetId, deleted: true };
+    }
     if (operation === 'set_channel_permission') {
       requirePermission(PermissionFlagsBits.ManageRoles, 'Manage Roles');
       const channelId = requireSnowflake(input.channelId, 'channelId');
@@ -317,6 +328,32 @@ function createDiscordService({ client, config } = {}) {
         patch.name = name;
       }
       if (input.description !== undefined) patch.description = String(input.description).slice(0, 120);
+      if (input.verificationLevel !== undefined) {
+        if (!Number.isInteger(input.verificationLevel) || input.verificationLevel < 0 || input.verificationLevel > 4) throw new Error('verificationLevel must be between 0 and 4.');
+        patch.verificationLevel = input.verificationLevel;
+      }
+      if (input.defaultMessageNotifications !== undefined) {
+        if (![0, 1].includes(input.defaultMessageNotifications)) throw new Error('defaultMessageNotifications must be 0 or 1.');
+        patch.defaultMessageNotifications = input.defaultMessageNotifications;
+      }
+      if (input.explicitContentFilter !== undefined) {
+        if (![0, 1, 2].includes(input.explicitContentFilter)) throw new Error('explicitContentFilter must be 0, 1 or 2.');
+        patch.explicitContentFilter = input.explicitContentFilter;
+      }
+      if (input.afkTimeout !== undefined) {
+        if (![60, 300, 900, 1800, 3600].includes(input.afkTimeout)) throw new Error('afkTimeout must be one of Discord’s supported values.');
+        patch.afkTimeout = input.afkTimeout;
+      }
+      const guildChannelFields = { afkChannelId: 'afkChannel', systemChannelId: 'systemChannel', rulesChannelId: 'rulesChannel', publicUpdatesChannelId: 'publicUpdatesChannel' };
+      for (const [inputKey, outputKey] of Object.entries(guildChannelFields)) {
+        if (input[inputKey] === undefined) continue;
+        if (input[inputKey] === null) { patch[outputKey] = null; continue; }
+        const channelId = requireSnowflake(input[inputKey], inputKey);
+        const channel = await guild.channels.fetch(channelId);
+        if (!channel || channel.guildId !== guildId) throw new Error(inputKey + ' must identify a channel in this server.');
+        if (inputKey === 'afkChannelId' && !channel.isVoiceBased()) throw new Error('afkChannelId must identify a voice channel.');
+        patch[outputKey] = channel.id;
+      }
       if (!Object.keys(patch).length) throw new Error('No server changes were supplied.');
       await guild.edit(patch, 'Owner-approved Aster server settings change');
       return { operation, guildId, updated: Object.keys(patch) };
@@ -482,10 +519,134 @@ function createDiscordService({ client, config } = {}) {
     return { threadId: thread.id, name: thread.name };
   }
 
+  async function manageThread({ guildId, channelId, operation, reason = 'Owner-approved Aster thread moderation' }) {
+    const id = String(guildId || ''), targetId = String(channelId || '');
+    if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
+    if (!config.allowedGuildIds.includes(id)) throw new Error('This server is not allowlisted.');
+    if (!/^\d{17,20}$/.test(targetId)) throw new Error('A valid Discord thread ID is required.');
+    if (!['archive', 'unarchive', 'lock', 'unlock', 'delete'].includes(operation)) throw new Error('Unsupported thread moderation operation.');
+    const guild = await client.guilds.fetch(id);
+    const [actor, thread] = await Promise.all([guild.members.fetch(client.user.id), guild.channels.fetch(targetId)]);
+    if (!thread || thread.guildId !== id || typeof thread.isThread !== 'function' || !thread.isThread()) throw new Error('The target must be a thread in the selected server.');
+    if (!actor.permissions.has(PermissionFlagsBits.ManageThreads)) throw new Error('Aster needs Manage Threads permission.');
+    const auditReason = String(reason || 'Aster thread moderation').slice(0, 500);
+    if (operation === 'archive') await thread.setArchived(true, auditReason);
+    else if (operation === 'unarchive') await thread.setArchived(false, auditReason);
+    else if (operation === 'lock') await thread.setLocked(true, auditReason);
+    else if (operation === 'unlock') await thread.setLocked(false, auditReason);
+    else await thread.delete(auditReason);
+    return { guildId: id, channelId: targetId, operation, completed: true };
+  }
+
+  async function manageAutoModerationRule(input = {}) {
+    const guildId = String(input.guildId || '');
+    if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
+    if (!config.allowedGuildIds.includes(guildId)) throw new Error('This server is not allowlisted.');
+    const guild = await client.guilds.fetch(guildId);
+    const actor = await guild.members.fetch(client.user.id);
+    if (!actor.permissions.has(PermissionFlagsBits.ManageGuild)) throw new Error('Aster needs Manage Server permission to manage AutoMod rules.');
+    const operation = String(input.ruleOperation || '');
+    if (!['create', 'edit', 'delete'].includes(operation)) throw new Error('Unsupported AutoMod rule operation.');
+    const reason = String(input.reason || 'Owner-approved Aster AutoMod rule change').slice(0, 500);
+    if (operation === 'delete') {
+      const rule = await guild.autoModerationRules.fetch(String(input.ruleId || ''));
+      if (!rule) throw new Error('AutoMod rule was not found.');
+      await rule.delete(reason);
+      return { guildId, ruleId: rule.id, operation, deleted: true };
+    }
+    const patch = {};
+    if (input.name !== undefined) {
+      const name = String(input.name).trim();
+      if (!name || name.length > 100) throw new Error('AutoMod rule name must contain 1–100 characters.');
+      patch.name = name;
+    }
+    if (input.eventType !== undefined) {
+      if (![1, 2].includes(input.eventType)) throw new Error('Unsupported AutoMod event type.');
+      patch.eventType = input.eventType;
+    }
+    if (input.triggerType !== undefined) {
+      if (![1, 3, 4, 5].includes(input.triggerType)) throw new Error('Supported AutoMod trigger types are keyword, spam, keyword preset and mention spam.');
+      patch.triggerType = input.triggerType;
+    }
+    if (input.triggerMetadata !== undefined) {
+      if (!input.triggerMetadata || typeof input.triggerMetadata !== 'object' || Array.isArray(input.triggerMetadata)) throw new Error('AutoMod triggerMetadata must be an object.');
+      const metadata = input.triggerMetadata;
+      const clean = {};
+      for (const key of ['keywordFilter', 'regexPatterns', 'allowList', 'presets']) {
+        if (metadata[key] !== undefined) {
+          if (!Array.isArray(metadata[key]) || metadata[key].length > 1000 || metadata[key].some(value => typeof value !== 'string' && key !== 'presets')) throw new Error('Invalid AutoMod trigger metadata: ' + key);
+          clean[key] = key === 'presets' ? metadata[key].map(Number) : metadata[key].map(value => String(value).slice(0, 100));
+        }
+      }
+      if (metadata.mentionTotalLimit !== undefined) {
+        const limit = Number(metadata.mentionTotalLimit);
+        if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error('mentionTotalLimit must be between 1 and 50.');
+        clean.mentionTotalLimit = limit;
+      }
+      patch.triggerMetadata = clean;
+    }
+    if (input.actions !== undefined) {
+      if (!Array.isArray(input.actions) || input.actions.length < 1 || input.actions.length > 3) throw new Error('AutoMod requires 1–3 actions.');
+      patch.actions = input.actions.map(action => {
+        if (!action || ![1, 2, 3].includes(Number(action.type))) throw new Error('Unsupported AutoMod action type.');
+        const metadata = action.metadata && typeof action.metadata === 'object' ? action.metadata : {};
+        if (Number(action.type) === 1) return { type: 1, metadata: metadata.customMessage ? { customMessage: String(metadata.customMessage).slice(0, 150) } : {} };
+        if (Number(action.type) === 2) {
+          const channelId = String(metadata.channelId || '');
+          if (!/^\d{17,20}$/.test(channelId)) throw new Error('Alert actions require a valid channelId.');
+          return { type: 2, metadata: { channelId } };
+        }
+        const durationSeconds = Number(metadata.durationSeconds);
+        if (!Number.isInteger(durationSeconds) || durationSeconds < 60 || durationSeconds > 2419200) throw new Error('AutoMod timeout duration must be 60 seconds to 28 days.');
+        return { type: 3, metadata: { durationSeconds } };
+      });
+    }
+    if (input.enabled !== undefined) {
+      if (typeof input.enabled !== 'boolean') throw new Error('AutoMod enabled must be true or false.');
+      patch.enabled = input.enabled;
+    }
+    for (const [inputKey, outputKey] of [['exemptRoleIds', 'exemptRoles'], ['exemptChannelIds', 'exemptChannels']]) {
+      if (input[inputKey] !== undefined) {
+        if (!Array.isArray(input[inputKey]) || input[inputKey].length > 20 || input[inputKey].some(value => !/^\d{17,20}$/.test(String(value)))) throw new Error(inputKey + ' must contain up to 20 valid Discord IDs.');
+        patch[outputKey] = input[inputKey].map(String);
+      }
+    }
+    if (operation === 'create') {
+      for (const key of ['name', 'eventType', 'triggerType', 'actions']) if (patch[key] === undefined) throw new Error('Creating an AutoMod rule requires name, eventType, triggerType and actions.');
+      if (patch.triggerType === 1 && !patch.triggerMetadata?.keywordFilter?.length && !patch.triggerMetadata?.regexPatterns?.length) throw new Error('Keyword rules require keywordFilter or regexPatterns.');
+      if (patch.triggerType === 4 && !patch.triggerMetadata?.presets?.length) throw new Error('Keyword-preset rules require presets.');
+      if (patch.triggerType === 5 && !patch.triggerMetadata?.mentionTotalLimit) throw new Error('Mention-spam rules require mentionTotalLimit.');
+      const rule = await guild.autoModerationRules.create({ ...patch, reason });
+      return { guildId, ruleId: rule.id, operation, name: rule.name };
+    }
+    const ruleId = String(input.ruleId || '');
+    if (!/^\d{17,20}$/.test(ruleId)) throw new Error('Editing an AutoMod rule requires a valid ruleId.');
+    if (!Object.keys(patch).length) throw new Error('No AutoMod rule changes were supplied.');
+    const rule = await guild.autoModerationRules.fetch(ruleId);
+    if (!rule) throw new Error('AutoMod rule was not found.');
+    await rule.edit(patch, reason);
+    return { guildId, ruleId, operation, updated: Object.keys(patch) };
+  }
+
+  async function pruneMembers({ guildId, days, roleIds = [], reason = 'Owner-approved Aster member prune' }) {
+    const id = String(guildId || '');
+    if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
+    if (!config.allowedGuildIds.includes(id)) throw new Error('This server is not allowlisted.');
+    const inactivityDays = Number(days);
+    if (!Number.isInteger(inactivityDays) || inactivityDays < 1 || inactivityDays > 30) throw new Error('Prune inactivity days must be between 1 and 30.');
+    if (!Array.isArray(roleIds) || roleIds.length > 100 || roleIds.some(value => !/^\d{17,20}$/.test(String(value)))) throw new Error('Prune roleIds must contain up to 100 valid Discord IDs.');
+    const guild = await client.guilds.fetch(id);
+    const actor = await guild.members.fetch(client.user.id);
+    if (!actor.permissions.has(PermissionFlagsBits.KickMembers)) throw new Error('Aster needs Kick Members permission to prune inactive members.');
+    const pruned = await guild.members.prune({ days: inactivityDays, roles: roleIds.map(String), reason: String(reason || 'Aster member prune').slice(0, 500) });
+    return { guildId: id, days: inactivityDays, pruned: Number(pruned || 0) };
+  }
+
   return Object.freeze({
     allowedChannel, getChannelInfo, previewChannelPermission, previewAction, previewRoleHierarchy, sendMessage, addReaction, editOwnMessage, deleteOwnMessage,
     createThread, createForumPost, executeStructuralAction, timeoutMember, banMember,
-    kickMember, unbanMember, clearMemberTimeout, purgeMessages, setMemberNickname, changeMemberRole, applyVoiceAction
+    kickMember, unbanMember, clearMemberTimeout, purgeMessages, setMemberNickname, changeMemberRole, applyVoiceAction,
+    manageThread, manageAutoModerationRule, pruneMembers
   });
 }
 

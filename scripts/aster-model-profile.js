@@ -32,11 +32,16 @@ function main() {
   if (command === 'switch') {
     const current = store.get();
     const next = current.profileId === 'architect1' ? 'architect2' : 'architect1';
-    const saved = store.set(next);
-    console.log('Model profile changed: ' + saved.profile.name + '.');
-    console.log('Aster will apply it after the service restarts.');
-    describe();
-    return 0;
+    try {
+      const saved = store.set(next);
+      console.log('Model profile changed: ' + saved.profile.name + '.');
+      console.log('Aster will apply it after the service restarts.');
+      describe();
+      return 0;
+    } catch (error) {
+      process.stderr.write(String(error?.message || error) + '\\n');
+      return 1;
+    }
   }
   process.stderr.write('Usage: node scripts/aster-model-profile.js [show|switch]\n');
   return 2;

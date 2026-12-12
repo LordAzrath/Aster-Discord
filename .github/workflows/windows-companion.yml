@@ -1,5 +1,5 @@
 name: Windows Companion
-# Aster 1.3.3.11 Companion reliability and frontier model profiles
+# Aster 1.3.3.11 Companion approval UI, moderation and reliability
 on:
   pull_request:
     paths:
@@ -83,4 +83,5 @@ jobs:
           name: Aster 1.3.3.11
           make_latest: true
           generate_release_notes: true
+          overwrite_files: true
           files: artifacts/Aster-Windows-x64.zip

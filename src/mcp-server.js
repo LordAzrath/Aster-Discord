@@ -205,9 +205,9 @@ async function main() {
   registerDirect('aster_add_reaction', 'Add a Unicode or custom emoji reaction to a message.', z.object({ channelId: id, messageId: id, emoji: z.string().min(1).max(100) }), 'add_reaction');
   registerDirect('aster_timeout_member', 'Timeout a member for up to 5 minutes. Longer timeouts require owner approval.', z.object({ guildId: id, memberId: id, durationSeconds: z.number().int().min(1).max(300), reason: z.string().max(500).optional() }), 'timeout_member');
   server.registerTool('aster_request_moderation', {
-    description: 'Request an owner-approved moderation action in an allowlisted Discord server. Supports ban_member, kick_member, timeout_member (over 5 minutes), unban_member, clear_timeout_member, purge_messages, set_member_nickname, member_role_change and voice_member_action. Supply the fields required by the selected action. Nothing executes until the owner approves the exact request in Companion → Approvals.',
+    description: 'Request an owner-approved moderation action in an allowlisted Discord server. Supports bans, kicks, timeouts, unbans, timeout removal, exact message purges, nickname and member-role changes, voice moderation, AutoMod rule creation/edit/deletion, thread archive/lock/delete and inactive-member pruning. Every request waits for owner approval in Companion → Approvals and rechecks live Discord permissions.',
     inputSchema: z.object({
-      action: z.enum(['kick_member', 'ban_member', 'unban_member', 'clear_timeout_member', 'timeout_member', 'purge_messages', 'set_member_nickname', 'member_role_change', 'voice_member_action']),
+      action: z.enum(['kick_member', 'ban_member', 'unban_member', 'clear_timeout_member', 'timeout_member', 'purge_messages', 'set_member_nickname', 'member_role_change', 'voice_member_action', 'thread_moderation', 'automod_rule_change', 'prune_members']),
       guildId: id,
       memberId: id.optional(),
       userId: id.optional(),
@@ -217,7 +217,19 @@ async function main() {
       deleteMessageSeconds: z.number().int().min(0).max(604800).optional(),
       nickname: z.string().max(32).nullable().optional(),
       roleId: id.optional(),
-      operation: z.enum(['add', 'remove', 'mute', 'unmute', 'deafen', 'undeafen', 'move', 'disconnect']).optional(),
+      operation: z.enum(['add', 'remove', 'mute', 'unmute', 'deafen', 'undeafen', 'move', 'disconnect', 'archive', 'unarchive', 'lock', 'unlock', 'delete']).optional(),
+      ruleOperation: z.enum(['create', 'edit', 'delete']).optional(),
+      ruleId: id.optional(),
+      name: z.string().max(100).optional(),
+      eventType: z.literal(1).optional(),
+      triggerType: z.union([z.literal(1), z.literal(3), z.literal(4), z.literal(5)]).optional(),
+      triggerMetadata: z.record(z.string(), z.unknown()).optional(),
+      actions: z.array(z.object({ type: z.union([z.literal(1), z.literal(2), z.literal(3)]), metadata: z.record(z.string(), z.unknown()).optional() })).min(1).max(3).optional(),
+      enabled: z.boolean().optional(),
+      exemptRoleIds: z.array(id).max(20).optional(),
+      exemptChannelIds: z.array(id).max(20).optional(),
+      days: z.number().int().min(1).max(30).optional(),
+      roleIds: z.array(id).max(100).optional(),
       reason: z.string().max(500).optional()
     }),
     annotations: proposalAnnotations
@@ -242,7 +254,7 @@ async function main() {
     description: 'Request an owner-approved change to a server, channel, role or permission overwrite. Supported operations: create_channel, delete_channel, edit_channel, create_role, delete_role, edit_role, set_channel_permission, edit_server. This creates a pending approval and does not change Discord until the owner approves it. Discord bots cannot create or delete guilds.',
     inputSchema: z.object({
       guildId: id,
-      operation: z.enum(['create_channel', 'delete_channel', 'edit_channel', 'create_role', 'delete_role', 'edit_role', 'set_channel_permission', 'edit_server']),
+      operation: z.enum(['create_channel', 'delete_channel', 'edit_channel', 'create_role', 'delete_role', 'edit_role', 'set_channel_permission', 'delete_channel_permission', 'edit_server']),
       channelId: id.optional(),
       roleId: id.optional(),
       name: z.string().max(100).optional(),
@@ -257,7 +269,15 @@ async function main() {
       colour: z.number().int().min(0).max(16777215).optional(),
       hoist: z.boolean().optional(),
       mentionable: z.boolean().optional(),
-      description: z.string().max(120).optional()
+      description: z.string().max(120).optional(),
+      verificationLevel: z.number().int().min(0).max(4).optional(),
+      defaultMessageNotifications: z.union([z.literal(0), z.literal(1)]).optional(),
+      explicitContentFilter: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
+      afkTimeout: z.union([z.literal(60), z.literal(300), z.literal(900), z.literal(1800), z.literal(3600)]).optional(),
+      afkChannelId: id.nullable().optional(),
+      systemChannelId: id.nullable().optional(),
+      rulesChannelId: id.nullable().optional(),
+      publicUpdatesChannelId: id.nullable().optional()
     }),
     annotations: proposalAnnotations
   }, async (args) => {

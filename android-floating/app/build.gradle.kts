@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.3.3.11: Companion chat recovery, orientation persistence and selectable model profiles [build-apk]
+// 1.3.3.11 revision: approval UI, moderation and Companion polish [build-apk]
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,7 +12,7 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 68
+        versionCode = 69
         versionName = "1.3.3.11"
     }
 

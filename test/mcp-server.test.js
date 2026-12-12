@@ -184,6 +184,32 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
   assert.ok(requests.some(item => item.url === '/api/v1/actions/moderation' && JSON.parse(item.body).type === 'timeout_member'));
   assert.ok(requests.some(item => item.url === '/api/v1/actions/moderation' && JSON.parse(item.body).type === 'ban_member'));
 
+  const automodProposal = await rpc(32, 'tools/call', {
+    name: 'aster_request_moderation',
+    arguments: { action: 'automod_rule_change', guildId: '12345678901234567', ruleOperation: 'create', name: 'Block scam links', eventType: 1, triggerType: 1, triggerMetadata: { keywordFilter: ['scam-link'] }, actions: [{ type: 1 }] }
+  });
+  assert.equal(automodProposal.error, undefined);
+  const threadProposal = await rpc(33, 'tools/call', {
+    name: 'aster_request_moderation',
+    arguments: { action: 'thread_moderation', guildId: '12345678901234567', channelId: '34567890123456789', operation: 'archive' }
+  });
+  assert.equal(threadProposal.error, undefined);
+  const pruneProposal = await rpc(34, 'tools/call', {
+    name: 'aster_request_moderation',
+    arguments: { action: 'prune_members', guildId: '12345678901234567', days: 30 }
+  });
+  assert.equal(pruneProposal.error, undefined);
+  assert.ok(requests.some(item => item.url === '/api/v1/actions/moderation' && JSON.parse(item.body).type === 'automod_rule_change'));
+  assert.ok(requests.some(item => item.url === '/api/v1/actions/moderation' && JSON.parse(item.body).type === 'thread_moderation'));
+  assert.ok(requests.some(item => item.url === '/api/v1/actions/moderation' && JSON.parse(item.body).type === 'prune_members'));
+
+  const deletePermissionProposal = await rpc(35, 'tools/call', {
+    name: 'aster_request_structure_change',
+    arguments: { guildId: '12345678901234567', operation: 'delete_channel_permission', channelId: '34567890123456789', targetId: '23456789012345678', targetType: 'member' }
+  });
+  assert.equal(deletePermissionProposal.error, undefined);
+  assert.ok(requests.some(item => item.url === '/api/v1/actions/structure' && JSON.parse(item.body).input.operation === 'delete_channel_permission'));
+
   const editChannelProposal = await rpc(29, 'tools/call', {
     name: 'aster_request_structure_change',
     arguments: { guildId: '12345678901234567', operation: 'edit_channel', channelId: '34567890123456789', name: 'new-rules', slowmodeSeconds: 15 }
