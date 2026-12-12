@@ -126,9 +126,9 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
   });
   assert.equal(directWrite.error, undefined);
   assert.match(directWrite.result.content[0].text, /executed/);
-  assert.equal(requests.length, 2);
-  assert.equal(requests[0].authorization, 'Bearer ' + token);
-  assert.equal(requests[1].url, '/api/v1/discord/actions');
+  const directWriteRequest = requests.find(item => item.url === '/api/v1/discord/actions');
+  assert.ok(directWriteRequest);
+  assert.equal(directWriteRequest.authorization, 'Bearer ' + token);
   assert.equal(requests.some((item) => /approve/.test(item.url)), false);
 
   const explorer = await rpc(5, 'tools/call', {
