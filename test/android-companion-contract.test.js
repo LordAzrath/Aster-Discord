@@ -35,8 +35,8 @@ test('Android Companion exposes five complete visual themes and a separate brigh
   assert.doesNotMatch(ui, /private fun chooseAccent/);
   assert.doesNotMatch(ui, /private fun chooseAppIcon/);
   assert.match(ui, /fun styleCommandOutput/);
-  assert.match(gradle, /versionCode = 72/);
-  assert.match(gradle, /versionName = "1.3.3.14"/);
+  assert.match(gradle, /versionCode = 73/);
+  assert.match(gradle, /versionName = "1.3.4.1"/);
 });
 
 test('Android Companion theme and mode choices render real selectable buttons', () => {
