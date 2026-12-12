@@ -41,9 +41,9 @@ function createAgentConversationStore({
   function syncFileBestEffort(fd) {
     try { fs.fsyncSync(fd); }
     catch (error) {
-      // Some Windows filesystems/handles reject FlushFileBuffers with EPERM.
-      // Keep atomic rename + the recovery copy there; propagate real I/O errors.
-      if (!['EPERM', 'EINVAL', 'ENOTSUP', 'EBADF'].includes(error?.code)) throw error;
+      // Windows may deny FlushFileBuffers on otherwise writable files. Closing
+      // the handle still flushes the stream; atomic replacement and backup remain.
+      if (process.platform !== 'win32' || !['EPERM', 'EINVAL', 'ENOTSUP', 'EBADF'].includes(error?.code)) throw error;
     }
   }
 
@@ -59,7 +59,7 @@ function createAgentConversationStore({
     try {
       fd = fs.openSync(temporary, 'w', 0o600);
       fs.writeFileSync(fd, payload, 'utf8');
-      syncFileBestEffort(fd);
+      fs.fsyncSync(fd);
     } finally { if (fd !== undefined) fs.closeSync(fd); }
     try { fs.chmodSync(temporary, 0o600); } catch {}
     if (fs.existsSync(filePath)) {
@@ -76,7 +76,7 @@ function createAgentConversationStore({
       fs.copyFileSync(filePath, backupTemporary);
       try { fs.chmodSync(backupTemporary, 0o600); } catch {}
       const backupFd = fs.openSync(backupTemporary, 'r');
-      try { syncFileBestEffort(backupFd); } finally { fs.closeSync(backupFd); }
+      try { fs.fsyncSync(backupFd); } finally { fs.closeSync(backupFd); }
       fs.renameSync(backupTemporary, backupPath);
     }
     try {
@@ -121,7 +121,7 @@ function createAgentConversationStore({
     fs.copyFileSync(backupPath, temporary);
     try { fs.chmodSync(temporary, 0o600); } catch {}
     const restoreFd = fs.openSync(temporary, 'r');
-    try { syncFileBestEffort(restoreFd); } finally { fs.closeSync(restoreFd); }
+    try { fs.fsyncSync(restoreFd); } finally { fs.closeSync(restoreFd); }
     fs.renameSync(temporary, filePath);
   }
 
@@ -131,24 +131,8 @@ function createAgentConversationStore({
     if (!hasPrimary && !hasBackup) return;
     let primaryError = null;
     if (hasPrimary) {
-      try {
-        readArchive(filePath);
-        // Bootstrap a verified recovery copy for archives created by older
-        // releases, before the first new message is sent.
-        const bootstrapTemporary = backupPath + '.bootstrap-' + process.pid;
-        try {
-          fs.copyFileSync(filePath, bootstrapTemporary);
-          try { fs.chmodSync(bootstrapTemporary, 0o600); } catch {}
-          const backupFd = fs.openSync(bootstrapTemporary, 'r');
-          try { syncFileBestEffort(backupFd); } finally { fs.closeSync(backupFd); }
-          fs.renameSync(bootstrapTemporary, backupPath);
-        } catch (backupError) {
-          try { fs.unlinkSync(bootstrapTemporary); } catch {}
-          process.emitWarning('Aster loaded its valid Companion archive but could not refresh its recovery copy: ' + String(backupError?.message || backupError));
-        }
-        expire();
-        return;
-      } catch (error) { primaryError = error; }
+      try { readArchive(filePath); expire(); return; }
+      catch (error) { primaryError = error; }
     }
     if (hasBackup) {
       try {
