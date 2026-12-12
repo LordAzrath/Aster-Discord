@@ -1,4 +1,5 @@
 name: Windows Companion
+# Aster 1.3.3.9 coordinated four-model release
 on:
   pull_request:
     paths:
