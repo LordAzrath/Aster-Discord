@@ -34,7 +34,7 @@ const { createAccessControlStore } = require('./services/access-control-store');
 const { createMcpAgentClient } = require('./services/mcp-agent-client');
 const { createIdentityProfile } = require('./services/identity-profile');
 const { createToolRegistry } = require('./services/tool-registry');
-const { parsePassiveDecision, PASSIVE_DECISION_MIN_MS, PASSIVE_DECISION_MAX_MS, PASSIVE_DECISION_DEFAULT_MS } = require('./services/autonomous-activity-decision');
+const { parsePassiveDecision, PASSIVE_DECISION_DEFAULT_MS, PASSIVE_DECISION_MAX_MS } = require('./services/autonomous-activity-decision');
 const { createAgentTaskStore } = require('./services/agent-task-store');
 const { createThoughtArchive, createIdleThoughtScheduler } = require('./services/thought-archive');
 const { createConvenienceKit, formatDiscordTimestamp, parseDiscordMessageLink, formatMention } = require('./services/convenience-kit');
@@ -409,6 +409,18 @@ client.on(Events.InviteDelete, invite => archiveGuildEvent('invite.deleted', inv
 
 // Aster may independently contribute to allowlisted Discord spaces and the existing Companion conversation.
 // A global cooldown prevents the passive loop from becoming noisy or consuming free-model quota excessively.
+function schedulePassiveActivity(delayMs = PASSIVE_DECISION_DEFAULT_MS) {
+  if (passiveActivityTimer) clearTimeout(passiveActivityTimer);
+  const delay = Math.max(60000, Math.min(PASSIVE_DECISION_MAX_MS, Number(delayMs) || PASSIVE_DECISION_DEFAULT_MS));
+  passiveNextCheckAt = Date.now() + delay;
+  passiveActivityTimer = setTimeout(() => {
+    passiveActivityTimer = null;
+    passiveNextCheckAt = 0;
+    void runPassiveActivity();
+  }, delay);
+  passiveActivityTimer.unref?.();
+}
+
 // Event-driven autonomy: incoming activity is collected, then Aster chooses whether
 // there is a worthwhile action and when its next independent decision should happen.
 async function runPassiveActivity(triggerMessage = null) {
