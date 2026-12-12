@@ -18,7 +18,8 @@ function parsePassiveDecision(value) {
     const parsed = JSON.parse(candidate.slice(first, last + 1));
     const nextCheckMinutes = Math.max(3, Math.min(30, Number(parsed.nextCheckMinutes) || 15));
     if (parsed.action === 'message' && typeof parsed.message === 'string' && parsed.message.trim()) {
-      return { valid: true, action: 'message', message: parsed.message.trim().slice(0, 4000), nextCheckMinutes };
+      const sessionId = typeof parsed.sessionId === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(parsed.sessionId) ? parsed.sessionId : null;
+      return { valid: true, action: 'message', message: parsed.message.trim().slice(0, 4000), sessionId, nextCheckMinutes };
     }
     if (parsed.action === 'wait') return { valid: true, action: 'wait', nextCheckMinutes };
     return { valid: false, action: 'wait', nextCheckMinutes: 15 };
