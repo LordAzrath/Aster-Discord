@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { htmlToText, parseRss, isPrivateAddress } = require('../src/services/web-research');
+const { htmlToText, parseRss, isPrivateAddress, assertPublicUrl } = require('../src/services/web-research');
 
 test('web research strips executable and navigation content from HTML', () => {
   const text = htmlToText('<h1>Example</h1><script>alert(1)</script><nav>Menu</nav><p>Useful &amp; safe text.</p>');
@@ -27,4 +27,10 @@ test('live news RSS parser extracts titles, dates and links', () => {
   assert.equal(items[0].title, 'Example headline');
   assert.equal(items[0].url, 'https://example.com/story');
   assert.match(items[0].publishedAt, /Sat, 12 Dec 2026/);
+});
+
+test('webpage reader rejects local and credential-bearing URLs before fetching', async () => {
+  await assert.rejects(assertPublicUrl('http://127.0.0.1/'), /private and local network/);
+  await assert.rejects(assertPublicUrl('http://user:pass@example.com/'), /credentials/);
+  await assert.rejects(assertPublicUrl('file:///etc/passwd'), /Only public HTTP and HTTPS/);
 });
