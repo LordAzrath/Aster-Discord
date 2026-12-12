@@ -130,6 +130,7 @@ class MainActivity : Activity() {
             checkChatStatus = { callback -> checkAgentChatStatus(callback) },
             loadPendingActions = { callback -> loadPendingActionsForUi(callback) },
             loadAgentTasks = { callback -> loadAgentTasksForUi(callback) },
+            createAgentTask = { title, goal, callback -> createAgentTask(title, goal, callback) },
             reviewApproval = { action -> showActionDetails(action) },
             rejectApproval = { action -> resolvePendingAction(action, false) }
         )
@@ -1439,6 +1440,15 @@ class MainActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+    private fun createAgentTask(title: String, goal: String, callback: (String?, String?) -> Unit) {
+        val body = JSONObject()
+            .put("title", title.take(180))
+            .put("goal", goal.take(4000))
+            .put("steps", JSONArray().put(JSONObject().put("title", goal.take(180))))
+            .put("source", "companion")
+        mutateAgentConversation("POST", "/api/v1/agent/tasks", body, callback)
     }
 
     private fun loadAgentTasksForUi(callback: (String?, JSONArray?) -> Unit) {
