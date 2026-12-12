@@ -909,13 +909,15 @@ test('Companion API accepts 60 writes in a rolling minute and rejects write 61',
   for (let index = 0; index < 60; index++) {
     const response = await fetch(h.base + '/api/v1/not-a-real-write-route', {
       method: 'POST',
-      headers: h.companion
+      headers: { ...h.rest, 'Content-Type': 'application/json' },
+      body: '{}'
     });
     assert.notEqual(response.status, 429, 'write ' + (index + 1) + ' should be within the 60-write budget');
   }
   const limited = await fetch(h.base + '/api/v1/not-a-real-write-route', {
     method: 'POST',
-    headers: h.companion
+    headers: { ...h.rest, 'Content-Type': 'application/json' },
+    body: '{}'
   });
   assert.equal(limited.status, 429);
   assert.ok((await limited.json()).retryAfterSeconds >= 1);
