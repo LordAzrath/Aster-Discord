@@ -61,11 +61,19 @@ while IFS= read -r -d '' path; do UNTRACKED_PATHS+=("$path"); done < <(git ls-fi
 
 STASH_REF=""
 RESTORE_PENDING=0
+RESTORE_CONFLICTS=0
 restore_local_changes() {
   local path
   if [ -z "$STASH_REF" ]; then return 0; fi
   echo "Restoring your local files..."
   for path in "${TRACKED_PATHS[@]}"; do
+    # Never copy an old local file over a path changed by the incoming release.
+    # Keep the original stash if any overlap needs manual reconciliation.
+    if ! git diff --quiet "$OLD_COMMIT" HEAD -- "$path"; then
+      echo "CONFLICT: upstream changed $path; keeping the released version and retaining your local copy in the updater stash."
+      RESTORE_CONFLICTS=1
+      continue
+    fi
     if git cat-file -e "$STASH_REF:$path" 2>/dev/null; then
       git restore --source="$STASH_REF" --worktree -- "$path"
     else
@@ -74,19 +82,32 @@ restore_local_changes() {
   done
   if [ "${#UNTRACKED_PATHS[@]}" -gt 0 ]; then
     for path in "${UNTRACKED_PATHS[@]}"; do
+      if [ -e "$path" ]; then
+        echo "CONFLICT: untracked path $path now exists in the release; keeping the released version and retaining your local copy in the updater stash."
+        RESTORE_CONFLICTS=1
+        continue
+      fi
       git restore --source="$STASH_REF^3" --worktree -- "$path"
     done
   fi
-  local stash_selector
-  stash_selector="$(git stash list --format="%gd %H" | while read -r selector sha; do if [ "$sha" = "$STASH_REF" ]; then echo "$selector"; break; fi; done)"
-  if [ -n "$stash_selector" ]; then
-    git stash drop "$stash_selector" >/dev/null
+  if [ "$RESTORE_CONFLICTS" = 1 ]; then
+    echo "Non-conflicting local files restored. Conflicting local copies remain safely in Git stash $STASH_REF; inspect with: git stash show -p $STASH_REF"
   else
-    echo "WARNING: restored updater stash $STASH_REF could not be safely identified for cleanup; it has been left untouched."
+    local stash_selector
+    stash_selector="$(git stash list --format="%gd %H" | while read -r selector sha; do if [ "$sha" = "$STASH_REF" ]; then echo "$selector"; break; fi; done)"
+    if [ -n "$stash_selector" ]; then
+      git stash drop "$stash_selector" >/dev/null
+    else
+      echo "WARNING: restored updater stash $STASH_REF could not be safely identified for cleanup; it has been left untouched."
+    fi
   fi
   STASH_REF=""
   RESTORE_PENDING=0
-  echo "Local files restored. Any file that conflicts with the release remains local and is reported below."
+  if [ "$RESTORE_CONFLICTS" = 1 ]; then
+    echo "Update applied without rolling back release files. Conflicting local edits were retained in Git stash for manual recovery."
+  else
+    echo "Local files restored."
+  fi
 }
 
 cleanup_restore() {
