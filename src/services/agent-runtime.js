@@ -429,7 +429,6 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
                 });
               }
               }
-              }
             } catch (error) {
               toolResult = { error: String(error?.message || 'The requested Aster MCP tool could not be completed.').slice(0, 300) };
             }
