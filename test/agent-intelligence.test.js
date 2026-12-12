@@ -64,6 +64,9 @@ test('architecture status makes clear that live model calls remain disabled', ()
   const status = architecture.getStatus();
   assert.equal(status.roleCount, 4);
   assert.equal(status.identityPolicy, 'strict');
+  assert.equal(status.orchestration.mode, 'on-demand-coordinator');
+  assert.equal(status.orchestration.maxParallelHelpers, 2);
+  assert.equal(status.orchestration.modelInitiatedAssistance, true);
   assert.equal(status.modelCallsEnabled, false);
   assert.equal(status.providerAdaptersRegistered, true);
   assert.equal(status.liveActivationRelease, '1.3.3.9');
