@@ -459,8 +459,13 @@ async function runPassiveActivity(triggerMessage = null) {
     const latest = sessions[0] || { sessionId: 'companion' };
     const defaultSessionId = latest.sessionId || 'companion';
     const scope = { userId: ownerId, guildId: null, channelId: defaultSessionId };
-    const conversation = agentConversationStore.get(scope) || [];
     const conversationTargets = sessions.map(item => ({ sessionId: item.sessionId, title: item.title, preview: item.preview, lastRole: item.lastRole, messageCount: item.messageCount }));
+    const conversation = sessions.flatMap(item => {
+      const target = { userId: ownerId, guildId: null, channelId: item.sessionId };
+      const recent = agentConversationStore.get(target).slice(-4);
+      return [{ role: 'user', content: '[Existing Companion conversation: ' + item.title + ' | sessionId: ' + item.sessionId + ']' },
+        ...recent.map(message => ({ role: message.role, content: String(message.content || '').slice(0, 1000) }))];
+    }).slice(-100);
     const triggers = eventBatch.map(item => ({
       server: item.guild?.name || 'allowlisted server',
       channel: item.channel?.name || 'channel',
