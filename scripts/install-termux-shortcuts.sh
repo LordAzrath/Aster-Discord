@@ -63,7 +63,6 @@ write_shortcut "Boot Setup" Boot Setup
 write_shortcut "Notifications Test" Notifications Test
 write_shortcut "Notifications Setup" Notifications Setup
 write_shortcut "Model" Model
-write_shortcut "Model Switch" Model Switch
 write_shortcut "Memory Status" Memory Status
 write_shortcut "Memory Verify" Memory Verify
 write_shortcut "Memory Optimize" Memory Optimize
