@@ -468,7 +468,7 @@ async function runPassiveActivity(triggerMessage = null) {
     nextDelayMs = decision.nextCheckMinutes * 60 * 1000;
     if (result?.status === 'complete' && decision.action === 'message') {
       const message = decision.message;
-      agentConversationStore.append({ ...scope, role: 'assistant', content: message, messageId: 'passive-' + now, source: 'passive-activity' });
+      agentConversationStore.append({ ...scope, role: 'assistant', content: message, messageId: 'passive-' + now, deliveryStatus: 'sent', source: 'passive-activity' });
       eventEngine.publish({ source: 'companion', category: 'companion', severity: 'info', title: 'Aster initiated a Companion message', body: message.slice(0, 1200), notify: true, dedupeKey: 'companion-passive:' + now });
       return { status: 'complete', companionMessageSaved: true, nextCheckMinutes: decision.nextCheckMinutes };
     }
