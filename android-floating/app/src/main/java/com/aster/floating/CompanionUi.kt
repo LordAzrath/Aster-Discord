@@ -307,6 +307,7 @@ class CompanionUi(
         root.addView(pageHost, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(buildNavigation(), LinearLayout.LayoutParams(-1, dp(68)))
         val savedTab = prefs.getInt("default_tab", 0).let { if (it == 6) 5 else it }.coerceIn(0, 7)
+        prefs.edit().putInt("default_tab", savedTab).apply()
         showTab(savedTab)
         return root
     }
@@ -2006,7 +2007,7 @@ class CompanionUi(
     private fun chooseDefaultTab() {
         val values = tabNames.toTypedArray()
         AlertDialog.Builder(activity).setTitle("Default opening tab")
-            .setSingleChoiceItems(values, prefs.getInt("default_tab", 0).coerceIn(0, 7)) { dialog, which ->
+            .setSingleChoiceItems(values, prefs.getInt("default_tab", 0).let { if (it == 6) 5 else it }.coerceIn(0, 7)) { dialog, which ->
                 prefs.edit().putInt("default_tab", which).apply()
                 dialog.dismiss()
                 
