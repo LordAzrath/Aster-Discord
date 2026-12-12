@@ -36,7 +36,7 @@ test('Android Companion exposes five complete visual themes and a separate brigh
   assert.doesNotMatch(ui, /private fun chooseAppIcon/);
   assert.match(ui, /fun styleCommandOutput/);
   assert.match(gradle, /versionCode = 71/);
-  assert.match(gradle, /versionName = "1.3.3.12"/);
+  assert.match(gradle, /versionName = "1.3.3.13"/);
 });
 
 test('Android Companion theme and mode choices render real selectable buttons', () => {
@@ -199,4 +199,33 @@ test('Android Companion uses native themed button states, error-only feedback an
   assert.doesNotMatch(ui, /Open the Aster dashboard to view and manage existing tasks/);
   assert.match(activity, /Confirm inactive-member prune/);
   assert.match(activity, /DELETE AUTOMOD/);
+});
+
+
+test('Android Companion routes an existing API connection back to Chat, not Approvals', () => {
+  const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
+  const connect = activity.slice(activity.indexOf('private fun connectApi()'), activity.indexOf('private fun requestApiCredential()'));
+  assert.match(connect, /companionUi\.openTab\(1\)/);
+  assert.doesNotMatch(connect, /openTab\(6\)|showPendingActions/);
+});
+
+test('Android Companion uses shaped ripple backgrounds rather than empty grey foreground ripples', () => {
+  const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
+  const toolbar = activity.slice(activity.indexOf('private fun toolbarButton'), activity.indexOf('private fun controlButton'));
+  const control = activity.slice(activity.indexOf('private fun controlButton'), activity.indexOf('private fun runControl'));
+  assert.match(toolbar, /background = RippleDrawable\([\s\S]*roundedSurface\(Color\.WHITE, Color\.TRANSPARENT, 12\)/);
+  assert.match(control, /background = RippleDrawable\([\s\S]*roundedSurface\(Color\.WHITE, Color\.TRANSPARENT, 13\)/);
+  assert.match(toolbar, /foreground = null/);
+  assert.match(control, /foreground = null/);
+  assert.doesNotMatch(activity, /foreground = RippleDrawable\(ColorStateList\.valueOf\(Color\.argb\(42, 90, 167, 181\)\), null, null\)/);
+});
+
+test('Android alert polling starts only after Termux confirms the notification credential was saved', () => {
+  const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
+  const connect = activity.slice(activity.indexOf('private fun connectNativeAlerts()'), activity.indexOf('private fun connectApi()'));
+  assert.match(activity, /onComplete: \(\(Boolean\) -> Unit\)\? = null/);
+  assert.match(connect, /watchCommandResult\(requestId, "notifications", output, dialog\) \{ succeeded ->/);
+  assert.ok(connect.indexOf('if (!succeeded)') < connect.indexOf('startForegroundService'));
+  assert.match(connect, /AsterSecretStore\.remove\(this, "notification_token"\)/);
+  assert.match(activity, /else if \(requestCode == 45\)/);
 });
