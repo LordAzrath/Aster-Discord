@@ -1574,7 +1574,7 @@ class CompanionUi(
         val (scroll, content) = scrollPage()
         val workspace = card(content, "Aster Code Workspace", "Files created for Aster are kept in a dedicated private folder.")
         workspace.addView(label("Aster can draft JSON, text, JavaScript, Python and other supported files. Creating, editing, deleting and running files always creates an owner approval in Work. Files never provide general shell access.", 12f, muted, false))
-        workspace.addView(label("JavaScript runs with Node's permission restrictions, a short timeout and bounded output. Python files can be stored and edited, but execution remains disabled until an OS-level sandbox is configured.", 11f, warning, false))
+        workspace.addView(label("JavaScript runs only on Node 25+ with network and filesystem restrictions, a short timeout and bounded output. Python files can be stored and edited, but execution remains disabled until an OS-level sandbox is configured.", 11f, warning, false))
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         workspace.addView(list, matchWrap())
         workspace.addView(actionButton("＋  Create file", true) { showCreateCodeFileDialog(list) }, matchWrap(dp(46)))
