@@ -54,9 +54,9 @@ test('declares a hard zero-cost policy and conservative OpenRouter free-tier cei
   assert.equal(FREE_USAGE_POLICY.maxCostPence, 0);
   assert.equal(FREE_USAGE_POLICY.billingRequired, false);
   assert.equal(FREE_USAGE_POLICY.paidFallback, false);
-  assert.equal(FREE_USAGE_POLICY.configuredDailyRequestCeiling, 10000);
+  assert.equal(FREE_USAGE_POLICY.configuredDailyRequestCeiling, 50);
   assert.equal(FREE_USAGE_POLICY.accountDailyRequestLimit, 50);
-  assert.equal(FREE_USAGE_POLICY.configuredPerMinuteRequestCeiling, 500);
+  assert.equal(FREE_USAGE_POLICY.configuredPerMinuteRequestCeiling, 20);
   assert.equal(FREE_USAGE_POLICY.maxCostPence, 0);
 });
 
