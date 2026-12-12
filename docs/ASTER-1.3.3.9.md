@@ -18,7 +18,8 @@
 1. Every incoming model prompt can wake the Fallback coordinator.
 2. The coordinator chooses the primary role. Explicit role requests remain authoritative.
 3. It may request up to two parallel helper models when independent analysis will materially improve the result. Helpers run concurrently and provide reference notes to the primary model; they do not execute tools or actions.
-4. The active model can also ping the coordinator mid-task for additional independent help; this is bounded to two requests per user turn.\n5. For complex, ambiguous, consequential or multi-step work, the coordinator may review the primary response. If it finds a substantive issue, the primary model gets one bounded revision opportunity.
+4. The active model can also ping the coordinator mid-task for additional independent help; this is bounded to two requests per user turn.
+5. For complex, ambiguous, consequential or multi-step work, the coordinator may review the primary response. If it finds a substantive issue, the primary model gets one bounded revision opportunity.
 6. If coordination is unavailable or returns an invalid plan, deterministic routing continues. Existing sequential model failover remains available if the primary model fails.
 
 ## Safety, privacy and cost boundaries
