@@ -890,7 +890,7 @@ test('Companion chat saves the user message before generation and retries the sa
   assert.equal((await recovered.json()).reply, 'I recovered.');
   const saved = h.agentConversationStore.get({ userId: MEMBER_ID, channelId: 'retry-session' });
   assert.deepEqual(saved.map(item => item.role), ['user', 'assistant']);
-  assert.deepEqual(saved.map(item => item.deliveryStatus), ['sent', 'sent']);
+  assert.deepEqual(saved.map(item => item.deliveryStatus), ['sent', 'pending']);
   assert.equal(saved[0].messageId, 'stable-message-id');
   assert.equal(seenConversations[1].some(item => item.messageId === 'stable-message-id'), false);
 
@@ -932,8 +932,8 @@ test('Companion assistant responses are journaled before their delivery status i
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'api-server.js'), 'utf8');
   const journal = source.indexOf("deliveryStatus: 'pending', source: 'agent-runtime'");
   const userDelivered = source.indexOf("agentConversationStore.setMessageStatus(scope, messageId, 'sent')", journal);
-  const assistantDelivered = source.indexOf("agentConversationStore.setMessageStatus(scope, assistantMessageId, 'sent')", journal);
-  assert.ok(journal >= 0 && userDelivered > journal && assistantDelivered > userDelivered);
+  const transcriptAcknowledged = source.indexOf("agentConversationStore.setMessageStatus(scope, item.messageId, 'sent')", journal);
+  assert.ok(journal >= 0 && userDelivered > journal && transcriptAcknowledged > userDelivered);
   assert.match(source, /createHash\('sha256'\)\.update\(messageId\)/);
 });
 
