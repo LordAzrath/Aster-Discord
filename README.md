@@ -134,7 +134,8 @@ Services bind to loopback by default. Do not expose the local API or dashboard d
 - Store the Discord bot token only in the local .env file. Never paste it into chats, screenshots, issue reports or source control.
 - Use Discord's allowlists and owner authorisation to restrict server and administrative access.
 - The dashboard and API are intended for local use and bind to 127.0.0.1.
-- MCP and Companion write actions use explicit proposal/approval boundaries.
+- Ordinary owner-authorized Memory records can be created, edited, archived (recoverable delete) and restored directly through the authenticated internal MCP Memory tool. These operations do not require a consent prompt; protected Core identity, security and operating instructions remain read-only. Optional review proposals remain available when explicitly requested.
+- Discord writes are checked against current server allowlists, target permissions and Discord permissions. Routine permitted messaging/reaction/thread actions execute directly; high-impact moderation, extended timeouts, structural changes and access-control changes retain owner-approval requirements.
 - Windows setup protects local credentials using account-scoped file permissions and DPAPI where applicable.
 - Backups may contain secrets, API credentials and Memory data. Store them securely.
 - Review requested Android permissions and keep Termux/Companion components updated.
