@@ -65,9 +65,9 @@ test('architecture status makes clear that live model calls remain disabled', ()
   const status = architecture.getStatus();
   assert.equal(status.roleCount, 4);
   assert.equal(status.identityPolicy, 'strict');
-  assert.equal(status.orchestration.mode, 'on-demand-coordinator');
-  assert.equal(status.orchestration.maxParallelHelpers, 2);
-  assert.equal(status.orchestration.modelInitiatedAssistance, true);
+  assert.equal(status.orchestration.mode, 'direct-role-routing');
+  assert.equal(status.orchestration.maxParallelHelpers, 0);
+  assert.equal(status.orchestration.modelInitiatedAssistance, false);
   assert.equal(status.modelCallsEnabled, false);
   assert.equal(status.providerAdaptersRegistered, true);
   assert.equal(status.liveActivationRelease, '1.3.3.14');
@@ -77,22 +77,11 @@ test('architecture status makes clear that live model calls remain disabled', ()
   assert.equal(architecture.getRole('missing'), null);
 });
 
-test('Architect 2 defines four distinct paid frontier OpenRouter models', () => {
+test('Architect 1 is the only model profile and exposes the four approved free roles', () => {
   const { MODEL_PROFILES, getAgentRoles } = require('../src/services/agent-intelligence');
-  const profile = MODEL_PROFILES.architect2;
-  const roles = getAgentRoles('architect2');
-  assert.equal(profile.pricingTier, 'paid');
-  assert.deepEqual(Object.keys(roles), ['flash', 'specialist', 'companion', 'fallback']);
-  assert.deepEqual(Object.values(roles).map(role => role.model.id), [
-    'google/gemini-4-neon',
-    'anthropic/claude-fable-5.2',
-    'moonshotai/kimi-k3.1-pro',
-    'openai/gpt-6.2-astra'
-  ]);
-  assert.ok(Object.values(roles).every(role => role.model.pricingTier === 'paid'));
-  assert.ok(Object.values(roles).every(role => role.capabilities.includes('tool-calling')));
-  assert.equal(new Set(Object.values(roles).map(role => role.model.id)).size, 4);
-  const architecture = createAgentIntelligenceArchitecture({ profileId: 'architect2' });
-  assert.equal(architecture.getStatus().profileName, 'Architect 2');
-  assert.equal(architecture.getRole('specialist').model.id, 'anthropic/claude-fable-5.2');
+  assert.deepEqual(Object.keys(MODEL_PROFILES), ['architect1']);
+  assert.equal(MODEL_PROFILES.architect1.name, 'Architect 1');
+  assert.deepEqual(Object.keys(getAgentRoles('architect2')), ['flash', 'specialist', 'companion', 'fallback']);
+  assert.ok(Object.values(getAgentRoles()).every(role => role.model.pricingTier === 'free'));
+  assert.equal(createAgentIntelligenceArchitecture({ profileId: 'architect2' }).getStatus().profileName, 'Architect 1');
 });
