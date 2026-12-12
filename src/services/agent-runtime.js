@@ -16,6 +16,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
   let active = false;
   let lastProviderFailure = null;
   let lastModelSelection = null;
+  let providerBackoffUntil = 0;
 
   function getStatus() {
     const architecture = intelligence.getStatus();
@@ -25,11 +26,13 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
     const quotaReady = !quota || (Number(quota.dailyRemaining) > 0 && Number(quota.minuteRemaining) > 0
       && (quota.dailyBudgetRemainingUsd == null || Number(quota.dailyBudgetRemainingUsd) > 0)
       && (quota.monthlyBudgetRemainingUsd == null || Number(quota.monthlyBudgetRemainingUsd) > 0));
-    const chatReady = active && Boolean(router) && quotaReady;
+    const providerRateLimited = Date.now() < providerBackoffUntil;
+    const chatReady = active && Boolean(router) && quotaReady && !providerRateLimited;
     const chatUnavailableReason = !active ? 'AI is disabled.'
       : !router ? 'No approved model provider is configured for the selected profile.'
         : !quotaReady ? (architecture.pricingTier === 'paid' ? 'The Architect 2 paid-model budget or request allowance is exhausted.' : 'The local daily or per-minute request allowance is exhausted.')
-           : null;
+        : providerRateLimited ? 'OpenRouter has temporarily rate-limited this account. Aster is waiting before retrying instead of cycling through every model.'
+          : null;
     return Object.freeze({
       enabled: active,
       mode: active ? (router ? 'enabled' : 'awaiting-provider') : 'disabled',
@@ -41,6 +44,8 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
       modelProfile: { id: architecture.profileId || 'architect1', name: architecture.profileName || 'Architect 1', pricingTier: architecture.pricingTier || 'free' },
       providerStatus,
       lastProviderFailure,
+      providerBackoffUntil: providerBackoffUntil ? new Date(providerBackoffUntil).toISOString() : null,
+      providerBackoffRemainingMs: Math.max(0, providerBackoffUntil - Date.now()),
       lastModelSelection,
       orchestration: orchestrator?.getStatus?.() || null,
       note: active ? 'Runtime activation is owner-authorised; only the four models in the selected profile are eligible. Profile switching is explicit and paid calls are budget-limited.' : 'Four-agent architecture is loaded. No model calls are made while the runtime is disabled.'
@@ -498,6 +503,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         lastModelSelection = { ...modelInfo, usedAt: new Date().toISOString() };
         recordGeneratedTaskThought(output, input, selection);
         lastProviderFailure = null;
+        providerBackoffUntil = 0;
         return {
           status: 'complete',
           text: output,
@@ -521,7 +527,11 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           reason: /^[A-Z0-9_-]{2,40}$/i.test(String(error?.code || '')) ? String(error.code) : 'request-failed',
           ...(Number.isInteger(error?.providerStatus) && error.providerStatus >= 100 && error.providerStatus <= 599 ? { providerStatus: error.providerStatus } : {})
         });
-        if (['AI_DAILY_LIMIT', 'AI_RATE_LIMIT', 'AUTH_ERROR', 'PAID_ROUTE_BLOCKED', 'MCP_UNAVAILABLE'].includes(String(error?.code || ''))) break;
+        if (String(error?.code || '') === 'RATE_LIMIT') {
+          const retryAfter = Math.max(30, Math.min(3600, Number(error.retryAfterSeconds) || 60));
+          providerBackoffUntil = Date.now() + retryAfter * 1000;
+        }
+        if (['AI_DAILY_LIMIT', 'AI_RATE_LIMIT', 'RATE_LIMIT', 'AUTH_ERROR', 'PAID_ROUTE_BLOCKED', 'MCP_UNAVAILABLE'].includes(String(error?.code || ''))) break;
       }
     }
     lastProviderFailure = { at: new Date().toISOString(), role: agentRole, failures };
