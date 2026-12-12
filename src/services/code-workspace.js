@@ -89,7 +89,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
       .map(item => {
         const target = targetFor(item.name);
         const stat = fs.statSync(target);
-        return { name: item.name, extension: path.extname(item.name).toLowerCase(), size: stat.size, modifiedAt: stat.mtime.toISOString() };
+        return { name: item.name, extension: path.extname(item.name).toLowerCase(), size: stat.size, modifiedAt: stat.mtime.toISOString(), fileHash: crypto.createHash('sha256').update(fs.readFileSync(target)).digest('hex') };
       }).sort((a, b) => a.name.localeCompare(b.name));
   }
 
@@ -98,7 +98,8 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     if (!fs.existsSync(target)) throw new Error('File not found.');
     const stat = fs.statSync(target);
     if (stat.size > MAX_FILE_BYTES) throw new Error('File is too large to display.');
-    return { name: path.basename(target), content: fs.readFileSync(target, 'utf8'), size: stat.size };
+    const content = fs.readFileSync(target, 'utf8');
+    return { name: path.basename(target), content, size: stat.size, fileHash: crypto.createHash('sha256').update(content).digest('hex') };
   }
 
   function validateAction(input) {
@@ -124,6 +125,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
       id: crypto.randomUUID(), client: cleanText(client, 80) || 'companion',
       type: 'code_workspace', title: ({ create: 'Create code file', edit: 'Edit code file', delete: 'Delete code file', run: 'Run code file' })[action.operation],
       targetName: action.name, operation: action.operation,
+      fileHash: action.operation === 'run' ? crypto.createHash('sha256').update(fs.readFileSync(targetFor(action.name))).digest('hex') : null,
       preview: action.operation === 'delete' ? 'Permanently delete ' + action.name + '.'
         : action.operation === 'run' ? 'Execute the saved ' + action.name + ' in the restricted Code runtime. No network or child-process access is granted.'
           : action.operation === 'create' ? 'Create ' + action.name + ' (' + Buffer.byteLength(action.content, 'utf8') + ' bytes).'
@@ -138,7 +140,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
   function publicAction(item) {
     return {
       id: item.id, client: item.client, type: item.type, title: item.title,
-      targetName: item.targetName, operation: item.operation, preview: item.preview,
+      targetName: item.targetName, operation: item.operation, preview: item.preview, fileHash: item.fileHash || null,
       status: item.status, createdAt: new Date(item.createdAtMs).toISOString(),
       expiresAt: new Date(item.expiresAtMs).toISOString()
     };
@@ -203,7 +205,11 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
       } else if (action.operation === 'delete') {
         fs.unlinkSync(targetFor(action.name));
         result = { name: action.name, deleted: true };
-      } else result = runFile(action.name);
+      } else {
+        const currentHash = crypto.createHash('sha256').update(fs.readFileSync(targetFor(action.name))).digest('hex');
+        if (!item.fileHash || currentHash !== item.fileHash) throw new Error('The file changed after the run request was submitted. Review it and submit a new run request.');
+        result = runFile(action.name);
+      }
       item.status = 'completed';
       record({ id: item.id, actor: cleanText(actor, 80), type: item.type, operation: item.operation, name: item.targetName, status: 'completed' });
       return { id: item.id, status: item.status, result };
