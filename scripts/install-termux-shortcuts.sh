@@ -69,7 +69,7 @@ write_shortcut "Memory Optimize" Memory Optimize
 
 # Remove old prefixed entries and former synonym shortcuts so the Widget has
 # one visible entry per action, not a separate entry for every alias.
-rm -f "$SHORTCUTS/App Update" \
+rm -f "$SHORTCUTS/App Update" "$SHORTCUTS/Model Switch" \
   "$SHORTCUTS/Reliability" "$SHORTCUTS/Stability" "$SHORTCUTS/Security" \
   "$SHORTCUTS/Feature Freeze"
 find "$SHORTCUTS" -maxdepth 1 -type f -name 'Aster *' -delete
