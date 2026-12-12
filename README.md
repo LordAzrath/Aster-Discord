@@ -2,10 +2,18 @@
 
 Aster is a private, local-first Discord bot and control centre for Android and Windows. It brings Discord server tools, a local dashboard, an authenticated REST API, an MCP interface and native Companion apps together in one self-hosted project.
 
-Coordinated release: **1.3.3.14** · Node package **1.3.3.14** · Android Companion **1.3.3.14** (version code **72**) · Windows Companion **1.3.3.14**
+Current source release: **1.3.4.1** · Node package **1.3.4.1** · Android Companion **1.3.3.14** (version code **72**) · Windows Companion **1.3.3.14**
 
 Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 
+
+## 1.3.4.1 model routing and rate-limit reduction
+
+- Architect 1 is now the only available model profile. Paid Architect 2, paid budget settings and profile switching have been removed.
+- Removed the automatic coordinator call that previously ran before every primary response, along with automatic parallel helper and independent-review calls. Ordinary messages now go directly to one deterministically selected Architect 1 role.
+- Kept Architect 1's four free roles (Flash, Specialist, Companion and Fallback) and their existing task routing. Sequential free-model failover remains available for non-rate-limit failures; HTTP 429 stops further model attempts.
+- The local AI request ledger is now capped at **20 requests per rolling minute** and **50 per UTC day**, matching the conservative free-tier allowance configured for this profile. OpenRouter can still impose lower or model-specific limits.
+- Existing saved Architect 2 profile selections are automatically normalised to Architect 1. Existing API keys, conversation history and Memory are untouched.
 
 ## 1.3.3.14 reliability and autonomy repairs
 
@@ -20,14 +28,9 @@ This release closes several integration gaps found in the full source audit:
 
 The Android app is version code 72. Existing local data and credentials are retained. This release does not bypass OpenRouter account quotas or Discord approval requirements.
 
-## Model profiles
+## Model profile
 
-Aster has two explicit four-model profiles. Use the Termux Widget shortcuts **Model** to inspect the active profile and model IDs, or **Model Switch** to toggle profiles. The switch restarts the Aster service so the coordinator, primary role, parallel helpers, reviewer and fallback all load the same selected profile.
-
-- **Architect 1** keeps the existing four free OpenRouter models and the zero-cost policy.
-- **Architect 2** is an optional paid profile, disabled by default. It requires the explicit `AI_ENABLE_PAID_PROFILE=true` gate as well as the existing AI enablement and external-processing consent.
-- Architect 2 has hard local limits of **$1/day**, **$10/month**, and **$0.50 per request** by default. Configure `AI_PAID_DAILY_BUDGET_USD`, `AI_PAID_MONTHLY_BUDGET_USD` and `AI_PAID_MAX_REQUEST_USD` in `.env` to change them. Setting any limit to zero disables paid model calls.
-- Profile switching is explicit. Aster never silently changes profiles or falls back from a paid profile to a different model tier. The provider may route between providers serving the same selected model.
+Aster uses **Architect 1** only: four free OpenRouter roles with deterministic task routing. Use the Termux Widget shortcut **Model** to inspect the active models. There is no paid profile or profile-switch command.
 
 ## Approval and moderation controls
 
@@ -51,7 +54,7 @@ Every high-impact action creates a single-use owner approval in Companion, with 
 
 Passive autonomy is event-driven rather than a fixed five-minute follow-up loop. Aster batches incoming events, explicitly decides whether there is a worthwhile action, and selects its next decision interval between 3 and 30 minutes. No-action is a normal outcome; malformed or non-structured decisions fail closed and do not create a Companion message. The Companion Activity page now exposes both runtime and maintenance logs, matching the browser dashboard's two-log view.
 
-Local model usage defaults are 500 requests per rolling minute and 10,000 per UTC day. Authenticated Companion API clients share a 500-request rolling-minute and 10,000-request daily allowance. These are local ceilings only: upstream OpenRouter and Discord quotas remain independent. Architect 2's USD budgets are unchanged.
+Local model usage defaults are 500 requests per rolling minute and 10,000 per UTC day. Authenticated Companion API clients share a 500-request rolling-minute and 10,000-request daily allowance. These are local ceilings only: upstream OpenRouter and Discord quotas remain independent.
 
 ## What Aster does
 
@@ -63,7 +66,7 @@ Local model usage defaults are 500 requests per rolling minute and 10,000 per UT
 - **Windows Companion:** native six-tab desktop app with service controls, update, backup, diagnostics, logs, approvals, tray support, file/folder selection, clipboard and terminal tools, theme/display settings, keyboard shortcuts and direct dashboard/Memory entry points.
 - **Memory:** local SQLite-backed records, search, revisions, event/message history, integrity checks and owner-controlled maintenance.
 - **Automation interfaces:** loopback-only REST API with a persistent SQLite request budget and MCP stdio server. Routine Discord messages, reactions, threads and own-message actions execute after live permission checks; bans, extended timeouts and structural changes require owner approval.
-- **Four-agent intelligence architecture:** Flash, Specialist, Companion and Fallback roles share one protected Aster identity, deterministic task routing, Architect 1's free-only catalogue and an optional, explicitly gated Architect 2 paid catalogue (disabled by default). 1.3.3.0 introduced all four free model roles and the full local MCP catalogue with four-model failover, owner-approved high-impact actions, persistent Hide/Show context controls, a native Tasks and Approvals centre, and live access-control editing. Android Chat now preserves drafts, retains up to 1,000 messages per conversation, offers searchable history, and refuses sends when the model runtime is unavailable instead of inserting provider errors into the transcript. The chat archive retains up to 1,000 messages per conversation. The local model-request cap defaults to 10,000/day and 500 per rolling minute; OpenRouter's account-side quota applies independently and may be lower. Live calls require your own API key and both `AI_EXTERNAL_PROCESSING_ENABLED=true` (explicit consent to send chat context to OpenRouter) and `AI_ENABLED=true`. Companion Chat now explains which prerequisite is missing and offers an owner-only OpenRouter key test. Version 1.3.3.8 added fresh MCP tool discovery for every message and injects the complete tool catalogue and schemas into the system instructions. The full owner-scoped Memory Workspace is now connected, including protected Core instructions, record search, history and duplicate detection, SQLite Reader, organisation metadata, Historian, integrity checks, explicit non-destructive optimization and direct owner-authorized create/edit/archive/restore for ordinary Memory, with protected Core instructions remaining read-only. Core instructions remain present even under Hide All; Memory data visibility remains separately controllable. Companion also reports and stores provider-returned model identity. Version 1.3.3.9 adds an on-demand Fallback coordinator: it chooses the primary role for each prompt, can dispatch up to two parallel helper models, and selectively reviews complex responses. Helpers provide untrusted analysis only; the primary model retains tool execution. Version 1.3.3.11 adds fsync-backed conversation saves, a verified backup and restore path, no silent oldest-session eviction, pre-delivery response journaling, query-based retrieval from earlier Companion chats, a 50-message working conversation window, crash-loop protection with exponential backoff, and a free-model request ceiling configurable up to 500 per rolling 60-second window and 10,000 per UTC day. See [the 1.3.3.11 release notes](docs/ASTER-1.3.3.11.md).
+- **Architect 1 model routing:** Flash, Specialist, Companion and Fallback roles share one protected Aster identity and deterministic task routing. Each ordinary message is sent directly to its selected role; automatic coordinator, parallel-helper and independent-review calls are disabled. 1.3.3.0 introduced all four free model roles and the full local MCP catalogue with four-model failover, owner-approved high-impact actions, persistent Hide/Show context controls, a native Tasks and Approvals centre, and live access-control editing. Android Chat now preserves drafts, retains up to 1,000 messages per conversation, offers searchable history, and refuses sends when the model runtime is unavailable instead of inserting provider errors into the transcript. The chat archive retains up to 1,000 messages per conversation. The local model-request cap defaults to 10,000/day and 500 per rolling minute; OpenRouter's account-side quota applies independently and may be lower. Live calls require your own API key and both `AI_EXTERNAL_PROCESSING_ENABLED=true` (explicit consent to send chat context to OpenRouter) and `AI_ENABLED=true`. Companion Chat now explains which prerequisite is missing and offers an owner-only OpenRouter key test. Version 1.3.3.8 added fresh MCP tool discovery for every message and injects the complete tool catalogue and schemas into the system instructions. The full owner-scoped Memory Workspace is now connected, including protected Core instructions, record search, history and duplicate detection, SQLite Reader, organisation metadata, Historian, integrity checks, explicit non-destructive optimization and direct owner-authorized create/edit/archive/restore for ordinary Memory, with protected Core instructions remaining read-only. Core instructions remain present even under Hide All; Memory data visibility remains separately controllable. Companion also reports and stores provider-returned model identity. Earlier releases experimented with an on-demand Fallback coordinator and parallel helpers; these automatic extra inference calls have been removed in 1.3.4.1. Version 1.3.3.11 adds fsync-backed conversation saves, a verified backup and restore path, no silent oldest-session eviction, pre-delivery response journaling, query-based retrieval from earlier Companion chats, a 50-message working conversation window, crash-loop protection with exponential backoff, and a free-model request ceiling configurable up to 500 per rolling 60-second window and 10,000 per UTC day. See [the 1.3.3.11 release notes](docs/ASTER-1.3.3.11.md).
 
 Aster is designed to run locally. The bot, dashboard, API, Memory database and credentials remain on the device or computer where Aster is installed. It does not require a paid AI service or cloud-hosted control plane.
 
