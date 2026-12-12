@@ -69,9 +69,28 @@ test('architecture status makes clear that live model calls remain disabled', ()
   assert.equal(status.orchestration.modelInitiatedAssistance, true);
   assert.equal(status.modelCallsEnabled, false);
   assert.equal(status.providerAdaptersRegistered, true);
-  assert.equal(status.liveActivationRelease, '1.3.3.9');
+  assert.equal(status.liveActivationRelease, '1.3.3.11');
   assert.equal(architecture.route({ taskType: 'passive-activity', message: 'Initiate a friendly conversation' }), 'companion');
   assert.equal(architecture.route({ taskType: 'companion', message: 'Continue talking for five minutes' }), 'companion');
   assert.equal(architecture.getRole('specialist').model.id, AGENT_ROLES.specialist.model.id);
   assert.equal(architecture.getRole('missing'), null);
+});
+
+test('Architect 2 defines four distinct paid frontier OpenRouter models', () => {
+  const { MODEL_PROFILES, getAgentRoles } = require('../src/services/agent-intelligence');
+  const profile = MODEL_PROFILES.architect2;
+  const roles = getAgentRoles('architect2');
+  assert.equal(profile.pricingTier, 'paid');
+  assert.deepEqual(Object.keys(roles), ['flash', 'specialist', 'companion', 'fallback']);
+  assert.deepEqual(Object.values(roles).map(role => role.model.id), [
+    'google/gemini-4-neon',
+    'anthropic/claude-fable-5.2',
+    'moonshotai/kimi-k3.1-pro',
+    'openai/gpt-6.2-astra'
+  ]);
+  assert.ok(Object.values(roles).every(role => role.model.pricingTier === 'paid'));
+  assert.equal(new Set(Object.values(roles).map(role => role.model.id)).size, 4);
+  const architecture = createAgentIntelligenceArchitecture({ profileId: 'architect2' });
+  assert.equal(architecture.getStatus().profileName, 'Architect 2');
+  assert.equal(architecture.getRole('specialist').model.id, 'anthropic/claude-fable-5.2');
 });

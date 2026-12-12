@@ -966,8 +966,8 @@ class MainActivity : Activity() {
                 catch (error: Exception) { 0 to error.javaClass.simpleName }
             runOnUiThread {
                 if (result.first == 200) callback(result.second, null)
-                else if (result.first == 404) callback("{\"messages\":[]}", null)
-                else callback(null, "Could not load this conversation (HTTP " + result.first + ").")
+                else if (result.first == 404) callback(null, "Conversation archive did not contain this session (HTTP 404). The saved transcript was not cleared.")
+                else callback(null, "Could not load this conversation (HTTP " + result.first + "). The saved transcript was not cleared.")
             }
         }.start()
     }
@@ -1516,7 +1516,6 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::webView.isInitialized) webView.onResume()
-        if (::companionUi.isInitialized) companionUi.refreshVisiblePage()
     }
 
     override fun onPause() {

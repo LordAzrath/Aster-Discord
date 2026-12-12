@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.3.3.10: durable conversation journal, archive recovery and crash-loop protection [build-apk]
+// 1.3.3.11: Companion chat recovery, orientation persistence and selectable model profiles [build-apk]
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 67
-        versionName = "1.3.3.10"
+        versionCode = 68
+        versionName = "1.3.3.11"
     }
 
     signingConfigs {

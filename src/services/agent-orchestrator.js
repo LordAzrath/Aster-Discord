@@ -1,6 +1,5 @@
 'use strict';
 
-const { AGENT_ROLES } = require('./agent-intelligence');
 const ROLES = Object.freeze(['flash', 'specialist', 'companion']);
 
 function parsePlan(text, fallbackRole) {
@@ -32,7 +31,6 @@ function createAgentOrchestrator({ router, maxParallel = 2 } = {}) {
   function select(role) {
     if (!router || typeof router.selectCandidates !== 'function') return null;
     const selected = router.selectCandidates({ taskType: role, requireToolCalling: false })?.[0] || null;
-    if (role === 'fallback' && selected?.model?.id !== AGENT_ROLES.fallback.model.id) return null;
     return selected;
   }
 
@@ -60,7 +58,7 @@ function createAgentOrchestrator({ router, maxParallel = 2 } = {}) {
           { role: 'user', content: JSON.stringify({ taskType, initialRole, requestedRole: forcedRole, message: String(message || '').slice(0, 12000) }) }
         ],
         tools: [],
-        metadata: { taskType: 'coordination', agentRole: 'fallback', costCeilingPence: 0, paidFallback: false }
+        metadata: { taskType: 'coordination', agentRole: 'fallback', pricingTier: coordinator.model.pricingTier, paidFallback: false }
       });
       if (!response || typeof response.text !== 'string') throw new Error('Coordinator returned an invalid response.');
       const plan = parsePlan(response.text, forcedRole || initialRole);
@@ -82,7 +80,7 @@ function createAgentOrchestrator({ router, maxParallel = 2 } = {}) {
               { role: 'user', content: JSON.stringify({ taskType, role, task: String(message || '').slice(0, 12000), focus: plan.focus }) }
             ],
             tools: [],
-            metadata: { taskType: 'parallel-assist', agentRole: role, costCeilingPence: 0, paidFallback: false }
+            metadata: { taskType: 'parallel-assist', agentRole: role, pricingTier: selection.model.pricingTier, paidFallback: false }
           });
           helperCalls++;
           return { role, text: String(result?.text || '').slice(0, 5000), model: selection.model.id, usage: result?.usage || null };
@@ -140,7 +138,7 @@ function createAgentOrchestrator({ router, maxParallel = 2 } = {}) {
     return Object.freeze({
       mode: 'on-demand-coordinator',
       coordinatorRole: 'fallback',
-      coordinatorModel: AGENT_ROLES.fallback.model.id,
+      coordinatorModel: select('fallback')?.model?.id || null,
       coordinatorCalls,
       parallelHelperCalls: helperCalls,
       reviewCalls,

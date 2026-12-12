@@ -62,7 +62,7 @@ class CompanionUi(
     private lateinit var pageHost: FrameLayout
     private val tabNames = listOf("Home", "Chat", "Activity", "Tools", "Devices", "Tasks", "Approvals", "Settings")
     private val tabMarks = listOf("⌂", "✦", "◷", "⌘", "▣", "✓", "!", "⚙")
-    private var selectedTab = 0
+    private var selectedTab = prefs.getInt("last_tab", 0).coerceIn(0, 7)
     private var activeChatInput: EditText? = null
     private var activeChatSessionId: String? = null
     private var pendingToolSearch = ""
@@ -70,7 +70,7 @@ class CompanionUi(
     private var activityOutcomeFilter = "all"
     private var activityCategoryFilter = "all"
     private var densityScale = 1f
-    private val scrollPositions = mutableMapOf<Int, Int>()
+    private val scrollPositions = mutableMapOf<Int, Int>().apply { for (index in 0..7) put(index, prefs.getInt("scroll_$index", 0)) }
     private var activeScrollView: ScrollView? = null
 
     private fun performUiAction(click: () -> Unit) {
@@ -210,12 +210,15 @@ class CompanionUi(
     }
 
     fun saveDraftNow() {
-        val input = activeChatInput ?: return
-        val sessionId = activeChatSessionId ?: return
-        val key = "chat_draft_" + sessionId
-        val draft = input.text?.toString().orEmpty()
-        val editor = prefs.edit()
-        if (draft.isBlank()) editor.remove(key) else editor.putString(key, draft)
+        val editor = prefs.edit().putInt("last_tab", selectedTab)
+        activeScrollView?.let { editor.putInt("scroll_$selectedTab", it.scrollY) }
+        val input = activeChatInput
+        val sessionId = activeChatSessionId
+        if (input != null && sessionId != null) {
+            val key = "chat_draft_" + sessionId
+            val draft = input.text?.toString().orEmpty()
+            if (draft.isBlank()) editor.remove(key) else editor.putString(key, draft)
+        }
         editor.commit()
     }
 
@@ -342,7 +345,10 @@ class CompanionUi(
     private fun showTab(index: Int) {
         if (selectedTab == 1) saveDraftNow()
         refreshThemeColors()
-        activeScrollView?.let { scrollPositions[selectedTab] = it.scrollY }
+        activeScrollView?.let { scroll ->
+            scrollPositions[selectedTab] = scroll.scrollY
+            prefs.edit().putInt("scroll_$selectedTab", scroll.scrollY).apply()
+        }
         selectedTab = index.coerceIn(0, 7)
         headerTitle.text = tabNames[selectedTab].uppercase()
         headerSubtitle.text = when (selectedTab) {
@@ -579,7 +585,7 @@ class CompanionUi(
         val saved = prefs.getString("chat_session_id", null)
         if (!saved.isNullOrBlank() && saved.matches(Regex("[A-Za-z0-9_-]{1,80}"))) return saved
         val created = "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")
-        prefs.edit().putString("chat_session_id", created).apply()
+        prefs.edit().putString("chat_session_id", created).putBoolean("chat_session_new_" + created, true).commit()
         return created
     }
 
@@ -618,7 +624,7 @@ class CompanionUi(
             modelReady = ready
             statusDot.text = if (ready) "●" else "!"
             statusDot.setTextColor(if (ready) success else error)
-            statusText.text = if (ready) reason.ifBlank { "Ready · free models" } else reason.ifBlank { "AI unavailable" }
+            statusText.text = if (ready) reason.ifBlank { "Ready" } else reason.ifBlank { "AI unavailable" }
             statusText.setTextColor(if (ready) success else error)
             composerInput?.isEnabled = chatConnected() && !sending
             sendButton?.isEnabled = ready && !sending
@@ -641,9 +647,13 @@ class CompanionUi(
                             val root = JSONObject(response)
                             val runtime = root.optJSONObject("runtime")
                             val ready = root.optBoolean("chatReady", runtime?.optBoolean("chatReady", false) ?: false)
-                            val reason = root.optString(
+                            val profile = runtime?.optJSONObject("modelProfile")
+                            val profileName = profile?.optString("name").orEmpty()
+                            val pricingTier = profile?.optString("pricingTier").orEmpty()
+                            val readyLabel = if (profileName.isNotBlank()) profileName + if (pricingTier == "paid") " · paid models" else " · free models" else "Ready"
+                            val reason = if (ready) readyLabel else root.optString(
                                 "chatUnavailableReason",
-                                runtime?.optString("chatUnavailableReason", "No suitable free model is ready.") ?: "No suitable free model is ready."
+                                runtime?.optString("chatUnavailableReason", "No model in the selected profile is ready.") ?: "No model in the selected profile is ready."
                             )
                             setChatAvailability(ready, reason)
                         } catch (_: Exception) {
@@ -679,7 +689,8 @@ class CompanionUi(
                             minimumHeight = activity.resources.displayMetrics.heightPixels - dp(128)
                         }
                         val newChat = actionButton("＋  New chat", true) {
-                            prefs.edit().putString("chat_session_id", "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")).apply()
+                            val newSession = "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")
+                            prefs.edit().putString("chat_session_id", newSession).putBoolean("chat_session_new_" + newSession, true).commit()
                             dialogHolder?.dismiss()
                             refreshVisiblePage()
                         }
@@ -751,7 +762,7 @@ class CompanionUi(
                                         })
                                         row.setOnClickListener {
                                             saveDraftNow()
-                                            prefs.edit().putString("chat_session_id", id).commit()
+                                            prefs.edit().putString("chat_session_id", id).remove("chat_session_new_" + id).commit()
                                             dialogHolder?.dismiss()
                                             refreshVisiblePage()
                                         }
@@ -911,7 +922,10 @@ class CompanionUi(
                             setChatAvailability(false, "Saved conversation could not be read")
                         }
                     } else {
-                        setChatAvailability(false, failure ?: "Conversation history unavailable")
+                        val isNewSession = prefs.getBoolean("chat_session_new_" + sessionId, false)
+                        if (!(isNewSession && failure?.contains("HTTP 404") == true)) {
+                            setChatAvailability(false, failure ?: "Conversation history unavailable. The saved transcript was not cleared.")
+                        }
                     }
                 }
             }
@@ -983,6 +997,7 @@ class CompanionUi(
                     deliveryLabel?.text = "Sent"
                     deliveryLabel?.setTextColor(success)
                     addMessage("ASTER", reply, false, modelInfo = modelInfo)
+                    prefs.edit().remove("chat_session_new_" + sessionId).apply()
                     if (input.text?.toString()?.trim() == message) {
                         input.setText("")
                         prefs.edit().remove(draftKey).remove(messageIdKey).apply()
@@ -992,7 +1007,7 @@ class CompanionUi(
                 } else {
                     deliveryLabel?.text = "Not sent · retry below"
                     deliveryLabel?.setTextColor(error)
-                    setChatAvailability(true, (failure ?: "Free model unavailable") + " · draft kept; tap Send to retry")
+                    setChatAvailability(true, (failure ?: "Model unavailable") + " · draft kept; tap Send to retry")
                     input.isEnabled = chatConnected()
                     sendButton?.isEnabled = true
                 }

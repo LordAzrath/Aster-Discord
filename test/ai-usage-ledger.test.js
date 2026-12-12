@@ -87,3 +87,25 @@ test('per-minute request limit is a true rolling 60-second window', () => {
     assert.equal(ledger.reserveRequest('meta/muse-ember-1.1:free').minuteUsed, 1);
   } finally { ledger.close(); fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('paid model spend is reserved and capped across daily, monthly and per-request budgets', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-paid-budget-'));
+  const ledger = createAiUsageLedger({
+    filePath: path.join(root, 'usage.sqlite'), dailyLimit: 20, perMinuteLimit: 20,
+    dailyPaidBudgetUsd: 0.20, monthlyPaidBudgetUsd: 0.08, maxPaidRequestUsd: 0.06,
+    now: () => new Date('2026-12-12T12:00:10.000Z')
+  });
+  try {
+    const first = ledger.reserveRequest('anthropic/claude-fable-5.2', 0.05);
+    ledger.recordOutcome(first.id, 'success', 0.04);
+    assert.equal(ledger.getStatus().dailyPaidSpendUsd, 0.04);
+    assert.equal(ledger.getStatus().monthlyPaidSpendUsd, 0.04);
+    const second = ledger.reserveRequest('google/gemini-4-neon', 0.04);
+    ledger.recordOutcome(second.id, 'success', 0.03);
+    assert.equal(ledger.getStatus().monthlyPaidSpendUsd, 0.07);
+    assert.throws(() => ledger.reserveRequest('anthropic/claude-fable-5.2', 0.02), { code: 'AI_MONTHLY_BUDGET' });
+    assert.throws(() => ledger.reserveRequest('anthropic/claude-fable-5.2', 0.07), { code: 'AI_REQUEST_BUDGET' });
+    assert.equal(ledger.getStatus().billingRequired, true);
+    assert.equal(ledger.getStatus().paidFallback, false);
+  } finally { ledger.close(); fs.rmSync(root, { recursive: true, force: true }); }
+});

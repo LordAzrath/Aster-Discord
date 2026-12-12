@@ -35,8 +35,8 @@ test('Android Companion exposes five complete visual themes and a separate brigh
   assert.doesNotMatch(ui, /private fun chooseAccent/);
   assert.doesNotMatch(ui, /private fun chooseAppIcon/);
   assert.match(ui, /fun styleCommandOutput/);
-  assert.match(gradle, /versionCode = 67/);
-  assert.match(gradle, /versionName = "1.3.3.10"/);
+  assert.match(gradle, /versionCode = 68/);
+  assert.match(gradle, /versionName = "1.3.3.11"/);
 });
 
 test('Android Companion theme and mode choices render real selectable buttons', () => {
@@ -151,4 +151,19 @@ test('Android Chats navigation uses a full-height theme-aware history drawer', (
   assert.match(ui, /minimumHeight = activity\.resources\.displayMetrics\.heightPixels - dp\(128\)/);
   assert.match(ui, /LinearLayout\.LayoutParams\(-1, 0, 1f\)/);
   assert.match(ui, /background = rounded\(surface, outline, 18\)/);
+});
+
+test('Android Companion restores the selected tab and does not rebuild chat on every resume', () => {
+  const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
+  const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
+  assert.match(ui, /private var selectedTab = prefs\.getInt\("last_tab", 0\)\.coerceIn\(0, 7\)/);
+  assert.match(ui, /putInt\("last_tab", selectedTab\)/);
+  assert.match(ui, /putInt\("scroll_\$selectedTab", scroll\.scrollY\)/);
+  assert.match(ui, /prefs\.getInt\("scroll_\$index", 0\)/);
+  const onResume = activity.slice(activity.indexOf('override fun onResume()'), activity.indexOf('override fun onPause()'));
+  assert.doesNotMatch(onResume, /refreshVisiblePage/);
+  assert.match(activity, /Conversation archive did not contain this session/);
+  assert.doesNotMatch(activity, /callback\("\{\\"messages\\":\[\]\}", null\)/);
+  assert.match(ui, /chat_session_new_/);
+  assert.match(ui, /The saved transcript was not cleared/);
 });

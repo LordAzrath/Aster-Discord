@@ -645,6 +645,40 @@
         "public readiness",
         "readiness public"
       ]
+    },
+    {
+      "command": "model",
+      "synonyms": [
+        "models",
+        "modelinfo",
+        "modelstatus",
+        "currentmodel",
+        "modelprofile"
+      ],
+      "orientations": [
+        "show model",
+        "model info",
+        "model status",
+        "current model",
+        "which model"
+      ]
+    },
+    {
+      "command": "model-switch",
+      "synonyms": [
+        "switchmodel",
+        "togglemodel",
+        "changemodel",
+        "modeltoggle",
+        "switchprofile"
+      ],
+      "orientations": [
+        "model switch",
+        "switch model",
+        "change model",
+        "toggle model",
+        "switch model profile"
+      ]
     }
   ]
 }

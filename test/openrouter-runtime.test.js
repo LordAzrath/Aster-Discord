@@ -50,3 +50,34 @@ test('OpenRouter runtime routes each primary role across all four tool-capable f
   assert.equal(runtime.getStatus().orchestration.maxParallelHelpers, 2);
   assert.equal(runtime.getStatus().quota.dailyRemaining, 1000);
 });
+
+test('Architect 2 routes coordinator, specialist, companion and flash to four approved paid models', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-openrouter-frontier-'));
+  let runtime = null;
+  t.after(() => { runtime?.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  runtime = createOpenRouterRuntime({
+    apiKey: 'test-key', externalProcessingEnabled: true, profileId: 'architect2',
+    usageLedgerPath: path.join(root, 'usage.sqlite'), dailyPaidBudgetUsd: 1,
+    monthlyPaidBudgetUsd: 10, maxPaidRequestUsd: 0.5,
+    fetchImpl: async () => { throw new Error('network should not be called by route selection'); }
+  });
+  const expected = {
+    flash: 'google/gemini-4-neon',
+    specialist: 'anthropic/claude-fable-5.2',
+    companion: 'moonshotai/kimi-k3.1-pro',
+    fallback: 'openai/gpt-6.2-astra'
+  };
+  for (const [role, modelId] of Object.entries(expected)) {
+    assert.equal(runtime.router.select({ taskType: role }).modelId, modelId);
+    assert.equal(runtime.router.selectCandidates({ taskType: role }).length, 4);
+    assert.ok(runtime.router.selectCandidates({ taskType: role }).every(item => item.model.pricingTier === 'paid'));
+  }
+  const status = runtime.getStatus();
+  assert.equal(status.profileName, 'Architect 2');
+  assert.equal(status.pricingTier, 'paid');
+  assert.equal(status.billingRequired, true);
+  assert.equal(status.paidFallback, false);
+  assert.equal(status.quota.dailyBudgetUsd, 1);
+  assert.equal(status.quota.monthlyBudgetUsd, 10);
+  assert.equal(status.orchestration.coordinatorModel, expected.fallback);
+});

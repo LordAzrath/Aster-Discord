@@ -553,7 +553,7 @@ function startApiServer({
           : !config.aiExternalProcessingEnabled ? 'AI is disabled because AI_EXTERNAL_PROCESSING_ENABLED is not true. Enable it only if you consent to sending chat context to OpenRouter.'
             : !config.openRouterApiKey ? 'OpenRouter is not configured: OPENROUTER_API_KEY is missing from the local .env file.'
               : provider?.reason === 'unsupported-provider' ? 'The configured AI provider is not supported. Set AI_PROVIDER=openrouter.'
-                : !runtime.chatReady ? (runtime.chatUnavailableReason || 'No suitable free model is ready.')
+                : !runtime.chatReady ? (runtime.chatUnavailableReason || 'No model in the selected profile is currently available.')
                   : null;
         return send(res, 200, {
           runtime,
@@ -633,7 +633,7 @@ function startApiServer({
         if (!runtimeStatus.chatReady) {
           return send(res, 503, {
             status: 'unavailable',
-            error: !config.aiEnabled ? 'AI is disabled because AI_ENABLED is not true in the local .env file.' : !config.aiExternalProcessingEnabled ? 'AI is disabled because AI_EXTERNAL_PROCESSING_ENABLED is not true.' : !config.openRouterApiKey ? 'OpenRouter is not configured: OPENROUTER_API_KEY is missing.' : providerRuntime?.getStatus?.().reason === 'unsupported-provider' ? 'The configured AI provider is not supported. Set AI_PROVIDER=openrouter.' : runtimeStatus.chatUnavailableReason || 'Aster has no available free model right now.',
+            error: !config.aiEnabled ? 'AI is disabled because AI_ENABLED is not true in the local .env file.' : !config.aiExternalProcessingEnabled ? 'AI is disabled because AI_EXTERNAL_PROCESSING_ENABLED is not true.' : !config.openRouterApiKey ? 'OpenRouter is not configured: OPENROUTER_API_KEY is missing.' : providerRuntime?.getStatus?.().reason === 'unsupported-provider' ? 'The configured AI provider is not supported. Set AI_PROVIDER=openrouter.' : runtimeStatus.chatUnavailableReason || 'Aster has no available model in the selected profile right now.',
             retryAfterSeconds: runtimeStatus.lastProviderFailure ? 30 : null
           });
         }
@@ -668,7 +668,7 @@ function startApiServer({
           return send(res, 503, {
             status: 'unavailable',
             messageId,
-            error: result.reason || 'Aster could not reach a suitable free model. Your message has been saved and can be retried.',
+            error: result.reason || 'Aster could not reach a model in the selected profile. Your message has been saved and can be retried.',
             failures: (result.failures || []).map(item => ({ model: item.model, reason: item.reason, detail: item.detail, providerStatus: item.providerStatus })),
             retryAfterSeconds: 30
           });

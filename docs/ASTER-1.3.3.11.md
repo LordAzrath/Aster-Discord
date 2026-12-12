@@ -1,0 +1,30 @@
+# Aster 1.3.3.11 — Companion reliability and model profiles
+
+## Companion reliability
+- Restore the selected Android tab and each tab's scroll position after Activity recreation, including screen rotation.
+- Stop rebuilding the entire visible page every time the app resumes; this prevents a temporary API response from replacing an in-memory transcript.
+- Treat a missing conversation as an explicit archive error rather than a successful empty transcript. A new, not-yet-saved chat is distinguished from a previously saved conversation.
+- Keep the current transcript intact when conversation retrieval fails. Persist drafts and new-chat markers locally.
+
+## Model profiles
+- **Architect 1** is the existing free-only four-role profile.
+- **Architect 2** is a four-model paid OpenRouter profile:
+  - Flash: `google/gemini-4-neon`
+  - Specialist: `anthropic/claude-fable-5.2`
+  - Companion: `moonshotai/kimi-k3.1-pro`
+  - Coordinator/fallback: `openai/gpt-6.2-astra`
+- Model profile selection is persisted in `data/model-profile.json`. The `Model` shortcut reports the active profile and exact model IDs. `Model Switch` toggles profiles and restarts the service.
+- All routing, coordinator calls, helpers, independent review and primary generation use only the active profile's catalogue. No automatic cross-profile fallback is allowed.
+- Architect 2 has local USD caps: $1/day, $10/month and $0.50/request. Override with `AI_PAID_DAILY_BUDGET_USD`, `AI_PAID_MONTHLY_BUDGET_USD`, and `AI_PAID_MAX_REQUEST_USD`. Setting any limit to zero disables paid requests.
+- Usage reservations and actual token-cost estimates are stored in the existing SQLite AI usage ledger. Existing free usage counters are preserved by an additive SQLite migration.
+
+## Versioning
+- Node package: 1.3.3.11
+- Android Companion: 1.3.3.11, versionCode 68
+- Windows Companion: 1.3.3.11
+
+## Install
+1. Termux: run `Update`, then `Restart`.
+2. Companion: run `Update App` and install the signed 1.3.3.11 APK over the existing installation.
+3. Do not uninstall the Companion or clear app storage. Existing `.env`, Memory, conversations, credentials and preferences remain in place.
+4. Reinstall Termux shortcuts with `Shortcuts` to add **Model** and **Model Switch**.

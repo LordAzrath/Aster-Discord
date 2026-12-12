@@ -46,7 +46,7 @@ test('OpenRouter adapter sends only approved free models and returns bounded usa
   assert.equal(result.text, 'Aster response');
   assert.equal(result.actualModel, AGENT_ROLES.flash.model.id);
   assert.equal(result.actualProvider, 'Test Inference Provider');
-  assert.deepEqual(result.usage, { promptTokens: 12, completionTokens: 8, totalTokens: 20 });
+  assert.deepEqual(result.usage, { promptTokens: 12, completionTokens: 8, totalTokens: 20, estimatedCostUsd: 0, actualCostUsd: 0 });
   assert.equal(ledger.getStatus().dailyUsed, 1);
   assert.equal(adapter.getStatus().apiKeyConfigured, true);
 });
@@ -176,4 +176,52 @@ test('OpenRouter adapter preserves a full 48,000-character Companion message', a
   const result = await adapter.generate({ model: AGENT_ROLES.companion.model.id, messages: [{ role: 'user', content: message }] });
   assert.equal(result.text, 'Received.');
   assert.equal(body.messages[0].content.length, 48000);
+});
+
+test('paid OpenRouter adapter uses only the selected paid catalogue and records actual USD spend', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-openrouter-paid-'));
+  const ledger = createAiUsageLedger({
+    filePath: path.join(root, 'usage.sqlite'), dailyLimit: 20, perMinuteLimit: 20,
+    dailyPaidBudgetUsd: 1, monthlyPaidBudgetUsd: 10, maxPaidRequestUsd: 0.5
+  });
+  t.after(() => { ledger.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  let request = null;
+  const model = { id: 'google/gemini-4-neon', label: 'Gemini 4 Neon', pricingTier: 'paid', inputUsdPerMillion: 3, outputUsdPerMillion: 15, capabilities: ['tool-calling'] };
+  const adapter = createOpenRouterAdapter({
+    apiKey: 'test-secret-key', usageLedger: ledger, models: [model], pricingTier: 'paid',
+    costPolicy: { currency: 'USD', dailyBudgetUsd: 1, monthlyBudgetUsd: 10, maxRequestUsd: 0.5, billingRequired: true, paidFallback: false },
+    fetchImpl: async (_url, options) => {
+      request = JSON.parse(options.body);
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({
+        model: model.id, choices: [{ message: { content: 'Frontier response' } }],
+        usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 }
+      }) };
+    }
+  });
+  const result = await adapter.generate({ model: model.id, messages: [{ role: 'user', content: 'Solve this carefully.' }] });
+  assert.equal(request.model, model.id);
+  assert.equal(result.text, 'Frontier response');
+  assert.equal(result.usage.actualCostUsd, 0.00105);
+  assert.equal(ledger.getStatus().dailyPaidSpendUsd, 0.00105);
+  assert.equal(adapter.getStatus().billingRequired, true);
+  await assert.rejects(adapter.generate({ model: 'anthropic/other-model', messages: [{ role: 'user', content: 'hello' }] }), { code: 'PAID_MODEL_BLOCKED' });
+});
+
+test('paid request reservation remains conservative when OpenRouter omits token usage', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-openrouter-no-usage-'));
+  const ledger = createAiUsageLedger({
+    filePath: path.join(root, 'usage.sqlite'), dailyLimit: 10, perMinuteLimit: 10,
+    dailyPaidBudgetUsd: 1, monthlyPaidBudgetUsd: 10, maxPaidRequestUsd: 0.5
+  });
+  t.after(() => { ledger.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  const model = { id: 'google/gemini-4-neon', label: 'Gemini 4 Neon', pricingTier: 'paid', inputUsdPerMillion: 3, outputUsdPerMillion: 15 };
+  const adapter = createOpenRouterAdapter({
+    apiKey: 'test-secret-key', usageLedger: ledger, models: [model], pricingTier: 'paid',
+    costPolicy: { currency: 'USD', dailyBudgetUsd: 1, monthlyBudgetUsd: 10, maxRequestUsd: 0.5, billingRequired: true, paidFallback: false },
+    fetchImpl: async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ choices: [{ message: { content: 'No usage block.' } }] }) })
+  });
+  const result = await adapter.generate({ model: model.id, messages: [{ role: 'user', content: 'Keep the reservation.' }] });
+  assert.ok(result.usage.estimatedCostUsd > 0);
+  assert.equal(result.usage.actualCostUsd, result.usage.estimatedCostUsd);
+  assert.equal(ledger.getStatus().dailyPaidSpendUsd, result.usage.estimatedCostUsd);
 });

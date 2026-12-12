@@ -131,6 +131,13 @@ function main() {
     case 'notifications-setup':
       console.log('Open Aster Companion App → Connect alerts. Grant Android notification permission if prompted.');
       return 0;
+    case 'model':
+      return run('node', [path.join(ROOT, 'scripts', 'aster-model-profile.js'), 'show']);
+    case 'model-switch': {
+      const changed = run('node', [path.join(ROOT, 'scripts', 'aster-model-profile.js'), 'switch']);
+      if (changed !== 0) return changed;
+      return runBash('aster-service.sh', ['restart']);
+    }
     case 'memory-verify':
       return run('node', [path.join(ROOT, 'scripts', 'aster-memory.js'), 'verify', ...args]);
     case 'memory-optimize':

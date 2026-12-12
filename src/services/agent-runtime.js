@@ -21,11 +21,13 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
     const providerStatus = typeof router?.getStatus === 'function' ? router.getStatus() : null;
     const quotas = (providerStatus?.providers || []).map(item => item?.status?.quota).filter(Boolean);
     const quota = quotas[0] || null;
-    const quotaReady = !quota || (Number(quota.dailyRemaining) > 0 && Number(quota.minuteRemaining) > 0);
+    const quotaReady = !quota || (Number(quota.dailyRemaining) > 0 && Number(quota.minuteRemaining) > 0
+      && (quota.dailyBudgetRemainingUsd == null || Number(quota.dailyBudgetRemainingUsd) > 0)
+      && (quota.monthlyBudgetRemainingUsd == null || Number(quota.monthlyBudgetRemainingUsd) > 0));
     const chatReady = active && Boolean(router) && quotaReady;
     const chatUnavailableReason = !active ? 'AI is disabled.'
-      : !router ? 'No approved free model provider is configured.'
-        : !quotaReady ? 'The local daily or per-minute request allowance is exhausted.'
+      : !router ? 'No approved model provider is configured for the selected profile.'
+        : !quotaReady ? (architecture.pricingTier === 'paid' ? 'The Architect 2 paid-model budget or request allowance is exhausted.' : 'The local daily or per-minute request allowance is exhausted.')
            : null;
     return Object.freeze({
       enabled: active,
@@ -35,11 +37,12 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
       chatReady,
       chatUnavailableReason,
       intelligence: architecture,
+      modelProfile: { id: architecture.profileId || 'architect1', name: architecture.profileName || 'Architect 1', pricingTier: architecture.pricingTier || 'free' },
       providerStatus,
       lastProviderFailure,
       lastModelSelection,
       orchestration: orchestrator?.getStatus?.() || null,
-      note: active ? 'Runtime activation is owner-authorised; only explicitly free models may be selected.' : 'Four-agent architecture is loaded. No model calls are made while the runtime is disabled.'
+      note: active ? 'Runtime activation is owner-authorised; only the four models in the selected profile are eligible. Profile switching is explicit and paid calls are budget-limited.' : 'Four-agent architecture is loaded. No model calls are made while the runtime is disabled.'
     });
   }
 
@@ -373,7 +376,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
             model: selection.model.id,
             messages: messagesForModel,
             tools: round < maxToolRounds - 1 ? toolDefinitions.slice(0, 50) : [],
-            metadata: { taskType: input.taskType || 'general', agentRole, scope: context.scope, costCeilingPence: 0, paidFallback: false }
+            metadata: { taskType: input.taskType || 'general', agentRole, scope: context.scope, pricingTier: selection.model.pricingTier, paidFallback: false }
           });
           if (!result || typeof result.text !== 'string' || (result.toolCalls !== undefined && !Array.isArray(result.toolCalls))) throw new Error('invalid-provider-response');
           const returnedToolCalls = Array.isArray(result.toolCalls) ? result.toolCalls : [];
@@ -451,7 +454,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
                 model: selection.model.id,
                 messages: [...messagesForModel, { role: 'assistant', content: result.text }, { role: 'user', content: 'Review feedback from the independent coordinator. Correct only substantive issues and preserve all verified tool results. Do not claim any new actions.\n' + orchestrationReview.revisionInstructions }],
                 tools: [],
-                metadata: { taskType: 'coordinator-revision', agentRole, costCeilingPence: 0, paidFallback: false }
+                metadata: { taskType: 'coordinator-revision', agentRole, pricingTier: selection.model.pricingTier, paidFallback: false }
               });
               if (typeof revised?.text === 'string' && revised.text.trim() && (!Array.isArray(revised.toolCalls) || revised.toolCalls.length === 0)) {
                 result = { ...result, text: revised.text, usage: revised.usage || result.usage, revisedByCoordinator: true };

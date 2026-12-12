@@ -13,12 +13,12 @@ function adapter(id = 'test-provider') {
   };
 }
 
-test('provider contract accepts only explicitly £0 models and providers', () => {
+test('provider contract accepts explicit free models and rejects invalid pricing policies', () => {
   assert.equal(validateProviderAdapter(adapter()).id, 'test-provider');
-  assert.throws(() => validateProviderAdapter({ ...adapter(), pricingTier: 'unknown' }), /explicitly free/);
-  assert.throws(() => validateProviderAdapter({ ...adapter(), costPolicy: { currency: 'GBP', maxCostPence: 100, billingRequired: true, paidFallback: false } }), /£0 ceiling/);
+  assert.throws(() => validateProviderAdapter({ ...adapter(), pricingTier: 'unknown' }), /either a free or paid/);
+  assert.throws(() => validateProviderAdapter({ ...adapter(), costPolicy: { currency: 'GBP', maxCostPence: 100, billingRequired: true, paidFallback: false } }), /zero-cost ceiling/g);
   assert.throws(() => validateProviderAdapter({ ...adapter(), costPolicy: undefined }), /£0 ceiling/);
-  assert.throws(() => validateProviderAdapter({ ...adapter(), models: [{ id: 'paid-model', pricingTier: 'paid' }] }), /explicitly marked free/);
+  assert.throws(() => validateProviderAdapter({ ...adapter(), models: [{ id: 'paid-model', pricingTier: 'paid' }] }), /match its adapter pricing tier/);
   assert.throws(() => validateProviderAdapter({ ...adapter(), id: 'Bad Provider' }), /stable lowercase/);
 });
 
@@ -76,4 +76,22 @@ test('router can exclude models without MCP tool-calling capability', () => {
     fallbacks: { specialist: [{ providerId: 'tool-provider', modelId: 'tool-model' }] }
   });
   assert.deepEqual(router.selectCandidates({ taskType: 'specialist', requireToolCalling: true }).map(item => item.modelId), ['tool-model']);
+});
+
+test('provider registry and router support explicitly budgeted paid profiles without mixing tiers', () => {
+  const registry = createProviderRegistry();
+  const paid = {
+    id: 'frontier-provider', name: 'Frontier provider', pricingTier: 'paid',
+    costPolicy: { currency: 'USD', dailyBudgetUsd: 1, monthlyBudgetUsd: 10, maxRequestUsd: 0.5, billingRequired: true, paidFallback: false },
+    models: [{ id: 'frontier-model', label: 'Frontier', pricingTier: 'paid', inputUsdPerMillion: 2, outputUsdPerMillion: 8, capabilities: ['tool-calling'] }],
+    async generate() { return { text: 'ok' }; }
+  };
+  registry.register(paid);
+  const router = createModelRouter({ registry, routes: { specialist: { providerId: 'frontier-provider', modelId: 'frontier-model' } } });
+  assert.equal(router.select({ taskType: 'specialist' }).modelId, 'frontier-model');
+  assert.equal(router.select({ taskType: 'specialist', requireToolCalling: true }).modelId, 'frontier-model');
+  assert.equal(registry.describe('frontier-provider').pricingTier, 'paid');
+  assert.equal(registry.describe('frontier-provider').costPolicy.monthlyBudgetUsd, 10);
+  assert.throws(() => validateProviderAdapter({ ...paid, costPolicy: { ...paid.costPolicy, paidFallback: true } }), /disable automatic paid fallback/);
+  assert.throws(() => validateProviderAdapter({ ...paid, costPolicy: { ...paid.costPolicy, maxRequestUsd: 0 } }), /positive USD daily, monthly and per-request/);
 });
