@@ -55,7 +55,7 @@ test('every registered command has at least three true synonyms and unique alias
       aliases.set(key, entry.command);
     }
   }
-  assert.equal(commandMap.commands.length, 34);
+  assert.equal(commandMap.commands.length, 33);
 });
 
 test('every canonical command has a concrete dispatcher handler', () => {
@@ -414,7 +414,7 @@ test('Aster 1.3.3.12 memory and reliability release metadata preserves independe
   const packageInfo = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const gradle = fs.readFileSync(path.join(root, 'android-floating/app/build.gradle.kts'), 'utf8');
   const windows = fs.readFileSync(path.join(root, 'windows/Companion.csproj'), 'utf8');
-  assert.equal(packageInfo.version, '1.3.3.14');
+  assert.equal(packageInfo.version, '1.3.4.1');
   assert.match(gradle, /versionCode = 72/);
   assert.match(gradle, /versionName = "1.3.3.14"/);
   assert.ok(windows.includes('<Version>1.3.3.14</Version>'));
