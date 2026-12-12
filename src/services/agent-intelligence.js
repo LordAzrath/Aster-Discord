@@ -52,7 +52,7 @@ const CORE_IDENTITY = [
 const TASK_ROLE_RULES = Object.freeze({
   flash: Object.freeze(['general', 'chat', 'quick', 'simple', 'conversation']),
   specialist: Object.freeze(['research', 'discord', 'mcp', 'integration', 'deep-research', 'architecture', 'server-management', 'tooling']),
-  companion: Object.freeze(['roleplay', 'acting', 'creative', 'emotional', 'philosophy', 'memory-assistance'])
+  companion: Object.freeze(['companion', 'passive-activity', 'roleplay', 'acting', 'creative', 'emotional', 'philosophy', 'memory-assistance'])
 });
 
 const FREE_USAGE_POLICY = Object.freeze({
@@ -96,14 +96,14 @@ function createAgentIntelligenceArchitecture() {
   }
   function getStatus() {
     return Object.freeze({
-      version: '1.3.3.7',
+      version: '1.3.3.8',
       roles: Object.keys(AGENT_ROLES),
       roleCount: Object.keys(AGENT_ROLES).length,
       identityPolicy: 'strict',
       providerCount: 1,
       modelCallsEnabled: false,
       providerAdaptersRegistered: true,
-      liveActivationRelease: '1.3.3.7',
+      liveActivationRelease: '1.3.3.8',
       costPolicy: { ...FREE_USAGE_POLICY },
       note: 'The free OpenRouter adapter is available. Live requests still require an API key, explicit external-processing consent and owner activation.'
     });
