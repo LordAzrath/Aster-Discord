@@ -87,7 +87,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
   }
 
   function listFiles() {
-    return fs.readdirSync(workspace, { withFileTypes: true })
+    const files = fs.readdirSync(workspace, { withFileTypes: true })
       .filter(item => item.isFile() && !item.isSymbolicLink() && ALLOWED_EXTENSIONS.has(path.extname(item.name).toLowerCase()))
       .map(item => {
         const target = targetFor(item.name);
@@ -96,6 +96,8 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
         const nodeMajor = Number(String(process.versions.node || '0').split('.')[0]);
         return { name: item.name, extension, size: stat.size, modifiedAt: stat.mtime.toISOString(), fileHash: stat.size <= MAX_FILE_BYTES ? crypto.createHash('sha256').update(fs.readFileSync(target)).digest('hex') : null, canRun: ['.js', '.mjs', '.cjs'].includes(extension) && nodeMajor >= 25, runDisabledReason: extension === '.py' ? 'Python requires an OS-level sandbox.' : (['.js', '.mjs', '.cjs'].includes(extension) && nodeMajor < 25 ? 'Node.js 25+ is required for network-denying execution.' : null) };
       }).sort((a, b) => a.name.localeCompare(b.name));
+    if (files.length > MAX_FILES) throw new Error('The Code workspace is limited to 100 files.');
+    return files;
   }
 
   function readFile(name) {
