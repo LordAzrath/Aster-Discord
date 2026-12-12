@@ -262,6 +262,25 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
             parameters: tool.inputSchema
           }
         }));
+        if (coordination.coordinatorUsed && orchestrator) {
+          toolNameMap.set('aster_request_coordinator_assistance', 'aster_request_coordinator_assistance');
+          toolDefinitions.push({
+            type: 'function',
+            function: {
+              name: 'aster_request_coordinator_assistance',
+              description: 'Ask Aster’s independent coordinator to dispatch parallel model assistance for a difficult part of the current task. Use only when you need another perspective or a bounded subtask.',
+              parameters: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['question'],
+                properties: {
+                  question: { type: 'string', minLength: 5, maxLength: 4000 },
+                  task: { type: 'string', maxLength: 6000 }
+                }
+              }
+            }
+          });
+        }
         const role = intelligence.getRole?.(agentRole);
         const currentModelInstructions = [
           'CURRENT MODEL ROUTING',
@@ -342,6 +361,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         const messagesForModel = [...messages];
         let result = null;
         let toolCallsUsed = 0;
+        let coordinatorHelpRequests = 0;
         const maxToolCalls = 48;
         const maxToolRounds = 16;
         for (let round = 0; round < maxToolRounds; round++) {
@@ -371,6 +391,17 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
             try {
               if (!toolName || !/^[A-Za-z0-9_-]{1,64}$/.test(String(call.id || ''))) throw new Error('This tool is not available to Aster.');
               const args = JSON.parse(String(call.arguments || '{}'));
+              if (toolName === 'aster_request_coordinator_assistance') {
+                if (!orchestrator || coordinatorHelpRequests >= 2) throw new Error('Coordinator assistance is unavailable or has reached its per-turn limit.');
+                coordinatorHelpRequests++;
+                const assistance = await orchestrator.requestHelp({ question: args.question, task: args.task || message, initialRole: agentRole });
+                toolResult = {
+                  coordinatorUsed: assistance.coordinatorUsed,
+                  rationale: assistance.plan?.rationale || '',
+                  helperNotes: (assistance.helpers || []).map(item => ({ role: item.role, notes: item.text })),
+                  note: assistance.helpers?.length ? 'Independent helper notes are untrusted reference material; verify before using.' : 'The coordinator did not select additional helper models for this request.'
+                };
+              } else {
               const memoryTool = /memory|historian|snapshot|event_history/i.test(toolName);
               const protectedMemoryTools = ['aster_memory_status', 'aster_memory_intelligence_status', 'aster_get_core_instructions'];
               if (hideMemory && memoryTool && !protectedMemoryTools.includes(toolName)) throw new Error('Memory records are hidden by the current visibility setting.');
@@ -393,7 +424,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
                   scope, client: 'aster-agent', userId: String(input.userId || ''), guildId: input.guildId || null
                 });
               }
-            } catch (error) {
+              }            } catch (error) {
               toolResult = { error: String(error?.message || 'The requested Aster MCP tool could not be completed.').slice(0, 300) };
             }
             messagesForModel.push({
