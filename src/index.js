@@ -132,7 +132,7 @@ const accessControlStore = createAccessControlStore({ config, storagePath: path.
 const approvalBroker = createApprovalBroker({ discordService, accessControlStore, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
 const toolRegistry = createToolRegistry({ memoryStore, historian, client, allowedGuildIds: config.allowedGuildIds });
 agentRuntime = createAgentRuntime({ contextAssembler, router: openRouterRuntime.router, toolRegistry, mcpClient: mcpAgentClient, visibilityStore: agentVisibilityStore, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore, intelligence: agentIntelligence });
-const agentTaskExecutor = createAgentTaskExecutor({
+const agentTaskExecutor = config.ownerUserIds[0] ? createAgentTaskExecutor({
   taskStore: agentTaskStore,
   agentRuntime,
   ownerUserId: config.ownerUserIds[0],
@@ -140,8 +140,8 @@ const agentTaskExecutor = createAgentTaskExecutor({
     const task = event.task;
     if (task) eventEngine.publish({ source: 'agent-tasks', category: 'companion', severity: event.type === 'failed' ? 'warning' : 'info', title: 'Aster task ' + event.type.replaceAll('-', ' '), body: String(task.title || task.id).slice(0, 160) + (event.step?.title ? ' · ' + event.step.title : ''), notify: event.type === 'completed' || event.type === 'failed', dedupeKey: 'agent-task:' + task.id + ':' + event.type + ':' + (event.step?.id || '') });
   }
-});
-agentTaskExecutor.start();
+}) : null;
+agentTaskExecutor?.start();
 if (config.aiEnabled && config.ownerUserIds[0]) {
   agentRuntime.setEnabled(true, { actorId: config.ownerUserIds[0] });
   if (!openRouterRuntime.router) {
