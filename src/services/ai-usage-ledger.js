@@ -37,9 +37,9 @@ function createAiUsageLedger({
   function counts(at) {
     const date = new Date(at);
     const dayStart = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
-    const minuteStart = Math.floor(at / 60000) * 60000;
+    const minuteStart = at - 60000;
     const day = Number(db.prepare('SELECT COUNT(*) AS count FROM ai_requests WHERE occurred_at_ms >= ?').get(dayStart).count);
-    const minute = Number(db.prepare('SELECT COUNT(*) AS count FROM ai_requests WHERE occurred_at_ms >= ?').get(minuteStart).count);
+    const minute = Number(db.prepare('SELECT COUNT(*) AS count FROM ai_requests WHERE occurred_at_ms > ?').get(minuteStart).count);
     return { day, minute, dayStart, minuteStart };
   }
   function reserveRequest(modelId) {
@@ -55,7 +55,8 @@ function createAiUsageLedger({
         throw Object.assign(new Error('Aster daily free-model request allowance has been reached.'), { code: 'AI_DAILY_LIMIT', resetAt: new Date(current.dayStart + 86400000).toISOString() });
       }
       if (current.minute >= perMinute) {
-        throw Object.assign(new Error('Aster is sending requests too quickly; wait for the current minute window to reset.'), { code: 'AI_RATE_LIMIT', resetAt: new Date(current.minuteStart + 60000).toISOString() });
+        const oldest = Number(db.prepare('SELECT MIN(occurred_at_ms) AS oldest FROM ai_requests WHERE occurred_at_ms > ?').get(current.minuteStart).oldest);
+        throw Object.assign(new Error('Aster is sending requests too quickly; wait until the oldest request leaves the rolling 60-second window.'), { code: 'AI_RATE_LIMIT', resetAt: new Date(oldest + 60000).toISOString() });
       }
       const result = db.prepare('INSERT INTO ai_requests(occurred_at_ms,model_id,outcome) VALUES(?,?,?)').run(at, id, 'reserved');
       db.exec('COMMIT');
@@ -82,7 +83,8 @@ function createAiUsageLedger({
       perMinuteLimit: perMinute,
       minuteUsed: current.minute,
       minuteRemaining: Math.max(0, perMinute - current.minute),
-      minuteResetAt: new Date(current.minuteStart + 60000).toISOString(),
+      minuteResetAt: new Date((current.minute ? Number(db.prepare('SELECT MIN(occurred_at_ms) AS oldest FROM ai_requests WHERE occurred_at_ms > ?').get(current.minuteStart).oldest) : at) + 60000).toISOString(),
+      minuteWindowMs: 60000,
       billingRequired: false,
       costCeilingPence: 0
     });

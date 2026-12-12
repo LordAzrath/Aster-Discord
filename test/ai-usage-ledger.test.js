@@ -51,7 +51,7 @@ test('AI usage ledger enforces the per-minute ceiling and rejects paid model IDs
     ledger.reserveRequest('meta/muse-ember-1.1:free');
     assert.throws(() => ledger.reserveRequest('google/gemma-4-26b-a4b-it:free'), { code: 'AI_RATE_LIMIT' });
     assert.throws(() => ledger.reserveRequest('some/paid-model'), { code: 'PAID_MODEL_BLOCKED' });
-    current = new Date('2026-12-11T12:01:00.000Z');
+    current = new Date('2026-12-11T12:01:10.000Z');
     assert.equal(ledger.reserveRequest('google/gemma-4-26b-a4b-it:free').minuteUsed, 1);
     assert.equal(ledger.getStatus().dailyUsed, 2);
   } finally {
@@ -69,5 +69,21 @@ test('free-model request ledger accepts a 60-request minute budget and rejects r
     assert.equal(ledger.getStatus().perMinuteLimit, 60);
     assert.equal(ledger.getStatus().minuteRemaining, 0);
     assert.throws(() => ledger.reserveRequest('meta/muse-ember-1.1:free'), { code: 'AI_RATE_LIMIT' });
+  } finally { ledger.close(); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('per-minute request limit is a true rolling 60-second window', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-ai-rolling-minute-'));
+  const filePath = path.join(root, 'usage.sqlite');
+  let current = new Date('2026-12-12T12:00:59.000Z');
+  const ledger = createAiUsageLedger({ filePath, dailyLimit: 100, perMinuteLimit: 1, now: () => current });
+  try {
+    ledger.reserveRequest('meta/muse-ember-1.1:free');
+    current = new Date('2026-12-12T12:01:00.000Z');
+    assert.throws(() => ledger.reserveRequest('meta/muse-ember-1.1:free'), { code: 'AI_RATE_LIMIT' });
+    current = new Date('2026-12-12T12:01:58.000Z');
+    assert.throws(() => ledger.reserveRequest('meta/muse-ember-1.1:free'), { code: 'AI_RATE_LIMIT' });
+    current = new Date('2026-12-12T12:01:59.001Z');
+    assert.equal(ledger.reserveRequest('meta/muse-ember-1.1:free').minuteUsed, 1);
   } finally { ledger.close(); fs.rmSync(root, { recursive: true, force: true }); }
 });

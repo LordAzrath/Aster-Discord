@@ -22,7 +22,7 @@ This release addresses conversation loss, weak long-term continuity and repeated
 - The service manager allows up to 60 seconds for graceful shutdown before its existing force-stop fallback.
 
 ## Model request limit
-- The persistent OpenRouter usage ledger supports up to 60 model requests per minute, configurable with `AI_PER_MINUTE_REQUEST_LIMIT`.
+- The persistent OpenRouter usage ledger supports up to 60 model requests in any rolling 60-second window, configurable with `AI_PER_MINUTE_REQUEST_LIMIT`.
 - The default is 60; the existing daily cap, free-only routing, £0 cost ceiling, and explicit external-processing consent are unchanged.
 - This is a model-inference request limit, not a guarantee that OpenRouter's own account-side quota or Discord will process 60 user messages per minute.
 
