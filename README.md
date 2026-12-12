@@ -9,6 +9,11 @@ Current source release: **1.3.4.1** · Node package **1.3.4.1**
 Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 
 
+## 1.3.4.2 Companion API daily allowance
+
+- Raised the authenticated Companion API client's local daily request ceiling from 10,000 to 100,000 per UTC day.
+- Kept the rolling-minute ceiling at 500 requests per client. This is an API allowance only; it does not increase OpenRouter model-inference quotas or Discord rate limits.
+
 ## 1.3.4.1 model routing and rate-limit reduction
 
 - Architect 1 is now the only available model profile. Paid Architect 2, paid budget settings and profile switching have been removed.
