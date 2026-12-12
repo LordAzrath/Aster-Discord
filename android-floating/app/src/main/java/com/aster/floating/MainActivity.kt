@@ -1577,7 +1577,7 @@ class MainActivity : Activity() {
 
     private fun showActionDetails(action: JSONObject) {
         val type = action.optString("type")
-        val isDelete = type == "delete_own_message" || (type == "thread_moderation" && action.optString("operation") == "delete") || (type == "automod_rule_change" && action.optString("operation") == "delete")
+        val isDelete = (type == "code_workspace" && action.optString("operation") == "delete") || type == "delete_own_message" || (type == "thread_moderation" && action.optString("operation") == "delete") || (type == "automod_rule_change" && action.optString("operation") == "delete")
         val isBan = type == "ban_member"
         val isKick = type == "kick_member"
         val isPurge = type == "purge_messages"
@@ -1587,7 +1587,10 @@ class MainActivity : Activity() {
         val message = buildString {
             append("Requested by: ").append(action.optString("client")).append("\n")
             append("Destination: ").append(action.optString("targetName", action.optString("targetId"))).append("\n")
-            if (type == "access_control_change") {
+            if (type == "code_workspace") {
+                append("Workspace file: ").append(action.optString("targetName")).append("\\n")
+                append("Operation: ").append(action.optString("operation")).append("\\n")
+            } else if (type == "access_control_change") {
                 append("Scope: Allowed Users and Allowed Servers\n")
             } else if (type == "thread_moderation") {
                 append("Server ID: ").append(action.optString("guildId")).append("\n")
@@ -1677,6 +1680,7 @@ class MainActivity : Activity() {
             val type = action.optString("type")
             val operation = action.optString("operation")
             val confirmation = when {
+                type == "code_workspace" && operation == "delete" -> "DELETE FILE " + action.optString("targetName")
                 type == "delete_own_message" -> "DELETE " + action.optString("messageId")
                 type == "structure_change" && operation == "delete_channel_permission" ->
                     "DELETE delete_channel_permission " + action.optString("channelId") + " " + action.optString("targetId")
@@ -1695,7 +1699,22 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (result.first in 200..299) {
                     status.text = if (approve) "Aster action approved and executed." else "Aster action rejected."
-
+                    if (approve && action.optString("type") == "code_workspace" && action.optString("operation") == "run") {
+                        val details = try { JSONObject(result.second).optJSONObject("result")?.optJSONObject("result") } catch (_: Exception) { null }
+                        if (details != null) {
+                            val output = buildString {
+                                append("Exit code: ").append(details.optInt("exitCode", -1)).append("\\n")
+                                if (details.optBoolean("timedOut")) append("Execution timed out.\\n")
+                                val stdout = details.optString("stdout")
+                                val stderr = details.optString("stderr")
+                                if (stdout.isNotBlank()) append("\\nSTDOUT\\n").append(stdout)
+                                if (stderr.isNotBlank()) append("\\nSTDERR\\n").append(stderr)
+                                if (isEmpty()) append("No output.")
+                            }.take(10000)
+                            AlertDialog.Builder(this).setTitle("Code execution result").setMessage(output)
+                                .setPositiveButton("Close", null).show()
+                        }
+                    }
                     if (::companionUi.isInitialized) companionUi.refreshVisiblePage()
                 } else {
                     status.text = "Aster could not resolve that action."
