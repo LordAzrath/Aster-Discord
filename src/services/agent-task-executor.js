@@ -61,7 +61,7 @@ function createAgentTaskExecutor({ taskStore, agentRuntime, ownerUserId, interva
       const approvalPending = /\b(?:awaiting|pending|requires?|needs?)\b.{0,40}\b(?:owner\s+)?approval\b|\b(?:owner\s+)?approval\b.{0,40}\b(?:pending|required|needed)\b/i.test(String(result?.text || ''));
       if (result?.status === 'complete' && approvalPending) {
         const waiting = taskStore.transition(task.id, 'waiting-approval', {
-          resultSummary: 'Aster submitted an action that is waiting for owner approval. Review it in Companion → Approvals, approve or reject it, then resume this task only after approval.'
+          resultSummary: 'Aster submitted an action that is waiting for owner approval. Review it in Companion → Work, approve or reject it, then resume this task only after approval.'
         });
         onEvent({ type: 'waiting-approval', task: waiting, step });
         return { waitingApproval: true, taskId: task.id, stepId: step.id };
