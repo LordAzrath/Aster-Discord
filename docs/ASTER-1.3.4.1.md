@@ -1,6 +1,7 @@
-# Aster 1.3.4.1 — Architect 1 and request reduction
+# Aster 1.3.4.1 — Architect 1, request reduction and Companion alignment
 
 ## Changes
+- Android Companion release metadata is aligned to 1.3.4.1 (versionCode 73), so the installed app reports the same release as the Termux runtime.
 - Architect 1 is the only available model profile. Architect 2 and paid-model configuration have been removed.
 - Legacy persisted Architect 2 selection is normalised to Architect 1 without touching conversation or Memory data.
 - Removed the automatic Fallback coordinator call before each response, parallel helper dispatch, independent review and model-initiated coordinator assistance.
