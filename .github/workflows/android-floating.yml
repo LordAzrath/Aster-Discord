@@ -18,12 +18,13 @@ on:
       - ".github/workflows/android-floating.yml"
   push:
     branches: [main]
+    tags: ["v*"]
     paths:
       - "android-floating/**"
       - ".github/workflows/android-floating.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
