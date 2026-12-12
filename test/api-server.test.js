@@ -894,3 +894,12 @@ test('Companion chat accepts 48,000 characters and rejects oversized messages wi
   assert.equal(oversized.status, 413);
   assert.match((await oversized.json()).error, /48,000 characters/);
 });
+
+test('Companion assistant responses are journaled before their delivery status is committed', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'api-server.js'), 'utf8');
+  const journal = source.indexOf("deliveryStatus: 'pending', source: 'agent-runtime'");
+  const userDelivered = source.indexOf("agentConversationStore.setMessageStatus(scope, messageId, 'sent')", journal);
+  const assistantDelivered = source.indexOf("agentConversationStore.setMessageStatus(scope, assistantMessageId, 'sent')", journal);
+  assert.ok(journal >= 0 && userDelivered > journal && assistantDelivered > userDelivered);
+  assert.match(source, /createHash\('sha256'\)\.update\(messageId\)/);
+});

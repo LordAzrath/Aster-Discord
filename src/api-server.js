@@ -638,7 +638,7 @@ function startApiServer({
         const scope = { guildId, channelId, userId: ownerId };
         const messageId = String(body.messageId || crypto.randomUUID().replace(/-/g, ''));
         if (!/^[A-Za-z0-9_-]{1,80}$/.test(messageId)) return send(res, 400, { error: 'Invalid chat message ID.' });
-        const assistantMessageId = 'assistant-' + messageId;
+        const assistantMessageId = 'assistant-' + crypto.createHash('sha256').update(messageId).digest('hex').slice(0, 32);
         const existing = agentConversationStore.get(scope);
         const cachedReply = existing.find(item => item.messageId === assistantMessageId);
         if (cachedReply) return send(res, 200, { status: 'complete', reply: cachedReply.content, modelInfo: cachedReply.modelInfo || null, sessionId, messageId, deduplicated: true });
@@ -671,8 +671,11 @@ function startApiServer({
             retryAfterSeconds: 30
           });
         }
+        // Journal the generated assistant response before returning it to the app.
+        // If Aster stops between the save and status update, startup marks it interrupted.
+        agentConversationStore.append({ ...scope, role: 'assistant', content: result.text, messageId: assistantMessageId, deliveryStatus: 'pending', source: 'agent-runtime', modelInfo: result.modelInfo || null });
         agentConversationStore.setMessageStatus(scope, messageId, 'sent');
-        agentConversationStore.append({ ...scope, role: 'assistant', content: result.text, messageId: assistantMessageId, deliveryStatus: 'sent', source: 'agent-runtime', modelInfo: result.modelInfo || null });
+        agentConversationStore.setMessageStatus(scope, assistantMessageId, 'sent');
         const autonomousContinuation = autonomousConversationRunner.schedule({ scope, message });
         return send(res, 200, {
           status: 'complete',

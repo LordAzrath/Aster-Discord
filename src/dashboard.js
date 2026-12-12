@@ -495,7 +495,9 @@ function startDashboard({ client, config, discordService = createDiscordService(
           agentConversationStore.append({ ...scope, role: 'user', content: message, source: 'companion' });
           const result = await agentRuntime.respond({ ...scope, message, conversation: agentConversationStore.get(scope) });
           if (result.status === 'complete' && result.text) {
-            agentConversationStore.append({ ...scope, role: 'assistant', content: result.text, source: 'agent-runtime' });
+            const assistantMessageId = 'assistant-' + crypto.randomUUID().replace(/-/g, '');
+            agentConversationStore.append({ ...scope, role: 'assistant', content: result.text, messageId: assistantMessageId, deliveryStatus: 'pending', source: 'agent-runtime' });
+            agentConversationStore.setMessageStatus(scope, assistantMessageId, 'sent');
           }
           sendJson(res, 200, {
             status: result.status, reply: result.status === 'complete' ? result.text : null,
