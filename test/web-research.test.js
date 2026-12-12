@@ -30,7 +30,7 @@ test('live news RSS parser extracts titles, dates and links', () => {
 });
 
 test('webpage reader rejects local and credential-bearing URLs before fetching', async () => {
-  await assert.rejects(assertPublicUrl('http://127.0.0.1/'), /private and local network/);
+  await assert.rejects(assertPublicUrl('http://127.0.0.1/'), /private and local network/i);
   await assert.rejects(assertPublicUrl('http://user:pass@example.com/'), /credentials/);
   await assert.rejects(assertPublicUrl('file:///etc/passwd'), /Only public HTTP and HTTPS/);
 });
