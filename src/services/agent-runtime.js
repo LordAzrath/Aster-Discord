@@ -488,7 +488,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           usage: result.usage || null,
           toolCalls: toolCallsUsed,
           toolExecution: { catalogueLoaded: availableTools.length > 0, catalogueSize: availableTools.length, transport: mcpTools.length ? 'mcp-stdio' : 'local-registry', callsCompleted: toolCallsUsed },
-          orchestration: { coordinatorUsed: coordination.coordinatorUsed, plan: coordination.plan, helperRoles: (coordination.helpers || []).map(item => item.role), review: orchestrationReview },
+          orchestration: { coordinatorUsed: coordination.coordinatorUsed, coordinatorModel: coordination.coordinatorModel || null, plan: coordination.plan, helperRoles: (coordination.helpers || []).map(item => item.role), helperModels: (coordination.helpers || []).map(item => ({ role: item.role, model: item.model })), usage: { coordinator: coordination.usage || null, helpers: (coordination.helpers || []).map(item => ({ role: item.role, usage: item.usage || null })), review: orchestrationReview?.usage || null }, review: orchestrationReview },
           attempts: failures.length + 1,
           context: { scope: context.scope, memoryRecords: (context.memoryGroups || []).reduce((sum, group) => sum + group.records.length, 0), historyMessages: context.relevantHistory.length, visibility }
         };
