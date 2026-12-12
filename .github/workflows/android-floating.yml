@@ -18,12 +18,13 @@ on:
       - ".github/workflows/android-floating.yml"
   push:
     branches: [main]
+    tags: ["v*"]
     paths:
       - "android-floating/**"
       - ".github/workflows/android-floating.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -82,3 +83,13 @@ jobs:
           path: android-floating/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish Android APK to GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Aster ${{ github.ref_name }}
+          make_latest: true
+          overwrite_files: true
+          files: android-floating/app/build/outputs/apk/release/app-release.apk
