@@ -1019,7 +1019,7 @@ function startApiServer({
         if (!ownerCompanion) return send(res, 403, { error: 'Code workspace controls require an authenticated owner in Aster Companion.' });
         if (!codeWorkspace) return send(res, 503, { error: 'Code workspace is unavailable.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/code/files') return send(res, 200, { files: codeWorkspace.listFiles() });
-        const fileMatch = url.pathname.match(/^\\/api\\/v1\\/code\\/files\\/([^/]+)$/);
+        const fileMatch = url.pathname.match(/^\/api\/v1\/code\/files\/([^/]+)$/);
         if (req.method === 'GET' && fileMatch) {
           let name; try { name = decodeURIComponent(fileMatch[1]); } catch { return send(res, 400, { error: 'Invalid file name.' }); }
           return send(res, 200, { file: codeWorkspace.readFile(name) });
