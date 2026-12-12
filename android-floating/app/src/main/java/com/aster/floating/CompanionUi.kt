@@ -1007,6 +1007,7 @@ class CompanionUi(
                         }
                     }.joinToString("|")
                     if (transcriptSignature(latestMessages) != transcriptSignature(cachedMessages)) {
+                        val previousScrollY = conversationScroll.scrollY
                         val wasAtBottom = conversationScroll.getChildAt(0)?.let {
                             it.bottom - conversationScroll.scrollY <= conversationScroll.height + dp(48)
                         } ?: true
@@ -1018,6 +1019,7 @@ class CompanionUi(
                             addMessage(if (mine) "YOU" else "ASTER", item.optString("content"), mine, item.optString("deliveryStatus", "sent"), modelDisplay(item.optJSONObject("modelInfo")))
                         }
                         if (wasAtBottom) conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
+                        else conversationScroll.post { conversationScroll.scrollTo(0, previousScrollY) }
                     }
                 }
                 conversationScroll.postDelayed({ pollPendingConversation() }, 3000)
