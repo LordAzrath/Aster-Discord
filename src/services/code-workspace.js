@@ -43,7 +43,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     if (path.dirname(target) !== workspace) throw new Error('File path escaped the Code workspace.');
     if (fs.existsSync(target)) {
       const stat = fs.lstatSync(target);
-      if (stat.isSymbolicLink() || !stat.isFile()) throw new Error('Code workspace entries must be regular files.');
+      if (stat.isSymbolicLink() || !stat.isFile()) throw new Error('Symbolic links and non-file entries are not allowed in the Code workspace.');
     }
     return target;
   }
