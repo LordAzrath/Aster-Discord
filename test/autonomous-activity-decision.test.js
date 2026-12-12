@@ -1,0 +1,57 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  parsePassiveDecision,
+  PASSIVE_DECISION_MIN_MS,
+  PASSIVE_DECISION_MAX_MS,
+  PASSIVE_DECISION_DEFAULT_MS
+} = require('../src/services/autonomous-activity-decision');
+
+test('passive activity accepts a model-selected message and bounds its next decision time', () => {
+  const decision = parsePassiveDecision(JSON.stringify({
+    action: 'message',
+    message: 'A genuinely useful follow-up.',
+    nextCheckMinutes: 8
+  }));
+  assert.deepEqual(decision, {
+    valid: true,
+    action: 'message',
+    message: 'A genuinely useful follow-up.',
+    nextCheckMinutes: 8
+  });
+  assert.equal(PASSIVE_DECISION_MIN_MS, 180000);
+  assert.equal(PASSIVE_DECISION_MAX_MS, 1800000);
+  assert.equal(PASSIVE_DECISION_DEFAULT_MS, 900000);
+});
+
+test('no-action and wait decisions schedule later reassessment without messaging', () => {
+  assert.deepEqual(parsePassiveDecision('[[NO_ACTION]]'), {
+    valid: true, action: 'wait', nextCheckMinutes: 15
+  });
+  assert.deepEqual(parsePassiveDecision('{"action":"wait","nextCheckMinutes":25}'), {
+    valid: true, action: 'wait', nextCheckMinutes: 25
+  });
+});
+
+test('fenced JSON is accepted and next decision intervals are clamped', () => {
+  assert.equal(parsePassiveDecision('```json\n{"action":"wait","nextCheckMinutes":1}\n```').nextCheckMinutes, 3);
+  assert.equal(parsePassiveDecision('{"action":"wait","nextCheckMinutes":90}').nextCheckMinutes, 30);
+});
+
+test('malformed or unstructured model output fails closed', () => {
+  for (const value of ['', 'Aster is thinking...', 'not json', '{"action":"message","message":""}', '{"action":"send"}']) {
+    const result = parsePassiveDecision(value);
+    assert.equal(result.action, 'wait');
+    assert.equal(result.valid, false);
+    assert.equal(result.nextCheckMinutes, 15);
+  }
+});
+
+test('autonomous message text is bounded before it is stored', () => {
+  const result = parsePassiveDecision(JSON.stringify({
+    action: 'message', message: 'x'.repeat(5000), nextCheckMinutes: 10
+  }));
+  assert.equal(result.message.length, 4000);
+});
