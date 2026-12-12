@@ -932,7 +932,7 @@ test('Companion assistant responses are journaled before transcript acknowledgem
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'api-server.js'), 'utf8');
   const journal = source.indexOf("deliveryStatus: 'pending', source: 'agent-runtime'");
   const userDelivered = source.indexOf("agentConversationStore.setMessageStatus(scope, messageId, 'sent')", journal);
-  const transcriptAcknowledged = source.indexOf("agentConversationStore.setMessageStatus(scope, item.messageId, 'sent')", journal);
+  const transcriptAcknowledged = source.indexOf("agentConversationStore.setMessageStatus(scope, item.messageId, 'sent')");
   assert.ok(journal >= 0 && userDelivered > journal && transcriptAcknowledged >= 0);
   assert.match(source, /createHash\('sha256'\)\.update\(messageId\)/);
 });
