@@ -187,6 +187,10 @@ test('agent runtime stops fallback cycling on OpenRouter rate limits and backs o
   assert.equal(fallbackCalls, 0);
   assert.equal(runtime.getStatus().chatReady, false);
   assert.ok(runtime.getStatus().providerBackoffRemainingMs > 0);
+  const duringBackoff = await runtime.respond({ skipCoordinator: true, message: 'try again' });
+  assert.equal(duringBackoff.status, 'unavailable');
+  assert.equal(firstCalls, 1);
+  assert.equal(fallbackCalls, 0);
 
   const failing = createAgentRuntime({
     contextAssembler, ownerUserIds: [OWNER],
