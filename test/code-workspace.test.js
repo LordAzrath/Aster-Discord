@@ -57,11 +57,16 @@ test('approval queue survives restart and expired requests are not executable', 
   assert.equal(JSON.parse(restarted.readFile('saved.json').content).ok, true);
 });
 
-test('JavaScript execution uses Node permission restrictions and returns bounded output', async t => {
+test('JavaScript execution fails closed unless Node can enforce network restrictions', async t => {
   const workspace = fixture(t);
   const create = workspace.propose({ operation: 'create', name: 'hello.js', content: 'console.log("safe run");' });
   await workspace.approve(create.id);
   const run = workspace.propose({ operation: 'run', name: 'hello.js' });
+  const major = Number(process.versions.node.split('.')[0]);
+  if (major < 25) {
+    await assert.rejects(() => workspace.approve(run.id), /Node.js 25 or newer/);
+    return;
+  }
   const result = await workspace.approve(run.id);
   assert.equal(result.result.exitCode, 0);
   assert.match(result.result.stdout, /safe run/);
