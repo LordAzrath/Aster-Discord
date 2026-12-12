@@ -993,16 +993,28 @@ class CompanionUi(
         }
 
         fun pollPendingConversation() {
+            if (activeChatSessionId != sessionId || selectedTab != 1) return
             loadChatSession(sessionId) { latest, _ ->
+                if (activeChatSessionId != sessionId || selectedTab != 1) return@loadChatSession
                 if (latest != null) {
                     val latestMessages = JSONObject(latest).optJSONArray("messages") ?: JSONArray()
-                    val pending = (0 until latestMessages.length()).any { index ->
-                        val message = latestMessages.optJSONObject(index)
-                        message?.optString("role") == "user" && message.optString("deliveryStatus") == "pending"
+                    val latestRaw = latestMessages.toString()
+                    val cachedRaw = prefs.getString(transcriptCacheKey, null)
+                    if (latestRaw != cachedRaw) {
+                        val wasAtBottom = conversationScroll.getChildAt(0)?.let {
+                            it.bottom - conversationScroll.scrollY <= conversationScroll.height + dp(48)
+                        } ?: true
+                        persistTranscriptCache(latestMessages)
+                        transcript.removeAllViews()
+                        for (index in 0 until latestMessages.length()) {
+                            val item = latestMessages.getJSONObject(index)
+                            val mine = item.optString("role") == "user"
+                            addMessage(if (mine) "YOU" else "ASTER", item.optString("content"), mine, item.optString("deliveryStatus", "sent"), modelDisplay(item.optJSONObject("modelInfo")))
+                        }
+                        if (wasAtBottom) conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
                     }
-                    if (!pending) { if (activeChatSessionId == sessionId && selectedTab == 1) refreshVisiblePage() }
-                    else conversationScroll.postDelayed({ if (activeChatSessionId == sessionId && selectedTab == 1) pollPendingConversation() }, 2500)
                 }
+                conversationScroll.postDelayed({ pollPendingConversation() }, 3000)
             }
         }
         restoreTranscriptCache()
@@ -1035,7 +1047,7 @@ class CompanionUi(
                                 val message = messages.optJSONObject(index)
                                 message?.optString("role") == "user" && message.optString("deliveryStatus") == "pending"
                             }
-                            if (hasPending) conversationScroll.postDelayed({ if (activeChatSessionId == sessionId && selectedTab == 1) pollPendingConversation() }, 2500)
+                            conversationScroll.postDelayed({ if (activeChatSessionId == sessionId && selectedTab == 1) pollPendingConversation() }, 3000)
                         } catch (_: Exception) {
                             setChatAvailability(false, "Saved conversation could not be read")
                         }
