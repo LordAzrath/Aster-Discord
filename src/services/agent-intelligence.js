@@ -43,25 +43,11 @@ const MODEL_PROFILES = Object.freeze({
     pricingTier: 'free',
     roles: AGENT_ROLES,
     costPolicy: Object.freeze({ currency: 'USD', dailyBudgetUsd: 0, monthlyBudgetUsd: 0, maxRequestUsd: 0 })
-  }),
-  architect2: Object.freeze({
-    id: 'architect2',
-    name: 'Architect 2',
-    description: 'Frontier reasoning profile with four paid OpenRouter models.',
-    pricingTier: 'paid',
-    roles: Object.freeze({
-      flash: Object.freeze({ ...AGENT_ROLES.flash, model: Object.freeze({ provider: 'openrouter', id: 'google/gemini-4-neon', label: 'Gemini 4 Neon', pricingTier: 'paid', inputUsdPerMillion: 3, outputUsdPerMillion: 15 }) }),
-      specialist: Object.freeze({ ...AGENT_ROLES.specialist, model: Object.freeze({ provider: 'openrouter', id: 'anthropic/claude-fable-5.2', label: 'Claude Fable 5.2', pricingTier: 'paid', inputUsdPerMillion: 8, outputUsdPerMillion: 40 }) }),
-      companion: Object.freeze({ ...AGENT_ROLES.companion, model: Object.freeze({ provider: 'openrouter', id: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro', pricingTier: 'paid', inputUsdPerMillion: 3, outputUsdPerMillion: 15 }) }),
-      fallback: Object.freeze({ ...AGENT_ROLES.fallback, model: Object.freeze({ provider: 'openrouter', id: 'openai/gpt-6.2-astra', label: 'GPT-6.2 Astra', pricingTier: 'paid', inputUsdPerMillion: 8, outputUsdPerMillion: 40 }) })
-    }),
-    costPolicy: Object.freeze({ currency: 'USD', dailyBudgetUsd: 1, monthlyBudgetUsd: 10, maxRequestUsd: 0.5 })
   })
 });
 
-function getAgentRoles(profileId = 'architect1') {
-  const profile = MODEL_PROFILES[String(profileId || '').toLowerCase()] || MODEL_PROFILES.architect1;
-  return profile.roles;
+function getAgentRoles() {
+  return MODEL_PROFILES.architect1.roles;
 }
 
 
@@ -135,13 +121,13 @@ function createAgentIntelligenceArchitecture({ profileId = 'architect1' } = {}) 
       roles: Object.keys(roles),
       roleCount: Object.keys(roles).length,
       identityPolicy: 'strict',
-      orchestration: { mode: 'on-demand-coordinator', coordinatorRole: 'fallback', maxParallelHelpers: 2, modelInitiatedAssistance: true, selectiveReview: true },
+      orchestration: { mode: 'direct-role-routing', coordinatorRole: null, maxParallelHelpers: 0, modelInitiatedAssistance: false, selectiveReview: false },
       providerCount: 1,
       modelCallsEnabled: false,
       providerAdaptersRegistered: true,
       liveActivationRelease: '1.3.3.14',
       costPolicy: profile.pricingTier === 'free' ? { ...FREE_USAGE_POLICY } : { ...profile.costPolicy, billingRequired: true, paidFallback: false },
-      note: profile.pricingTier === 'free' ? 'Four free OpenRouter models are available through an on-demand coordinator.' : 'Four approved paid OpenRouter models are available only while Architect 2 is selected and within its explicit USD spend limits. No automatic profile fallback is permitted.'
+      note: 'Architect 1 is the only available profile. Aster routes each message directly to one of its four approved free models; no coordinator, parallel helpers or automatic review calls are made.'
     });
   }
   return Object.freeze({ getRole, route: routeAgentTask, getStatus, coreIdentity: CORE_IDENTITY });
