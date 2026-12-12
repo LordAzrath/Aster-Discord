@@ -72,11 +72,16 @@ function startDashboard({ client, config, discordService = createDiscordService(
   }
   function rateLimit(req, res) {
     const now = Date.now(), key = req.socket.remoteAddress || 'local';
-    const current = rateLimits.get(key) || { start: now, count: 0 };
-    if (now - current.start > 60000) { current.start = now; current.count = 0; }
-    current.count++; rateLimits.set(key, current);
-    if (rateLimits.size > 20) for (const [address, item] of rateLimits) if (now - item.start > 120000) rateLimits.delete(address);
-    if (current.count > 30) { sendJson(res, 429, { error: 'Too many dashboard actions. Wait a minute and try again.' }); return false; }
+    const recent = (rateLimits.get(key) || []).filter(timestamp => now - timestamp < 60000);
+    if (rateLimits.size > 20) for (const [address, timestamps] of rateLimits) if (!timestamps.length || now - timestamps[timestamps.length - 1] > 120000) rateLimits.delete(address);
+    if (recent.length >= 60) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((recent[0] + 60000 - now) / 1000));
+      rateLimits.set(key, recent);
+      sendJson(res, 429, { error: 'Too many dashboard actions. Retry after the oldest action leaves the rolling 60-second window.', retryAfterSeconds });
+      return false;
+    }
+    recent.push(now);
+    rateLimits.set(key, recent);
     return true;
   }
   function readBody(req) {

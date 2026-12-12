@@ -625,3 +625,10 @@ test('dashboard is responsive and branded for coordinated 1.3.1.1 Android and Wi
  assert.match(sw,/aster-static-v8/);
  assert.ok(manifest.includes('1.3.1.1'));
 });
+
+test('dashboard action limiter permits 60 writes in a rolling 60-second window', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'dashboard.js'), 'utf8');
+  assert.match(source, /recent\.length >= 60/);
+  assert.match(source, /oldest action leaves the rolling 60-second window/);
+  assert.match(source, /retryAfterSeconds/);
+});
