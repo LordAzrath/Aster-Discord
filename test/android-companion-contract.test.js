@@ -254,4 +254,6 @@ test('Android Companion reads full conversation responses without silently trunc
   assert.match(activity, /readTimeoutMs = 30000, maxResponseBytes = 16 \* 1024 \* 1024/);
   assert.match(activity, /readTimeoutMs = 60000, maxResponseBytes = 64 \* 1024 \* 1024/);
   assert.match(ui, /activeChatSessionId != sessionId \|\| selectedTab != 1/);
+  assert.match(ui, /transcriptSignature/);
+  assert.match(ui, /postDelayed\(\{ pollPendingConversation\(\) \}, 3000\)/);
 });
