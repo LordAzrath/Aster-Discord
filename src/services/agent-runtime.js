@@ -195,7 +195,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
     if (visibilityStore) context = visibilityStore.apply(context);
     let agentRole = intelligence.route({ taskType: input.taskType || '', message: input.message || '', requestedRole: input.agentRole || input.requestedRole || null });
     if (!active) return { status: 'disabled', reason: 'AI is not enabled. No provider request was made.', agentRole, context };
-    if (!router || (typeof router.select !== 'function' && typeof router.selectCandidates !== 'function')) return { status: 'unavailable', reason: 'No approved free provider is configured.', agentRole, context };
+    if (!router || (typeof router.select !== 'function' && typeof router.selectCandidates !== 'function')) return { status: 'unavailable', reason: 'No approved provider is configured for the selected profile.', agentRole, context };
     const message = String(input.message || '').slice(0, 48000);
     if (!message.trim()) return { status: 'invalid', reason: 'A non-empty user message is required.', agentRole, context };
     const coordination = orchestrator && input.skipCoordinator !== true
@@ -216,7 +216,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
       : [router.select(routeInput)].filter(Boolean).slice(0, 1);
     if (!selections.length) {
       lastProviderFailure = { at: new Date().toISOString(), role: agentRole, failures: [{ reason: 'NO_SUITABLE_MODEL' }] };
-      return { status: 'unavailable', reason: 'No suitable free model with the required capabilities is currently selected.', agentRole, context };
+      return { status: 'unavailable', reason: 'No suitable model with the required capabilities is currently selected.', agentRole, context };
     }
     const failures = [];
     for (const selection of selections) {
@@ -510,7 +510,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
     const mcpUnavailable = failures.some(item => item.reason === 'MCP_UNAVAILABLE');
     return {
       status: 'failed',
-      reason: mcpUnavailable ? 'Aster local MCP tools are not responding. No Discord action was attempted.' : 'Aster could not reach a suitable free model for this request. Your message was not added to the conversation; check the connection or try again later.',
+      reason: mcpUnavailable ? 'Aster local MCP tools are not responding. No Discord action was attempted.' : 'Aster could not reach a model in the selected profile for this request. Your message was not added to the conversation; check the connection or try again later.',
       agentRole,
       attempts: failures.length,
       failures,

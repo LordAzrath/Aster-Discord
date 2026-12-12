@@ -128,10 +128,13 @@ const accessControlStore = createAccessControlStore({ config, storagePath: path.
 const approvalBroker = createApprovalBroker({ discordService, accessControlStore, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
 const toolRegistry = createToolRegistry({ memoryStore, historian, client, allowedGuildIds: config.allowedGuildIds });
 agentRuntime = createAgentRuntime({ contextAssembler, router: openRouterRuntime.router, toolRegistry, mcpClient: mcpAgentClient, visibilityStore: agentVisibilityStore, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore, intelligence: agentIntelligence });
-if (config.aiEnabled && openRouterRuntime.router && config.ownerUserIds[0]) {
+if (config.aiEnabled && config.ownerUserIds[0]) {
   agentRuntime.setEnabled(true, { actorId: config.ownerUserIds[0] });
+  if (!openRouterRuntime.router) {
+    console.warn('AI is enabled for the configured owner but model calls are waiting for the selected profile, OpenRouter key, explicit external-processing consent and valid spend limits.');
+  }
 } else if (config.aiEnabled) {
-  console.warn('AI activation is waiting for a configured OpenRouter key, explicit external-processing consent and an authorised owner.');
+  console.warn('AI activation is waiting for an authorised owner.');
 }
 if (agentRuntime.getStatus().chatReady && config.aiExternalProcessingEnabled && config.ownerUserIds[0]) {
   idleThoughtScheduler.setGenerator(async ({ lastThoughtAt } = {}) => {
