@@ -140,6 +140,7 @@ function createAgentOrchestrator({ router, maxParallel = 2 } = {}) {
     return Object.freeze({
       mode: 'on-demand-coordinator',
       coordinatorRole: 'fallback',
+      coordinatorModel: AGENT_ROLES.fallback.model.id,
       coordinatorCalls,
       parallelHelperCalls: helperCalls,
       reviewCalls,
