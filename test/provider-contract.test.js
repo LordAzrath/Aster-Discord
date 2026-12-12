@@ -16,7 +16,7 @@ function adapter(id = 'test-provider') {
 test('provider contract accepts explicit free models and rejects invalid pricing policies', () => {
   assert.equal(validateProviderAdapter(adapter()).id, 'test-provider');
   assert.throws(() => validateProviderAdapter({ ...adapter(), pricingTier: 'unknown' }), /either a free or paid/);
-  assert.throws(() => validateProviderAdapter({ ...adapter(), costPolicy: { currency: 'GBP', maxCostPence: 100, billingRequired: true, paidFallback: false } }), /zero-cost ceiling/g);
+  assert.throws(() => validateProviderAdapter({ ...adapter(), costPolicy: { currency: 'GBP', maxCostPence: 100, billingRequired: true, paidFallback: false } }), /£0 ceiling/g);
   assert.throws(() => validateProviderAdapter({ ...adapter(), costPolicy: undefined }), /disable automatic paid fallback/);
   assert.throws(() => validateProviderAdapter({ ...adapter(), models: [{ id: 'paid-model', pricingTier: 'paid' }] }), /match its adapter pricing tier/);
   assert.throws(() => validateProviderAdapter({ ...adapter(), id: 'Bad Provider' }), /stable lowercase/);

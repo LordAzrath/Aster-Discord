@@ -408,7 +408,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
             tool_calls: calls.map((call) => ({
               id: String(call.id || '').slice(0, 128),
               type: 'function',
-              function: { name: String(call.name || '').slice(0, 64), arguments: String(call.arguments || '{}').slice(0, 12000) }
+              function: { name: String(call.name || '').slice(0, 50), arguments: String(call.arguments || '{}').slice(0, 12000) }
             }))
           });
           for (const call of calls) {
@@ -457,7 +457,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
             messagesForModel.push({
               role: 'tool',
               tool_call_id: String(call.id || 'invalid').slice(0, 128),
-              name: String(call.name || 'unknown').slice(0, 64),
+              name: String(call.name || 'unknown').slice(0, 50),
               content: JSON.stringify(toolResult).slice(0, 12000)
             });
             toolCallsUsed++;

@@ -204,31 +204,17 @@ async function main() {
   registerDirect('aster_delete_own_message', 'Delete a message authored by Aster.', z.object({ channelId: id, messageId: id }), 'delete_own_message');
   registerDirect('aster_add_reaction', 'Add a Unicode or custom emoji reaction to a message.', z.object({ channelId: id, messageId: id, emoji: z.string().min(1).max(100) }), 'add_reaction');
   registerDirect('aster_timeout_member', 'Timeout a member for up to 5 minutes. Longer timeouts require owner approval.', z.object({ guildId: id, memberId: id, durationSeconds: z.number().int().min(1).max(300), reason: z.string().max(500).optional() }), 'timeout_member');
-  server.registerTool('aster_request_extended_timeout', {
-    description: 'Request an owner-approved member timeout longer than 5 minutes (maximum 28 days). This creates a pending approval; it does not timeout the member yet.',
-    inputSchema: z.object({ guildId: id, memberId: id, durationSeconds: z.number().int().min(301).max(2419200), reason: z.string().max(500).optional() }),
-    annotations: proposalAnnotations
-  }, async (args) => {
-    try { return output(await api('POST', '/api/v1/actions/moderation', { type: 'timeout_member', input: args })); }
-    catch (error) { return failure(error); }
-  });
-  server.registerTool('aster_request_ban_member', {
-    description: 'Request an owner-approved ban. This creates a pending approval; it does not ban the member yet.',
-    inputSchema: z.object({ guildId: id, memberId: id, reason: z.string().max(500).optional(), deleteMessageSeconds: z.number().int().min(0).max(604800).optional() }),
-    annotations: proposalAnnotations
-  }, async (args) => {
-    try { return output(await api('POST', '/api/v1/actions/moderation', { type: 'ban_member', input: args })); }
-    catch (error) { return failure(error); }
-  });
   server.registerTool('aster_request_moderation', {
     description: 'Request an owner-approved moderation action in an allowlisted Discord server. Supports kick_member, unban_member, clear_timeout_member, purge_messages, set_member_nickname, member_role_change and voice_member_action. Supply the fields required by the selected action. Nothing executes until the owner approves the exact request in Companion → Approvals.',
     inputSchema: z.object({
-      action: z.enum(['kick_member', 'unban_member', 'clear_timeout_member', 'purge_messages', 'set_member_nickname', 'member_role_change', 'voice_member_action']),
+      action: z.enum(['kick_member', 'ban_member', 'unban_member', 'clear_timeout_member', 'timeout_member', 'purge_messages', 'set_member_nickname', 'member_role_change', 'voice_member_action']),
       guildId: id,
       memberId: id.optional(),
       userId: id.optional(),
       channelId: id.optional(),
       messageIds: z.array(id).min(1).max(100).optional(),
+      durationSeconds: z.number().int().min(301).max(2419200).optional(),
+      deleteMessageSeconds: z.number().int().min(0).max(604800).optional(),
       nickname: z.string().max(32).nullable().optional(),
       roleId: id.optional(),
       operation: z.enum(['add', 'remove', 'mute', 'unmute', 'deafen', 'undeafen', 'move', 'disconnect']).optional(),
