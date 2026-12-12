@@ -391,6 +391,9 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
             try {
               if (!toolName || !/^[A-Za-z0-9_-]{1,64}$/.test(String(call.id || ''))) throw new Error('This tool is not available to Aster.');
               const args = JSON.parse(String(call.arguments || '{}'));
+              if (toolName.startsWith('aster_code_') && !owners.has(String(input.userId || ''))) {
+                throw new Error('The Aster Code workspace is restricted to the configured owner.');
+              }
                             const memoryTool = /memory|historian|snapshot|event_history/i.test(toolName);
               const protectedMemoryTools = ['aster_memory_status', 'aster_memory_intelligence_status', 'aster_get_core_instructions'];
               if (hideMemory && memoryTool && !protectedMemoryTools.includes(toolName)) throw new Error('Memory records are hidden by the current visibility setting.');
