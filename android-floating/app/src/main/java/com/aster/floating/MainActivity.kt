@@ -1639,7 +1639,7 @@ class MainActivity : Activity() {
                 when {
                     isDelete || isStructureDelete -> {
                         AlertDialog.Builder(this).setTitle("Confirm permanent deletion")
-                            .setMessage("This deletes the exact Discord target shown above and cannot be undone.\n\n" + message)
+                            .setMessage((if (type == "code_workspace") "This permanently deletes the exact Code workspace file shown above and cannot be undone.\n\n" else "This deletes the exact Discord target shown above and cannot be undone.\n\n") + message)
                             .setNegativeButton("Cancel", null).setPositiveButton("Delete permanently") { _, _ -> resolvePendingAction(action, true) }.show()
                     }
                     isBan -> {
