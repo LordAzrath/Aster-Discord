@@ -16,14 +16,20 @@ function createHistorian({ memoryStore, allowedGuildIds = [] } = {}) {
   }
   function gatewayInterruptions(guildId) {
     const events = memoryStore.getEventHistory({ guildId, limit: 500 })
-      .filter(event => ['gateway.disconnected', 'gateway.resumed', 'gateway.connected'].includes(event.type))
+      .filter(event => ['gateway.disconnected', 'gateway.process-stopped', 'gateway.unclean-restart', 'gateway.resumed', 'gateway.connected'].includes(event.type))
       .map(event => ({ type: event.type, at: event.recordedAt || event.observedAt, payload: event.payload || {} }))
       .filter(event => Number.isFinite(Date.parse(event.at)))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
     const interruptions = [];
     let open = null;
     for (const event of events) {
-      if (event.type === 'gateway.disconnected') {
+      if (event.type === 'gateway.unclean-restart') {
+        interruptions.push({
+          from: event.payload.previousLastSeenAt || null, to: event.at, durationMs: null,
+          recovery: 'unclean-process-restart', replayedEvents: null, possibleGap: true,
+          certainty: 'The previous process has no clean shutdown marker. The exact offline start time is unknown.'
+        });
+      } else if (event.type === 'gateway.disconnected' || event.type === 'gateway.process-stopped') {
         if (!open) open = { from: event.at, shardId: event.payload.shardId ?? null, code: event.payload.code ?? null };
       } else if (open && (event.type === 'gateway.resumed' || event.type === 'gateway.connected')) {
         const resumed = event.type === 'gateway.resumed';
