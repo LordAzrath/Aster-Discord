@@ -181,6 +181,20 @@ function createDiscordDeliveryScheduler({
       const due = items.filter(item => item.status === 'scheduled' && item.scheduledAtMs <= now())
         .sort((a, b) => a.scheduledAtMs - b.scheduledAtMs).slice(0, 1)[0];
       if (!due) return { idle: true };
+      try {
+        const currentChannel = await discordService.getChannelInfo({ channelId: due.channelId });
+        if (String(currentChannel.guildId) !== String(due.guildId)) throw new Error('The destination channel changed servers after approval.');
+      } catch (error) {
+        if (/not connected|not ready/i.test(String(error?.message || error))) {
+          due.lastError = 'Discord is offline. The approved delivery remains scheduled and will be retried after reconnection.';
+          persist();
+          return { waitingForGateway: true, delivery: cleanItem(due) };
+        }
+        due.status = 'failed';
+        due.lastError = String(error?.message || error).slice(0, 240);
+        persist();
+        return { failed: true, delivery: cleanItem(due) };
+      }
       due.status = 'sending';
       due.attempts = (due.attempts || 0) + 1;
       due.sendStartedAtMs = now();
