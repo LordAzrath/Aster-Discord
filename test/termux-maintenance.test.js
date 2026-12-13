@@ -96,7 +96,7 @@ test('installed shell exposes Aster prefix helpers and dispatches prefixed forms
       'source "$HOME/.bashrc"; cd /; Aster Backup; Aster App Update; Aster Test Notifications; Aster Memory Search sample; Aster Memory Verify; Aster Memory Optimize; Aster Record History note-1; Aster Open Dashboard'
     ], { encoding: 'utf8', env: { ...process.env, HOME: home, ASTER_COMMAND_RESOLVE_ONLY: '1' } });
     assert.equal(prefixed.status, 0, prefixed.stderr || prefixed.stdout);
-    const results = prefixed.stdout.trim().split(/\\r?\\n/).map((line) => JSON.parse(line));
+    const results = prefixed.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
     assert.deepEqual(results.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'memory-verify', 'memory-optimize', 'memory-record-history', 'dashboard']);
 
     const open = spawnSync('bash', ['--noprofile', '--norc', '-c',
