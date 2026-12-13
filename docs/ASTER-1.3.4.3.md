@@ -14,7 +14,7 @@
 - The Work tab provides a Delivery Outbox with proposal, approval, immediate-send, scheduled-send, one-shot opener and next-restart opener flows. A restart-armed opener remains dormant until the next Aster process start.
 - Scheduled messages use an absolute ISO-8601 timestamp with timezone and can be set up to 30 days ahead. The scheduler polls at one-second intervals; Discord/network delays are recorded in the receipt.
 - One-shot openers send once, then wait for a human reply in the same channel. They close after the reply window if no one responds; they never create phantom follow-up work.
-- Owners can cancel or reschedule approved pending deliveries.
+- Owners can cancel or reschedule approved pending deliveries, or manually resolve a delivery-unknown outcome after checking Discord.
 - Successful delivery receipts include the Discord message ID, message URL, actual send time and schedule delay.
 - Idempotency keys prevent repeated proposal submissions from creating duplicate queue entries.
 - If a send is interrupted or its outcome is ambiguous, the state becomes delivery-unknown. Aster does not automatically retry an uncertain send.
