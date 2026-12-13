@@ -152,7 +152,7 @@ test('Python sandbox output is imported only through a separate owner approval',
     'if [ "$1" = "--version" ]; then echo "bubblewrap fake"; exit 0; fi',
     'case "$*" in *ASTER_SANDBOX_OK*) echo ASTER_SANDBOX_OK; exit 0;; esac',
     "printf '%s\\n' " + JSON.stringify(envelope)
-  ].join('\\n');
+  ].join('\n');
   writeExecutable(bwrap, bwrapScript);
   writeExecutable(prlimit, '#!/bin/sh\necho "prlimit fake"\nexit 0\n');
   const previousPath = process.env.PATH;
