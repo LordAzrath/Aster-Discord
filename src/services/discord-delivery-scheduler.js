@@ -153,7 +153,7 @@ function createDiscordDeliveryScheduler({
     item.status = item.mode === 'restart-opener' && !fireNow ? 'armed-for-restart' : 'scheduled';
     item.approvedBy = String(actor).slice(0, 80);
     persist();
-    if (item.scheduledAtMs <= now()) await tick();
+    if (item.status === 'scheduled' && item.scheduledAtMs <= now()) await tick();
     return cleanItem(item);
   }
 
