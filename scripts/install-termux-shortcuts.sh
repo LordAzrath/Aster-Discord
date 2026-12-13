@@ -69,7 +69,13 @@ aster_command() {
   [ -f "$root/scripts/aster-command.js" ] || { echo "Aster command dispatcher is missing." >&2; return 2; }
   ( cd "$root" && node "$root/scripts/aster-command.js" "$@" )
 }
-Aster() { if [ "$#" -eq 0 ]; then cd "$HOME/Aster"; else aster_command "$@"; fi; }
+Aster() {
+  local root
+  root="$(CDPATH= cd -- "$HOME/Aster" 2>/dev/null && pwd -P)" || { echo "Aster checkout not found at $HOME/Aster" >&2; return 2; }
+  [ -f "$root/scripts/aster-command.js" ] || { echo "Aster command dispatcher is missing." >&2; return 2; }
+  cd "$root" || return 2
+  if [ "$#" -gt 0 ]; then node "$root/scripts/aster-command.js" "$@"; fi
+}
 aster() { Aster "$@"; }
 AsterHelp() { aster_command help "$@"; }
 AsterUpdate() { aster_command update "$@"; }
@@ -87,6 +93,6 @@ BLOCK
 bash -n "$TMP"
 mv "$TMP" "$BASHRC"
 echo "Installed Aster global prefix: Aster, aster, and Aster* helpers."
-echo "Aster-prefixed commands and widgets enter $ROOT before dispatch."
+echo "Aster-prefixed commands change the current shell into $ROOT before dispatch; widgets enter it in their launch process."
 echo "Apply shell changes with: source ~/.bashrc"
 echo "Refresh the Termux:Widget shortcut list."
