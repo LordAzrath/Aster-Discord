@@ -1605,11 +1605,16 @@ class CompanionUi(
             text = "One-shot conversation opener (send once, then stop)"
             setTextColor(this@CompanionUi.text); textSize = 11f
         }
+        val restartOpener = CheckBox(activity).apply {
+            text = "Arm this opener for the next Aster restart"
+            setTextColor(this@CompanionUi.text); textSize = 11f
+        }
         panel.addView(channel, matchWrap(dp(46)))
         panel.addView(message, matchWrap(dp(100)).apply { topMargin = dp(7) })
         panel.addView(file, matchWrap(dp(46)).apply { topMargin = dp(7) })
         panel.addView(scheduled, matchWrap(dp(46)).apply { topMargin = dp(7) })
-        panel.addView(opener, matchWrap(dp(44)))
+        panel.addView(opener, matchWrap(dp(40)))
+        panel.addView(restartOpener, matchWrap(dp(40)))
         val dialog = AlertDialog.Builder(activity).setTitle("Create Discord delivery").setView(panel)
             .setNegativeButton("Cancel", null).setPositiveButton("Request approval", null).create()
         dialog.setOnShowListener {
@@ -1625,7 +1630,12 @@ class CompanionUi(
                 val body = JSONObject().put("channelId", channelId)
                 if (content.isNotBlank()) body.put("content", content)
                 if (fileName.isNotBlank()) body.put("fileName", fileName)
-                if (opener.isChecked) {
+                if (restartOpener.isChecked && time.isNotBlank()) {
+                    CompanionFeedback.showError(activity, "A next-restart opener cannot also have a scheduled time.")
+                    return@setOnClickListener
+                }
+                if (restartOpener.isChecked) body.put("mode", "restart-opener")
+                else if (opener.isChecked) {
                     body.put("mode", "opener")
                     if (time.isNotBlank()) body.put("scheduledAt", time)
                 } else if (time.isNotBlank()) {
@@ -1678,9 +1688,10 @@ class CompanionUi(
                     if (delivery.optString("messageUrl").isNotBlank()) item.addView(label(delivery.optString("messageUrl"), 9f, accent, false))
                     if (delivery.optString("lastError").isNotBlank()) item.addView(label(delivery.optString("lastError"), 10f, warning, false))
                     if (state == "delivery-unknown") item.addView(label("Aster will not retry this automatically. Check Discord before taking action to avoid duplicate posts.", 10f, warning, false))
+                    if (state == "armed-for-restart") item.addView(label("This opener is armed for the next Aster restart. It will post once after Discord reconnects, then wait for a human reply.", 10f, accent, false))
                     val controls = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                     if (state == "pending-approval") {
-                        controls.addView(actionButton("Approve", true) {
+                        controls.addView(actionButton(if (mode == "restart-opener") "Arm next restart" else "Approve", true) {
                             approveDelivery(id, false) { error, _ ->
                                 activity.runOnUiThread { if (error != null) CompanionFeedback.showError(activity, error) else renderDeliveries(list) }
                             }
@@ -1690,7 +1701,7 @@ class CompanionUi(
                                 activity.runOnUiThread { if (error != null) CompanionFeedback.showError(activity, error) else renderDeliveries(list) }
                             }
                         }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) })
-                    } else if (state == "scheduled") {
+                    } else if (state == "scheduled" || state == "armed-for-restart") {
                         controls.addView(actionButton("Cancel", false) {
                             cancelDelivery(id) { error, _ ->
                                 activity.runOnUiThread { if (error != null) CompanionFeedback.showError(activity, error) else renderDeliveries(list) }
