@@ -538,7 +538,8 @@ client.on(Events.MessageCreate, async (message) => {
   const messageContext = {
     ready: client.isReady(), authorIsBot: message.author.bot, isDirectMessage,
     authorId: message.author.id, guildId: message.guild?.id || '',
-    authorisedUserIds: config.authorisedUserIds, allowedGuildIds: config.allowedGuildIds
+    authorisedUserIds: config.authorisedUserIds, allowedGuildIds: config.allowedGuildIds,
+    isReplyToAster: Boolean(openerReply)
   };
   if (message.guild && config.allowedGuildIds.includes(message.guild.id) && !message.author.bot) {
     try {
@@ -562,11 +563,11 @@ client.on(Events.MessageCreate, async (message) => {
   if (referencedId && message.channel?.messages) {
     const cached = replyTargetCache.get(referencedId);
     if (cached && cached.expiresAt > Date.now()) {
-      isReplyToAster = cached.isAster;
+      isReplyToAster = isReplyToAster || cached.isAster;
     } else {
       try {
         const referenced = await message.channel.messages.fetch(referencedId);
-        isReplyToAster = referenced.author.id === client.user.id;
+        isReplyToAster = isReplyToAster || referenced.author.id === client.user.id;
         replyTargetCache.set(referencedId, { isAster: isReplyToAster, expiresAt: Date.now() + 60000 });
         if (replyTargetCache.size > 500) {
           const oldest = replyTargetCache.keys().next().value;
