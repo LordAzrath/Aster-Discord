@@ -169,7 +169,7 @@ test('Python sandbox output is imported only through a separate owner approval',
     assert.equal(result.result.exitCode, 0);
     assert.equal(result.result.artifacts[0].name, 'pi_100000.txt');
     assert.equal(result.result.artifacts[0].status, 'pending-owner-approval');
-    assert.throws(() => workspace.readFile('pi_100000.txt'), /does not exist/);
+    assert.throws(() => workspace.readFile('pi_100000.txt'), /File not found/);
     const artifact = workspace.listPending().find(item => item.targetName === 'pi_100000.txt');
     assert.ok(artifact);
     await workspace.approve(artifact.id);
