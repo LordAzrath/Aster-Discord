@@ -150,6 +150,34 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
     if (historian) {
       register({ name: 'memory.timeline', category: 'historian', risk: 'read-only', description: 'Read merged time-ordered message revisions and server events from one allowlisted guild.', schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' }, channelId: { type: 'snowflake' }, after: { type: 'string', maxLength: 40 }, before: { type: 'string', maxLength: 40 }, direction: { type: 'string', enum: ['asc', 'desc'] }, limit: { type: 'integer', minimum: 1, maximum: 200 } } }, handler: args => historian.timeline(args) });
       register({ name: 'memory.coverage', category: 'historian', risk: 'read-only', description: 'Read actual Historian capture counts and documented capture limitations for one allowlisted guild.', schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' } } }, handler: args => historian.coverage(args) });
+      if (client) register({
+        name: 'memory.timeline.reconcile', category: 'historian', risk: 'read-only',
+        description: 'Merge archived captures with up to 100 latest live Discord messages from one allowlisted channel, deduplicate by message ID and report Gateway interruption gaps. Requires View Channel and Read Message History.',
+        schema: { required: ['guildId', 'channelId'], properties: { guildId: { type: 'snowflake' }, channelId: { type: 'snowflake' }, after: { type: 'string', maxLength: 40 }, before: { type: 'string', maxLength: 40 }, limit: { type: 'integer', minimum: 1, maximum: 200 } } },
+        handler: async args => {
+          if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
+          const channel = await client.channels.fetch(args.channelId);
+          if (!channel || String(channel.guildId) !== args.guildId || !guilds.has(args.guildId) || !channel.messages) throw new Error('Channel is not in the requested allowlisted server or does not support message history.');
+          const permissions = channel.permissionsFor?.(client.user);
+          if (!permissions?.has('ViewChannel') || !permissions?.has('ReadMessageHistory')) throw new Error('Aster needs View Channel and Read Message History to reconcile live history.');
+          const collection = await channel.messages.fetch({ limit: 100 });
+          const liveMessages = [...collection.values()].map(message => ({
+            id: message.id, channelId: message.channelId, content: String(message.content || ''),
+            createdAt: message.createdAt, editedAt: message.editedAt,
+            author: message.author ? { id: message.author.id, username: message.author.username, bot: message.author.bot } : null,
+            attachments: [...(message.attachments?.values?.() || [])].map(file => ({ id: file.id, name: file.name, url: file.url, size: file.size, contentType: file.contentType || null })),
+            embeds: (message.embeds || []).map(embed => embed.toJSON()),
+            reference: message.reference ? { messageId: message.reference.messageId, channelId: message.reference.channelId, guildId: message.reference.guildId } : null
+          }));
+          return historian.reconcile({ guildId: args.guildId, channelId: args.channelId, liveMessages, after: args.after, before: args.before, limit: args.limit });
+        }
+      });
+      register({
+        name: 'memory.export', category: 'historian', risk: 'read-only',
+        description: 'Export bounded captured Historian history as JSON, CSV or Markdown with coverage notes.',
+        schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' }, channelId: { type: 'snowflake' }, format: { type: 'string', maxLength: 12 }, limit: { type: 'integer', minimum: 1, maximum: 200 } } },
+        handler: args => historian.exportTimeline(args)
+      });
     }
     register({
       name: 'memory.messages.search', category: 'historian', risk: 'read-only',
