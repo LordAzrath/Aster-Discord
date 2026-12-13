@@ -12,7 +12,7 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, providerRuntime = null, mcpAgentClient = null, agentConversationStore = null, agentVisibilityStore = null, accessControlStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, idleThoughtScheduler = null, convenienceKit = null, codeWorkspace = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, providerRuntime = null, mcpAgentClient = null, agentConversationStore = null, agentVisibilityStore = null, accessControlStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, idleThoughtScheduler = null, convenienceKit = null, codeWorkspace = null, deliveryScheduler = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -462,10 +462,12 @@ function startApiServer({
     const isTaskControl = url.pathname === '/api/v1/agent/tasks' || url.pathname.startsWith('/api/v1/agent/tasks/');
     const isCodeControl = url.pathname.startsWith('/api/v1/code/');
     const isCodeProposal = req.method === 'POST' && url.pathname === '/api/v1/code/proposals';
-    const requiredScope = isCodeProposal ? 'propose' : (isAgentChat || isAgentConversationMutation || isToolExecution || isIdentityControl || isMemoryMaintenance || isMemoryManagement || isTaskControl || isCodeControl || isActionPreview || isOwnerControl) ? 'read' : url.pathname.includes('/approve') ? 'approve'
+    const isDeliveryControl = url.pathname.startsWith('/api/v1/discord/deliveries');
+    const requiredScope = isCodeProposal ? 'propose' : (isAgentChat || isAgentConversationMutation || isToolExecution || isIdentityControl || isMemoryMaintenance || isMemoryManagement || isTaskControl || isCodeControl || isActionPreview || isOwnerControl) ? 'read' : url.pathname.includes('/approve') || url.pathname.includes('/resolve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
         : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' || url.pathname === '/api/v1/tools/audit' ? 'review'
-          : isWrite ? 'propose' : 'read';
+          : isDeliveryControl && req.method !== 'GET' ? 'propose'
+            : isWrite ? 'propose' : 'read';
     const clientName = authenticate(req, requiredScope);
     if (clientName === null) return send(res, 401, { error: 'A valid Aster API credential is required.' });
     if (clientName === false) return send(res, 403, { error: 'This API credential does not have the required scope.' });
@@ -1016,6 +1018,38 @@ function startApiServer({
         if (req.method === 'GET' && archiveMatch) return send(res, 200, agentRuntime.readThoughtArchive(archiveMatch[1]));
         return send(res, 404, { error: 'Unknown runtime journal route.' });
       }
+      if (url.pathname.startsWith('/api/v1/discord/deliveries')) {
+        if (!ownerCompanion) return send(res, 403, { error: 'Discord delivery controls require the authenticated configured owner in Aster Companion.' });
+        if (!deliveryScheduler) return send(res, 503, { error: 'Discord delivery scheduler is unavailable.' });
+        if (req.method === 'GET' && url.pathname === '/api/v1/discord/deliveries') {
+          return send(res, 200, { deliveries: deliveryScheduler.list({ limit: Number(url.searchParams.get('limit') || 100) }) });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/discord/deliveries') {
+          const proposal = await deliveryScheduler.propose(await readBody(req), { client: clientName, idempotencyKey: req.headers['idempotency-key'] || '' });
+          eventEngine?.publish?.({ source: 'discord-delivery', category: 'approval', severity: 'info', title: 'Discord delivery needs approval', body: (proposal.fileName || proposal.content || 'Message').slice(0, 180) + ' → #' + (proposal.channelName || proposal.channelId), notify: true, dedupeKey: 'delivery-proposal:' + proposal.id });
+          return send(res, 202, { delivery: proposal, approvalRequired: true });
+        }
+        const deliveryMatch = url.pathname.match(/^\/api\/v1\/discord\/deliveries\/([a-f0-9-]{36})(?:\/(approve|cancel|reschedule|resolve))?$/i);
+        if (!deliveryMatch) return send(res, 404, { error: 'Unknown Discord delivery route.' });
+        const id = deliveryMatch[1], action = deliveryMatch[2] || null;
+        if (req.method === 'GET' && !action) {
+          const delivery = deliveryScheduler.get(id);
+          return delivery ? send(res, 200, { delivery }) : send(res, 404, { error: 'Delivery not found.' });
+        }
+        if (req.method !== 'POST' || !action) return send(res, 405, { error: 'Use POST to approve, cancel or reschedule a delivery.' });
+        const body = await readBody(req);
+        if (action === 'approve') {
+          const current = deliveryScheduler.get(id);
+          const delivery = body.fireNow === true && current && current.status !== 'pending-approval'
+            ? await deliveryScheduler.fireNow(id, { actor: identityOwnerId })
+            : await deliveryScheduler.approve(id, { actor: identityOwnerId, fireNow: body.fireNow === true });
+          return send(res, 200, { delivery, deliveryStatus: delivery.status });
+        }
+        if (action === 'cancel') return send(res, 200, { delivery: deliveryScheduler.cancel(id, { actor: identityOwnerId }) });
+        if (action === 'reschedule') return send(res, 200, { delivery: deliveryScheduler.reschedule(id, body.scheduledAt, { actor: identityOwnerId }) });
+        if (action === 'resolve') return send(res, 200, { delivery: deliveryScheduler.resolveUnknown(id, { sent: body.sent, messageId: body.messageId || null, messageUrl: body.messageUrl || null, actor: identityOwnerId }) });
+        return send(res, 404, { error: 'Unknown delivery action.' });
+      }
       if (url.pathname.startsWith('/api/v1/code/')) {
         if (!(ownerCompanion || (clientName === 'mcp' && identityOwnerReady))) return send(res, 403, { error: 'Code workspace access requires the configured owner identity.' });
         if (!codeWorkspace) return send(res, 503, { error: 'Code workspace is unavailable.' });
@@ -1085,7 +1119,7 @@ function startApiServer({
         const body = await readBody(req);
         const name = String(body.name || '');
         if (!body.input || typeof body.input !== 'object' || Array.isArray(body.input)) return send(res, 400, { error: 'input must be a JSON object.' });
-        const result = await toolRegistry.execute(name, body.input, { scope: 'read', client: clientName });
+        const result = await toolRegistry.execute(name, body.input, { scope: ownerCompanion ? 'owner' : 'read', client: clientName });
         const reference = body.saveReference === true && ownerCompanion && capabilityWorkspace
           ? capabilityWorkspace.saveToolResult({ tool: name, summary: String(JSON.stringify(result.result ?? result) || 'Tool completed.').slice(0, 500), guildId: body.input.guildId || null, source: 'tool-execution:' + clientName }, identityOwnerId)
           : null;
@@ -1222,7 +1256,33 @@ function startApiServer({
         const guildId = memoryTimelineMatch[1];
         if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
         if (!historian) return send(res, 503, { error: 'Historian timeline is unavailable.' });
-        return send(res, 200, historian.timeline({ guildId, channelId: url.searchParams.get('channelId'), after: url.searchParams.get('after'), before: url.searchParams.get('before'), limit: Number(url.searchParams.get('limit') || 100), direction: url.searchParams.get('direction') || 'desc' }));
+        const channelId = url.searchParams.get('channelId');
+        const options = { guildId, channelId, after: url.searchParams.get('after'), before: url.searchParams.get('before'), limit: Number(url.searchParams.get('limit') || 100), direction: url.searchParams.get('direction') || 'desc' };
+        if (url.searchParams.get('includeLive') === 'true') {
+          if (!channelId) return send(res, 400, { error: 'channelId is required for live history reconciliation.' });
+          const channel = await client.channels.fetch(channelId);
+          if (!channel || String(channel.guildId) !== guildId || !channel.messages) return send(res, 404, { error: 'Channel is not in the requested allowlisted server or does not support message history.' });
+          const permissions = channel.permissionsFor?.(client.user);
+          if (!permissions?.has('ViewChannel') || !permissions?.has('ReadMessageHistory')) return send(res, 403, { error: 'Aster needs View Channel and Read Message History to reconcile live history.' });
+          const live = await channel.messages.fetch({ limit: 100 });
+          const liveMessages = [...live.values()].map(message => ({
+            id: message.id, channelId: message.channelId, content: String(message.content || ''),
+            createdAt: message.createdAt, editedAt: message.editedAt,
+            author: message.author ? { id: message.author.id, username: message.author.username, bot: message.author.bot } : null,
+            attachments: [...(message.attachments?.values?.() || [])].map(file => ({ id: file.id, name: file.name, url: file.url, size: file.size, contentType: file.contentType || null })),
+            embeds: (message.embeds || []).map(embed => embed.toJSON()),
+            reference: message.reference ? { messageId: message.reference.messageId, channelId: message.reference.channelId, guildId: message.reference.guildId } : null
+          }));
+          return send(res, 200, historian.reconcile({ guildId, channelId, liveMessages, after: options.after, before: options.before, limit: options.limit }));
+        }
+        return send(res, 200, historian.timeline(options));
+      }
+      const memoryExportMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/export$/);
+      if (req.method === 'GET' && memoryExportMatch) {
+        const guildId = memoryExportMatch[1];
+        if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+        if (!historian) return send(res, 503, { error: 'Historian export is unavailable.' });
+        return send(res, 200, historian.exportTimeline({ guildId, channelId: url.searchParams.get('channelId'), format: url.searchParams.get('format') || 'json', limit: Number(url.searchParams.get('limit') || 200) }));
       }
       const memoryCoverageMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/coverage$/);
       if (req.method === 'GET' && memoryCoverageMatch) {
@@ -1235,7 +1295,29 @@ function startApiServer({
       if (req.method === 'GET' && memoryMessageSearchMatch) {
         const guildId = memoryMessageSearchMatch[1];
         if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
-        return send(res, 200, { guildId, results: memoryStore?.searchMessages?.({ guildId, channelId: url.searchParams.get('channelId'), query: url.searchParams.get('q') || '', limit: Number(url.searchParams.get('limit') || 100) }) || [] });
+        const channelId = url.searchParams.get('channelId');
+        const query = String(url.searchParams.get('q') || '').trim();
+        const archived = memoryStore?.searchMessages?.({ guildId, channelId, query, limit: Number(url.searchParams.get('limit') || 100) }) || [];
+        if (url.searchParams.get('includeLive') !== 'true') return send(res, 200, { guildId, results: archived, sources: ['archive'] });
+        if (!channelId) return send(res, 400, { error: 'channelId is required for live message search.' });
+        const channel = await client.channels.fetch(channelId);
+        if (!channel || String(channel.guildId) !== guildId || !channel.messages) return send(res, 404, { error: 'Channel is not in the requested allowlisted server or does not support message history.' });
+        const permissions = channel.permissionsFor?.(client.user);
+        if (!permissions?.has('ViewChannel') || !permissions?.has('ReadMessageHistory')) return send(res, 403, { error: 'Aster needs View Channel and Read Message History to search live messages.' });
+        const live = await channel.messages.fetch({ limit: 100 });
+        const needle = query.toLowerCase();
+        const liveResults = [...live.values()].filter(message => String(message.content || '').toLowerCase().includes(needle)).map(message => ({
+          messageId: message.id, channelId: message.channelId, content: String(message.content || ''),
+          author: message.author ? { id: message.author.id, username: message.author.username, bot: message.author.bot } : null,
+          createdAt: message.createdAt?.toISOString?.() || null, editedAt: message.editedAt?.toISOString?.() || null,
+          url: message.url || null, source: 'discord-live'
+        }));
+        const seen = new Set();
+        const results = [...archived.map(item => ({ ...item, source: 'archive' })), ...liveResults]
+          .filter(item => { const id = String(item.messageId || item.id || ''); if (seen.has(id)) return false; seen.add(id); return true; })
+          .sort((a, b) => Date.parse(b.createdAt || b.recordedAt || 0) - Date.parse(a.createdAt || a.recordedAt || 0))
+          .slice(0, Math.max(1, Math.min(100, Number(url.searchParams.get('limit') || 100))));
+        return send(res, 200, { guildId, channelId, results, sources: ['archive', 'discord-live'], liveFetched: live.size, coverageNote: 'Search combines all indexed archived matches with matches from the latest 100 live Discord messages. It is not a complete server-wide Discord search.' });
       }
       const memoryMessagesMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/messages$/);
       if (req.method === 'GET' && memoryMessagesMatch) {
@@ -1257,9 +1339,9 @@ function startApiServer({
           toolRegistry: toolRegistry?.list?.().map(item => ({ name: item.name, risk: item.risk, category: item.category })) || [],
           memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
           writes: ['direct-message-send', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message', 'timeout-up-to-5-minutes'],
-          ownerApproval: ['kick-member', 'ban-member', 'unban-member', 'timeout-over-5-minutes', 'clear-timeout', 'purge-selected-messages', 'member-nickname', 'member-role-assignment', 'voice-moderation', 'automod-rule-create-edit-delete', 'thread-moderation', 'inactive-member-prune', 'create-delete-edit-channel', 'create-delete-edit-role', 'permission-overwrites', 'delete-permission-overwrites', 'server-moderation-settings', 'allowed-users-and-servers'],
-          writeMode: 'routine-actions-execute-after-live-permission-checks; member-moderation-bans-kicks-unbans-purges-role-permission-channel-server-settings-AutoMod-thread-management-and-member-pruning-require-owner-approval', approvalSurface: 'Aster Companion → Work',
-          deferred: ['create-delete-discord-guilds (not supported by Discord bots)', 'bulk-member-listing', 'arbitrary-shell', 'filesystem']
+          ownerApproval: ['discord-delivery-schedule-and-attachments', 'kick-member', 'ban-member', 'unban-member', 'timeout-over-5-minutes', 'clear-timeout', 'purge-selected-messages', 'member-nickname', 'member-role-assignment', 'voice-moderation', 'automod-rule-create-edit-delete', 'thread-moderation', 'inactive-member-prune', 'create-delete-edit-channel', 'create-delete-edit-role', 'permission-overwrites', 'delete-permission-overwrites', 'server-moderation-settings', 'allowed-users-and-servers'],
+          writeMode: 'discord-delivery-and-file-attachments-require-owner-approval; routine-actions-execute-after-live-permission-checks; member-moderation-bans-kicks-unbans-purges-role-permission-channel-server-settings-AutoMod-thread-management-and-member-pruning-require-owner-approval', approvalSurface: 'Aster Companion → Work',
+          deferred: ['create-delete-discord-guilds (not supported by Discord bots)', 'bulk-member-listing', 'arbitrary-shell', 'general-filesystem-access', 'python-execution-when-host-sandbox-probe-fails']
         });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/actions/pending') return send(res, 200, { actions: [...broker.listPending(), ...(ownerCompanion ? (codeWorkspace?.listPending?.() || []) : [])].sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || ''))) });
@@ -1415,7 +1497,7 @@ function startApiServer({
   return Object.freeze({
     ready,
     get url() { const address = server.address(); return address ? 'http://127.0.0.1:' + address.port : null; },
-    close() { autonomousConversationRunner.close(); requestLimiter.close(); if (server.listening) server.close(); },
+    close() { autonomousConversationRunner.close(); deliveryScheduler?.close?.(); requestLimiter.close(); if (server.listening) server.close(); },
     broker
   });
 }

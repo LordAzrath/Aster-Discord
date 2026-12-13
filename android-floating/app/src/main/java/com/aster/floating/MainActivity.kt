@@ -136,7 +136,13 @@ class MainActivity : Activity() {
             rejectApproval = { action -> resolvePendingAction(action, false) },
             loadCodeFiles = { callback -> loadCodeFilesForUi(callback) },
             readCodeFile = { name, callback -> readCodeFileForUi(name, callback) },
-            proposeCodeAction = { operation, name, content, callback -> proposeCodeActionForUi(operation, name, content, callback) }
+            proposeCodeAction = { operation, name, content, callback -> proposeCodeActionForUi(operation, name, content, callback) },
+            loadDeliveries = { callback -> loadDiscordDeliveriesForUi(callback) },
+            createDelivery = { body, callback -> createDiscordDeliveryForUi(body, callback) },
+            approveDelivery = { id, fireNow, callback -> approveDiscordDeliveryForUi(id, fireNow, callback) },
+            cancelDelivery = { id, callback -> cancelDiscordDeliveryForUi(id, callback) },
+            rescheduleDelivery = { id, scheduledAt, callback -> rescheduleDiscordDeliveryForUi(id, scheduledAt, callback) },
+            resolveDelivery = { id, sent, callback -> resolveDiscordDeliveryForUi(id, sent, callback) }
         )
         companionUi = ui
         setContentView(ui.build())
@@ -1480,6 +1486,93 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun loadDiscordDeliveriesForUi(callback: (String?, JSONArray?) -> Unit) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { callback("Connect the Companion API to view Discord deliveries.", null); return }
+        Thread {
+            val result = try { apiRequest("GET", "/api/v1/discord/deliveries?limit=100", token) } catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first == 200) {
+                    val deliveries = try { JSONObject(result.second).optJSONArray("deliveries") ?: JSONArray() } catch (_: Exception) { null }
+                    callback(if (deliveries == null) "Aster returned an unreadable delivery list." else null, deliveries)
+                } else callback("Could not load Discord deliveries (HTTP " + result.first + "). " + result.second.take(180), null)
+            }
+        }.start()
+    }
+
+    private fun createDiscordDeliveryForUi(body: JSONObject, callback: (String?, JSONObject?) -> Unit) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { callback("Connect the Companion API to create a delivery.", null); return }
+        Thread {
+            val result = try { apiRequest("POST", "/api/v1/discord/deliveries", token, body) } catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first == 202) {
+                    val delivery = try { JSONObject(result.second).optJSONObject("delivery") } catch (_: Exception) { null }
+                    callback(if (delivery == null) "Aster returned an unreadable delivery proposal." else null, delivery)
+                } else callback("Delivery proposal failed (HTTP " + result.first + "). " + result.second.take(220), null)
+            }
+        }.start()
+    }
+
+    private fun approveDiscordDeliveryForUi(id: String, fireNow: Boolean, callback: (String?, JSONObject?) -> Unit) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}")) || !id.matches(Regex("[a-f0-9-]{36}", RegexOption.IGNORE_CASE))) { callback("A valid Companion connection and delivery ID are required.", null); return }
+        val body = JSONObject().put("fireNow", fireNow)
+        Thread {
+            val result = try { apiRequest("POST", "/api/v1/discord/deliveries/" + id + "/approve", token, body) } catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first in 200..299) {
+                    val delivery = try { JSONObject(result.second).optJSONObject("delivery") } catch (_: Exception) { null }
+                    callback(if (delivery == null) "Aster returned an unreadable delivery receipt." else null, delivery)
+                } else callback("Delivery approval failed (HTTP " + result.first + "). " + result.second.take(220), null)
+            }
+        }.start()
+    }
+
+    private fun cancelDiscordDeliveryForUi(id: String, callback: (String?, JSONObject?) -> Unit) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}")) || !id.matches(Regex("[a-f0-9-]{36}", RegexOption.IGNORE_CASE))) { callback("A valid Companion connection and delivery ID are required.", null); return }
+        Thread {
+            val result = try { apiRequest("POST", "/api/v1/discord/deliveries/" + id + "/cancel", token, JSONObject()) } catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first in 200..299) {
+                    val delivery = try { JSONObject(result.second).optJSONObject("delivery") } catch (_: Exception) { null }
+                    callback(if (delivery == null) "Aster returned an unreadable cancellation receipt." else null, delivery)
+                } else callback("Delivery cancellation failed (HTTP " + result.first + "). " + result.second.take(220), null)
+            }
+        }.start()
+    }
+
+    private fun rescheduleDiscordDeliveryForUi(id: String, scheduledAt: String, callback: (String?, JSONObject?) -> Unit) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}")) || !id.matches(Regex("[a-f0-9-]{36}", RegexOption.IGNORE_CASE))) { callback("A valid Companion connection and delivery ID are required.", null); return }
+        val body = JSONObject().put("scheduledAt", scheduledAt)
+        Thread {
+            val result = try { apiRequest("POST", "/api/v1/discord/deliveries/" + id + "/reschedule", token, body) } catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first in 200..299) {
+                    val delivery = try { JSONObject(result.second).optJSONObject("delivery") } catch (_: Exception) { null }
+                    callback(if (delivery == null) "Aster returned an unreadable reschedule receipt." else null, delivery)
+                } else callback("Delivery reschedule failed (HTTP " + result.first + "). " + result.second.take(220), null)
+            }
+        }.start()
+    }
+
+    private fun resolveDiscordDeliveryForUi(id: String, sent: Boolean, callback: (String?, JSONObject?) -> Unit) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}")) || !id.matches(Regex("[a-f0-9-]{36}", RegexOption.IGNORE_CASE))) { callback("A valid Companion connection and delivery ID are required.", null); return }
+        val body = JSONObject().put("sent", sent)
+        Thread {
+            val result = try { apiRequest("POST", "/api/v1/discord/deliveries/" + id + "/resolve", token, body) } catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first in 200..299) {
+                    val delivery = try { JSONObject(result.second).optJSONObject("delivery") } catch (_: Exception) { null }
+                    callback(if (delivery == null) "Aster returned an unreadable delivery resolution." else null, delivery)
+                } else callback("Delivery resolution failed (HTTP " + result.first + "). " + result.second.take(220), null)
+            }
+        }.start()
+    }
+
     private fun loadCodeFilesForUi(callback: (String?, JSONArray?) -> Unit) {
         val token = companionApiToken()
         if (!token.matches(Regex("[a-f0-9]{64}"))) { callback("Connect the Companion API to use Code.", null); return }
@@ -1703,9 +1796,23 @@ class MainActivity : Activity() {
                     if (approve && action.optString("type") == "code_workspace" && action.optString("operation") == "run") {
                         val details = try { JSONObject(result.second).optJSONObject("result") } catch (_: Exception) { null }
                         if (details != null) {
+                            val artifacts = details.optJSONArray("artifacts") ?: JSONArray()
+                            val warnings = details.optJSONArray("artifactWarnings") ?: JSONArray()
                             val output = buildString {
                                 append("Exit code: ").append(details.optInt("exitCode", -1)).append("\n")
                                 if (details.optBoolean("timedOut")) append("Execution timed out.\n")
+                                if (artifacts.length() > 0) {
+                                    append("\nGenerated files waiting for approval in Work:\n")
+                                    for (index in 0 until artifacts.length()) {
+                                        val artifact = artifacts.optJSONObject(index) ?: continue
+                                        append("• ").append(artifact.optString("name")).append(" · ").append(artifact.optLong("size")).append(" bytes\n")
+                                    }
+                                }
+                                if (details.optBoolean("artifactsTruncated")) append("Some generated files exceeded the sandbox output limits and were not imported.\n")
+                                for (index in 0 until warnings.length()) {
+                                    val warning = warnings.optJSONObject(index) ?: continue
+                                    append("Skipped ").append(warning.optString("name")).append(": ").append(warning.optString("reason")).append("\n")
+                                }
                                 val stdout = details.optString("stdout")
                                 val stderr = details.optString("stderr")
                                 if (stdout.isNotBlank()) append("\nSTDOUT\n").append(stdout)
@@ -1713,7 +1820,9 @@ class MainActivity : Activity() {
                                 if (isEmpty()) append("No output.")
                             }.take(10000)
                             AlertDialog.Builder(this).setTitle("Code execution result").setMessage(output)
-                                .setPositiveButton("Close", null).show()
+                                .setPositiveButton(if (artifacts.length() > 0) "Open Work" else "Close") { _, _ ->
+                                    if (artifacts.length() > 0 && ::companionUi.isInitialized) companionUi.openTab(5)
+                                }.show()
                         }
                     }
                     if (::companionUi.isInitialized) companionUi.refreshVisiblePage()

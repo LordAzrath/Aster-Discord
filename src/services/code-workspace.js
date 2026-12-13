@@ -14,6 +14,133 @@ const APPROVAL_TTL_MS = 10 * 60 * 1000;
 const OUTPUT_LIMIT = 48 * 1024;
 const MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024;
 
+const PYTHON_MEMORY_BYTES = 256 * 1024 * 1024;
+const PYTHON_FILE_BYTES = 1024 * 1024;
+const PYTHON_TEMP_BYTES = 4 * 1024 * 1024;
+const PYTHON_OUTPUT_BYTES = 8 * 1024 * 1024;
+const PYTHON_ARTIFACT_TOTAL_BYTES = 512 * 1024;
+const PYTHON_RESULT_MAX_BYTES = 1024 * 1024;
+const MAX_PYTHON_ARTIFACTS = 10;
+
+const PYTHON_WRAPPER = String.raw`
+import base64, json, os, re, subprocess, sys
+stdout_file = open('/tmp/aster-stdout.bin', 'w+b')
+stderr_file = open('/tmp/aster-stderr.bin', 'w+b')
+timed_out = False
+try:
+    process = subprocess.run([sys.executable, '-I', '-S', sys.argv[1]], cwd='/workspace', stdout=stdout_file, stderr=stderr_file, timeout=3.5, check=False)
+    exit_code = process.returncode
+except subprocess.TimeoutExpired:
+    exit_code = -1
+    timed_out = True
+stdout_file.flush()
+stderr_file.flush()
+stdout_file.seek(0)
+stderr_file.seek(0)
+stdout_raw = stdout_file.read(49153)
+stderr_raw = stderr_file.read(49153)
+stdout_truncated = len(stdout_raw) > 49152
+stderr_truncated = len(stderr_raw) > 49152
+stdout_text = stdout_raw[:49152].decode('utf-8', 'replace')
+stderr_text = stderr_raw[:49152].decode('utf-8', 'replace')
+stdout_file.close()
+stderr_file.close()
+allowed = {'.txt', '.json', '.js', '.mjs', '.cjs', '.py', '.md', '.csv', '.html', '.css', '.xml', '.yaml', '.yml'}
+name_pattern = re.compile(r'[A-Za-z0-9][A-Za-z0-9._ -]{0,119}')
+artifacts = []
+total = 0
+artifacts_truncated = False
+if exit_code == 0 and not timed_out:
+    try:
+        entries = sorted(os.scandir('/output'), key=lambda entry: entry.name)
+        for entry in entries:
+            if len(artifacts) >= 10:
+                artifacts_truncated = True
+                break
+            name = entry.name
+            if not name_pattern.fullmatch(name) or os.path.splitext(name)[1].lower() not in allowed:
+                continue
+            try:
+                if not entry.is_file(follow_symlinks=False):
+                    continue
+                info = entry.stat(follow_symlinks=False)
+                if info.st_size > 262144 or total + info.st_size > 524288:
+                    artifacts_truncated = True
+                    continue
+                with open(entry.path, 'rb') as handle:
+                    data = handle.read(262145)
+                if len(data) != info.st_size or len(data) > 262144:
+                    artifacts_truncated = True
+                    continue
+                data.decode('utf-8')
+                artifacts.append({'name': name, 'size': len(data), 'base64': base64.b64encode(data).decode('ascii')})
+                total += len(data)
+            except (OSError, UnicodeDecodeError):
+                continue
+    except OSError:
+        artifacts_truncated = True
+print(json.dumps({'exitCode': exit_code, 'timedOut': timed_out, 'stdout': stdout_text, 'stderr': stderr_text, 'outputTruncated': stdout_truncated or stderr_truncated, 'artifactsTruncated': artifacts_truncated, 'artifacts': artifacts}, separators=(',', ':')))
+`;
+
+function detectPythonSandbox() {
+  if (process.platform !== 'linux') return { available: false, reason: 'Python execution requires Linux bubblewrap and prlimit.' };
+  const python = process.env.ASTER_PYTHON_EXECUTABLE || 'python3';
+  const version = spawnSync(python, ['-I', '-S', '-c', 'import json,sys; print(json.dumps({"executable":sys.executable,"prefix":sys.prefix}))'], { encoding: 'utf8', timeout: 3000, windowsHide: true });
+  if (version.status !== 0) return { available: false, reason: 'Python 3 could not be started. Set ASTER_PYTHON_EXECUTABLE to a Python 3 executable.' };
+  let runtime;
+  try { runtime = JSON.parse(String(version.stdout || '').trim()); } catch { return { available: false, reason: 'Python runtime details could not be detected.' }; }
+  const bwrap = spawnSync('bwrap', ['--version'], { encoding: 'utf8', timeout: 2000, windowsHide: true });
+  if (bwrap.status !== 0) return { available: false, reason: 'bubblewrap (bwrap) is not installed or user namespaces are unavailable.' };
+  const prlimit = spawnSync('prlimit', ['--version'], { encoding: 'utf8', timeout: 2000, windowsHide: true });
+  if (prlimit.status !== 0) return { available: false, reason: 'prlimit is required to enforce Python memory, CPU, file and descriptor limits.' };
+  const prefix = path.resolve(runtime.prefix);
+  const isTermuxPrefix = prefix.startsWith('/data/data/com.termux/files/usr');
+  const termuxHome = isTermuxPrefix ? path.resolve(process.env.HOME || '/data/data/com.termux/files/home') : null;
+  const hostHome = termuxHome || path.resolve(process.env.HOME || '/root');
+  // Do not bind all of Android's /data tree: that would expose other apps'
+  // private data to the sandbox process. Create only the Termux path skeleton,
+  // bind the runtime prefix read-only, and hide Termux home with an empty tmpfs.
+  const termuxMounts = isTermuxPrefix ? [
+    '--dir', '/data',
+    '--dir', '/data/data',
+    '--dir', '/data/data/com.termux',
+    '--dir', '/data/data/com.termux/files',
+    '--dir', prefix,
+    '--ro-bind', prefix, prefix,
+    ...(termuxHome && termuxHome.startsWith('/data/data/com.termux/files/home')
+      ? ['--dir', termuxHome, '--tmpfs', termuxHome] : [])
+  ] : ['--ro-bind', prefix, prefix];
+  const mounts = [
+    ...(prefix === '/usr' ? [] : ['--ro-bind-try', '/usr', '/usr']),
+    ...termuxMounts,
+    '--ro-bind-try', '/system', '/system',
+    '--ro-bind-try', '/apex', '/apex',
+    '--ro-bind-try', '/vendor', '/vendor',
+    '--ro-bind-try', '/bin', '/bin',
+    '--ro-bind-try', '/lib', '/lib',
+    '--ro-bind-try', '/lib64', '/lib64',
+    '--proc', '/proc', '--dev', '/dev',
+    '--size', String(PYTHON_TEMP_BYTES), '--tmpfs', '/tmp',
+    '--size', String(PYTHON_OUTPUT_BYTES), '--perms', '0700', '--tmpfs', '/output'
+  ];
+  const probe = spawnSync('bwrap', [
+    '--unshare-all', '--die-with-parent', '--new-session',
+    ...mounts,
+    '--clearenv', '--setenv', 'PATH', prefix + '/bin:/usr/bin:/bin',
+    '--setenv', 'HOME', '/tmp', '--setenv', 'TMPDIR', '/tmp',
+    '--setenv', 'PYTHONDONTWRITEBYTECODE', '1',
+    '--setenv', 'ASTER_HOST_HOME', hostHome,
+    '--chdir', '/tmp', '--',
+    'prlimit', '--as=' + PYTHON_MEMORY_BYTES, '--cpu=5', '--fsize=' + PYTHON_FILE_BYTES, '--nofile=32', '--nproc=8', '--core=0', '--',
+    runtime.executable, '-I', '-S', '-c',
+    'import os,socket; names=[name for _,name in socket.if_nameindex()]; assert names == ["lo"], names; home=os.environ["ASTER_HOST_HOME"]; assert not os.path.exists(home) or not os.listdir(home), home; open("/output/probe.txt","w").write("ok"); assert os.path.getsize("/output/probe.txt")==2; print("ASTER_SANDBOX_OK")'
+  ], { encoding: 'utf8', timeout: 5000, maxBuffer: 4096, windowsHide: true });
+  if (probe.status !== 0 || !String(probe.stdout || '').includes('ASTER_SANDBOX_OK')) {
+    return { available: false, reason: 'bubblewrap sandbox probe failed. Python remains disabled rather than running without network and resource isolation.' };
+  }
+  return { available: true, executable: runtime.executable, prefix, sandbox: 'bubblewrap', reason: null, mounts };
+}
+
 function cleanText(value, limit) {
   return String(value ?? '').replace(/\u0000/g, '').slice(0, limit);
 }
@@ -28,6 +155,8 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
   const approvalFile = approvalsPath ? path.resolve(approvalsPath) : path.join(workspace, 'approvals.json');
   let pending = [];
   let audit = [];
+  let pythonSandbox = null;
+  function getPythonSandbox() { if (!pythonSandbox) pythonSandbox = detectPythonSandbox(); return pythonSandbox; }
 
   function safeName(value) {
     const name = cleanText(value, 120).trim();
@@ -94,7 +223,9 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
         const stat = fs.statSync(target);
         const extension = path.extname(item.name).toLowerCase();
         const nodeMajor = Number(String(process.versions.node || '0').split('.')[0]);
-        return { name: item.name, extension, size: stat.size, modifiedAt: stat.mtime.toISOString(), fileHash: stat.size <= MAX_FILE_BYTES ? crypto.createHash('sha256').update(fs.readFileSync(target)).digest('hex') : null, canRun: ['.js', '.mjs', '.cjs'].includes(extension) && nodeMajor >= 25, runDisabledReason: extension === '.py' ? 'Python requires an OS-level sandbox.' : (['.js', '.mjs', '.cjs'].includes(extension) && nodeMajor < 25 ? 'Node.js 25+ is required for network-denying execution.' : null) };
+        const pythonStatus = extension === '.py' ? getPythonSandbox() : null;
+        const jsRunnable = ['.js', '.mjs', '.cjs'].includes(extension) && nodeMajor >= 25;
+        return { name: item.name, extension, size: stat.size, modifiedAt: stat.mtime.toISOString(), fileHash: stat.size <= MAX_FILE_BYTES ? crypto.createHash('sha256').update(fs.readFileSync(target)).digest('hex') : null, canRun: jsRunnable || Boolean(pythonStatus?.available), runDisabledReason: extension === '.py' ? (pythonStatus?.reason || null) : (['.js', '.mjs', '.cjs'].includes(extension) && nodeMajor < 25 ? 'Node.js 25+ is required for network-denying execution.' : null) };
       }).sort((a, b) => a.name.localeCompare(b.name));
     if (files.length > MAX_FILES) throw new Error('The Code workspace is limited to 100 files.');
     return files;
@@ -121,8 +252,8 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     if (operation !== 'create' && fs.statSync(targetFor(name)).size > MAX_FILE_BYTES) throw new Error('The selected file exceeds the 256 KiB workspace limit.');
     if (operation === 'edit' && input.content === undefined) throw new Error('Edited file content is required.');
     if (operation === 'run' && !['.js', '.mjs', '.cjs', '.py'].includes(path.extname(name).toLowerCase())) throw new Error('Only JavaScript and Python source files can be run.');
-    if (operation === 'run' && path.extname(name).toLowerCase() === '.py') throw new Error('Python execution is disabled until an OS-level sandbox is available. The .py file can still be stored and edited.');
-    if (operation === 'run' && Number(String(process.versions.node || '0').split('.')[0]) < 25) throw new Error('JavaScript execution requires Node.js 25 or newer so network access can be denied.');
+    if (operation === 'run' && path.extname(name).toLowerCase() === '.py' && !getPythonSandbox().available) throw new Error(getPythonSandbox().reason + ' The .py file can still be stored and edited.');
+    if (operation === 'run' && ['.js', '.mjs', '.cjs'].includes(path.extname(name).toLowerCase()) && Number(String(process.versions.node || '0').split('.')[0]) < 25) throw new Error('JavaScript execution requires Node.js 25 or newer so network access can be denied.');
     if (operation === 'run' && input.content !== undefined) throw new Error('Run the saved file; execution content cannot be substituted in an approval request.');
     return { operation, name, ...(operation === 'create' || operation === 'edit' ? { content } : {}) };
   }
@@ -131,17 +262,17 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     const action = validateAction(input);
     if (pending.filter(item => item.status === 'pending').length >= MAX_PENDING) throw new Error('The Code approval queue is full.');
     const createdAtMs = now();
+    const contentHash = action.content === undefined ? null : crypto.createHash('sha256').update(action.content, 'utf8').digest('hex');
     pending = pending.filter(entry => entry.status === 'pending' || entry.status === 'executing').concat(pending.filter(entry => entry.status !== 'pending' && entry.status !== 'executing').slice(-150));
     const item = {
       id: crypto.randomUUID(), client: cleanText(client, 80) || 'companion',
       type: 'code_workspace', title: ({ create: 'Create code file', edit: 'Edit code file', delete: 'Delete code file', run: 'Run code file' })[action.operation],
       targetName: action.name, operation: action.operation,
-      fileHash: action.operation === 'run' ? crypto.createHash('sha256').update(fs.readFileSync(targetFor(action.name))).digest('hex') : null,
+      fileHash: action.operation === 'run' ? crypto.createHash('sha256').update(fs.readFileSync(targetFor(action.name))).digest('hex') : contentHash,
       workspaceHash: action.operation === 'run' ? workspaceHash() : null,
       preview: action.operation === 'delete' ? 'Permanently delete ' + action.name + '.'
         : action.operation === 'run' ? 'Execute ' + action.name + ' from a read-only workspace snapshot. File SHA-256: ' + crypto.createHash('sha256').update(fs.readFileSync(targetFor(action.name))).digest('hex') + '. Workspace SHA-256: ' + workspaceHash() + '. Inspect the exact files and hashes before approval.'
-          : action.operation === 'create' ? 'Create ' + action.name + ' (' + Buffer.byteLength(action.content, 'utf8') + ' bytes).'
-            : 'Replace ' + action.name + ' (' + Buffer.byteLength(action.content, 'utf8') + ' bytes).',
+          : (action.operation === 'create' ? 'Create ' : 'Replace ') + action.name + ' (' + Buffer.byteLength(action.content, 'utf8') + ' bytes). SHA-256: ' + contentHash + '. Preview: ' + cleanText(action.content, 300),
       data: action, status: 'pending', createdAtMs, expiresAtMs: createdAtMs + APPROVAL_TTL_MS
     };
     pending.push(item);
@@ -208,10 +339,51 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     const target = path.join(snapshotRoot, safeName(name));
     const ext = path.extname(name).toLowerCase();
     const nodeMajor = Number(String(process.versions.node || '0').split('.')[0]);
-    if (nodeMajor < 25) throw new Error('JavaScript execution is disabled on this Node.js version because it cannot enforce the no-network permission. Node.js 25 or newer is required.');
+    if (ext !== '.py' && nodeMajor < 25) throw new Error('JavaScript execution is disabled on this Node.js version because it cannot enforce the no-network permission. Node.js 25 or newer is required.');
     if (ext === '.py') {
-      // Python is intentionally fail-closed until this build has a supported OS-level sandbox adapter.
-      throw new Error('Python execution is disabled until a supported OS-level sandbox adapter is available. You can still create, edit and inspect .py files.');
+      const sandbox = getPythonSandbox();
+      if (!sandbox.available) throw new Error(sandbox.reason || 'Python sandbox is unavailable.');
+      const args = [
+        '--unshare-all', '--die-with-parent', '--new-session',
+        ...sandbox.mounts,
+        '--clearenv', '--setenv', 'PATH', sandbox.prefix + '/bin:/usr/bin:/bin',
+        '--setenv', 'HOME', '/tmp', '--setenv', 'TMPDIR', '/tmp',
+        '--setenv', 'PYTHONDONTWRITEBYTECODE', '1',
+        '--dir', '/workspace', '--ro-bind', snapshotRoot, '/workspace', '--chdir', '/workspace', '--',
+        'prlimit', '--as=' + PYTHON_MEMORY_BYTES, '--cpu=5', '--fsize=' + PYTHON_FILE_BYTES, '--nofile=32', '--nproc=8', '--core=0', '--',
+        sandbox.executable, '-I', '-S', '-c', PYTHON_WRAPPER, '/workspace/' + safeName(name)
+      ];
+      const result = spawnSync('bwrap', args, {
+        cwd: snapshotRoot, encoding: 'utf8', timeout: Math.max(1000, Math.min(10000, timeoutMs)),
+        maxBuffer: PYTHON_RESULT_MAX_BYTES, windowsHide: true, killSignal: 'SIGKILL'
+      });
+      if (result.error?.code === 'ETIMEDOUT') return { name, exitCode: -1, timedOut: true, stdout: '', stderr: 'Python execution exceeded the sandbox time limit.', outputTruncated: false, artifacts: [], artifactsTruncated: false, sandbox: 'bubblewrap', networkIsolated: true };
+      if (result.error) throw new Error('Python sandbox failed: ' + cleanText(result.error.message, 300));
+      let envelope;
+      try { envelope = JSON.parse(String(result.stdout || '').trim()); }
+      catch {
+        const detail = cleanText(result.stderr || result.stdout || 'no process output', 500);
+        throw new Error('Python sandbox returned an invalid result (exit=' + result.status + ', signal=' + (result.signal || 'none') + '): ' + detail);
+      }
+      const artifacts = [];
+      for (const artifact of Array.isArray(envelope.artifacts) ? envelope.artifacts : []) {
+        try {
+          const artifactName = safeName(artifact.name);
+          const encoded = String(artifact.base64 || '');
+          const bytes = Buffer.from(encoded, 'base64');
+          if (artifactName !== artifact.name || bytes.length !== Number(artifact.size) || bytes.length > MAX_FILE_BYTES || bytes.toString('base64') !== encoded) continue;
+          const content = bytes.toString('utf8');
+          if (!Buffer.from(content, 'utf8').equals(bytes)) continue;
+          artifacts.push({ name: artifactName, content, size: bytes.length, fileHash: crypto.createHash('sha256').update(bytes).digest('hex') });
+        } catch {}
+      }
+      return {
+        name, exitCode: Number.isInteger(envelope.exitCode) ? envelope.exitCode : -1,
+        timedOut: Boolean(envelope.timedOut) || result.error?.code === 'ETIMEDOUT' || result.signal === 'SIGKILL',
+        stdout: cleanText(envelope.stdout, OUTPUT_LIMIT), stderr: cleanText(envelope.stderr, OUTPUT_LIMIT),
+        outputTruncated: Boolean(envelope.outputTruncated), artifacts,
+        artifactsTruncated: Boolean(envelope.artifactsTruncated), sandbox: 'bubblewrap', networkIsolated: true
+      };
     }
     const args = [
       '--permission',
@@ -244,6 +416,8 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     try {
       let result;
       if (action.operation === 'create' || action.operation === 'edit') {
+        const contentHash = crypto.createHash('sha256').update(action.content, 'utf8').digest('hex');
+        if (!item.fileHash || contentHash !== item.fileHash) throw new Error('The proposed file content changed after the owner approval request was submitted.');
         const target = targetFor(action.name);
         const temp = target + '.' + crypto.randomBytes(6).toString('hex') + '.tmp';
         const fd = fs.openSync(temp, 'wx', 0o600);
@@ -260,6 +434,24 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
         const snapshotRoot = createExecutionSnapshot(item.workspaceHash);
         try { result = runFile(action.name, snapshotRoot); }
         finally { try { fs.rmSync(snapshotRoot, { recursive: true, force: true }); } catch {} }
+        if (Array.isArray(result.artifacts)) {
+          const generated = result.artifacts;
+          const proposals = [];
+          const skipped = [];
+          if (result.exitCode === 0 && !result.timedOut) {
+            for (const artifact of generated) {
+              try {
+                const proposal = propose({ operation: 'create', name: artifact.name, content: artifact.content }, { client: 'python-output:' + item.id });
+                proposals.push({ id: proposal.id, name: artifact.name, size: artifact.size, fileHash: artifact.fileHash, status: 'pending-owner-approval' });
+              } catch (error) {
+                skipped.push({ name: artifact.name, reason: cleanText(error.message, 180) });
+              }
+            }
+          }
+          result.artifacts = proposals;
+          result.artifactCount = proposals.length;
+          result.artifactWarnings = skipped;
+        }
       }
       item.status = 'completed';
       record({ id: item.id, actor: cleanText(actor, 80), type: item.type, operation: item.operation, name: item.targetName, status: 'completed' });
@@ -280,7 +472,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
   }
 
   restore();
-  return Object.freeze({ listFiles, readFile, propose, listPending, approve, reject, getAudit: () => audit.slice(-200).map(item => ({ ...item })) });
+  return Object.freeze({ listFiles, readFile, propose, listPending, approve, reject, getAudit: () => audit.slice(-200).map(item => ({ ...item })), getPythonSandboxStatus: getPythonSandbox });
 }
 
 module.exports = { createCodeWorkspace, ALLOWED_EXTENSIONS, MAX_FILE_BYTES };

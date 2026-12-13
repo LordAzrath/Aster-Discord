@@ -125,6 +125,28 @@ function createDiscordService({ client, config } = {}) {
     return channel.send(messagePayload);
   }
 
+  async function sendAttachment({ channelId, name, content, description = null }) {
+    const channel = await allowedChannel(channelId);
+    const permission = channel.isThread?.()
+      ? PermissionFlagsBits.SendMessagesInThreads
+      : PermissionFlagsBits.SendMessages;
+    const permissions = channel.permissionsFor(client.user);
+    if (!channel.isSendable?.() || !permissions?.has(permission) || !permissions?.has(PermissionFlagsBits.AttachFiles)) {
+      throw new Error('Aster needs Send Messages and Attach Files permission in this channel or thread.');
+    }
+    const filename = String(name || '').trim();
+    if (!filename || filename.length > 120 || /[\\/\\\\]/.test(filename) || filename === '.' || filename === '..') {
+      throw new Error('Attachment name must be a simple file name.');
+    }
+    const bytes = Buffer.from(String(content ?? ''), 'utf8');
+    if (!bytes.length || bytes.length > 8 * 1024 * 1024) throw new Error('Attachment must contain 1 byte to 8 MiB.');
+    const message = await channel.send({
+      files: [{ attachment: bytes, name: filename, description: description ? String(description).slice(0, 1024) : undefined }],
+      allowedMentions: { parse: [] }
+    });
+    return { id: message.id, url: message.url || null, channelId: channel.id, createdAt: message.createdAt?.toISOString?.() || new Date().toISOString(), attachmentCount: message.attachments?.size || 1 };
+  }
+
   async function addReaction({ channelId, messageId, emoji }) {
     const channel = await allowedChannel(channelId);
     if (!channel.messages || !channel.permissionsFor(client.user)?.has(PermissionFlagsBits.AddReactions)) {
@@ -643,7 +665,7 @@ function createDiscordService({ client, config } = {}) {
   }
 
   return Object.freeze({
-    allowedChannel, getChannelInfo, previewChannelPermission, previewAction, previewRoleHierarchy, sendMessage, addReaction, editOwnMessage, deleteOwnMessage,
+    allowedChannel, getChannelInfo, previewChannelPermission, previewAction, previewRoleHierarchy, sendMessage, sendAttachment, addReaction, editOwnMessage, deleteOwnMessage,
     createThread, createForumPost, executeStructuralAction, timeoutMember, banMember,
     kickMember, unbanMember, clearMemberTimeout, purgeMessages, setMemberNickname, changeMemberRole, applyVoiceAction,
     manageThread, manageAutoModerationRule, pruneMembers

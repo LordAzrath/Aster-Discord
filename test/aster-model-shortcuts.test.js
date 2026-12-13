@@ -21,9 +21,9 @@ test('Architect 1 model status is available without a profile-switch command', (
 
 test('Termux shortcut installer exposes only the Model status widget', () => {
   const installer = read('scripts/install-termux-shortcuts.sh');
-  assert.match(installer, /write_shortcut "Model" Model/);
+  assert.match(installer, /"Model:Model"/);
   assert.doesNotMatch(installer, /write_shortcut "Model Switch"/);
-  assert.match(installer, /rm -f "\$SHORTCUTS\/App Update" "\$SHORTCUTS\/Model Switch"/);
+  assert.match(installer, /-name 'Aster \*' -delete/);
   const script = read('scripts/aster-model-profile.js');
   assert.match(script, /Architect 1 is the only available profile/);
   assert.match(script, /free-only OpenRouter inference/);

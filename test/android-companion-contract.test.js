@@ -35,8 +35,8 @@ test('Android Companion exposes five complete visual themes and a separate brigh
   assert.doesNotMatch(ui, /private fun chooseAccent/);
   assert.doesNotMatch(ui, /private fun chooseAppIcon/);
   assert.match(ui, /fun styleCommandOutput/);
-  assert.match(gradle, /versionCode = 74/);
-  assert.match(gradle, /versionName = "1.3.4.2"/);
+  assert.match(gradle, /versionCode = 75/);
+  assert.match(gradle, /versionName = "1.3.4.3"/);
 });
 
 test('Android Companion theme and mode choices render real selectable buttons', () => {
@@ -266,4 +266,23 @@ test('Android Companion reads full conversation responses without silently trunc
   assert.match(ui, /activeChatSessionId != sessionId \|\| selectedTab != 1/);
   assert.match(ui, /transcriptSignature/);
   assert.match(ui, /postDelayed\(\{ pollPendingConversation\(\) \}, 3000\)/);
+});
+
+test('Android Companion exposes owner-controlled rescheduling for approved Discord deliveries', () => {
+  const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
+  const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
+  assert.match(ui, /rescheduleDelivery/);
+  assert.match(ui, /showRescheduleDialog/);
+  assert.match(ui, /actionButton\("Reschedule"/);
+  assert.match(ui, /explicit timezone/);
+  assert.match(activity, /rescheduleDiscordDeliveryForUi/);
+  assert.match(activity, /discord\/deliveries\/.*\/reschedule/);
+});
+
+test('Android Code workspace displays the detected reason when sandboxed execution is unavailable', () => {
+  const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
+  assert.match(ui, /runDisabledReason/);
+  assert.match(ui, /file\.optString\("runDisabledReason"\)/);
+  assert.match(ui, /runDisabledReason\.isNotBlank\(\)/);
+  assert.match(ui, /ext in setOf\("PY", "JS", "MJS", "CJS"\)/);
 });

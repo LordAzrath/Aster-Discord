@@ -38,6 +38,7 @@ const { parsePassiveDecision, PASSIVE_DECISION_DEFAULT_MS, PASSIVE_DECISION_MAX_
 const { createAgentTaskStore } = require('./services/agent-task-store');
 const { createAgentTaskExecutor } = require('./services/agent-task-executor');
 const { createCodeWorkspace } = require('./services/code-workspace');
+const { createDiscordDeliveryScheduler } = require('./services/discord-delivery-scheduler');
 const { createThoughtArchive, createIdleThoughtScheduler } = require('./services/thought-archive');
 const { createConvenienceKit, formatDiscordTimestamp, parseDiscordMessageLink, formatMention } = require('./services/convenience-kit');
 
@@ -127,9 +128,11 @@ const client = new Client({
   partials: [Partials.Message, Partials.Channel, Partials.Reaction]
 });
 const discordService = createDiscordService({ client, config });
+const deliveryScheduler = createDiscordDeliveryScheduler({ storagePath: path.join(__dirname, '..', 'data', 'discord-deliveries.json'), discordService, codeWorkspace });
+deliveryScheduler.start();
 const accessControlStore = createAccessControlStore({ config, storagePath: path.join(__dirname, '..', 'data', 'access-control.json') });
 const approvalBroker = createApprovalBroker({ discordService, accessControlStore, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
-const toolRegistry = createToolRegistry({ memoryStore, historian, client, allowedGuildIds: config.allowedGuildIds, codeWorkspace });
+const toolRegistry = createToolRegistry({ memoryStore, historian, client, allowedGuildIds: config.allowedGuildIds, codeWorkspace, deliveryScheduler });
 agentRuntime = createAgentRuntime({ contextAssembler, router: openRouterRuntime.router, toolRegistry, mcpClient: mcpAgentClient, visibilityStore: agentVisibilityStore, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore, intelligence: agentIntelligence });
 const agentTaskOwnerId = String(config.ownerUserIds[0] || '');
 const agentTaskExecutor = /^\d{17,20}$/.test(agentTaskOwnerId) && config.authorisedUserIds.includes(agentTaskOwnerId) ? createAgentTaskExecutor({
@@ -214,6 +217,16 @@ client.once(Events.ClientReady, async (readyClient) => {
   for (const guildId of config.allowedGuildIds) {
     try {
       const guild = await client.guilds.fetch(guildId);
+      try {
+        const lifecycle = memoryStore.getEventHistory({ guildId, limit: 500 })
+          .filter(event => ['gateway.connected', 'gateway.resumed', 'gateway.disconnected', 'gateway.process-stopped'].includes(event.type))
+          .sort((a, b) => Date.parse(a.recordedAt || a.observedAt || 0) - Date.parse(b.recordedAt || b.observedAt || 0));
+        const last = lifecycle[lifecycle.length - 1];
+        if (last && ['gateway.connected', 'gateway.resumed'].includes(last.type)) {
+          memoryStore.appendEvent('gateway.unclean-restart', { previousLastSeenAt: last.recordedAt || last.observedAt || null }, { guildId, source: 'gateway' });
+        }
+        memoryStore.appendEvent('gateway.connected', { sessionStartedAt: new Date().toISOString() }, { guildId, source: 'gateway' });
+      } catch {}
       const result = await reconcileGuildOnStartup(guild);
       console.log('Memory startup reconciliation: ' + guild.name + ' (' + result.channels + ' channels, ' + result.roles + ' roles, ' + result.backfilledMessages + ' recent messages backfilled; ' + result.inaccessibleChannels + ' channels inaccessible).');
       memoryStore.appendEvent('startup.reconciliation-complete', {
@@ -513,6 +526,11 @@ client.on(Events.MessageCreate, async (message) => {
     }
   } catch (error) { console.warn('Could not analyse explicit Memory cue:', String(error?.message || error).slice(0, 180)); }
   const isDirectMessage = !message.guild;
+  let openerReply = null;
+  if (message.guild && config.allowedGuildIds.includes(message.guild.id)) {
+    try { openerReply = deliveryScheduler.observeMessage({ channelId: message.channel.id, authorIsBot: Boolean(message.author?.bot), authorAllowed: config.authorisedUserIds.includes(String(message.author?.id || '')), messageId: message.id, createdAt: message.createdAt?.toISOString?.() || null }); }
+    catch (error) { console.warn('Could not update Discord delivery reply state:', String(error?.message || error).slice(0, 160)); }
+  }
   if (message.guild && config.allowedGuildIds.includes(message.guild.id)) {
     try { memoryStore.captureMessage(message, 'create'); }
     catch (error) { console.warn('Could not archive message:', error.message); }
@@ -520,7 +538,8 @@ client.on(Events.MessageCreate, async (message) => {
   const messageContext = {
     ready: client.isReady(), authorIsBot: message.author.bot, isDirectMessage,
     authorId: message.author.id, guildId: message.guild?.id || '',
-    authorisedUserIds: config.authorisedUserIds, allowedGuildIds: config.allowedGuildIds
+    authorisedUserIds: config.authorisedUserIds, allowedGuildIds: config.allowedGuildIds,
+    isReplyToAster: Boolean(openerReply)
   };
   if (message.guild && config.allowedGuildIds.includes(message.guild.id) && !message.author.bot) {
     try {
@@ -539,16 +558,16 @@ client.on(Events.MessageCreate, async (message) => {
   const initialDecision = classifyIncomingMessage(messageContext);
   if (!initialDecision.accepted) { eventEngine.filtered(initialDecision.reason); return; }
 
-  let isReplyToAster = false;
+  let isReplyToAster = Boolean(openerReply);
   const referencedId = message.reference?.messageId;
   if (referencedId && message.channel?.messages) {
     const cached = replyTargetCache.get(referencedId);
     if (cached && cached.expiresAt > Date.now()) {
-      isReplyToAster = cached.isAster;
+      isReplyToAster = isReplyToAster || cached.isAster;
     } else {
       try {
         const referenced = await message.channel.messages.fetch(referencedId);
-        isReplyToAster = referenced.author.id === client.user.id;
+        isReplyToAster = isReplyToAster || referenced.author.id === client.user.id;
         replyTargetCache.set(referencedId, { isAster: isReplyToAster, expiresAt: Date.now() + 60000 });
         if (replyTargetCache.size > 500) {
           const oldest = replyTargetCache.keys().next().value;
@@ -994,6 +1013,9 @@ async function shutdownAster(signal, exitCode = 0) {
   if (passiveActivityTimer) clearTimeout(passiveActivityTimer);
   passiveActivityTimer = null;
   try { dashboard.close(); } catch (error) { console.error('Dashboard shutdown failed:', error.message); process.exitCode = 1; }
+  for (const guildId of config.allowedGuildIds) {
+    try { memoryStore.appendEvent('gateway.process-stopped', { signal, processId: process.pid }, { guildId, source: 'gateway' }); } catch {}
+  }
   try { apiServer.close(); } catch (error) { console.error('API shutdown failed:', error.message); process.exitCode = 1; }
   try { client.destroy(); } catch (error) { console.error('Discord client shutdown failed:', error.message); process.exitCode = 1; }
   try { idleThoughtScheduler.stop(); } catch (error) { console.error('Idle thought scheduler shutdown failed:', error.message); process.exitCode = 1; }
@@ -1012,7 +1034,7 @@ const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter
 const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, agentRuntime, agentConversationStore, identityProfile, convenienceKit, approvalBroker });
 let apiServer = { close() {} };
 try {
-  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, capabilityWorkspace, historian, memoryIntelligence, memoryMaintenance, agentRuntime, providerRuntime: openRouterRuntime, mcpAgentClient, agentConversationStore, agentVisibilityStore, accessControlStore, toolRegistry, identityProfile, thoughtArchive, idleThoughtScheduler, convenienceKit, codeWorkspace, approvalBroker, requestLimiterPath: path.join(__dirname, '..', 'data', 'api-requests.sqlite') });
+  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, capabilityWorkspace, historian, memoryIntelligence, memoryMaintenance, agentRuntime, providerRuntime: openRouterRuntime, mcpAgentClient, agentConversationStore, agentVisibilityStore, accessControlStore, toolRegistry, identityProfile, thoughtArchive, idleThoughtScheduler, convenienceKit, codeWorkspace, deliveryScheduler, approvalBroker, requestLimiterPath: path.join(__dirname, '..', 'data', 'api-requests.sqlite') });
   apiServer.ready.catch((error) => {
     console.error('Aster local API could not start:', error.message);
     eventEngine.publish({ source: 'runtime', category: 'warning', severity: 'warning', title: 'Aster API unavailable', body: 'The local API could not bind to its configured loopback port. The Discord bot and dashboard remain available.', dedupeKey: 'api-start-failed' });

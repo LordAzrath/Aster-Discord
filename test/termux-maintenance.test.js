@@ -102,21 +102,21 @@ test('installed shell exposes every standalone command word and dispatches stand
     assert.equal(checkFunctions.status, 0, checkFunctions.stderr || checkFunctions.stdout);
 
     const standalone = spawnSync('bash', ['--noprofile', '--norc', '-c',
-      'source "$HOME/.bashrc"; Backup; App Update; Test Notifications; Memory Search sample; Memory Verify; Memory Optimize; Record History note-1; Open Dashboard'
+      'source "$HOME/.bashrc"; cd "$HOME/Aster"; Backup; App Update; Test Notifications; Memory Search sample; Memory Verify; Memory Optimize; Record History note-1; Open Dashboard'
     ], { encoding: 'utf8', env: { ...process.env, HOME: home, ASTER_COMMAND_RESOLVE_ONLY: '1' } });
     assert.equal(standalone.status, 0, standalone.stderr || standalone.stdout);
     const standaloneResults = standalone.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
     assert.deepEqual(standaloneResults.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'memory-verify', 'memory-optimize', 'memory-record-history', 'dashboard']);
 
     const prefixed = spawnSync('bash', ['--noprofile', '--norc', '-c',
-      'source "$HOME/.bashrc"; Aster Backup; Aster App Update; Aster Test Notifications; Aster Memory Search sample; Aster Memory Verify; Aster Memory Optimize; Aster Record History note-1; Aster Open Dashboard'
+      'source "$HOME/.bashrc"; cd "$HOME/Aster"; Aster Backup; Aster App Update; Aster Test Notifications; Aster Memory Search sample; Aster Memory Verify; Aster Memory Optimize; Aster Record History note-1; Aster Open Dashboard'
     ], { encoding: 'utf8', env: { ...process.env, HOME: home, ASTER_COMMAND_RESOLVE_ONLY: '1' } });
     assert.equal(prefixed.status, 0, prefixed.stderr || prefixed.stdout);
     const prefixedResults = prefixed.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
     assert.deepEqual(prefixedResults.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'memory-verify', 'memory-optimize', 'memory-record-history', 'dashboard']);
 
     const open = spawnSync('bash', ['--noprofile', '--norc', '-c',
-      'source "$HOME/.bashrc"; cd /; Open Project; printf "%s" "$PWD"'
+      'source "$HOME/.bashrc"; cd /; Aster; printf "%s" "$PWD"'
     ], { encoding: 'utf8', env: { ...process.env, HOME: home } });
     assert.equal(open.status, 0, open.stderr || open.stdout);
     assert.equal(open.stdout, path.join(home, 'Aster'));
@@ -125,10 +125,10 @@ test('installed shell exposes every standalone command word and dispatches stand
   }
 });
 
-test('Aster prefix enters the project before dispatch and Aster alone opens the project', () => {
-  assert.match(shortcuts, /cd "\$ASTER_ROOT" \|\| return 1/);
-  assert.match(shortcuts, /aster_invoke "\$@"|aster_invoke/);
-  assert.match(shortcuts, /if \[ "\$#" -eq 0 \]; then cd "\$ASTER_ROOT"; return; fi/);
+test('Aster-prefixed commands are directory-scoped and Aster alone opens the project', () => {
+  assert.match(shortcuts, /project_command\(\)/);
+  assert.match(shortcuts, /Aster\(\)[\s\S]*if \[ "\$#" -eq 0 \]; then cd "\$HOME\/Aster"; return; fi/);
+  assert.match(shortcuts, /if \[ "\$\(pwd -P\)" != "\$HOME\/Aster" \]; then/);
   assert.match(shortcuts, /aster\(\) \{ Aster "\$@"\; \}/);
 });
 
@@ -146,11 +146,10 @@ test('generated aliases do not shadow critical Bash builtins', { skip: process.p
 });
 
 test('Termux Widget has one prefix-free entry per action and no duplicate App Update entry', () => {
-  const labels = ['"Backup"', '"Update"', '"Update App"', '"Run"', '"Start"', '"Stop"', '"Restart"', '"Status"', '"Logs"', '"Dashboard"', '"Diagnose"', '"Health Checkup"', '"Check"', '"Maintenance"', '"Publicity"', '"Shortcuts"', '"App Setup"', '"Companion Setup"', '"Boot Setup"', '"Notifications Test"', '"Notifications Setup"', '"Memory Status"', '"Memory Verify"', '"Memory Optimize"'];
-  for (const label of labels) assert.ok(shortcuts.includes('write_shortcut ' + label), 'missing Widget entry: ' + label);
-  assert.match(shortcuts, /write_shortcut "Update App"/);
-  assert.doesNotMatch(shortcuts, /write_shortcut "App Update"/);
-  assert.match(shortcuts, /rm -f "\$SHORTCUTS\/App Update"/);
+  const entries = ['Backup:Backup', 'Update:Update', 'Update App:Update App', 'Run:Run', 'Start:Start', 'Stop:Stop', 'Restart:Restart', 'Status:Status', 'Logs:Logs', 'Dashboard:Dashboard', 'Diagnose:Diagnose', 'Health Checkup:Health Checkup', 'Check:Check', 'Maintenance:Maintenance', 'Publicity:Publicity', 'Shortcuts:Shortcuts', 'App Setup:App Setup', 'Companion Setup:Companion Setup', 'Boot Setup:Boot Setup', 'Notifications Test:Notifications Test', 'Notifications Setup:Notifications Setup', 'Model:Model', 'Memory Status:Memory Status', 'Memory Verify:Memory Verify', 'Memory Optimize:Memory Optimize'];
+  for (const entry of entries) assert.ok(shortcuts.includes('"' + entry + '"'), 'missing Widget entry: ' + entry);
+  assert.match(shortcuts, /"Update App:Update App"/);
+  assert.doesNotMatch(shortcuts, /"App Update:App Update"/);
   assert.match(shortcuts, /-name 'Aster \*' -delete/);
 });
 
@@ -411,14 +410,14 @@ test('Companion updater distinguishes runner allocation failures from build fail
   assert.match(updater, /No APK was downloaded or installed/);
 });
 
-test('Aster 1.3.4.2 aligns Android and Windows Companion release metadata', () => {
+test('Aster 1.3.4.3 aligns Android and Windows Companion release metadata', () => {
   const packageInfo = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const gradle = fs.readFileSync(path.join(root, 'android-floating/app/build.gradle.kts'), 'utf8');
   const windows = fs.readFileSync(path.join(root, 'windows/Companion.csproj'), 'utf8');
-  assert.equal(packageInfo.version, '1.3.4.2');
-  assert.match(gradle, /versionCode = 74/);
-  assert.match(gradle, /versionName = "1.3.4.2"/);
-  assert.ok(windows.includes('<Version>1.3.4.2</Version>'));
+  assert.equal(packageInfo.version, '1.3.4.3');
+  assert.match(gradle, /versionCode = 75/);
+  assert.match(gradle, /versionName = "1.3.4.3"/);
+  assert.ok(windows.includes('<Version>1.3.4.3</Version>'));
 });
 
 

@@ -94,9 +94,100 @@ test('a run approval is invalidated if its source file changes', async t => {
   await assert.rejects(() => workspace.approve(run.id), /file changed after the run request/);
 });
 
-test('Python source can be stored but cannot run without an OS sandbox', async t => {
+test('Python execution is available only when bubblewrap and resource limits pass the isolation probe', async t => {
   const workspace = fixture(t);
-  const create = workspace.propose({ operation: 'create', name: 'hello.py', content: 'print("hello")' });
+  const create = workspace.propose({
+    operation: 'create', name: 'hello.py',
+    content: [
+      'import socket',
+      'print("hello from python")',
+      'with open("/output/pi_100000.txt", "w", encoding="utf-8") as output: output.write("3.14159")',
+      'print("interfaces=" + ",".join(name for _, name in socket.if_nameindex()))',
+      'try:',
+      ' open("/workspace/blocked.txt", "w").write("no")',
+      ' print("workspace-write-open")',
+      'except OSError:',
+      ' print("workspace-read-only")'
+    ].join(String.fromCharCode(10))
+  });
   await workspace.approve(create.id);
-  assert.throws(() => workspace.propose({ operation: 'run', name: 'hello.py' }), /OS-level sandbox/);
+  const sandbox = workspace.getPythonSandboxStatus();
+  assert.equal(workspace.listFiles().find(file => file.name === 'hello.py').canRun, sandbox.available);
+  if (!sandbox.available) {
+    assert.throws(() => workspace.propose({ operation: 'run', name: 'hello.py' }), /bubblewrap|prlimit|Python 3|sandbox/i);
+    return;
+  }
+  const run = workspace.propose({ operation: 'run', name: 'hello.py' });
+  const result = await workspace.approve(run.id);
+  assert.equal(result.result.exitCode, 0, result.result.stderr);
+  assert.match(result.result.stdout, /hello from python/);
+  assert.match(result.result.stdout, /interfaces=lo/);
+  assert.match(result.result.stdout, /workspace-read-only/);
+  assert.equal(result.result.networkIsolated, true);
+  assert.equal(result.result.artifactCount, 1);
+  const artifact = workspace.listPending().find(item => item.targetName === 'pi_100000.txt');
+  assert.ok(artifact, 'Python output must become a separate owner-approved file proposal');
+  await workspace.approve(artifact.id);
+  assert.equal(workspace.readFile('pi_100000.txt').content, '3.14159');
+});
+
+test('Python sandbox output is imported only through a separate owner approval', async t => {
+  if (process.platform !== 'linux') { t.skip('The production Python sandbox requires Linux bubblewrap and prlimit.'); return; }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-python-artifacts-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const python = path.join(bin, 'python3-fake');
+  const bwrap = path.join(bin, 'bwrap');
+  const prlimit = path.join(bin, 'prlimit');
+  const writeExecutable = (file, content) => { fs.writeFileSync(file, content, { mode: 0o700 }); fs.chmodSync(file, 0o700); };
+  const termuxPrefix = '/data/data/com.termux/files/usr';
+  const termuxHome = '/data/data/com.termux/files/home';
+  writeExecutable(python, '#!/bin/sh\nprintf \'%s\\n\' \'{"executable":"' + termuxPrefix + '/bin/python3","prefix":"' + termuxPrefix + '"}\'\n');
+  const content = '3.14159';
+  const envelope = JSON.stringify({
+    exitCode: 0, timedOut: false, stdout: 'pi generated', stderr: '',
+    outputTruncated: false, artifactsTruncated: false,
+    artifacts: [{ name: 'pi_100000.txt', size: Buffer.byteLength(content), base64: Buffer.from(content).toString('base64') }]
+  });
+  const shellEnvelope = "'" + envelope.replace(/'/g, "'\\''") + "'";
+  const bwrapScript = [
+    '#!/bin/sh',
+    'if [ "$1" = "--version" ]; then echo "bubblewrap fake"; exit 0; fi',
+    'case "$*" in *ASTER_SANDBOX_OK*) echo ASTER_SANDBOX_OK; exit 0;; esac',
+    "printf '%s\\n' " + shellEnvelope
+  ].join('\n');
+  writeExecutable(bwrap, bwrapScript);
+  writeExecutable(prlimit, '#!/bin/sh\necho "prlimit fake"\nexit 0\n');
+  const previousPath = process.env.PATH;
+  const previousPython = process.env.ASTER_PYTHON_EXECUTABLE;
+  const previousHome = process.env.HOME;
+  process.env.PATH = bin + path.delimiter + (previousPath || '');
+  process.env.ASTER_PYTHON_EXECUTABLE = python;
+  process.env.HOME = termuxHome;
+  try {
+    const workspace = createCodeWorkspace({ root: path.join(root, 'workspace'), approvalsPath: path.join(root, 'approvals.json') });
+    const sandboxStatus = workspace.getPythonSandboxStatus();
+    assert.equal(sandboxStatus.available, true);
+    assert.equal(sandboxStatus.mounts.some((value, index) => value === '--ro-bind-try' && sandboxStatus.mounts[index + 1] === '/data'), false,
+      'the sandbox must not expose the full Android /data tree');
+    assert.ok(sandboxStatus.mounts.some((value, index) => value === '--ro-bind' && sandboxStatus.mounts[index + 1] === termuxPrefix && sandboxStatus.mounts[index + 2] === termuxPrefix));
+    assert.ok(sandboxStatus.mounts.some((value, index) => value === '--tmpfs' && sandboxStatus.mounts[index + 1] === termuxHome));
+    const create = workspace.propose({ operation: 'create', name: 'pi.py', content: 'print("generated")' });
+    await workspace.approve(create.id);
+    const run = workspace.propose({ operation: 'run', name: 'pi.py' });
+    const result = await workspace.approve(run.id);
+    assert.equal(result.result.exitCode, 0);
+    assert.equal(result.result.artifacts[0].name, 'pi_100000.txt');
+    assert.equal(result.result.artifacts[0].status, 'pending-owner-approval');
+    assert.throws(() => workspace.readFile('pi_100000.txt'), /File not found/);
+    const artifact = workspace.listPending().find(item => item.targetName === 'pi_100000.txt');
+    assert.ok(artifact);
+    await workspace.approve(artifact.id);
+    assert.equal(workspace.readFile('pi_100000.txt').content, content);
+  } finally {
+    if (previousPath === undefined) delete process.env.PATH; else process.env.PATH = previousPath;
+    if (previousPython === undefined) delete process.env.ASTER_PYTHON_EXECUTABLE; else process.env.ASTER_PYTHON_EXECUTABLE = previousPython;
+    if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome;
+  }
 });
