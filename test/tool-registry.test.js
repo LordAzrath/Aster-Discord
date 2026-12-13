@@ -95,11 +95,12 @@ test('delivery tools require owner scope and only create an approval proposal', 
     getStatus: () => ({ pendingApproval: 1, scheduled: 0 })
   };
   const registry = createToolRegistry({ deliveryScheduler });
-  await assert.rejects(() => registry.execute('discord.delivery.propose', { channelId: GUILD, content: 'Hi!', mode: 'immediate' }, { scope: 'read' }), /required tool scope/);
-  const result = await registry.execute('discord.delivery.propose', { channelId: GUILD, content: 'Hi!', mode: 'immediate' }, { scope: 'owner', client: 'aster-ai' });
+  await assert.rejects(() => registry.execute('discord.delivery.propose', { channelId: GUILD, content: 'Hi!', mode: 'immediate', idempotencyKey: 'go-key' }, { scope: 'read' }), /required tool scope/);
+  const result = await registry.execute('discord.delivery.propose', { channelId: GUILD, content: 'Hi!', mode: 'immediate', idempotencyKey: 'go-key' }, { scope: 'owner', client: 'aster-ai' });
   assert.equal(result.result.approvalRequired, true);
   assert.equal(result.result.delivery.status, 'pending-approval');
   assert.equal(calls.length, 1);
+  assert.equal(calls[0][1].idempotencyKey, 'go-key');
   await assert.rejects(() => registry.execute('discord.delivery.release', { id: 'delivery-1' }, { scope: 'read' }), /required tool scope/);
   const released = await registry.execute('discord.delivery.release', { id: 'delivery-1' }, { scope: 'owner' });
   assert.equal(released.result.delivery.status, 'sent');
