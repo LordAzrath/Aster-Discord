@@ -1,0 +1,39 @@
+# Aster 1.3.4.3 — Python sandbox, Discord delivery and Historian
+
+## Python in Code
+- Python 3 execution is available only on Linux hosts where bubblewrap and prlimit are installed and a live sandbox probe succeeds.
+- The approved workspace snapshot is mounted read-only at /workspace. The host home directory is not mounted. The runtime prefix is read-only and /tmp is ephemeral.
+- The process runs with an isolated network namespace, isolated process namespace, a 256 MiB address-space limit, 5 CPU seconds, a 1 MiB file-size limit, 32 file descriptors, a short wall-clock timeout and bounded output.
+- The Python interpreter runs with -I -S to ignore user site packages and environment-based import paths. No shell tool or arbitrary filesystem access is exposed.
+- If the host does not support user namespaces (common on some Android/Termux installations), the Code tab keeps Python Run disabled and explains why. It never falls back to unsandboxed Python.
+- Every execution still requires a separate owner approval.
+
+## Discord attachments and Delivery Outbox
+- Aster can propose one Code workspace file as a Discord attachment (up to 8 MiB). The exact file hash is bound to the proposal and checked again immediately before sending.
+- Message text and attachments are mutually exclusive in a single delivery.
+- The Work tab provides a Delivery Outbox with proposal, approval, immediate-send, scheduled-send and one-shot opener flows.
+- Scheduled messages use an absolute ISO-8601 timestamp with timezone and can be set up to 30 days ahead. The scheduler polls at one-second intervals; Discord/network delays are recorded in the receipt.
+- One-shot openers send once, then wait for a human reply in the same channel. They close after the reply window if no one responds; they never create phantom follow-up work.
+- Owners can cancel or reschedule approved pending deliveries.
+- Successful delivery receipts include the Discord message ID, message URL, actual send time and schedule delay.
+- Idempotency keys prevent repeated proposal submissions from creating duplicate queue entries.
+- If a send is interrupted or its outcome is ambiguous, the state becomes delivery-unknown. Aster does not automatically retry an uncertain send.
+
+## Historian reconciliation
+- Add includeLive=true to a channel-scoped memory timeline request to fetch up to the latest 100 Discord messages and merge them with captured history.
+- Messages are deduplicated by Discord message ID and sorted by event time. Live-only messages are identified as discord-live.
+- The reconciliation result reports archive count, live fetch count, live-only additions and live confirmations.
+- Live search can combine indexed archive results with matches in the latest 100 live channel messages.
+- History export supports JSON, CSV and Markdown.
+- Gateway disconnect/resume, clean stop/reconnect and unclean restart events are reported as interruption windows. A clean boundary can be measured; an unclean process restart has an unknown offline start time. Aster never invents missing message content.
+
+## Additional AI tools
+- discord.delivery.propose — owner-scoped proposal only; no sending or approval.
+- discord.delivery.status — read the outbox and delivery states.
+- discord.messages.search_live — bounded, read-only search of the latest 100 messages in one allowlisted channel.
+
+## Validation and release
+- Run npm run check and npm test.
+- Build Android with the signed release workflow; versionName 1.3.4.3, versionCode 75.
+- Build Windows Companion with version 1.3.4.3.
+- Tag v1.3.4.3 only after checks pass. Android signing secrets remain required by the release workflow.
