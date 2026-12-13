@@ -101,7 +101,7 @@ NODE
 while IFS= read -r word; do
   [ -n "$word" ] || continue
   title="$(printf '%s' "$word" | awk '{print toupper(substr($0,1,1)) substr($0,2)}')"
-  case "$title" in Test|Help|History|Install|Enable|Sync|Service|Log|Reboot|Shutdown) ;; *) printf '%s() { project_command %q "$@"; }\n' "$title" "$word" >> "$TMP" ;; esac
+  printf '%s() { project_command %q "$@"; }\n' "$title" "$word" >> "$TMP"
 done <<EOF
 $WORDS
 EOF
