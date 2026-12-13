@@ -67,8 +67,10 @@ project_command() {
     node "$HOME/Aster/scripts/aster-command.js" "$@"
   elif [ "$here" = "$HOME/Eternal-Pixel-Dungeon" ]; then
     sh "$HOME/Eternal-Pixel-Dungeon/scripts/epd" "$@"
+  elif [ "$here" = "$HOME/pixel-art-engine" ]; then
+    sh "$HOME/pixel-art-engine/scripts/pixel-art-studio" "$@"
   else
-    echo "Project command refused: enter ~/Aster or ~/Eternal-Pixel-Dungeon first." >&2
+    echo "Project command refused: enter ~/Aster, ~/Eternal-Pixel-Dungeon, or ~/pixel-art-engine first." >&2
     return 2
   fi
 }
@@ -111,7 +113,7 @@ EOF
 mv "$TMP" "$BASHRC"
 
 echo "Installed Aster's directory-scoped Termux shortcuts."
-echo "Commands run only while your current directory is ~/Aster or ~/Eternal-Pixel-Dungeon."
+echo "Commands run only while your current directory is ~/Aster, ~/Eternal-Pixel-Dungeon, or ~/pixel-art-engine."
 echo "Aster alone still opens ~/Aster; Aster <command> requires you to already be inside it."
 echo "Apply shell commands now: source ~/.bashrc"
 echo "Refresh the Termux:Widget list."
