@@ -5,12 +5,22 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { getRemotePythonConfig, runRemotePythonFile } = require('../src/services/remote-python-sandbox');
+const { getRemotePythonConfig, runRemotePythonFile, createRunnerSource } = require('../src/services/remote-python-sandbox');
 const { createCodeWorkspace } = require('../src/services/code-workspace');
 
 function response(data, status = 200) {
   return { ok: status >= 200 && status < 300, status, text: async () => JSON.stringify(data) };
 }
+
+test('generated remote Python wrapper is syntactically valid when Python is installed', t => {
+  const { spawnSync } = require('node:child_process');
+  const result = spawnSync('python3', ['-c', 'import ast,sys; ast.parse(sys.stdin.read())'], {
+    input: createRunnerSource('hello.py', '__ASTER_TEST_MARKER__'),
+    encoding: 'utf8'
+  });
+  if (result.error?.code === 'ENOENT') { t.skip('python3 is not installed on this test host'); return; }
+  assert.equal(result.status, 0, result.stderr || 'Generated Python wrapper did not parse.');
+});
 
 test('remote Python requires explicit mode, consent and a secure endpoint', () => {
   assert.equal(getRemotePythonConfig({}), null);
