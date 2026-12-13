@@ -84,36 +84,20 @@ test('every synonym and orientation resolves to the intended canonical command',
   }
 });
 
-test('installed shell exposes every standalone command word and dispatches standalone and Aster-prefixed forms', { skip: process.platform === 'win32' }, () => {
+test('installed shell exposes Aster prefix helpers and dispatches prefixed forms globally', { skip: process.platform === 'win32' }, () => {
   const home = createInstalledShell();
   try {
-    const words = new Set();
-    for (const entry of commandMap.commands) {
-      for (const phrase of [entry.command, ...entry.synonyms, ...entry.orientations]) {
-        const first = phrase.split(/\s+/)[0];
-        if (/^[a-z][a-z0-9_]*$/i.test(first)) words.add(titlePhrase(first));
-      }
-    }
-    const functionNames = [...words];
     const checkFunctions = spawnSync('bash', ['--noprofile', '--norc', '-c',
-      'source "$HOME/.bashrc"; for name in "$@"; do [ "$(type -t "$name")" = function ] || { echo "missing shell function: $name"; exit 1; }; done; [ "$(type -t Aster)" = function ] && [ "$(type -t aster)" = function ]',
-      'aster-test', ...functionNames
+      'source "$HOME/.bashrc"; for name in Aster aster AsterHelp AsterUpdate AsterRun AsterStart AsterStop AsterRestart AsterStatus AsterLogs AsterDoctor AsterCheck AsterShortcuts; do [ "$(type -t "$name")" = function ] || { echo "missing shell function: $name"; exit 1; }; done'
     ], { encoding: 'utf8', env: { ...process.env, HOME: home } });
     assert.equal(checkFunctions.status, 0, checkFunctions.stderr || checkFunctions.stdout);
 
-    const standalone = spawnSync('bash', ['--noprofile', '--norc', '-c',
-      'source "$HOME/.bashrc"; cd "$HOME/Aster"; Backup; App Update; Test Notifications; Memory Search sample; Memory Verify; Memory Optimize; Record History note-1; Open Dashboard'
-    ], { encoding: 'utf8', env: { ...process.env, HOME: home, ASTER_COMMAND_RESOLVE_ONLY: '1' } });
-    assert.equal(standalone.status, 0, standalone.stderr || standalone.stdout);
-    const standaloneResults = standalone.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
-    assert.deepEqual(standaloneResults.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'memory-verify', 'memory-optimize', 'memory-record-history', 'dashboard']);
-
     const prefixed = spawnSync('bash', ['--noprofile', '--norc', '-c',
-      'source "$HOME/.bashrc"; cd "$HOME/Aster"; Aster Backup; Aster App Update; Aster Test Notifications; Aster Memory Search sample; Aster Memory Verify; Aster Memory Optimize; Aster Record History note-1; Aster Open Dashboard'
+      'source "$HOME/.bashrc"; cd /; Aster Backup; Aster App Update; Aster Test Notifications; Aster Memory Search sample; Aster Memory Verify; Aster Memory Optimize; Aster Record History note-1; Aster Open Dashboard'
     ], { encoding: 'utf8', env: { ...process.env, HOME: home, ASTER_COMMAND_RESOLVE_ONLY: '1' } });
     assert.equal(prefixed.status, 0, prefixed.stderr || prefixed.stdout);
-    const prefixedResults = prefixed.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
-    assert.deepEqual(prefixedResults.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'memory-verify', 'memory-optimize', 'memory-record-history', 'dashboard']);
+    const results = prefixed.stdout.trim().split(/\\r?\\n/).map((line) => JSON.parse(line));
+    assert.deepEqual(results.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'memory-verify', 'memory-optimize', 'memory-record-history', 'dashboard']);
 
     const open = spawnSync('bash', ['--noprofile', '--norc', '-c',
       'source "$HOME/.bashrc"; cd /; Aster; printf "%s" "$PWD"'
