@@ -130,8 +130,9 @@ function createDiscordService({ client, config } = {}) {
     const permission = channel.isThread?.()
       ? PermissionFlagsBits.SendMessagesInThreads
       : PermissionFlagsBits.SendMessages;
-    if (!channel.isSendable?.() || !channel.permissionsFor(client.user)?.has(permission)) {
-      throw new Error('Aster cannot send attachments in this channel or thread.');
+    const permissions = channel.permissionsFor(client.user);
+    if (!channel.isSendable?.() || !permissions?.has(permission) || !permissions?.has(PermissionFlagsBits.AttachFiles)) {
+      throw new Error('Aster needs Send Messages and Attach Files permission in this channel or thread.');
     }
     const filename = String(name || '').trim();
     if (!filename || filename.length > 120 || /[\\/\\\\]/.test(filename) || filename === '.' || filename === '..') {
