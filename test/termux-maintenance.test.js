@@ -33,7 +33,7 @@ function createInstalledShell() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-command-home-'));
   const project = path.join(home, 'Aster');
   fs.mkdirSync(path.join(project, 'scripts'), { recursive: true });
-  for (const file of ['install-termux-shortcuts.sh', 'aster-command.js', 'aster-command-map.json']) {
+  for (const file of ['install-termux-shortcuts.sh', 'aster-command.js', 'aster-command-map.json', 'project-shortcut-dispatch.sh']) {
     fs.copyFileSync(path.join(root, 'scripts', file), path.join(project, 'scripts', file));
   }
   const install = spawnSync('bash', [path.join(project, 'scripts', 'install-termux-shortcuts.sh')], {
@@ -111,7 +111,7 @@ test('installed shell exposes Aster prefix helpers and dispatches prefixed forms
 
 test('Aster prefix dispatcher is globally available and Aster alone opens the project', () => {
   assert.match(shortcuts, /aster_command\(\)/);
-  assert.match(shortcuts, /Aster\(\) \{ if \[/);
+  assert.match(shortcuts, /Aster\(\) \{\s+local root/);
   assert.ok(shortcuts.includes('AsterHelp()'));
   assert.ok(shortcuts.includes('AsterUpdate()'));
   assert.ok(shortcuts.includes('cd "$root" && node "$root/scripts/aster-command.js"'));
