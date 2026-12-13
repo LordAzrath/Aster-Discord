@@ -251,17 +251,17 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     const action = validateAction(input);
     if (pending.filter(item => item.status === 'pending').length >= MAX_PENDING) throw new Error('The Code approval queue is full.');
     const createdAtMs = now();
+    const contentHash = action.content === undefined ? null : crypto.createHash('sha256').update(action.content, 'utf8').digest('hex');
     pending = pending.filter(entry => entry.status === 'pending' || entry.status === 'executing').concat(pending.filter(entry => entry.status !== 'pending' && entry.status !== 'executing').slice(-150));
     const item = {
       id: crypto.randomUUID(), client: cleanText(client, 80) || 'companion',
       type: 'code_workspace', title: ({ create: 'Create code file', edit: 'Edit code file', delete: 'Delete code file', run: 'Run code file' })[action.operation],
       targetName: action.name, operation: action.operation,
-      fileHash: action.operation === 'run' ? crypto.createHash('sha256').update(fs.readFileSync(targetFor(action.name))).digest('hex') : null,
+      fileHash: action.operation === 'run' ? crypto.createHash('sha256').update(fs.readFileSync(targetFor(action.name))).digest('hex') : contentHash,
       workspaceHash: action.operation === 'run' ? workspaceHash() : null,
       preview: action.operation === 'delete' ? 'Permanently delete ' + action.name + '.'
         : action.operation === 'run' ? 'Execute ' + action.name + ' from a read-only workspace snapshot. File SHA-256: ' + crypto.createHash('sha256').update(fs.readFileSync(targetFor(action.name))).digest('hex') + '. Workspace SHA-256: ' + workspaceHash() + '. Inspect the exact files and hashes before approval.'
-          : action.operation === 'create' ? 'Create ' + action.name + ' (' + Buffer.byteLength(action.content, 'utf8') + ' bytes).'
-            : 'Replace ' + action.name + ' (' + Buffer.byteLength(action.content, 'utf8') + ' bytes).',
+          : (action.operation === 'create' ? 'Create ' : 'Replace ') + action.name + ' (' + Buffer.byteLength(action.content, 'utf8') + ' bytes). SHA-256: ' + contentHash + '. Preview: ' + cleanText(action.content, 300),
       data: action, status: 'pending', createdAtMs, expiresAtMs: createdAtMs + APPROVAL_TTL_MS
     };
     pending.push(item);
@@ -402,6 +402,8 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     try {
       let result;
       if (action.operation === 'create' || action.operation === 'edit') {
+        const contentHash = crypto.createHash('sha256').update(action.content, 'utf8').digest('hex');
+        if (!item.fileHash || contentHash !== item.fileHash) throw new Error('The proposed file content changed after the owner approval request was submitted.');
         const target = targetFor(action.name);
         const temp = target + '.' + crypto.randomBytes(6).toString('hex') + '.tmp';
         const fd = fs.openSync(temp, 'wx', 0o600);
