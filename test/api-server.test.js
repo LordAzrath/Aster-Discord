@@ -167,6 +167,7 @@ test('Discord delivery outbox is owner-only and requires proposal then approval'
     approve: async (id, options) => { calls.push(['approve', id, options]); return { ...item, status: 'sent', messageId: MESSAGE_ID, messageUrl: 'https://discord.com/channels/' + GUILD_ID + '/' + CHANNEL_ID + '/' + MESSAGE_ID }; },
     cancel: (id, options) => { calls.push(['cancel', id, options]); return { ...item, status: 'cancelled' }; },
     reschedule: (id, scheduledAt, options) => { calls.push(['reschedule', id, scheduledAt, options]); return { ...item, status: 'scheduled', scheduledAt }; },
+    resolveUnknown: (id, options) => { calls.push(['resolve', id, options]); return { ...item, status: options.sent ? 'sent' : 'failed' }; },
     close: () => {}
   };
   const h = await setup(t, { deliverySchedulerOverride });
@@ -186,6 +187,10 @@ test('Discord delivery outbox is owner-only and requires proposal then approval'
   assert.equal(approved.status, 200);
   assert.equal((await approved.json()).delivery.status, 'sent');
   assert.deepEqual(calls[1], ['approve', item.id, { actor: MEMBER_ID, fireNow: true }]);
+  const resolved = await call('/api/v1/discord/deliveries/' + item.id + '/resolve', 'POST', h.companion, { sent: true });
+  assert.equal(resolved.status, 200);
+  assert.equal((await resolved.json()).delivery.status, 'sent');
+  assert.deepEqual(calls[2], ['resolve', item.id, { sent: true, messageId: null, messageUrl: null, actor: MEMBER_ID }]);
 });
 
 test('owner Companion can create durable tasks at the collection endpoint', async (t) => {
