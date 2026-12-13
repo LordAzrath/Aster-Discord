@@ -124,11 +124,11 @@ test('a process restart never retries a delivery whose Discord outcome was in fl
 
 test('delivery proposal idempotency prevents duplicate queue entries and conflicting reuse', async t => {
   const f = fixture(t);
-  const first = await f.scheduler.propose({ channelId: CHANNEL, content: 'Same request', mode: 'immediate' }, { client: 'companion', idempotencyKey: 'delivery-12345678' });
-  const duplicate = await f.scheduler.propose({ channelId: CHANNEL, content: 'Same request', mode: 'immediate' }, { client: 'companion', idempotencyKey: 'delivery-12345678' });
+  const first = await f.scheduler.propose({ channelId: CHANNEL, content: 'Same request', mode: 'immediate' }, { client: 'companion', idempotencyKey: 'test-key-1' });
+  const duplicate = await f.scheduler.propose({ channelId: CHANNEL, content: 'Same request', mode: 'immediate' }, { client: 'companion', idempotencyKey: 'test-key-1' });
   assert.equal(duplicate.id, first.id);
   assert.equal(f.scheduler.list().length, 1);
-  await assert.rejects(f.scheduler.propose({ channelId: CHANNEL, content: 'Different request', mode: 'immediate' }, { client: 'companion', idempotencyKey: 'delivery-12345678' }), /different delivery/);
+  await assert.rejects(f.scheduler.propose({ channelId: CHANNEL, content: 'Different request', mode: 'immediate' }, { client: 'companion', idempotencyKey: 'test-key-1' }), /different delivery/);
 });
 
 test('invalid channel, ambiguous payload and excessive schedule windows are rejected', async t => {
