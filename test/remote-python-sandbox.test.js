@@ -13,7 +13,7 @@ function response(data, status = 200) {
 }
 
 test('remote Python requires explicit mode, consent and a secure endpoint', () => {
-  assert.equal(getRemotePythonConfig({}).available, undefined);
+  assert.equal(getRemotePythonConfig({}), null);
   assert.equal(getRemotePythonConfig({ ASTER_PYTHON_SANDBOX_MODE: 'remote-piston' }).available, false);
   assert.match(getRemotePythonConfig({
     ASTER_PYTHON_SANDBOX_MODE: 'remote-piston',
