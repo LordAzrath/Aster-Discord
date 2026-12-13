@@ -52,7 +52,7 @@ function detectPythonSandbox() {
     '--setenv', 'HOME', '/tmp', '--setenv', 'TMPDIR', '/tmp',
     '--setenv', 'PYTHONDONTWRITEBYTECODE', '1',
     '--chdir', '/tmp', '--',
-    'prlimit', '--as=' + PYTHON_MEMORY_BYTES, '--cpu=5', '--fsize=' + PYTHON_FILE_BYTES, '--nofile=32', '--',
+    'prlimit', '--as=' + PYTHON_MEMORY_BYTES, '--cpu=5', '--fsize=' + PYTHON_FILE_BYTES, '--nofile=32', '--nproc=8', '--core=0', '--',
     runtime.executable, '-I', '-S', '-c',
     'import socket; names=[name for _,name in socket.if_nameindex()]; assert names == ["lo"], names; print("ASTER_SANDBOX_OK")'
   ], { encoding: 'utf8', timeout: 5000, maxBuffer: 4096, windowsHide: true });
