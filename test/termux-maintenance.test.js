@@ -130,12 +130,13 @@ test('generated aliases do not shadow critical Bash builtins', { skip: process.p
   }
 });
 
-test('Termux Widget has one prefix-free entry per action and no duplicate App Update entry', () => {
+test('Termux Widget has one namespaced entry per action and no duplicate App Update entry', () => {
   const entries = ['Backup:Backup', 'Update:Update', 'Update App:Update App', 'Run:Run', 'Start:Start', 'Stop:Stop', 'Restart:Restart', 'Status:Status', 'Logs:Logs', 'Dashboard:Dashboard', 'Diagnose:Diagnose', 'Health Checkup:Health Checkup', 'Check:Check', 'Maintenance:Maintenance', 'Publicity:Publicity', 'Shortcuts:Shortcuts', 'App Setup:App Setup', 'Companion Setup:Companion Setup', 'Boot Setup:Boot Setup', 'Notifications Test:Notifications Test', 'Notifications Setup:Notifications Setup', 'Model:Model', 'Memory Status:Memory Status', 'Memory Verify:Memory Verify', 'Memory Optimize:Memory Optimize'];
   for (const entry of entries) assert.ok(shortcuts.includes('"' + entry + '"'), 'missing Widget entry: ' + entry);
   assert.match(shortcuts, /"Update App:Update App"/);
   assert.doesNotMatch(shortcuts, /"App Update:App Update"/);
-  assert.match(shortcuts, /-name 'Aster \*' -delete/);
+  assert.ok(shortcuts.includes('target="$SHORTCUTS/Aster $label"'));
+  assert.ok(shortcuts.includes('rm -f "$SHORTCUTS/$old"'));
 });
 
 test('service manager serializes operations and detects duplicate Aster processes', () => {
