@@ -120,7 +120,7 @@ function createDiscordDeliveryScheduler({
     const attachment = fileName ? codeWorkspace.readFile(fileName) : null;
     const key = String(idempotencyKey || '').trim();
     if (key && !/^[A-Za-z0-9._:-]{8,128}$/.test(key)) throw new Error('Idempotency-Key must be 8–128 safe characters.');
-    const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ channelId, mode, content: content || null, fileName, fileHash: attachment?.fileHash || null, scheduledAtMs })).digest('hex');
+    const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ channelId, mode, content: content || null, fileName, fileHash: attachment?.fileHash || null, scheduledAtMs: (mode === 'scheduled' || input.scheduledAt) ? scheduledAtMs : null })).digest('hex');
     if (key) {
       const previous = items.find(entry => entry.client === String(client).slice(0, 80) && entry.idempotencyKey === key);
       if (previous) {
