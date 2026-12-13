@@ -346,7 +346,8 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
         cwd: snapshotRoot, encoding: 'utf8', timeout: Math.max(1000, Math.min(10000, timeoutMs)),
         maxBuffer: PYTHON_RESULT_MAX_BYTES, windowsHide: true, killSignal: 'SIGKILL'
       });
-      if (result.error && result.error.code !== 'ETIMEDOUT') throw new Error('Python sandbox failed: ' + cleanText(result.error.message, 300));
+      if (result.error?.code === 'ETIMEDOUT') return { name, exitCode: -1, timedOut: true, stdout: '', stderr: 'Python execution exceeded the sandbox time limit.', outputTruncated: false, artifacts: [], artifactsTruncated: false, sandbox: 'bubblewrap', networkIsolated: true };
+      if (result.error) throw new Error('Python sandbox failed: ' + cleanText(result.error.message, 300));
       let envelope;
       try { envelope = JSON.parse(String(result.stdout || '').trim()); }
       catch { throw new Error('Python sandbox returned an invalid result. The process may have exited unexpectedly.'); }
