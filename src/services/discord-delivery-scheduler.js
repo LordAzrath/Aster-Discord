@@ -106,10 +106,6 @@ function createDiscordDeliveryScheduler({
     const channel = await discordService.getChannelInfo({ channelId });
     const mode = String(input.mode || 'scheduled');
     if (!['scheduled', 'opener', 'immediate', 'restart-opener'].includes(mode)) throw new Error('Delivery mode must be scheduled, opener or immediate.');
-    if (['opener', 'restart-opener'].includes(mode) && items.some(item =>
-      item.channelId === channelId && ['opener', 'restart-opener'].includes(item.mode)
-      && ['pending-approval', 'scheduled', 'armed-for-restart', 'awaiting-reply', 'delivery-unknown'].includes(item.status)
-    )) throw new Error('This channel already has an active or uncertain one-shot opener. Resolve it before proposing another.');
     const content = typeof input.content === 'string' ? input.content.trim() : '';
     const fileName = input.fileName == null ? null : String(input.fileName);
     if (Boolean(content) === Boolean(fileName)) throw new Error('Provide either message content or one Code workspace file attachment.');
@@ -142,6 +138,10 @@ function createDiscordDeliveryScheduler({
         return cleanItem(previous);
       }
     }
+    if (['opener', 'restart-opener'].includes(mode) && items.some(item =>
+      item.channelId === channelId && ['opener', 'restart-opener'].includes(item.mode)
+      && ['pending-approval', 'scheduled', 'armed-for-restart', 'awaiting-reply', 'delivery-unknown'].includes(item.status)
+    )) throw new Error('This channel already has an active or uncertain one-shot opener. Resolve it before proposing another.');
     if (items.length >= 500) {
       const terminal = new Set(['sent', 'replied', 'closed-no-reply', 'cancelled']);
       items = items.filter(item => !terminal.has(item.status));
