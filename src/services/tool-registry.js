@@ -32,7 +32,7 @@ function validateInput(schema, input) {
   return clean;
 }
 
-function createToolRegistry({ memoryStore, historian = null, client = null, allowedGuildIds = [], codeWorkspace = null, now = () => new Date() } = {}) {
+function createToolRegistry({ memoryStore, historian = null, client = null, allowedGuildIds = [], codeWorkspace = null, deliveryScheduler = null, now = () => new Date() } = {}) {
   const tools = new Map();
   const audit = [];
   const guilds = new Set(allowedGuildIds.map(String));
@@ -192,6 +192,27 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
       description: 'Request an owner-approved Code workspace operation. Creating, editing, deleting or running a file only queues a proposal; it never performs the operation before the owner approves it in Companion.',
       schema: { required: ['operation', 'name'], properties: { operation: { type: 'string', enum: ['create', 'edit', 'delete', 'run'] }, name: { type: 'string', minLength: 1, maxLength: 120 }, content: { type: 'string', maxLength: 262144 } } },
       handler: args => ({ approvalRequired: true, action: codeWorkspace.propose(args, { client: 'aster-ai' }) })
+    });
+  }
+
+  if (deliveryScheduler) {
+    register({
+      name: 'discord.delivery.propose', category: 'discord', risk: 'proposal', requiredScope: 'owner',
+      description: 'Propose a one-time Discord message or Code file attachment for an allowlisted channel. Supports an exact ISO scheduled time, an immediate send, or a one-shot opener that stops after one post and only records whether a human replies. The owner must approve it in Companion before anything is sent.',
+      schema: { required: ['channelId'], properties: {
+        channelId: { type: 'snowflake' },
+        content: { type: 'string', maxLength: 2000 },
+        fileName: { type: 'string', minLength: 1, maxLength: 120 },
+        mode: { type: 'string', minLength: 1, maxLength: 12 },
+        scheduledAt: { type: 'string', maxLength: 40 }
+      } },
+      handler: async args => ({ approvalRequired: true, delivery: await deliveryScheduler.propose(args, { client: 'aster-ai' }) })
+    });
+    register({
+      name: 'discord.delivery.status', category: 'discord', risk: 'read-only', requiredScope: 'owner',
+      description: 'Read the owner-visible Discord delivery outbox, including pending approval, scheduled, sent, reply, cancelled and uncertain delivery states.',
+      schema: { required: [], properties: {} },
+      handler: () => deliveryScheduler.getStatus()
     });
   }
 
