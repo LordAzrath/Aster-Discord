@@ -31,7 +31,7 @@ function fixture() {
 test('registry exposes bounded schemas and metadata without handlers or secrets', () => {
   const { registry } = fixture();
   const tools = registry.list();
-  assert.deepEqual(tools.map(item => item.name), ['utility.discord_timestamp', 'utility.discord_mention', 'utility.discord_message_link', 'memory.search', 'memory.get', 'memory.status', 'memory.verify', 'memory.history', 'memory.events', 'memory.messages.search', 'memory.messages.list', 'memory.snapshot', 'discord.status']);
+  assert.deepEqual(tools.map(item => item.name), ['utility.discord_timestamp', 'utility.discord_mention', 'utility.discord_message_link', 'memory.search', 'memory.get', 'memory.status', 'memory.verify', 'memory.history', 'memory.events', 'memory.messages.search', 'memory.messages.list', 'memory.snapshot', 'discord.status', 'discord.messages.search_live']);
   assert.ok(tools.every(item => item.risk === 'read-only'));
   assert.equal(JSON.stringify(tools).includes('/private/path'), false);
 });
@@ -81,6 +81,44 @@ test('Code tools are owner-only and only create approval proposals', async t => 
   assert.equal(codeWorkspace.listFiles().length, 0);
   await codeWorkspace.approve(proposal.result.action.id);
   assert.equal(codeWorkspace.readFile('draft.txt').content, 'draft');
+});
+
+
+test('delivery tools require owner scope and only create an approval proposal', async () => {
+  const calls = [];
+  const deliveryScheduler = {
+    propose: async (input, context) => { calls.push([input, context]); return { id: 'delivery-1', status: 'pending-approval' }; },
+    getStatus: () => ({ pendingApproval: 1, scheduled: 0 })
+  };
+  const registry = createToolRegistry({ deliveryScheduler });
+  await assert.rejects(() => registry.execute('discord.delivery.propose', { channelId: GUILD, content: 'Hi!', mode: 'immediate' }, { scope: 'read' }), /required tool scope/);
+  const result = await registry.execute('discord.delivery.propose', { channelId: GUILD, content: 'Hi!', mode: 'immediate' }, { scope: 'owner', client: 'aster-ai' });
+  assert.equal(result.result.approvalRequired, true);
+  assert.equal(result.result.delivery.status, 'pending-approval');
+  assert.equal(calls.length, 1);
+  assert.equal((await registry.execute('discord.delivery.status', {}, { scope: 'owner' })).result.pendingApproval, 1);
+});
+
+test('Historian exposes bounded live reconciliation and export tools', async () => {
+  const liveMessage = { id: '32345678901234567', channelId: GUILD, content: 'Live result', createdAt: new Date('2026-12-10T10:00:00Z'), editedAt: null, author: { id: GUILD, username: 'member', bot: false }, attachments: { values: () => [] }, embeds: [], reference: null };
+  const client = {
+    isReady: () => true, user: { id: 'aster' },
+    channels: { fetch: async () => ({
+      guildId: GUILD, messages: { fetch: async () => new Map([[liveMessage.id, liveMessage]]) },
+      permissionsFor: () => ({ has: () => true })
+    }) }
+  };
+  const calls = [];
+  const historian = {
+    reconcile: input => { calls.push(input); return { liveFetched: input.liveMessages.length }; },
+    exportTimeline: input => ({ format: input.format || 'json' })
+  };
+  const registry = createToolRegistry({ client, historian, allowedGuildIds: [GUILD] });
+  const merged = await registry.execute('memory.timeline.reconcile', { guildId: GUILD, channelId: GUILD, limit: 50 }, { scope: 'read' });
+  assert.equal(merged.result.liveFetched, 1);
+  assert.equal(calls[0].liveMessages[0].content, 'Live result');
+  const exported = await registry.execute('memory.export', { guildId: GUILD, format: 'csv' }, { scope: 'read' });
+  assert.equal(exported.result.format, 'csv');
 });
 
 test('audit entries record only metadata and are bounded', async () => {
