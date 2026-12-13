@@ -2,7 +2,7 @@
 
 ## Python in Code
 - Python 3 execution is available only on Linux hosts where bubblewrap and prlimit are installed and a live sandbox probe succeeds.
-- The approved workspace snapshot is mounted read-only at /workspace. The host home directory is not mounted. The runtime prefix is read-only and /tmp is ephemeral.
+- The approved workspace snapshot is mounted read-only at /workspace. The host home directory is hidden (including a private empty mount over Termux home). The runtime prefix is read-only and /tmp is ephemeral.
 - The process runs with an isolated network namespace, isolated process namespace, a 256 MiB address-space limit, 5 CPU seconds, a 1 MiB file-size limit, 32 file descriptors, a short wall-clock timeout and bounded output.
 - The Python interpreter runs with -I -S to ignore user site packages and environment-based import paths. No shell tool or arbitrary filesystem access is exposed.
 - If the host does not support user namespaces (common on some Android/Termux installations), the Code tab keeps Python Run disabled and explains why. It never falls back to unsandboxed Python.
