@@ -174,6 +174,20 @@ function createDiscordDeliveryScheduler({
     return cleanItem(item);
   }
 
+  async function fireNow(id, { actor = 'owner-companion' } = {}) {
+    const item = items.find(entry => entry.id === String(id));
+    if (!item) throw new Error('Delivery not found.');
+    if (item.status === 'pending-approval') return approve(id, { actor, fireNow: true });
+    if (!['scheduled', 'armed-for-restart'].includes(item.status)) throw new Error('Only a pending, scheduled or restart-armed delivery can be released now.');
+    item.status = 'scheduled';
+    item.scheduledAtMs = now();
+    item.updatedAtMs = now();
+    item.lastError = null;
+    persist();
+    await tick();
+    return get(id);
+  }
+
   function cancel(id, { actor = 'owner-companion' } = {}) {
     const item = items.find(entry => entry.id === String(id));
     if (!item || !['pending-approval', 'scheduled', 'armed-for-restart'].includes(item.status)) throw new Error('Only a pending or scheduled delivery can be cancelled.');
@@ -334,7 +348,7 @@ function createDiscordDeliveryScheduler({
   function close() { stop(); closed = true; persist(); }
 
   restore();
-  return Object.freeze({ propose, approve, cancel, reschedule, resolveUnknown, tick, observeMessage, list, get, getStatus, start, stop, close });
+  return Object.freeze({ propose, approve, fireNow, cancel, reschedule, resolveUnknown, tick, observeMessage, list, get, getStatus, start, stop, close });
 }
 
 module.exports = { createDiscordDeliveryScheduler, MAX_SCHEDULE_AHEAD_MS, DEFAULT_REPLY_WINDOW_MS, MAX_ATTACHMENT_BYTES };
