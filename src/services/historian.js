@@ -14,6 +14,38 @@ function createHistorian({ memoryStore, allowedGuildIds = [] } = {}) {
     if (!Number.isFinite(date.getTime())) throw new Error(name + ' must be a valid ISO date-time.');
     return date.getTime();
   }
+  function gatewayInterruptions(guildId) {
+    const events = memoryStore.getEventHistory({ guildId, limit: 500 })
+      .filter(event => ['gateway.disconnected', 'gateway.resumed', 'gateway.connected'].includes(event.type))
+      .map(event => ({ type: event.type, at: event.recordedAt || event.observedAt, payload: event.payload || {} }))
+      .filter(event => Number.isFinite(Date.parse(event.at)))
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    const interruptions = [];
+    let open = null;
+    for (const event of events) {
+      if (event.type === 'gateway.disconnected') {
+        if (!open) open = { from: event.at, shardId: event.payload.shardId ?? null, code: event.payload.code ?? null };
+      } else if (open && (event.type === 'gateway.resumed' || event.type === 'gateway.connected')) {
+        const resumed = event.type === 'gateway.resumed';
+        interruptions.push({
+          from: open.from, to: event.at,
+          durationMs: Math.max(0, Date.parse(event.at) - Date.parse(open.from)),
+          recovery: resumed ? 'gateway-resumed' : 'new-session-connected',
+          replayedEvents: resumed && Number.isFinite(Number(event.payload.replayedEvents)) ? Number(event.payload.replayedEvents) : null,
+          possibleGap: !resumed,
+          certainty: resumed ? 'Discord reported a resumed session; missing events are not independently verified.' : 'A new session connected; messages during the interruption may be absent.'
+        });
+        open = null;
+      }
+    }
+    if (open) interruptions.push({
+      from: open.from, to: null, durationMs: Math.max(0, Date.now() - Date.parse(open.from)),
+      recovery: 'still-disconnected', replayedEvents: null, possibleGap: true,
+      certainty: 'No later Gateway recovery event has been recorded.'
+    });
+    return interruptions;
+  }
+
   function timeline({ guildId, channelId = null, after = null, before = null, limit = 100, direction = 'desc' } = {}) {
     const id = requireGuild(guildId);
     if (channelId && !validId(channelId)) throw new Error('channelId must be a valid Discord ID.');
@@ -47,15 +79,82 @@ function createHistorian({ memoryStore, allowedGuildIds = [] } = {}) {
       guildId: id, channelId: channelId || null, direction,
       entries: entries.slice(0, safeLimit), returned: Math.min(entries.length, safeLimit),
       sampled: stats.events.total > 500 || stats.messages.revisions > 500, sampleLimitPerSource: 500,
-      coverageNote: 'This is the history Aster actually captured. Gateway disconnects, missing intents, inaccessible channels and Discord deletion payloads can leave gaps; missing content is never reconstructed.'
+      gatewayInterruptions: gatewayInterruptions(id),
+      coverageNote: 'This is the history Aster actually captured plus any explicitly requested live reconciliation. Gateway interruptions, missing intents, inaccessible channels and Discord deletion payloads can leave gaps; missing content is never reconstructed.'
     };
   }
+  function reconcile({ guildId, channelId, liveMessages = [], after = null, before = null, limit = 200 } = {}) {
+    const id = requireGuild(guildId);
+    if (!validId(channelId)) throw new Error('A valid channelId is required for live reconciliation.');
+    if (!Array.isArray(liveMessages) || liveMessages.length > 100) throw new Error('Live reconciliation accepts at most 100 fetched Discord messages.');
+    const archived = timeline({ guildId: id, channelId, after, before, limit: 200, direction: 'asc' });
+    const archivedMessages = archived.entries.filter(entry => entry.kind === 'message-revision');
+    const byMessage = new Map();
+    for (const entry of archivedMessages) {
+      const list = byMessage.get(String(entry.messageId)) || [];
+      list.push(entry);
+      byMessage.set(String(entry.messageId), list);
+    }
+    const liveEntries = [];
+    const confirmed = [];
+    const fetchedAt = new Date().toISOString();
+    for (const message of liveMessages) {
+      const messageId = String(message?.id || '');
+      if (!/^\d{17,20}$/.test(messageId)) continue;
+      const createdAt = message.createdAt instanceof Date ? message.createdAt.toISOString() : (message.createdAt ? new Date(message.createdAt).toISOString() : null);
+      const editedAt = message.editedAt instanceof Date ? message.editedAt.toISOString() : (message.editedAt ? new Date(message.editedAt).toISOString() : null);
+      const at = editedAt || createdAt;
+      if (!at || !Number.isFinite(Date.parse(at))) continue;
+      if ((after && Date.parse(at) < Date.parse(after)) || (before && Date.parse(at) > Date.parse(before))) continue;
+      const existing = byMessage.get(messageId) || [];
+      const content = typeof message.content === 'string' ? message.content : '';
+      const latest = existing.slice().sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+      if (latest) {
+        if (String(latest.content || '') === content) {
+          latest.liveConfirmed = true;
+          latest.liveFetchedAt = fetchedAt;
+          confirmed.push(messageId);
+          continue;
+        }
+        liveEntries.push({
+          kind: 'live-reconciliation', id: 'live-' + messageId + '-' + Date.parse(at), at,
+          type: 'message.live-current', messageId, channelId: String(message.channelId || channelId),
+          author: message.author ? { id: String(message.author.id || ''), username: String(message.author.username || ''), bot: Boolean(message.author.bot) } : null,
+          content: content || null, attachments: Array.isArray(message.attachments) ? message.attachments : [],
+          embeds: Array.isArray(message.embeds) ? message.embeds : [], reference: message.reference || null,
+          source: 'discord-live', fetchedAt, supersedesArchive: true
+        });
+      } else {
+        liveEntries.push({
+          kind: 'live-message', id: 'live-' + messageId, at, type: 'message.live',
+          messageId, channelId: String(message.channelId || channelId),
+          author: message.author ? { id: String(message.author.id || ''), username: String(message.author.username || ''), bot: Boolean(message.author.bot) } : null,
+          content: content || null, attachments: Array.isArray(message.attachments) ? message.attachments : [],
+          embeds: Array.isArray(message.embeds) ? message.embeds : [], reference: message.reference || null,
+          source: 'discord-live', fetchedAt
+        });
+      }
+    }
+    const entries = [...archived.entries, ...liveEntries].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    const safeLimit = Math.max(1, Math.min(200, Number(limit) || 200));
+    return {
+      guildId: id, channelId, reconciledAt: fetchedAt,
+      entries: entries.slice(-safeLimit), returned: Math.min(entries.length, safeLimit),
+      archiveEntries: archived.entries.length, liveFetched: liveMessages.length,
+      liveOnly: liveEntries.length, liveConfirmed: confirmed.length,
+      gatewayInterruptions: archived.gatewayInterruptions,
+      coverageNote: 'Archived captures and current Discord messages are merged by event time and deduplicated by message ID. Live history is limited to the messages Discord returned for this request; it cannot restore deleted messages or content from inaccessible periods.',
+      limitations: ['Only the latest 100 messages are fetched from Discord per reconciliation.', 'Discord live history exposes current message state, not every prior edit or deleted message.', 'A Gateway interruption is a possible gap, not proof that messages were missed.']
+    };
+  }
+
   function coverage({ guildId } = {}) {
     const id = requireGuild(guildId);
     return {
       ...memoryStore.getHistorianStats(id), guildId: id,
       limits: {
         gatewayOnly: true,
+        gatewayInterruptions: gatewayInterruptions(id),
         startupBackfill: 'At most 25 recent messages from each of at most 50 ordinary text/announcement channels.',
         messageContentIntent: 'Required for message text capture.',
         guildMembersIntent: 'Required for member lifecycle events.',
@@ -65,6 +164,6 @@ function createHistorian({ memoryStore, allowedGuildIds = [] } = {}) {
       }
     };
   }
-  return Object.freeze({ timeline, coverage });
+  return Object.freeze({ timeline, reconcile, coverage });
 }
 module.exports = { createHistorian };
