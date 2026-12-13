@@ -24,8 +24,8 @@ const MAX_PYTHON_ARTIFACTS = 10;
 
 const PYTHON_WRAPPER = String.raw`
 import base64, json, os, re, subprocess, sys
-stdout_file = open('/tmp/aster-stdout.bin', 'wb')
-stderr_file = open('/tmp/aster-stderr.bin', 'wb')
+stdout_file = open('/tmp/aster-stdout.bin', 'w+b')
+stderr_file = open('/tmp/aster-stderr.bin', 'w+b')
 timed_out = False
 try:
     process = subprocess.run([sys.executable, '-I', '-S', sys.argv[1]], cwd='/workspace', stdout=stdout_file, stderr=stderr_file, timeout=3.5, check=False)
