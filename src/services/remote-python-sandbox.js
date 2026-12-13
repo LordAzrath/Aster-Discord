@@ -122,7 +122,7 @@ async function readResponseText(response) {
 }
 
 async function requestJson(fetchImpl, url, options = {}) {
-  const response = await fetchImpl(url, { ...options, signal: AbortSignal.timeout(15000) });
+  const response = await fetchImpl(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(15000) });
   const raw = await readResponseText(response);
   let data;
   try { data = JSON.parse(raw); } catch { data = null; }
