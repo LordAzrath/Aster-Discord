@@ -61,6 +61,12 @@ function help() {
 }
 
 function main() {
+  const current = path.resolve(process.cwd());
+  const expected = path.resolve(ROOT);
+  if (current !== expected) {
+    process.stderr.write('Aster commands only run from ' + expected + '. Enter that directory first.\\n');
+    return 2;
+  }
   const tokens = process.argv.slice(2);
   if (tokens.length === 0) {
     help();
