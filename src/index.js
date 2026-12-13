@@ -38,6 +38,7 @@ const { parsePassiveDecision, PASSIVE_DECISION_DEFAULT_MS, PASSIVE_DECISION_MAX_
 const { createAgentTaskStore } = require('./services/agent-task-store');
 const { createAgentTaskExecutor } = require('./services/agent-task-executor');
 const { createCodeWorkspace } = require('./services/code-workspace');
+const { createDiscordDeliveryScheduler } = require('./services/discord-delivery-scheduler');
 const { createThoughtArchive, createIdleThoughtScheduler } = require('./services/thought-archive');
 const { createConvenienceKit, formatDiscordTimestamp, parseDiscordMessageLink, formatMention } = require('./services/convenience-kit');
 
@@ -127,9 +128,11 @@ const client = new Client({
   partials: [Partials.Message, Partials.Channel, Partials.Reaction]
 });
 const discordService = createDiscordService({ client, config });
+const deliveryScheduler = createDiscordDeliveryScheduler({ storagePath: path.join(__dirname, '..', 'data', 'discord-deliveries.json'), discordService, codeWorkspace });
+deliveryScheduler.start();
 const accessControlStore = createAccessControlStore({ config, storagePath: path.join(__dirname, '..', 'data', 'access-control.json') });
 const approvalBroker = createApprovalBroker({ discordService, accessControlStore, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
-const toolRegistry = createToolRegistry({ memoryStore, historian, client, allowedGuildIds: config.allowedGuildIds, codeWorkspace });
+const toolRegistry = createToolRegistry({ memoryStore, historian, client, allowedGuildIds: config.allowedGuildIds, codeWorkspace, deliveryScheduler });
 agentRuntime = createAgentRuntime({ contextAssembler, router: openRouterRuntime.router, toolRegistry, mcpClient: mcpAgentClient, visibilityStore: agentVisibilityStore, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore, intelligence: agentIntelligence });
 const agentTaskOwnerId = String(config.ownerUserIds[0] || '');
 const agentTaskExecutor = /^\d{17,20}$/.test(agentTaskOwnerId) && config.authorisedUserIds.includes(agentTaskOwnerId) ? createAgentTaskExecutor({
@@ -214,6 +217,7 @@ client.once(Events.ClientReady, async (readyClient) => {
   for (const guildId of config.allowedGuildIds) {
     try {
       const guild = await client.guilds.fetch(guildId);
+      try { memoryStore.appendEvent('gateway.connected', { sessionStartedAt: new Date().toISOString() }, { guildId, source: 'gateway' }); } catch {}
       const result = await reconcileGuildOnStartup(guild);
       console.log('Memory startup reconciliation: ' + guild.name + ' (' + result.channels + ' channels, ' + result.roles + ' roles, ' + result.backfilledMessages + ' recent messages backfilled; ' + result.inaccessibleChannels + ' channels inaccessible).');
       memoryStore.appendEvent('startup.reconciliation-complete', {
@@ -513,6 +517,10 @@ client.on(Events.MessageCreate, async (message) => {
     }
   } catch (error) { console.warn('Could not analyse explicit Memory cue:', String(error?.message || error).slice(0, 180)); }
   const isDirectMessage = !message.guild;
+  if (message.guild && config.allowedGuildIds.includes(message.guild.id)) {
+    try { deliveryScheduler.observeMessage({ channelId: message.channel.id, authorIsBot: Boolean(message.author?.bot), messageId: message.id, createdAt: message.createdAt?.toISOString?.() || null }); }
+    catch (error) { console.warn('Could not update Discord delivery reply state:', String(error?.message || error).slice(0, 160)); }
+  }
   if (message.guild && config.allowedGuildIds.includes(message.guild.id)) {
     try { memoryStore.captureMessage(message, 'create'); }
     catch (error) { console.warn('Could not archive message:', error.message); }
