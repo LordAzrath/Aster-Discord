@@ -12,7 +12,7 @@ const DEFAULT_REPLY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 function parseZonedDateTime(value) {
   const text = String(value || '').trim();
-  if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,3})?)?(?:Z|[+-]\\d{2}:\\d{2})$/i.test(text)) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(text)) {
     throw new Error('Scheduled times must be ISO-8601 date-times with an explicit Z or UTC offset.');
   }
   const parsed = Date.parse(text);
