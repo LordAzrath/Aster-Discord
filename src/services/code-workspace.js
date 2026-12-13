@@ -29,7 +29,10 @@ function detectPythonSandbox() {
   const prlimit = spawnSync('prlimit', ['--version'], { encoding: 'utf8', timeout: 2000, windowsHide: true });
   if (prlimit.status !== 0) return { available: false, reason: 'prlimit is required to enforce Python memory, CPU, file and descriptor limits.' };
   const prefix = path.resolve(runtime.prefix);
+  const isTermuxPrefix = prefix.startsWith('/data/data/com.termux/files/usr');
+  const termuxHome = isTermuxPrefix ? path.resolve(process.env.HOME || '/data/data/com.termux/files/home') : null;
   const mounts = [
+    ...(isTermuxPrefix ? ['--ro-bind-try', '/data', '/data'] : []),
     ...(prefix === '/usr' ? [] : ['--ro-bind-try', '/usr', '/usr']),
     '--ro-bind', prefix, prefix,
     '--ro-bind-try', '/system', '/system',
@@ -40,7 +43,8 @@ function detectPythonSandbox() {
     '--ro-bind-try', '/lib64', '/lib64',
     '--ro-bind-try', '/usr', '/usr',
     '--proc', '/proc', '--dev', '/dev',
-    '--tmpfs', '/tmp'
+    '--tmpfs', '/tmp',
+    ...(termuxHome && termuxHome.startsWith('/data/data/com.termux/files/home') ? ['--tmpfs', termuxHome] : [])
   ];
   const probe = spawnSync('bwrap', [
     '--unshare-all', '--die-with-parent', '--new-session',
