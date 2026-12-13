@@ -1039,7 +1039,10 @@ function startApiServer({
         if (req.method !== 'POST' || !action) return send(res, 405, { error: 'Use POST to approve, cancel or reschedule a delivery.' });
         const body = await readBody(req);
         if (action === 'approve') {
-          const delivery = await deliveryScheduler.approve(id, { actor: identityOwnerId, fireNow: body.fireNow === true });
+          const current = deliveryScheduler.get(id);
+          const delivery = body.fireNow === true && current && current.status !== 'pending-approval'
+            ? await deliveryScheduler.fireNow(id, { actor: identityOwnerId })
+            : await deliveryScheduler.approve(id, { actor: identityOwnerId, fireNow: body.fireNow === true });
           return send(res, 200, { delivery, deliveryStatus: delivery.status });
         }
         if (action === 'cancel') return send(res, 200, { delivery: deliveryScheduler.cancel(id, { actor: identityOwnerId }) });
