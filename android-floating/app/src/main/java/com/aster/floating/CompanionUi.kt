@@ -57,6 +57,7 @@ class CompanionUi(
     private val createDelivery: (JSONObject, (String?, JSONObject?) -> Unit) -> Unit,
     private val approveDelivery: (String, Boolean, (String?, JSONObject?) -> Unit) -> Unit,
     private val cancelDelivery: (String, (String?, JSONObject?) -> Unit) -> Unit,
+    private val rescheduleDelivery: (String, String, (String?, JSONObject?) -> Unit) -> Unit,
     private val resolveDelivery: (String, Boolean, (String?, JSONObject?) -> Unit) -> Unit
 ) {
     private val prefs = activity.getSharedPreferences("aster_companion_ui", Context.MODE_PRIVATE)
@@ -1662,6 +1663,48 @@ class CompanionUi(
         dialog.show()
     }
 
+    private fun showRescheduleDialog(list: LinearLayout, id: String, currentTime: String) {
+        val input = EditText(activity).apply {
+            hint = "2026-12-14T18:00:00+00:00"
+            setText(currentTime)
+            setTextColor(this@CompanionUi.text)
+            setHintTextColor(muted)
+            textSize = 13f
+            isSingleLine = true
+            background = rounded(surface, outline, 12)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle("Reschedule Discord delivery")
+            .setMessage("Enter an ISO-8601 date and time with an explicit timezone, such as 2026-12-14T18:00:00+00:00.")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save time", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val scheduledAt = input.text.toString().trim()
+                if (scheduledAt.isBlank()) {
+                    CompanionFeedback.showError(activity, "Enter a scheduled date and time with a timezone.")
+                    return@setOnClickListener
+                }
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                rescheduleDelivery(id, scheduledAt) { error, _ ->
+                    activity.runOnUiThread {
+                        if (error != null) {
+                            CompanionFeedback.showError(activity, error)
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                        } else {
+                            dialog.dismiss()
+                            renderDeliveries(list)
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
     private fun renderDeliveries(list: LinearLayout) {
         list.removeAllViews()
         list.addView(label("Loading delivery outbox…", 10f, muted, false), matchWrap())
@@ -1720,6 +1763,11 @@ class CompanionUi(
                                 activity.runOnUiThread { if (error != null) CompanionFeedback.showError(activity, error) else renderDeliveries(list) }
                             }
                         }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) })
+                        if (state == "scheduled") {
+                            controls.addView(actionButton("Reschedule", false) {
+                                showRescheduleDialog(list, id, delivery.optString("scheduledAt"))
+                            }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+                        }
                         controls.addView(actionButton("Cancel", false) {
                             cancelDelivery(id) { error, _ ->
                                 activity.runOnUiThread { if (error != null) CompanionFeedback.showError(activity, error) else renderDeliveries(list) }
