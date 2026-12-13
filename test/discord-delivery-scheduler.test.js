@@ -79,6 +79,7 @@ test('one-shot opener sends once and closes on the first human reply without cre
   assert.equal(f.scheduler.get(proposal.id).status, 'awaiting-reply');
   assert.equal(f.sent.length, 1);
   assert.equal(f.scheduler.observeMessage({ channelId: CHANNEL, authorIsBot: true, messageId: '33333333333333333' }), null);
+  assert.equal(f.scheduler.observeMessage({ channelId: CHANNEL, authorAllowed: false, messageId: '33333333333333334' }), null);
   const reply = f.scheduler.observeMessage({ channelId: CHANNEL, authorIsBot: false, messageId: '44444444444444444', createdAt: new Date(f.getTime() + 1).toISOString() });
   assert.equal(reply.status, 'replied');
   await f.scheduler.tick();
