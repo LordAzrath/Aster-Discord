@@ -238,9 +238,10 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
         content: { type: 'string', maxLength: 2000 },
         fileName: { type: 'string', minLength: 1, maxLength: 120 },
         mode: { type: 'string', minLength: 1, maxLength: 20 },
-        scheduledAt: { type: 'string', maxLength: 40 }
+        scheduledAt: { type: 'string', maxLength: 40 },
+        idempotencyKey: { type: 'string', maxLength: 80 }
       } },
-      handler: async args => ({ approvalRequired: true, delivery: await deliveryScheduler.propose(args, { client: 'aster-ai' }) })
+      handler: async args => ({ approvalRequired: true, delivery: await deliveryScheduler.propose(args, { client: 'aster-ai', idempotencyKey: args.idempotencyKey || '' }) })
     });
     register({
       name: 'discord.delivery.status', category: 'discord', risk: 'read-only', requiredScope: 'owner',
