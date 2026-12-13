@@ -109,11 +109,12 @@ test('installed shell exposes Aster prefix helpers and dispatches prefixed forms
   }
 });
 
-test('Aster-prefixed commands are directory-scoped and Aster alone opens the project', () => {
-  assert.match(shortcuts, /project_command\(\)/);
-  assert.match(shortcuts, /Aster\(\)[\s\S]*if \[ "\$#" -eq 0 \]; then cd "\$HOME\/Aster"; return; fi/);
-  assert.match(shortcuts, /if \[ "\$\(pwd -P\)" != "\$HOME\/Aster" \]; then/);
-  assert.match(shortcuts, /aster\(\) \{ Aster "\$@"\; \}/);
+test('Aster prefix dispatcher is globally available and Aster alone opens the project', () => {
+  assert.match(shortcuts, /aster_command\\(\\)/);
+  assert.match(shortcuts, /Aster\\(\\) \\{ if \\[/);
+  assert.ok(shortcuts.includes('AsterHelp()'));
+  assert.ok(shortcuts.includes('AsterUpdate()'));
+  assert.ok(shortcuts.includes('cd "$root" && node "$root/scripts/aster-command.js"'));
 });
 
 test('generated aliases do not shadow critical Bash builtins', { skip: process.platform === 'win32' }, () => {
