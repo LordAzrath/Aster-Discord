@@ -89,7 +89,7 @@ EOF
 WORDS="$(node - "$MAP" <<'NODE'
 const fs = require('node:fs');
 const map = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-const words = new Set(['help','backup','update','run','start','stop','restart','status','logs','dashboard','diagnose','health','check','maintenance','publicity','shortcuts','app','companion','boot','notifications','model','memory','pull','deps','tests','verify','lint','build','android','release','clean','log','version','doctor','upstream','setup','branch']);
+const words = new Set(['help','backup','update','run','start','stop','restart','status','logs','dashboard','diagnose','health','check','maintenance','publicity','shortcuts','app','companion','boot','notifications','model','memory','pull','deps','tests','verify','lint','build','android','release','clean','log','version','doctor','upstream','setup','branch','index','catalog','search','assets','asset']);
 for (const entry of map.commands) {
   for (const phrase of [entry.command, ...entry.synonyms, ...entry.orientations]) {
     words.add(phrase.trim().split(/\s+/)[0].toLowerCase());
