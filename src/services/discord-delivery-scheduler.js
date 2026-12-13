@@ -196,8 +196,8 @@ function createDiscordDeliveryScheduler({
         if (String(currentChannel.guildId) !== String(due.guildId)) throw new Error('The destination channel changed servers after approval.');
       } catch (error) {
         if (/not connected|not ready/i.test(String(error?.message || error))) {
-          due.lastError = 'Discord is offline. The approved delivery remains scheduled and will be retried after reconnection.';
-          persist();
+          const offlineNote = 'Discord is offline. The approved delivery remains scheduled and will be retried after reconnection.';
+          if (due.lastError !== offlineNote) { due.lastError = offlineNote; persist(); }
           return { waitingForGateway: true, delivery: cleanItem(due) };
         }
         due.status = 'failed';
@@ -230,10 +230,12 @@ function createDiscordDeliveryScheduler({
       } catch (error) {
         // A network error may happen after Discord accepted a message. Treat
         // the outcome as uncertain rather than automatically retrying it.
-        due.status = 'delivery-unknown';
-        due.lastError = String(error?.message || error).slice(0, 240);
+        const message = String(error?.message || error).slice(0, 240);
+        const definitelyNotSent = message.includes('Code workspace file changed after delivery approval');
+        due.status = definitelyNotSent ? 'failed' : 'delivery-unknown';
+        due.lastError = message;
         persist();
-        return { uncertain: true, delivery: cleanItem(due) };
+        return definitelyNotSent ? { failed: true, delivery: cleanItem(due) } : { uncertain: true, delivery: cleanItem(due) };
       }
     } finally { inFlight = false; }
   }
