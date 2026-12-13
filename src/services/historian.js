@@ -154,6 +154,28 @@ function createHistorian({ memoryStore, allowedGuildIds = [] } = {}) {
     };
   }
 
+  function exportTimeline({ guildId, channelId = null, format = 'json', limit = 200 } = {}) {
+    const data = timeline({ guildId, channelId, limit, direction: 'asc' });
+    const selected = String(format || 'json').toLowerCase();
+    if (selected === 'json') return { filename: 'aster-history-' + guildId + '.json', contentType: 'application/json; charset=utf-8', content: JSON.stringify(data, null, 2) };
+    const columns = ['at', 'kind', 'type', 'channelId', 'messageId', 'author', 'content', 'source'];
+    const rows = data.entries.map(entry => ({
+      at: entry.at, kind: entry.kind, type: entry.type, channelId: entry.channelId || '',
+      messageId: entry.messageId || '', author: entry.author?.username || '',
+      content: entry.content || '', source: entry.source || ''
+    }));
+    if (selected === 'csv') {
+      const cell = value => '"' + String(value ?? '').replace(/"/g, '""').replace(/[\r\n]+/g, ' ') + '"';
+      return { filename: 'aster-history-' + guildId + '.csv', contentType: 'text/csv; charset=utf-8', content: [columns.join(','), ...rows.map(row => columns.map(key => cell(row[key])).join(','))].join('\n') };
+    }
+    if (selected === 'markdown' || selected === 'md') {
+      const lines = ['# Aster server history', '', data.coverageNote, '', '| Time | Type | Author | Message |', '|---|---|---|---|'];
+      for (const row of rows) lines.push('| ' + [row.at, row.type, row.author, row.content].map(value => String(value).replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ')).join(' | ') + ' |');
+      return { filename: 'aster-history-' + guildId + '.md', contentType: 'text/markdown; charset=utf-8', content: lines.join('\n') };
+    }
+    throw new Error('Export format must be json, csv or markdown.');
+  }
+
   function coverage({ guildId } = {}) {
     const id = requireGuild(guildId);
     return {
@@ -170,6 +192,6 @@ function createHistorian({ memoryStore, allowedGuildIds = [] } = {}) {
       }
     };
   }
-  return Object.freeze({ timeline, reconcile, coverage });
+  return Object.freeze({ timeline, reconcile, exportTimeline, coverage });
 }
 module.exports = { createHistorian };
