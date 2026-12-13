@@ -93,10 +93,35 @@ function createRunnerSource(targetName, marker) {
   ].join('\n');
 }
 
+async function readResponseText(response) {
+  if (!response.body?.getReader) {
+    const raw = await response.text();
+    if (Buffer.byteLength(raw, 'utf8') > RESPONSE_LIMIT) throw new Error('Remote Python response exceeded the 2 MiB safety limit.');
+    return raw;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > RESPONSE_LIMIT) {
+        await reader.cancel().catch(() => {});
+        throw new Error('Remote Python response exceeded the 2 MiB safety limit.');
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    try { reader.releaseLock(); } catch {}
+  }
+  return Buffer.concat(chunks, total).toString('utf8');
+}
+
 async function requestJson(fetchImpl, url, options = {}) {
   const response = await fetchImpl(url, { ...options, signal: AbortSignal.timeout(15000) });
-  const raw = await response.text();
-  if (Buffer.byteLength(raw, 'utf8') > RESPONSE_LIMIT) throw new Error('Remote Python response exceeded the 2 MiB safety limit.');
+  const raw = await readResponseText(response);
   let data;
   try { data = JSON.parse(raw); } catch { data = null; }
   if (!response.ok) {
