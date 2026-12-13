@@ -256,7 +256,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     const target = path.join(snapshotRoot, safeName(name));
     const ext = path.extname(name).toLowerCase();
     const nodeMajor = Number(String(process.versions.node || '0').split('.')[0]);
-    if (nodeMajor < 25) throw new Error('JavaScript execution is disabled on this Node.js version because it cannot enforce the no-network permission. Node.js 25 or newer is required.');
+    if (ext !== '.py' && nodeMajor < 25) throw new Error('JavaScript execution is disabled on this Node.js version because it cannot enforce the no-network permission. Node.js 25 or newer is required.');
     if (ext === '.py') {
       const sandbox = getPythonSandbox();
       if (!sandbox.available) throw new Error(sandbox.reason || 'Python sandbox is unavailable.');
@@ -266,7 +266,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
         '--clearenv', '--setenv', 'PATH', sandbox.prefix + '/bin:/usr/bin:/bin',
         '--setenv', 'HOME', '/tmp', '--setenv', 'TMPDIR', '/tmp',
         '--setenv', 'PYTHONDONTWRITEBYTECODE', '1',
-        '--chdir', '/workspace', '--ro-bind', snapshotRoot, '/workspace', '--',
+        '--dir', '/workspace', '--ro-bind', snapshotRoot, '/workspace', '--chdir', '/workspace', '--',
         'prlimit', '--as=' + PYTHON_MEMORY_BYTES, '--cpu=5', '--fsize=' + PYTHON_FILE_BYTES, '--nofile=32', '--',
         sandbox.executable, '-I', '-S', '/workspace/' + safeName(name)
       ];
