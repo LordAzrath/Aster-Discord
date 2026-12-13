@@ -138,7 +138,7 @@ npm run deploy:commands
 
 4. Enter your Discord application ID and bot token in the local .env file. Keep it private.
 5. Install the Companion APK from the latest [GitHub Actions Android build](https://github.com/LordAzrath/Aster-Discord/actions/workflows/android-floating.yml) or the release assets when available. Grant only the Android permissions required for the features you use.
-6. Install the Termux command and widget shortcuts:
+6. Install the Termux command and widget shortcuts (the installer creates globally usable `Aster` prefix commands and self-locating `Aster ...` widgets):
 
 ~~~bash
 bash scripts/install-termux-shortcuts.sh
@@ -187,7 +187,7 @@ The registry exposes standalone commands and equivalent Aster-prefixed forms. Co
 | Backup | Create a local backup |
 | Shortcuts | Refresh Termux:Widget shortcuts |
 
-The same actions are available through Termux:Widget where supported. Run does not install dependencies; use Update for updates.
+The same actions are available through Aster-prefixed Termux:Widget entries (for example, **Aster Update** and **Aster Status**). The global shell prefix `Aster <command>` works from any directory; invoking `Aster` by itself changes the interactive shell into `~/Aster`. `AsterUpdate`, `AsterRun`, `AsterStatus` and other `Aster...` helpers are also available. Prefix commands run inside the Aster checkout without changing the caller's directory. Run does not install dependencies; use Update for updates.
 
 ### Windows commands
 
