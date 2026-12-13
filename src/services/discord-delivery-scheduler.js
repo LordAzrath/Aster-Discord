@@ -10,6 +10,16 @@ const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
 const MAX_SCHEDULE_AHEAD_MS = 30 * 24 * 60 * 60 * 1000;
 const DEFAULT_REPLY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
+function parseZonedDateTime(value) {
+  const text = String(value || '').trim();
+  if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,3})?)?(?:Z|[+-]\\d{2}:\\d{2})$/i.test(text)) {
+    throw new Error('Scheduled times must be ISO-8601 date-times with an explicit Z or UTC offset.');
+  }
+  const parsed = Date.parse(text);
+  if (!Number.isFinite(parsed)) throw new Error('Scheduled time is not a valid date-time.');
+  return parsed;
+}
+
 function atomicWrite(filePath, value) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
   if (fs.existsSync(filePath)) {
@@ -112,14 +122,13 @@ function createDiscordDeliveryScheduler({
     let scheduledAtMs = now();
     if (mode === 'restart-opener' && input.scheduledAt) throw new Error('A restart opener is armed for the next Aster start and cannot also have a scheduled time.');
     if (mode === 'scheduled') {
-      const parsed = Date.parse(String(input.scheduledAt || ''));
-      if (!Number.isFinite(parsed)) throw new Error('A valid ISO date-time with timezone is required for a scheduled delivery.');
+      const parsed = parseZonedDateTime(input.scheduledAt);
       if (parsed < now() + 1000) throw new Error('Choose a scheduled time at least one second in the future, or use immediate mode.');
       if (parsed > now() + MAX_SCHEDULE_AHEAD_MS) throw new Error('Scheduled deliveries can be at most 30 days ahead.');
       scheduledAtMs = parsed;
     } else if (input.scheduledAt) {
-      const parsed = Date.parse(String(input.scheduledAt));
-      if (!Number.isFinite(parsed) || parsed < now() + 1000 || parsed > now() + MAX_SCHEDULE_AHEAD_MS) throw new Error('Optional opener time must be between one second and 30 days ahead.');
+      const parsed = parseZonedDateTime(input.scheduledAt);
+      if (parsed < now() + 1000 || parsed > now() + MAX_SCHEDULE_AHEAD_MS) throw new Error('Optional opener time must be between one second and 30 days ahead.');
       scheduledAtMs = parsed;
     }
     const attachment = fileName ? codeWorkspace.readFile(fileName) : null;
@@ -178,8 +187,8 @@ function createDiscordDeliveryScheduler({
   function reschedule(id, scheduledAt, { actor = 'owner-companion' } = {}) {
     const item = items.find(entry => entry.id === String(id));
     if (!item || item.status !== 'scheduled') throw new Error('Only an approved scheduled delivery can be rescheduled.');
-    const parsed = Date.parse(String(scheduledAt || ''));
-    if (!Number.isFinite(parsed) || parsed < now() + 1000 || parsed > now() + MAX_SCHEDULE_AHEAD_MS) throw new Error('New delivery time must be between one second and 30 days ahead.');
+    const parsed = parseZonedDateTime(scheduledAt);
+    if (parsed < now() + 1000 || parsed > now() + MAX_SCHEDULE_AHEAD_MS) throw new Error('New delivery time must be between one second and 30 days ahead.');
     item.scheduledAtMs = parsed;
     item.rescheduledBy = String(actor).slice(0, 80);
     item.rescheduledAtMs = now();
