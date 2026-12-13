@@ -196,6 +196,20 @@ test('delivery proposal idempotency prevents duplicate queue entries and conflic
   await assert.rejects(f.scheduler.propose({ channelId: CHANNEL, content: 'Different request', mode: 'immediate' }, { client: 'companion', idempotencyKey: 'test-key-1' }), /different delivery/);
 });
 
+test('idempotent one-shot opener retries return the existing proposal instead of conflicting', async t => {
+  const f = fixture(t);
+  const first = await f.scheduler.propose(
+    { channelId: CHANNEL, content: 'Anyone around?', mode: 'opener' },
+    { client: 'companion', idempotencyKey: 'opener-key-123' }
+  );
+  const duplicate = await f.scheduler.propose(
+    { channelId: CHANNEL, content: 'Anyone around?', mode: 'opener' },
+    { client: 'companion', idempotencyKey: 'opener-key-123' }
+  );
+  assert.equal(duplicate.id, first.id);
+  assert.equal(f.scheduler.list().length, 1);
+});
+
 
 test('owner can resolve an uncertain opener only after checking Discord, without an automatic retry', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-delivery-unknown-'));
