@@ -141,7 +141,9 @@ test('Python sandbox output is imported only through a separate owner approval',
   const bwrap = path.join(bin, 'bwrap');
   const prlimit = path.join(bin, 'prlimit');
   const writeExecutable = (file, content) => { fs.writeFileSync(file, content, { mode: 0o700 }); fs.chmodSync(file, 0o700); };
-  writeExecutable(python, '#!/bin/sh\nprintf \'%s\\n\' \'{"executable":"/usr/bin/python3","prefix":"/usr"}\'\n');
+  const termuxPrefix = '/data/data/com.termux/files/usr';
+  const termuxHome = '/data/data/com.termux/files/home';
+  writeExecutable(python, '#!/bin/sh\nprintf \'%s\\n\' \'{"executable":"' + termuxPrefix + '/bin/python3","prefix":"' + termuxPrefix + '"}\'\n');
   const content = '3.14159';
   const envelope = JSON.stringify({
     exitCode: 0, timedOut: false, stdout: 'pi generated', stderr: '',
@@ -159,10 +161,18 @@ test('Python sandbox output is imported only through a separate owner approval',
   writeExecutable(prlimit, '#!/bin/sh\necho "prlimit fake"\nexit 0\n');
   const previousPath = process.env.PATH;
   const previousPython = process.env.ASTER_PYTHON_EXECUTABLE;
+  const previousHome = process.env.HOME;
   process.env.PATH = bin + path.delimiter + (previousPath || '');
   process.env.ASTER_PYTHON_EXECUTABLE = python;
+  process.env.HOME = termuxHome;
   try {
     const workspace = createCodeWorkspace({ root: path.join(root, 'workspace'), approvalsPath: path.join(root, 'approvals.json') });
+    const sandboxStatus = workspace.getPythonSandboxStatus();
+    assert.equal(sandboxStatus.available, true);
+    assert.equal(sandboxStatus.mounts.some((value, index) => value === '--ro-bind-try' && sandboxStatus.mounts[index + 1] === '/data'), false,
+      'the sandbox must not expose the full Android /data tree');
+    assert.ok(sandboxStatus.mounts.some((value, index) => value === '--ro-bind' && sandboxStatus.mounts[index + 1] === termuxPrefix && sandboxStatus.mounts[index + 2] === termuxPrefix));
+    assert.ok(sandboxStatus.mounts.some((value, index) => value === '--tmpfs' && sandboxStatus.mounts[index + 1] === termuxHome));
     const create = workspace.propose({ operation: 'create', name: 'pi.py', content: 'print("generated")' });
     await workspace.approve(create.id);
     const run = workspace.propose({ operation: 'run', name: 'pi.py' });
@@ -178,5 +188,6 @@ test('Python sandbox output is imported only through a separate owner approval',
   } finally {
     if (previousPath === undefined) delete process.env.PATH; else process.env.PATH = previousPath;
     if (previousPython === undefined) delete process.env.ASTER_PYTHON_EXECUTABLE; else process.env.ASTER_PYTHON_EXECUTABLE = previousPython;
+    if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome;
   }
 });
