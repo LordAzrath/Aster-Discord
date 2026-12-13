@@ -1715,11 +1715,16 @@ class CompanionUi(
                             }
                         }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) })
                     } else if (state == "scheduled" || state == "armed-for-restart") {
+                        controls.addView(actionButton("Send now", true) {
+                            approveDelivery(id, true) { error, _ ->
+                                activity.runOnUiThread { if (error != null) CompanionFeedback.showError(activity, error) else renderDeliveries(list) }
+                            }
+                        }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) })
                         controls.addView(actionButton("Cancel", false) {
                             cancelDelivery(id) { error, _ ->
                                 activity.runOnUiThread { if (error != null) CompanionFeedback.showError(activity, error) else renderDeliveries(list) }
                             }
-                        }, LinearLayout.LayoutParams(0, dp(40), 1f))
+                        }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) })
                     }
                     if (controls.childCount > 0) item.addView(controls, matchWrap())
                     list.addView(item, matchWrap())
