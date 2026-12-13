@@ -1780,9 +1780,23 @@ class MainActivity : Activity() {
                     if (approve && action.optString("type") == "code_workspace" && action.optString("operation") == "run") {
                         val details = try { JSONObject(result.second).optJSONObject("result") } catch (_: Exception) { null }
                         if (details != null) {
+                            val artifacts = details.optJSONArray("artifacts") ?: JSONArray()
+                            val warnings = details.optJSONArray("artifactWarnings") ?: JSONArray()
                             val output = buildString {
                                 append("Exit code: ").append(details.optInt("exitCode", -1)).append("\n")
                                 if (details.optBoolean("timedOut")) append("Execution timed out.\n")
+                                if (artifacts.length() > 0) {
+                                    append("\nGenerated files waiting for approval in Work:\n")
+                                    for (index in 0 until artifacts.length()) {
+                                        val artifact = artifacts.optJSONObject(index) ?: continue
+                                        append("• ").append(artifact.optString("name")).append(" · ").append(artifact.optLong("size")).append(" bytes\n")
+                                    }
+                                }
+                                if (details.optBoolean("artifactsTruncated")) append("Some generated files exceeded the sandbox output limits and were not imported.\n")
+                                for (index in 0 until warnings.length()) {
+                                    val warning = warnings.optJSONObject(index) ?: continue
+                                    append("Skipped ").append(warning.optString("name")).append(": ").append(warning.optString("reason")).append("\n")
+                                }
                                 val stdout = details.optString("stdout")
                                 val stderr = details.optString("stderr")
                                 if (stdout.isNotBlank()) append("\nSTDOUT\n").append(stdout)
@@ -1790,7 +1804,9 @@ class MainActivity : Activity() {
                                 if (isEmpty()) append("No output.")
                             }.take(10000)
                             AlertDialog.Builder(this).setTitle("Code execution result").setMessage(output)
-                                .setPositiveButton("Close", null).show()
+                                .setPositiveButton(if (artifacts.length() > 0) "Open Work" else "Close") { _, _ ->
+                                    if (artifacts.length() > 0 && ::companionUi.isInitialized) companionUi.openTab(5)
+                                }.show()
                         }
                     }
                     if (::companionUi.isInitialized) companionUi.refreshVisiblePage()
