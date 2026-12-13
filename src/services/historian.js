@@ -64,11 +64,19 @@ function createHistorian({ memoryStore, allowedGuildIds = [] } = {}) {
       const time = Date.parse(event.recordedAt || event.observedAt || '');
       return Number.isFinite(time) && (afterMs == null || time >= afterMs) && (beforeMs == null || time <= beforeMs);
     }).map(event => ({ kind: 'event', id: event.id, at: event.recordedAt, type: event.type, source: event.source, payload: event.payload }));
-    const messages = memoryStore.getMessageHistory({ guildId: id, channelId: channelId || null, limit: 500 }).filter(message => {
-      const time = Date.parse(message.recordedAt || '');
+    const messages = memoryStore.getMessageHistory({ guildId: id, channelId: channelId || null, limit: 500 }).map(message => {
+      const action = String(message.action || '');
+      const eventAt = action === 'create' || action === 'startup-backfill'
+        ? (message.createdAt || message.recordedAt)
+        : action === 'edit' ? (message.editedAt || message.recordedAt) : message.recordedAt;
+      return { message, eventAt };
+    }).filter(({ eventAt }) => {
+      const time = Date.parse(eventAt || '');
       return Number.isFinite(time) && (afterMs == null || time >= afterMs) && (beforeMs == null || time <= beforeMs);
-    }).map(message => ({
-      kind: 'message-revision', id: message.id, at: message.recordedAt, type: 'message.' + message.action,
+    }).map(({ message, eventAt }) => ({
+      kind: 'message-revision', id: message.id, at: eventAt, recordedAt: message.recordedAt,
+      createdAt: message.createdAt || null, editedAt: message.editedAt || null,
+      type: 'message.' + message.action,
       messageId: message.messageId, channelId: message.channelId, author: message.author || null,
       content: message.content || null, attachments: message.attachments || [], embeds: message.embeds || [],
       reference: message.reference || null, contentIncludedInDeleteEvent: Boolean(message.contentIncludedInDeleteEvent)
