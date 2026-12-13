@@ -39,6 +39,25 @@ test('Historian reconciles captured revisions with live Discord history without 
  assert.deepEqual(result.entries.map(item=>Date.parse(item.at)),result.entries.map(item=>Date.parse(item.at)).slice().sort((a,b)=>a-b));
 });
 
+test('Historian reconciliation selects the newest archived window before merging live messages',t=>{
+ const {store,historian}=fixture(t);
+ const base=Date.parse('2026-12-10T10:00:00.000Z');
+ for(let index=0;index<250;index++){
+  const id=String(32345678901234000n+BigInt(index));
+  store.captureMessage({
+   id,guildId:GUILD,channelId:CHANNEL,
+   author:{id:'42345678901234567',username:'member',globalName:'Member',bot:false},
+   content:'Archive message '+index,createdAt:new Date(base+index*1000),editedAt:null,
+   attachments:new Map(),embeds:[],reference:null
+  },'create');
+ }
+ const result=historian.reconcile({guildId:GUILD,channelId:CHANNEL,liveMessages:[],limit:200});
+ assert.equal(result.archiveEntries,200);
+ assert.equal(result.entries.length,200);
+ assert.equal(result.entries[0].content,'Archive message 50');
+ assert.equal(result.entries.at(-1).content,'Archive message 249');
+});
+
 test('Historian reports Gateway interruption intervals without claiming unknown content',t=>{
  const {store,historian}=fixture(t);
  store.appendEvent('gateway.disconnected',{shardId:0,code:1006},{guildId:GUILD,source:'gateway',observedAt:'2026-12-10T10:00:00.000Z'});
