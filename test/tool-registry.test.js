@@ -91,6 +91,7 @@ test('delivery tools require owner scope and only create an approval proposal', 
   const calls = [];
   const deliveryScheduler = {
     propose: async (input, context) => { calls.push([input, context]); return { id: 'delivery-1', status: 'pending-approval' }; },
+    fireNow: async (id, context) => { calls.push(['fireNow', id, context]); return { id, status: 'sent' }; },
     getStatus: () => ({ pendingApproval: 1, scheduled: 0 })
   };
   const registry = createToolRegistry({ deliveryScheduler });
@@ -99,6 +100,10 @@ test('delivery tools require owner scope and only create an approval proposal', 
   assert.equal(result.result.approvalRequired, true);
   assert.equal(result.result.delivery.status, 'pending-approval');
   assert.equal(calls.length, 1);
+  await assert.rejects(() => registry.execute('discord.delivery.release', { id: 'delivery-1' }, { scope: 'read' }), /required tool scope/);
+  const released = await registry.execute('discord.delivery.release', { id: 'delivery-1' }, { scope: 'owner' });
+  assert.equal(released.result.delivery.status, 'sent');
+  assert.equal(calls[1][0], 'fireNow');
   assert.equal((await registry.execute('discord.delivery.status', {}, { scope: 'owner' })).result.pendingApproval, 1);
 });
 
