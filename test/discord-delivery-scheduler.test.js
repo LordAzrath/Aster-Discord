@@ -85,6 +85,21 @@ test('one-shot opener sends once and closes on the first human reply without cre
   assert.equal(f.scheduler.getStatus().scheduled, 0);
 });
 
+
+test('restart opener remains armed until the next process start, then posts only once', async t => {
+  const f = fixture(t);
+  const proposal = await f.scheduler.propose({ channelId: CHANNEL, content: 'Hello after restart', mode: 'restart-opener' });
+  await f.scheduler.approve(proposal.id, { actor: 'owner' });
+  assert.equal(f.scheduler.get(proposal.id).status, 'armed-for-restart');
+  assert.equal(f.sent.length, 0);
+  assert.equal(f.scheduler.getStatus().armedForRestart, 1);
+  f.scheduler.start();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(f.scheduler.get(proposal.id).status, 'awaiting-reply');
+  assert.equal(f.sent.length, 1);
+  f.scheduler.close();
+});
+
 test('Code workspace attachments are hash-checked and sent as files after owner approval', async t => {
   const f = fixture(t);
   const proposal = await f.scheduler.propose({ channelId: CHANNEL, fileName: 'pi_100000.txt', mode: 'immediate' });
