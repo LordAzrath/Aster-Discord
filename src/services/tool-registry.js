@@ -248,6 +248,12 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
       schema: { required: [], properties: {} },
       handler: () => deliveryScheduler.getStatus()
     });
+    register({
+      name: 'discord.delivery.release', category: 'discord', risk: 'proposal', requiredScope: 'owner',
+      description: 'Immediately release one pending-approval, scheduled or restart-armed delivery. Call this only after the owner explicitly signals go/send now; never release a message speculatively. The tool returns the actual delivery state and receipt.',
+      schema: { required: ['id'], properties: { id: { type: 'string', minLength: 36, maxLength: 36 } } },
+      handler: async args => ({ delivery: await deliveryScheduler.fireNow(args.id, { actor: 'aster-ai-owner-signal' }) })
+    });
   }
 
   if (client) register({
