@@ -29,7 +29,7 @@ grep -Fq 'pixel_test_sentinel' "$TEST_HOME/.bashrc"
 grep -Fq 'eternal_test_sentinel' "$TEST_HOME/.bashrc"
 [ "$(grep -Fc '# >>> ASTER PREFIX >>>' "$TEST_HOME/.bashrc")" -eq 1 ]
 bash -n "$TEST_HOME/.bashrc"
-for widget in "$TEST_HOME"/.shortcuts/Aster\ *; do bash -n "$widget"; done
+for widget in "$TEST_HOME"/.shortcuts/Aster\ *; do [ -x "$widget" ]; bash -n "$widget"; done
 for label in Help Update "Update App" Run Start Stop Restart Status Logs Dashboard Diagnose "Health Checkup" Check Maintenance Publicity Shortcuts "App Setup" "Companion Setup" "Boot Setup" "Notifications Test" "Notifications Setup" Model "Memory Status" "Memory Verify" "Memory Optimize"; do
   [ -f "$TEST_HOME/.shortcuts/Aster $label" ]
   output="$(cd "$TEST_HOME" && printf '\n' | HOME="$TEST_HOME" bash "$TEST_HOME/.shortcuts/Aster $label")"
@@ -38,7 +38,7 @@ done
 out="$(cd "$TEST_HOME" && HOME="$TEST_HOME" bash --noprofile --norc -c 'source "$HOME/.bashrc"; Aster update app; echo CALLER="$PWD"')"
 grep -Fq "PWD=$TEST_HOME/Aster" <<< "$out"
 grep -Fq 'ARGS=["update","app"]' <<< "$out"
-grep -Fq "CALLER=$TEST_HOME" <<< "$out"
+grep -Fq "CALLER=$TEST_HOME/Aster" <<< "$out"
 out="$(cd "$TEST_HOME" && HOME="$TEST_HOME" bash --noprofile --norc -c 'source "$HOME/.bashrc"; Aster; echo CALLER="$PWD"')"
 grep -Fq "CALLER=$TEST_HOME/Aster" <<< "$out"
 echo "Aster Termux shortcut integration tests passed."
