@@ -263,6 +263,28 @@ function createDiscordDeliveryScheduler({
     return cleanItem(item);
   }
 
+  function resolveUnknown(id, { sent, messageId = null, messageUrl = null, actor = 'owner-companion' } = {}) {
+    const item = items.find(entry => entry.id === String(id));
+    if (!item || item.status !== 'delivery-unknown' || typeof sent !== 'boolean') throw new Error('A delivery-unknown item and an explicit sent true/false decision are required.');
+    if (messageId != null && !SNOWFLAKE.test(String(messageId))) throw new Error('messageId must be a valid Discord ID.');
+    if (messageUrl != null && !/^https:\/\/discord\.com\/channels\/\d{17,20}\/\d{17,20}\/\d{17,20}$/.test(String(messageUrl))) throw new Error('messageUrl must be a Discord message URL.');
+    item.resolvedBy = String(actor).slice(0, 80);
+    item.resolvedAtMs = now();
+    item.lastError = sent ? 'Owner confirmed that Discord accepted this delivery.' : 'Owner confirmed that Discord did not accept this delivery.';
+    if (sent) {
+      item.status = ['opener', 'restart-opener'].includes(item.mode) ? 'awaiting-reply' : 'sent';
+      item.sentAtMs = item.sentAtMs || now();
+      item.messageId = messageId ? String(messageId) : item.messageId || null;
+      item.messageUrl = messageUrl ? String(messageUrl) : item.messageUrl || null;
+      item.deliveryDelayMs = Math.max(0, item.sentAtMs - item.scheduledAtMs);
+      item.replyDeadlineMs = item.status === 'awaiting-reply' ? item.sentAtMs + replyWindow : null;
+    } else {
+      item.status = 'failed';
+    }
+    persist();
+    return cleanItem(item);
+  }
+
   function list({ limit = 100, includeClosed = true } = {}) {
     const max = Math.max(1, Math.min(200, Number(limit) || 100));
     const visible = includeClosed ? items : items.filter(item => !['sent', 'replied', 'closed-no-reply', 'cancelled'].includes(item.status));
@@ -303,7 +325,7 @@ function createDiscordDeliveryScheduler({
   function close() { stop(); closed = true; persist(); }
 
   restore();
-  return Object.freeze({ propose, approve, cancel, reschedule, tick, observeMessage, list, get, getStatus, start, stop, close });
+  return Object.freeze({ propose, approve, cancel, reschedule, resolveUnknown, tick, observeMessage, list, get, getStatus, start, stop, close });
 }
 
 module.exports = { createDiscordDeliveryScheduler, MAX_SCHEDULE_AHEAD_MS, DEFAULT_REPLY_WINDOW_MS, MAX_ATTACHMENT_BYTES };
