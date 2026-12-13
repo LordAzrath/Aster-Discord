@@ -113,7 +113,7 @@ test('Historian exposes bounded live reconciliation and export tools', async () 
     reconcile: input => { calls.push(input); return { liveFetched: input.liveMessages.length }; },
     exportTimeline: input => ({ format: input.format || 'json' })
   };
-  const registry = createToolRegistry({ client, historian, allowedGuildIds: [GUILD] });
+  const registry = createToolRegistry({ memoryStore: {}, client, historian, allowedGuildIds: [GUILD] });
   const merged = await registry.execute('memory.timeline.reconcile', { guildId: GUILD, channelId: GUILD, limit: 50 }, { scope: 'read' });
   assert.equal(merged.result.liveFetched, 1);
   assert.equal(calls[0].liveMessages[0].content, 'Live result');
