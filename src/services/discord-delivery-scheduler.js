@@ -74,7 +74,7 @@ function createDiscordDeliveryScheduler({
     if (!saved || saved.schemaVersion !== 1 || !Array.isArray(saved.items)) throw new Error('Delivery journal has an unsupported schema.');
     items = saved.items.filter(item => item && /^[a-f0-9-]{36}$/i.test(String(item.id || ''))
       && SNOWFLAKE.test(String(item.channelId || '')) && SNOWFLAKE.test(String(item.guildId || ''))
-      && ['scheduled', 'opener', 'immediate'].includes(item.mode)
+      && ['scheduled', 'opener', 'immediate', 'restart-opener'].includes(item.mode)
       && Number.isFinite(item.createdAtMs) && Number.isFinite(item.scheduledAtMs)
       && Number.isFinite(item.expiresAtMs)).slice(-500);
     for (const item of items) {
@@ -95,7 +95,7 @@ function createDiscordDeliveryScheduler({
     if (!SNOWFLAKE.test(channelId)) throw new Error('channelId must be a valid Discord ID.');
     const channel = await discordService.getChannelInfo({ channelId });
     const mode = String(input.mode || 'scheduled');
-    if (!['scheduled', 'opener', 'immediate'].includes(mode)) throw new Error('Delivery mode must be scheduled, opener or immediate.');
+    if (!['scheduled', 'opener', 'immediate', 'restart-opener'].includes(mode)) throw new Error('Delivery mode must be scheduled, opener or immediate.');
     const content = typeof input.content === 'string' ? input.content.trim() : '';
     const fileName = input.fileName == null ? null : String(input.fileName);
     if (Boolean(content) === Boolean(fileName)) throw new Error('Provide either message content or one Code workspace file attachment.');
@@ -106,6 +106,7 @@ function createDiscordDeliveryScheduler({
       if (Buffer.byteLength(file.content, 'utf8') > MAX_ATTACHMENT_BYTES) throw new Error('The selected file exceeds the 8 MiB attachment limit.');
     }
     let scheduledAtMs = now();
+    if (mode === 'restart-opener' && input.scheduledAt) throw new Error('A restart opener is armed for the next Aster start and cannot also have a scheduled time.');
     if (mode === 'scheduled') {
       const parsed = Date.parse(String(input.scheduledAt || ''));
       if (!Number.isFinite(parsed)) throw new Error('A valid ISO date-time with timezone is required for a scheduled delivery.');
@@ -149,7 +150,7 @@ function createDiscordDeliveryScheduler({
     if (!item || item.status !== 'pending-approval' || item.expiresAtMs <= now()) throw new Error('This delivery proposal is no longer pending or has expired.');
     item.approvedAtMs = now();
     if (fireNow) item.scheduledAtMs = now();
-    item.status = 'scheduled';
+    item.status = item.mode === 'restart-opener' && !fireNow ? 'armed-for-restart' : 'scheduled';
     item.approvedBy = String(actor).slice(0, 80);
     persist();
     if (item.scheduledAtMs <= now()) await tick();
@@ -158,7 +159,7 @@ function createDiscordDeliveryScheduler({
 
   function cancel(id, { actor = 'owner-companion' } = {}) {
     const item = items.find(entry => entry.id === String(id));
-    if (!item || !['pending-approval', 'scheduled'].includes(item.status)) throw new Error('Only a pending or scheduled delivery can be cancelled.');
+    if (!item || !['pending-approval', 'scheduled', 'armed-for-restart'].includes(item.status)) throw new Error('Only a pending or scheduled delivery can be cancelled.');
     item.status = 'cancelled';
     item.cancelledBy = String(actor).slice(0, 80);
     item.cancelledAtMs = now();
@@ -218,7 +219,7 @@ function createDiscordDeliveryScheduler({
         } else {
           sent = await discordService.sendMessage({ channelId: due.channelId, content: due.content, payload: { content: due.content, nonce: due.id.replaceAll('-', '').slice(0, 25), enforceNonce: true } });
         }
-        due.status = due.mode === 'opener' ? 'awaiting-reply' : 'sent';
+        due.status = ['opener', 'restart-opener'].includes(due.mode) ? 'awaiting-reply' : 'sent';
         due.sentAtMs = now();
         due.messageId = sent?.id || null;
         due.messageUrl = sent?.url || null;
@@ -268,6 +269,10 @@ function createDiscordDeliveryScheduler({
   function start() {
     if (closed) throw new Error('Delivery scheduler is closed.');
     if (!timer) {
+      for (const item of items) {
+        if (item.status === 'armed-for-restart') { item.status = 'scheduled'; item.scheduledAtMs = now(); }
+      }
+      persist();
       timer = setInterval(() => { void tick(); }, Math.max(250, Math.min(5000, Number(intervalMs) || 1000)));
       timer.unref?.();
       void tick();
@@ -281,6 +286,7 @@ function createDiscordDeliveryScheduler({
       pendingApproval: items.filter(item => item.status === 'pending-approval').length,
       scheduled: items.filter(item => item.status === 'scheduled').length,
       awaitingReply: items.filter(item => item.status === 'awaiting-reply').length,
+      armedForRestart: items.filter(item => item.status === 'armed-for-restart').length,
       deliveryUnknown: items.filter(item => item.status === 'delivery-unknown').length,
       inFlight,
       items: list({ limit: 20 })
