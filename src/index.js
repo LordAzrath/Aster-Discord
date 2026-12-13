@@ -528,7 +528,7 @@ client.on(Events.MessageCreate, async (message) => {
   const isDirectMessage = !message.guild;
   let openerReply = null;
   if (message.guild && config.allowedGuildIds.includes(message.guild.id)) {
-    try { openerReply = deliveryScheduler.observeMessage({ channelId: message.channel.id, authorIsBot: Boolean(message.author?.bot), messageId: message.id, createdAt: message.createdAt?.toISOString?.() || null }); }
+    try { openerReply = deliveryScheduler.observeMessage({ channelId: message.channel.id, authorIsBot: Boolean(message.author?.bot), authorAllowed: config.authorisedUserIds.includes(String(message.author?.id || '')), messageId: message.id, createdAt: message.createdAt?.toISOString?.() || null }); }
     catch (error) { console.warn('Could not update Discord delivery reply state:', String(error?.message || error).slice(0, 160)); }
   }
   if (message.guild && config.allowedGuildIds.includes(message.guild.id)) {
