@@ -52,7 +52,9 @@ function runBash(script, args = []) {
 }
 
 function help() {
-  console.log('Aster commands (each supports the Aster prefix):');
+  console.log('Use Aster <command> from any directory; a bare Aster enters ~/Aster.');
+  console.log('Aster-prefixed Termux:Widget entries also enter the project before dispatch.');
+  console.log('Aster commands:');
   for (const entry of registry.commands) {
     console.log('- ' + entry.command + ' — synonyms: ' + entry.synonyms.join(', '));
     if (entry.orientations.length) console.log('  word orders: ' + entry.orientations.join(' | '));
