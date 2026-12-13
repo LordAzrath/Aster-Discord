@@ -101,7 +101,7 @@ test('Windows Companion mirrors Android navigation and has persistent appearance
   assert.match(ui,/ApplySelectedTheme/);assert.match(ui,/SavePreferences/);
   assert.ok(project.includes('<Version>1.3.4.3</Version>'));
   assert.ok(readme.includes('Coordinated source version: **1.3.4.3**'));
-  assert.match(doc,/Aster on Windows — 1\.3\.4\.2/);
+  assert.match(doc,/Aster on Windows — 1\.3\.4\.3/);
 });
 
 test('Windows Tools tab dispatches Windows equivalents for Android local utilities',()=>{
