@@ -52,7 +52,11 @@ class CompanionUi(
     private val rejectApproval: (JSONObject) -> Unit,
     private val loadCodeFiles: ((String?, JSONArray?) -> Unit) -> Unit,
     private val readCodeFile: (String, (String?, String?) -> Unit) -> Unit,
-    private val proposeCodeAction: (String, String, String?, (String?, JSONObject?) -> Unit) -> Unit
+    private val proposeCodeAction: (String, String, String?, (String?, JSONObject?) -> Unit) -> Unit,
+    private val loadDeliveries: ((String?, JSONArray?) -> Unit) -> Unit,
+    private val createDelivery: (JSONObject, (String?, JSONObject?) -> Unit) -> Unit,
+    private val approveDelivery: (String, Boolean, (String?, JSONObject?) -> Unit) -> Unit,
+    private val cancelDelivery: (String, (String?, JSONObject?) -> Unit) -> Unit
 ) {
     private val prefs = activity.getSharedPreferences("aster_companion_ui", Context.MODE_PRIVATE)
     private var bg = Color.rgb(17, 27, 39)
@@ -1567,15 +1571,141 @@ class CompanionUi(
         content.addView(tasks, matchWrap())
         renderTasks(list)
         addApprovalsCard(content)
+        addDeliveriesCard(content)
         return scroll
     }
 
+
+    private fun addDeliveriesCard(parent: LinearLayout) {
+        val panel = card(parent, "Discord Delivery Outbox", "Owner-approved messages and Code file attachments, with confirmed receipts and safe one-shot openers.")
+        panel.addView(label("Scheduled messages are held until approval. A one-shot opener posts once, then waits for a human reply without creating a follow-up queue. Uncertain sends are never retried automatically.", 11f, muted, false))
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        panel.addView(list, matchWrap())
+        panel.addView(actionButton("＋  Create delivery", true) { showCreateDeliveryDialog(list) }, matchWrap(dp(44)))
+        panel.addView(smallAction("↻", "Refresh deliveries") { renderDeliveries(list) }.apply {
+            layoutParams = LinearLayout.LayoutParams(-1, dp(38))
+        })
+        parent.addView(panel, matchWrap())
+        renderDeliveries(list)
+    }
+
+    private fun showCreateDeliveryDialog(list: LinearLayout) {
+        val panel = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4), dp(8), dp(4), 0) }
+        fun field(hintText: String, single: Boolean = true) = EditText(activity).apply {
+            hint = hintText; setTextColor(this@CompanionUi.text); setHintTextColor(muted)
+            textSize = 12f; isSingleLine = single
+            if (!single) { minLines = 3; maxLines = 5; gravity = Gravity.TOP }
+            background = rounded(surface, outline, 12); setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val channel = field("Discord channel ID")
+        val message = field("Message text (optional if attaching a file)", false)
+        val file = field("Code workspace file name (optional)")
+        val scheduled = field("Schedule time ISO-8601 with timezone (optional)")
+        val opener = CheckBox(activity).apply {
+            text = "One-shot conversation opener (send once, then stop)"
+            setTextColor(this@CompanionUi.text); textSize = 11f
+        }
+        panel.addView(channel, matchWrap(dp(46)))
+        panel.addView(message, matchWrap(dp(100)).apply { topMargin = dp(7) })
+        panel.addView(file, matchWrap(dp(46)).apply { topMargin = dp(7) })
+        panel.addView(scheduled, matchWrap(dp(46)).apply { topMargin = dp(7) })
+        panel.addView(opener, matchWrap(dp(44)))
+        val dialog = AlertDialog.Builder(activity).setTitle("Create Discord delivery").setView(panel)
+            .setNegativeButton("Cancel", null).setPositiveButton("Request approval", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val channelId = channel.text.toString().trim()
+                val content = message.text.toString()
+                val fileName = file.text.toString().trim()
+                val time = scheduled.text.toString().trim()
+                if (channelId.isBlank() || (content.isBlank() && fileName.isBlank()) || (content.isNotBlank() && fileName.isNotBlank())) {
+                    CompanionFeedback.showError(activity, "Enter a channel ID and either message text or one Code file attachment.")
+                    return@setOnClickListener
+                }
+                val body = JSONObject().put("channelId", channelId)
+                if (content.isNotBlank()) body.put("content", content)
+                if (fileName.isNotBlank()) body.put("fileName", fileName)
+                if (opener.isChecked) body.put("mode", "opener")
+                else if (time.isNotBlank()) { body.put("mode", "scheduled"); body.put("scheduledAt", time) }
+                else body.put("mode", "immediate")
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                createDelivery(body) { failure, delivery ->
+                    activity.runOnUiThread {
+                        if (failure != null || delivery == null) {
+                            CompanionFeedback.showError(activity, failure ?: "Aster did not return a delivery proposal.")
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                        } else {
+                            dialog.dismiss()
+                            AlertDialog.Builder(activity).setTitle("Owner approval required")
+                                .setMessage("The delivery is saved in the outbox and has not been sent. Approve it below when ready.")
+                                .setPositiveButton("View outbox") { _, _ -> renderDeliveries(list) }.setNegativeButton("Close", null).show()
+                            renderDeliveries(list)
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun renderDeliveries(list: LinearLayout) {
+        list.removeAllViews()
+        list.addView(label("Loading delivery outbox…", 10f, muted, false), matchWrap())
+        loadDeliveries { failure, deliveries ->
+            activity.runOnUiThread {
+                list.removeAllViews()
+                if (failure != null) {
+                    list.addView(label(failure, 11f, warning, false), matchWrap())
+                    return@runOnUiThread
+                }
+                if (deliveries == null || deliveries.length() == 0) {
+                    list.addView(label("No Discord deliveries yet.", 11f, muted, false), matchWrap())
+                    return@runOnUiThread
+                }
+                for (index in 0 until deliveries.length()) {
+                    val delivery = deliveries.optJSONObject(index) ?: continue
+                    val id = delivery.optString("id")
+                    val state = delivery.optString("status", "unknown")
+                    val mode = delivery.optString("mode", "immediate")
+                    val target = delivery.optString("channelName", delivery.optString("channelId"))
+                    val description = delivery.optString("fileName").takeIf { it.isNotBlank() } ?: delivery.optString("content", "Message").take(100)
+                    val item = card(list, description, "#" + target + "  ·  " + state.replace('-', ' ').uppercase())
+                    item.addView(label("Mode: " + mode + "  ·  Scheduled: " + delivery.optString("scheduledAt"), 9f, muted, false))
+                    if (delivery.optString("messageId").isNotBlank()) item.addView(label("Discord message ID: " + delivery.optString("messageId"), 9f, success, false))
+                    if (delivery.optString("messageUrl").isNotBlank()) item.addView(label(delivery.optString("messageUrl"), 9f, accent, false))
+                    if (delivery.optString("lastError").isNotBlank()) item.addView(label(delivery.optString("lastError"), 10f, warning, false))
+                    if (state == "delivery-unknown") item.addView(label("Aster will not retry this automatically. Check Discord before taking action to avoid duplicate posts.", 10f, warning, false))
+                    val controls = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                    if (state == "pending-approval") {
+                        controls.addView(actionButton("Approve", true) {
+                            approveDelivery(id, false) { error, _ ->
+                                activity.runOnUiThread { if (error != null) CompanionFeedback.showError(activity, error) else renderDeliveries(list) }
+                            }
+                        }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) })
+                        controls.addView(actionButton("Send now", false) {
+                            approveDelivery(id, true) { error, _ ->
+                                activity.runOnUiThread { if (error != null) CompanionFeedback.showError(activity, error) else renderDeliveries(list) }
+                            }
+                        }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) })
+                    } else if (state == "scheduled") {
+                        controls.addView(actionButton("Cancel", false) {
+                            cancelDelivery(id) { error, _ ->
+                                activity.runOnUiThread { if (error != null) CompanionFeedback.showError(activity, error) else renderDeliveries(list) }
+                            }
+                        }, LinearLayout.LayoutParams(0, dp(40), 1f))
+                    }
+                    if (controls.childCount > 0) item.addView(controls, matchWrap())
+                    list.addView(item, matchWrap())
+                }
+            }
+        }
+    }
 
     private fun codePage(): View {
         val (scroll, content) = scrollPage()
         val workspace = card(content, "Aster Code Workspace", "Files created for Aster are kept in a dedicated private folder.")
         workspace.addView(label("Aster can draft JSON, text, JavaScript, Python and other supported files. Creating, editing, deleting and running files always creates an owner approval in Work. Files never provide general shell access.", 12f, muted, false))
-        workspace.addView(label("JavaScript runs only on Node 25+ with network and filesystem restrictions, a short timeout and bounded output. Python files can be stored and edited, but execution remains disabled until an OS-level sandbox is configured.", 11f, warning, false))
+        workspace.addView(label("JavaScript runs only on Node 25+ with network and filesystem restrictions, a short timeout and bounded output. Python runs only when Aster verifies bubblewrap network isolation and OS resource limits; otherwise execution remains disabled.", 11f, warning, false))
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         workspace.addView(list, matchWrap())
         workspace.addView(actionButton("＋  Create file", true) { showCreateCodeFileDialog(list) }, matchWrap(dp(46)))
@@ -1615,7 +1745,7 @@ class CompanionUi(
                     row.addView(actionButton("Edit", false) { editCodeFile(name, list) }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
                     item.addView(row, matchWrap())
                     val controls = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                    if (ext in setOf(".JS", ".MJS", ".CJS") && file.optBoolean("canRun")) {
+                    if (ext in setOf(".JS", ".MJS", ".CJS", ".PY") && file.optBoolean("canRun")) {
                         controls.addView(actionButton("Run", true) {
                             proposeCodeAction("run", name, null) { error, action ->
                                 if (error != null) CompanionFeedback.showError(activity, "Run request failed: " + error.take(180))
