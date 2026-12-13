@@ -94,7 +94,7 @@ function createRunnerSource(targetName, marker) {
 }
 
 async function requestJson(fetchImpl, url, options = {}) {
-  const response = await fetchImpl(url, { ...options, signal: AbortSignal.timeout(8000) });
+  const response = await fetchImpl(url, { ...options, signal: AbortSignal.timeout(15000) });
   const raw = await response.text();
   if (Buffer.byteLength(raw, 'utf8') > RESPONSE_LIMIT) throw new Error('Remote Python response exceeded the 2 MiB safety limit.');
   let data;
