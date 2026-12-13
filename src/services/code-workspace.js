@@ -350,7 +350,10 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
       if (result.error) throw new Error('Python sandbox failed: ' + cleanText(result.error.message, 300));
       let envelope;
       try { envelope = JSON.parse(String(result.stdout || '').trim()); }
-      catch { throw new Error('Python sandbox returned an invalid result. The process may have exited unexpectedly.'); }
+      catch {
+        const detail = cleanText(result.stderr || result.stdout || 'no process output', 500);
+        throw new Error('Python sandbox returned an invalid result (exit=' + result.status + ', signal=' + (result.signal || 'none') + '): ' + detail);
+      }
       const artifacts = [];
       for (const artifact of Array.isArray(envelope.artifacts) ? envelope.artifacts : []) {
         try {
