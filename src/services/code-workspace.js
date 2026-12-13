@@ -31,6 +31,7 @@ function detectPythonSandbox() {
   const prefix = path.resolve(runtime.prefix);
   const isTermuxPrefix = prefix.startsWith('/data/data/com.termux/files/usr');
   const termuxHome = isTermuxPrefix ? path.resolve(process.env.HOME || '/data/data/com.termux/files/home') : null;
+  const hostHome = termuxHome || path.resolve(process.env.HOME || '/root');
   const mounts = [
     ...(isTermuxPrefix ? ['--ro-bind-try', '/data', '/data'] : []),
     ...(prefix === '/usr' ? [] : ['--ro-bind-try', '/usr', '/usr']),
@@ -51,10 +52,11 @@ function detectPythonSandbox() {
     '--clearenv', '--setenv', 'PATH', prefix + '/bin:/usr/bin:/bin',
     '--setenv', 'HOME', '/tmp', '--setenv', 'TMPDIR', '/tmp',
     '--setenv', 'PYTHONDONTWRITEBYTECODE', '1',
+    '--setenv', 'ASTER_HOST_HOME', hostHome,
     '--chdir', '/tmp', '--',
     'prlimit', '--as=' + PYTHON_MEMORY_BYTES, '--cpu=5', '--fsize=' + PYTHON_FILE_BYTES, '--nofile=32', '--nproc=8', '--core=0', '--',
     runtime.executable, '-I', '-S', '-c',
-    'import socket; names=[name for _,name in socket.if_nameindex()]; assert names == ["lo"], names; print("ASTER_SANDBOX_OK")'
+    'import os,socket; names=[name for _,name in socket.if_nameindex()]; assert names == ["lo"], names; home=os.environ["ASTER_HOST_HOME"]; assert not os.path.exists(home) or not os.listdir(home), home; print("ASTER_SANDBOX_OK")'
   ], { encoding: 'utf8', timeout: 5000, maxBuffer: 4096, windowsHide: true });
   if (probe.status !== 0 || !String(probe.stdout || '').includes('ASTER_SANDBOX_OK')) {
     return { available: false, reason: 'bubblewrap sandbox probe failed. Python remains disabled rather than running without network and resource isolation.' };
