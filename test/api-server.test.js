@@ -43,7 +43,7 @@ const ROLE_ID = '56789012345678901';
     reactions: { cache: new Map([['reaction-1', { count: 4, me: true, emoji: { id: null, name: '👍', animated: false } }]]) },
     components: [{ type: 1, components: [{ type: 2, style: 5, label: 'Open link', disabled: false, url: 'https://example.com' }] }]
   };
-function harness({ agentRuntimeOverride = null, providerRuntimeOverride = null } = {}) {
+function harness({ agentRuntimeOverride = null, providerRuntimeOverride = null, deliverySchedulerOverride = null } = {}) {
   const calls = [];
   const memoryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-api-memory-'));
   const memoryStore = createMemoryStore({ root: memoryRoot, ownerUserIds: [MEMBER_ID] });
@@ -134,12 +134,12 @@ function harness({ agentRuntimeOverride = null, providerRuntimeOverride = null }
   const api = startApiServer({
     client, config, discordService,
     getActivity: () => [{ source: 'discord', category: 'mention', severity: 'info', content: 'private body', time: '2026-12-08T00:00:00Z' }],
-    memoryStore, memoryWorkspace, agentRuntime, providerRuntime: providerRuntimeOverride, agentConversationStore, agentVisibilityStore, accessControlStore, approvalBroker, toolRegistry, identityProfile,
+    memoryStore, memoryWorkspace, agentRuntime, providerRuntime: providerRuntimeOverride, agentConversationStore, agentVisibilityStore, accessControlStore, approvalBroker, toolRegistry, identityProfile, deliveryScheduler: deliverySchedulerOverride,
     accessFilePath: path.join(memoryRoot, 'access-control.json'),
     credentials: {
       mcp: { token: MCP_TOKEN, scopes: ['read', 'propose'] },
       rest: { token: REST_TOKEN, scopes: ['read', 'propose'] },
-      companion: { tokenHash: crypto.createHash('sha256').update(COMPANION_TOKEN).digest('hex'), scopes: ['read', 'review', 'approve', 'reject'] },
+      companion: { tokenHash: crypto.createHash('sha256').update(COMPANION_TOKEN).digest('hex'), scopes: ['read', 'propose', 'review', 'approve', 'reject'] },
       companionWindows: { tokenHash: crypto.createHash('sha256').update(WINDOWS_COMPANION_TOKEN).digest('hex'), scopes: ['read', 'review', 'approve', 'reject'] }
     },
     port: 0
@@ -155,6 +155,34 @@ async function setup(t, options = {}) {
   return { ...h, base, mcp: { Authorization: 'Bearer ' + MCP_TOKEN }, rest: { Authorization: 'Bearer ' + REST_TOKEN }, companion: { Authorization: 'Bearer ' + COMPANION_TOKEN }, windowsCompanion: { Authorization: 'Bearer ' + WINDOWS_COMPANION_TOKEN } };
 }
 
+
+
+test('Discord delivery outbox is owner-only and requires proposal then approval', async t => {
+  const calls = [];
+  const item = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', status: 'pending-approval', channelId: CHANNEL_ID, mode: 'immediate' };
+  const deliverySchedulerOverride = {
+    propose: async (input, context) => { calls.push(['propose', input, context]); return item; },
+    list: () => [item],
+    get: id => id === item.id ? item : null,
+    approve: async (id, options) => { calls.push(['approve', id, options]); return { ...item, status: 'sent', messageId: MESSAGE_ID, messageUrl: 'https://discord.com/channels/' + GUILD_ID + '/' + CHANNEL_ID + '/' + MESSAGE_ID }; },
+    cancel: (id, options) => { calls.push(['cancel', id, options]); return { ...item, status: 'cancelled' }; },
+    reschedule: (id, scheduledAt, options) => { calls.push(['reschedule', id, scheduledAt, options]); return { ...item, status: 'scheduled', scheduledAt }; },
+    close: () => {}
+  };
+  const h = await setup(t, { deliverySchedulerOverride });
+  const denied = await request(h.base, '/api/v1/discord/deliveries', { method: 'POST', headers: h.rest, body: { channelId: CHANNEL_ID, content: 'Hi!' } });
+  assert.equal(denied.status, 403);
+  const proposal = await request(h.base, '/api/v1/discord/deliveries', { method: 'POST', headers: h.companion, body: { channelId: CHANNEL_ID, content: 'Hi!' } });
+  assert.equal(proposal.status, 202);
+  assert.equal(calls[0][0], 'propose');
+  const listed = await request(h.base, '/api/v1/discord/deliveries', { headers: h.companion });
+  assert.equal(listed.status, 200);
+  assert.equal(JSON.parse(listed.body).deliveries[0].id, item.id);
+  const approved = await request(h.base, '/api/v1/discord/deliveries/' + item.id + '/approve', { method: 'POST', headers: h.companion, body: { fireNow: true } });
+  assert.equal(approved.status, 200);
+  assert.equal(JSON.parse(approved.body).delivery.status, 'sent');
+  assert.deepEqual(calls[1], ['approve', item.id, { actor: MEMBER_ID, fireNow: true }]);
+});
 
 test('owner Companion can create durable tasks at the collection endpoint', async (t) => {
   const h = await setup(t, {
