@@ -89,7 +89,7 @@ function createDiscordDeliveryScheduler({
     persist();
   }
 
-  async function propose(input = {}, { client = 'aster-ai' } = {}) {
+  async function propose(input = {}, { client = 'aster-ai', idempotencyKey = '' } = {}) {
     if (closed) throw new Error('Delivery scheduler is closed.');
     const channelId = String(input.channelId || '');
     if (!SNOWFLAKE.test(channelId)) throw new Error('channelId must be a valid Discord ID.');
@@ -118,9 +118,19 @@ function createDiscordDeliveryScheduler({
       scheduledAtMs = parsed;
     }
     const attachment = fileName ? codeWorkspace.readFile(fileName) : null;
+    const key = String(idempotencyKey || '').trim();
+    if (key && !/^[A-Za-z0-9._:-]{8,128}$/.test(key)) throw new Error('Idempotency-Key must be 8–128 safe characters.');
+    const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ channelId, mode, content: content || null, fileName, fileHash: attachment?.fileHash || null, scheduledAtMs })).digest('hex');
+    if (key) {
+      const previous = items.find(entry => entry.client === String(client).slice(0, 80) && entry.idempotencyKey === key);
+      if (previous) {
+        if (previous.fingerprint !== fingerprint) throw new Error('Idempotency-Key was already used for a different delivery.');
+        return cleanItem(previous);
+      }
+    }
     const createdAtMs = now();
     const item = {
-      id: crypto.randomUUID(), client: String(client).slice(0, 80), mode, status: 'pending-approval',
+      id: crypto.randomUUID(), client: String(client).slice(0, 80), idempotencyKey: key, fingerprint, mode, status: 'pending-approval',
       channelId, channelName: channel.name, guildId: channel.guildId,
       content: content || null, fileName, fileHash: attachment?.fileHash || null,
       scheduledAtMs, createdAtMs, approvedAtMs: null, sentAtMs: null,
