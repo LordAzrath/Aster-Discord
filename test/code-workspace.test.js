@@ -98,7 +98,16 @@ test('Python execution is available only when bubblewrap and resource limits pas
   const workspace = fixture(t);
   const create = workspace.propose({
     operation: 'create', name: 'hello.py',
-    content: 'import socket\nprint("hello from python")\nprint("interfaces=" + ",".join(name for _, name in socket.if_nameindex()))\ntry:\n open("/workspace/blocked.txt", "w").write("no")\n print("workspace-write-open")\nexcept OSError:\n print("workspace-read-only")'
+    content: [
+      'import socket',
+      'print("hello from python")',
+      'print("interfaces=" + ",".join(name for _, name in socket.if_nameindex()))',
+      'try:',
+      ' open("/workspace/blocked.txt", "w").write("no")',
+      ' print("workspace-write-open")',
+      'except OSError:',
+      ' print("workspace-read-only")'
+    ].join(String.fromCharCode(10))
   });
   await workspace.approve(create.id);
   const sandbox = workspace.getPythonSandboxStatus();
