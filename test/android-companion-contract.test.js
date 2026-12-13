@@ -267,3 +267,14 @@ test('Android Companion reads full conversation responses without silently trunc
   assert.match(ui, /transcriptSignature/);
   assert.match(ui, /postDelayed\(\{ pollPendingConversation\(\) \}, 3000\)/);
 });
+
+test('Android Companion exposes owner-controlled rescheduling for approved Discord deliveries', () => {
+  const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
+  const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
+  assert.match(ui, /rescheduleDelivery/);
+  assert.match(ui, /showRescheduleDialog/);
+  assert.match(ui, /actionButton\("Reschedule"/);
+  assert.match(ui, /explicit timezone/);
+  assert.match(activity, /rescheduleDiscordDeliveryForUi/);
+  assert.match(activity, /discord\/deliveries\/.*\/reschedule/);
+});
