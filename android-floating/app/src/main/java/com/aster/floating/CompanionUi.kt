@@ -1625,9 +1625,12 @@ class CompanionUi(
                 val body = JSONObject().put("channelId", channelId)
                 if (content.isNotBlank()) body.put("content", content)
                 if (fileName.isNotBlank()) body.put("fileName", fileName)
-                if (opener.isChecked) body.put("mode", "opener")
-                else if (time.isNotBlank()) { body.put("mode", "scheduled"); body.put("scheduledAt", time) }
-                else body.put("mode", "immediate")
+                if (opener.isChecked) {
+                    body.put("mode", "opener")
+                    if (time.isNotBlank()) body.put("scheduledAt", time)
+                } else if (time.isNotBlank()) {
+                    body.put("mode", "scheduled"); body.put("scheduledAt", time)
+                } else body.put("mode", "immediate")
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
                 createDelivery(body) { failure, delivery ->
                     activity.runOnUiThread {
