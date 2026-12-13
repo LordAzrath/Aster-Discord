@@ -39,7 +39,7 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: Check Termux shortcut installers and launch behavior
         run: |
-          bash -n scripts/install-termux-shortcuts.sh scripts/test-termux-shortcuts.sh
+          bash -n scripts/install-termux-shortcuts.sh scripts/project-shortcut-dispatch.sh scripts/test-termux-shortcuts.sh
           bash scripts/test-termux-shortcuts.sh
       - name: Check JavaScript syntax
         run: npm run check
