@@ -22,6 +22,7 @@ fi
 case "$KIND:$NAME" in
   epd:UpdateApp) set -- update-app "$@" ;;
   epd:SigningSetup|epd:SetupSigning|epd:EternalSigningSetup) set -- signing-setup "$@" ;;
+  epd:Signing) [ "${1:-}" = "Setup" ] && shift; set -- signing-setup "$@" ;;
   epd:BuildInstall) set -- build-install "$@" ;;
   epd:APKBackup) set -- backup "$@" ;;
   epd:Doctor|epd:Diagnose) set -- diagnose "$@" ;;
