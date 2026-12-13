@@ -526,8 +526,9 @@ client.on(Events.MessageCreate, async (message) => {
     }
   } catch (error) { console.warn('Could not analyse explicit Memory cue:', String(error?.message || error).slice(0, 180)); }
   const isDirectMessage = !message.guild;
+  let openerReply = null;
   if (message.guild && config.allowedGuildIds.includes(message.guild.id)) {
-    try { deliveryScheduler.observeMessage({ channelId: message.channel.id, authorIsBot: Boolean(message.author?.bot), messageId: message.id, createdAt: message.createdAt?.toISOString?.() || null }); }
+    try { openerReply = deliveryScheduler.observeMessage({ channelId: message.channel.id, authorIsBot: Boolean(message.author?.bot), messageId: message.id, createdAt: message.createdAt?.toISOString?.() || null }); }
     catch (error) { console.warn('Could not update Discord delivery reply state:', String(error?.message || error).slice(0, 160)); }
   }
   if (message.guild && config.allowedGuildIds.includes(message.guild.id)) {
@@ -556,7 +557,7 @@ client.on(Events.MessageCreate, async (message) => {
   const initialDecision = classifyIncomingMessage(messageContext);
   if (!initialDecision.accepted) { eventEngine.filtered(initialDecision.reason); return; }
 
-  let isReplyToAster = false;
+  let isReplyToAster = Boolean(openerReply);
   const referencedId = message.reference?.messageId;
   if (referencedId && message.channel?.messages) {
     const cached = replyTargetCache.get(referencedId);
