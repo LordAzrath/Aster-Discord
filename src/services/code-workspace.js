@@ -41,7 +41,6 @@ function detectPythonSandbox() {
     '--ro-bind-try', '/bin', '/bin',
     '--ro-bind-try', '/lib', '/lib',
     '--ro-bind-try', '/lib64', '/lib64',
-    '--ro-bind-try', '/usr', '/usr',
     '--proc', '/proc', '--dev', '/dev',
     '--tmpfs', '/tmp',
     ...(termuxHome && termuxHome.startsWith('/data/data/com.termux/files/home') ? ['--tmpfs', termuxHome] : [])
