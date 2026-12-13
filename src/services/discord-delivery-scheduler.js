@@ -129,6 +129,11 @@ function createDiscordDeliveryScheduler({
         return cleanItem(previous);
       }
     }
+    if (items.length >= 500) {
+      const terminal = new Set(['sent', 'replied', 'closed-no-reply', 'cancelled']);
+      items = items.filter(item => !terminal.has(item.status));
+      if (items.length >= 500) throw new Error('The Discord delivery outbox is full. Close or review completed entries before adding another proposal.');
+    }
     const createdAtMs = now();
     const item = {
       id: crypto.randomUUID(), client: String(client).slice(0, 80), idempotencyKey: key, fingerprint, mode, status: 'pending-approval',
@@ -140,7 +145,6 @@ function createDiscordDeliveryScheduler({
       expiresAtMs: createdAtMs + MAX_SCHEDULE_AHEAD_MS
     };
     items.push(item);
-    if (items.length > 500) items = items.slice(-500);
     persist();
     return cleanItem(item);
   }
