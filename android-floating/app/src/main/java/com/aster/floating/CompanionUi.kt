@@ -56,7 +56,8 @@ class CompanionUi(
     private val loadDeliveries: ((String?, JSONArray?) -> Unit) -> Unit,
     private val createDelivery: (JSONObject, (String?, JSONObject?) -> Unit) -> Unit,
     private val approveDelivery: (String, Boolean, (String?, JSONObject?) -> Unit) -> Unit,
-    private val cancelDelivery: (String, (String?, JSONObject?) -> Unit) -> Unit
+    private val cancelDelivery: (String, (String?, JSONObject?) -> Unit) -> Unit,
+    private val resolveDelivery: (String, Boolean, (String?, JSONObject?) -> Unit) -> Unit
 ) {
     private val prefs = activity.getSharedPreferences("aster_companion_ui", Context.MODE_PRIVATE)
     private var bg = Color.rgb(17, 27, 39)
@@ -1690,6 +1691,18 @@ class CompanionUi(
                     if (state == "delivery-unknown") item.addView(label("Aster will not retry this automatically. Check Discord before taking action to avoid duplicate posts.", 10f, warning, false))
                     if (state == "armed-for-restart") item.addView(label("This opener is armed for the next Aster restart. It will post once after Discord reconnects, then wait for a human reply.", 10f, accent, false))
                     val controls = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                    if (state == "delivery-unknown") {
+                        controls.addView(actionButton("Confirm sent", true) {
+                            resolveDelivery(id, true) { error, _ ->
+                                activity.runOnUiThread { if (error != null) CompanionFeedback.showError(activity, error) else renderDeliveries(list) }
+                            }
+                        }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) })
+                        controls.addView(actionButton("Confirm not sent", false) {
+                            resolveDelivery(id, false) { error, _ ->
+                                activity.runOnUiThread { if (error != null) CompanionFeedback.showError(activity, error) else renderDeliveries(list) }
+                            }
+                        }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) })
+                    }
                     if (state == "pending-approval") {
                         controls.addView(actionButton(if (mode == "restart-opener") "Arm next restart" else "Approve", true) {
                             approveDelivery(id, false) { error, _ ->
