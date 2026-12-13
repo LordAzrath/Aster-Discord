@@ -48,6 +48,24 @@ test('shared Discord service sends only to allowlisted channels and suppresses m
   assert.equal(f.sent[0].content, '@everyone hello');
 });
 
+
+test('shared Discord service sends Code files as bounded attachments without mention parsing', async () => {
+  const f = fixture();
+  const receipt = await f.service.sendAttachment({ channelId: f.channel.id, name: 'pi_100000.txt', content: '3.14159' });
+  assert.equal(receipt.id, '55555555555555555');
+  assert.equal(f.sent[0].files[0].name, 'pi_100000.txt');
+  assert.equal(f.sent[0].files[0].attachment.toString('utf8'), '3.14159');
+  assert.deepEqual(f.sent[0].allowedMentions, { parse: [] });
+  assert.equal(receipt.channelId, f.channel.id);
+});
+
+test('shared Discord service rejects unsafe or oversized attachment names and payloads', async () => {
+  const f = fixture();
+  await assert.rejects(f.service.sendAttachment({ channelId: f.channel.id, name: '../secret.txt', content: 'x' }), /simple file name/);
+  await assert.rejects(f.service.sendAttachment({ channelId: f.channel.id, name: 'huge.txt', content: 'x'.repeat(8 * 1024 * 1024 + 1) }), /8 MiB/);
+  assert.equal(f.sent.length, 0);
+});
+
 test('shared Discord service blocks channels outside the server allowlist', async () => {
   const f = fixture({ allowed: false });
   await assert.rejects(
