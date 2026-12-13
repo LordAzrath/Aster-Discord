@@ -170,17 +170,21 @@ test('Discord delivery outbox is owner-only and requires proposal then approval'
     close: () => {}
   };
   const h = await setup(t, { deliverySchedulerOverride });
-  const denied = await request(h.base, '/api/v1/discord/deliveries', { method: 'POST', headers: h.rest, body: { channelId: CHANNEL_ID, content: 'Hi!' } });
+  const call = (url, method, headers, body) => fetch(h.base + url, {
+    method, headers: { ...headers, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  });
+  const denied = await call('/api/v1/discord/deliveries', 'POST', h.rest, { channelId: CHANNEL_ID, content: 'Hi!' });
   assert.equal(denied.status, 403);
-  const proposal = await request(h.base, '/api/v1/discord/deliveries', { method: 'POST', headers: h.companion, body: { channelId: CHANNEL_ID, content: 'Hi!' } });
+  const proposal = await call('/api/v1/discord/deliveries', 'POST', h.companion, { channelId: CHANNEL_ID, content: 'Hi!' });
   assert.equal(proposal.status, 202);
   assert.equal(calls[0][0], 'propose');
-  const listed = await request(h.base, '/api/v1/discord/deliveries', { headers: h.companion });
+  const listed = await call('/api/v1/discord/deliveries', 'GET', h.companion);
   assert.equal(listed.status, 200);
-  assert.equal(JSON.parse(listed.body).deliveries[0].id, item.id);
-  const approved = await request(h.base, '/api/v1/discord/deliveries/' + item.id + '/approve', { method: 'POST', headers: h.companion, body: { fireNow: true } });
+  assert.equal((await listed.json()).deliveries[0].id, item.id);
+  const approved = await call('/api/v1/discord/deliveries/' + item.id + '/approve', 'POST', h.companion, { fireNow: true });
   assert.equal(approved.status, 200);
-  assert.equal(JSON.parse(approved.body).delivery.status, 'sent');
+  assert.equal((await approved.json()).delivery.status, 'sent');
   assert.deepEqual(calls[1], ['approve', item.id, { actor: MEMBER_ID, fireNow: true }]);
 });
 
