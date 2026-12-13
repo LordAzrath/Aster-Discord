@@ -97,10 +97,22 @@ function detectPythonSandbox() {
   const isTermuxPrefix = prefix.startsWith('/data/data/com.termux/files/usr');
   const termuxHome = isTermuxPrefix ? path.resolve(process.env.HOME || '/data/data/com.termux/files/home') : null;
   const hostHome = termuxHome || path.resolve(process.env.HOME || '/root');
-  const mounts = [
-    ...(isTermuxPrefix ? ['--ro-bind-try', '/data', '/data'] : []),
-    ...(prefix === '/usr' ? [] : ['--ro-bind-try', '/usr', '/usr']),
+  // Do not bind all of Android's /data tree: that would expose other apps'
+  // private data to the sandbox process. Create only the Termux path skeleton,
+  // bind the runtime prefix read-only, and hide Termux home with an empty tmpfs.
+  const termuxMounts = isTermuxPrefix ? [
+    '--dir', '/data',
+    '--dir', '/data/data',
+    '--dir', '/data/data/com.termux',
+    '--dir', '/data/data/com.termux/files',
+    '--dir', prefix,
     '--ro-bind', prefix, prefix,
+    ...(termuxHome && termuxHome.startsWith('/data/data/com.termux/files/home')
+      ? ['--dir', termuxHome, '--tmpfs', termuxHome] : [])
+  ] : ['--ro-bind', prefix, prefix];
+  const mounts = [
+    ...(prefix === '/usr' ? [] : ['--ro-bind-try', '/usr', '/usr']),
+    ...termuxMounts,
     '--ro-bind-try', '/system', '/system',
     '--ro-bind-try', '/apex', '/apex',
     '--ro-bind-try', '/vendor', '/vendor',
@@ -109,8 +121,7 @@ function detectPythonSandbox() {
     '--ro-bind-try', '/lib64', '/lib64',
     '--proc', '/proc', '--dev', '/dev',
     '--size', String(PYTHON_TEMP_BYTES), '--tmpfs', '/tmp',
-    '--size', String(PYTHON_OUTPUT_BYTES), '--perms', '0700', '--tmpfs', '/output',
-    ...(termuxHome && termuxHome.startsWith('/data/data/com.termux/files/home') ? ['--tmpfs', termuxHome] : [])
+    '--size', String(PYTHON_OUTPUT_BYTES), '--perms', '0700', '--tmpfs', '/output'
   ];
   const probe = spawnSync('bwrap', [
     '--unshare-all', '--die-with-parent', '--new-session',
