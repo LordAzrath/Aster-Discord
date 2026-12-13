@@ -101,8 +101,8 @@ test('delivery tools require owner scope and only create an approval proposal', 
   assert.equal(result.result.delivery.status, 'pending-approval');
   assert.equal(calls.length, 1);
   assert.equal(calls[0][1].idempotencyKey, 'go-key');
-  await assert.rejects(() => registry.execute('discord.delivery.release', { id: 'delivery-1' }, { scope: 'read' }), /required tool scope/);
-  const released = await registry.execute('discord.delivery.release', { id: 'delivery-1' }, { scope: 'owner' });
+  await assert.rejects(() => registry.execute('discord.delivery.release', { id: '11111111-1111-4111-8111-111111111111' }, { scope: 'read' }), /required tool scope/);
+  const released = await registry.execute('discord.delivery.release', { id: '11111111-1111-4111-8111-111111111111' }, { scope: 'owner' });
   assert.equal(released.result.delivery.status, 'sent');
   assert.equal(calls[1][0], 'fireNow');
   assert.equal((await registry.execute('discord.delivery.status', {}, { scope: 'owner' })).result.pendingApproval, 1);
