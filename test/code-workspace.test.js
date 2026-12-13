@@ -147,7 +147,13 @@ test('Python sandbox output is imported only through a separate owner approval',
     outputTruncated: false, artifactsTruncated: false,
     artifacts: [{ name: 'pi_100000.txt', size: Buffer.byteLength(content), base64: Buffer.from(content).toString('base64') }]
   });
-  writeExecutable(bwrap, '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "bubblewrap fake"; exit 0; fi\ncase "$*" in *ASTER_SANDBOX_OK*) echo ASTER_SANDBOX_OK; exit 0;; esac\nprintf \'%s\\n\' \' + "'" + envelope + "'" + '\n');
+  const bwrapScript = [
+    '#!/bin/sh',
+    'if [ "$1" = "--version" ]; then echo "bubblewrap fake"; exit 0; fi',
+    'case "$*" in *ASTER_SANDBOX_OK*) echo ASTER_SANDBOX_OK; exit 0;; esac',
+    "printf '%s\\n' " + JSON.stringify(envelope)
+  ].join('\\n');
+  writeExecutable(bwrap, bwrapScript);
   writeExecutable(prlimit, '#!/bin/sh\necho "prlimit fake"\nexit 0\n');
   const previousPath = process.env.PATH;
   const previousPython = process.env.ASTER_PYTHON_EXECUTABLE;
