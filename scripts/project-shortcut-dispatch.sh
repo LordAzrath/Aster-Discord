@@ -31,6 +31,7 @@ case "$KIND:$NAME" in
   epd:Branch) set -- branch "$@" ;;
   epd:Upstream) set -- upstream "$@" ;;
   aster:UpdateApp) set -- "Update App" "$@" ;;
+  aster:Run) set -- run "$@" ;;
   aster:AppSetup|aster:SigningSetup|aster:SetupSigning) set -- "App Setup" "$@" ;;
   aster:CompanionSetup) set -- "Companion Setup" "$@" ;;
   aster:BootSetup) set -- "Boot Setup" "$@" ;;
