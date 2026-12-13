@@ -17,7 +17,7 @@ function createHistorian({ memoryStore, allowedGuildIds = [] } = {}) {
   function gatewayInterruptions(guildId) {
     const events = memoryStore.getEventHistory({ guildId, limit: 500 })
       .filter(event => ['gateway.disconnected', 'gateway.process-stopped', 'gateway.unclean-restart', 'gateway.resumed', 'gateway.connected'].includes(event.type))
-      .map(event => ({ type: event.type, at: event.recordedAt || event.observedAt, payload: event.payload || {} }))
+      .map(event => ({ type: event.type, at: event.observedAt || event.recordedAt, payload: event.payload || {} }))
       .filter(event => Number.isFinite(Date.parse(event.at)))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
     const interruptions = [];
@@ -61,9 +61,9 @@ function createHistorian({ memoryStore, allowedGuildIds = [] } = {}) {
     const events = memoryStore.getEventHistory({ guildId: id, limit: 500 }).filter(event => {
       const payload = event.payload || {};
       if (channelId && ![payload.channelId, payload.threadId, payload.parentId].map(String).includes(String(channelId))) return false;
-      const time = Date.parse(event.recordedAt || event.observedAt || '');
+      const time = Date.parse(event.observedAt || event.recordedAt || '');
       return Number.isFinite(time) && (afterMs == null || time >= afterMs) && (beforeMs == null || time <= beforeMs);
-    }).map(event => ({ kind: 'event', id: event.id, at: event.recordedAt, type: event.type, source: event.source, payload: event.payload }));
+    }).map(event => ({ kind: 'event', id: event.id, at: event.observedAt || event.recordedAt, recordedAt: event.recordedAt, type: event.type, source: event.source, payload: event.payload }));
     const messages = memoryStore.getMessageHistory({ guildId: id, channelId: channelId || null, limit: 500 }).map(message => {
       const action = String(message.action || '');
       const eventAt = action === 'create' || action === 'startup-backfill'
