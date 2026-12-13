@@ -71,6 +71,24 @@ test('scheduled delivery waits until its approved UTC instant and can be cancell
   assert.equal(f.scheduler.get(later.id).status, 'cancelled');
 });
 
+test('an explicit owner go signal releases a scheduled or restart-armed delivery immediately', async t => {
+  const f = fixture(t);
+  const scheduled = await f.scheduler.propose({ channelId: CHANNEL, content: 'Hold this until I say go', mode: 'scheduled', scheduledAt: new Date(300000).toISOString() });
+  await f.scheduler.approve(scheduled.id, { actor: 'owner' });
+  assert.equal(f.scheduler.get(scheduled.id).status, 'scheduled');
+  const released = await f.scheduler.fireNow(scheduled.id, { actor: 'owner-signal' });
+  assert.equal(released.status, 'sent');
+  assert.equal(f.sent[0].content, 'Hold this until I say go');
+
+  const opener = await f.scheduler.propose({ channelId: CHANNEL, content: 'A one-time hello after restart', mode: 'restart-opener' });
+  await f.scheduler.approve(opener.id, { actor: 'owner' });
+  assert.equal(f.scheduler.get(opener.id).status, 'armed-for-restart');
+  const sent = await f.scheduler.fireNow(opener.id, { actor: 'owner-signal' });
+  assert.equal(sent.status, 'awaiting-reply');
+  assert.equal(f.sent.length, 2);
+  await assert.rejects(() => f.scheduler.fireNow(opener.id, { actor: 'owner-signal' }), /Only a pending, scheduled or restart-armed delivery/);
+});
+
 test('one-shot opener sends once and closes on the first human reply without creating follow-up work', async t => {
   const f = fixture(t);
   const proposal = await f.scheduler.propose({ channelId: CHANNEL, content: 'Anyone around?', mode: 'opener' });
