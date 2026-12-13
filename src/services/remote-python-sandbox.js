@@ -48,7 +48,7 @@ function createRunnerSource(targetName, marker) {
     'import base64, contextlib, io, json, os, pathlib, runpy, sys, traceback',
     'target = ' + JSON.stringify(targetName),
     'marker = ' + JSON.stringify(marker),
-    'out_dir = pathlib.Path("output")',
+    'out_dir = pathlib.Path("output").resolve()',
     'out_dir.mkdir(exist_ok=True)',
     'os.environ["ASTER_OUTPUT_DIR"] = str(out_dir.resolve())',
     'try:',
