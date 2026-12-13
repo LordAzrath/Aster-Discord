@@ -34,6 +34,18 @@
 - memory.timeline.reconcile — merge archived captures with the latest 100 live messages from one allowlisted channel.
 - memory.export — produce a bounded JSON, CSV or Markdown history export.
 
+## Additional owner-facing features
+1. **Immutable execution snapshots:** file and whole-workspace SHA-256 hashes bind each run approval to the exact source set. Any change invalidates the approval.
+2. **Sandbox diagnostics:** the Code tab reports whether Python isolation is available and why it is disabled on unsupported hosts.
+3. **Hard execution budgets:** Python runs have bounded memory, CPU, wall time, file size, descriptors and output; no host home directory or network is exposed.
+4. **Execution audit and recovery:** proposals, approvals, rejections, failures and interrupted runs are recorded; expired or interrupted approvals never silently resume.
+5. **Persistent Delivery Outbox:** proposals and approved deliveries survive Aster restarts, with explicit states instead of disappearing queued work.
+6. **Delivery control:** owners can cancel or reschedule approved messages before they are sent.
+7. **Duplicate protection:** idempotency keys reject conflicting reuse and collapse repeated submissions into one proposal.
+8. **Delivery receipts:** confirmed sends expose the Discord message ID, direct message URL, send timestamp and schedule delay.
+9. **Uncertain-send quarantine:** if a network failure or restart makes delivery ambiguous, Aster marks it unknown and never blindly retries.
+10. **Historian search and portability:** live-channel search, JSON/CSV/Markdown exports, archive/live reconciliation counts and explicit coverage/interruption reports help distinguish known history from gaps.
+
 ## Validation and release
 - Run npm run check and npm test.
 - Build Android with the signed release workflow; versionName 1.3.4.3, versionCode 75.
