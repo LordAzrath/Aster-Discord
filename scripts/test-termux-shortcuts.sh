@@ -3,7 +3,7 @@ set -Eeuo pipefail
 SOURCE_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)"
 TEST_HOME="$(mktemp -d)"
 trap 'rm -rf "$TEST_HOME"' EXIT
-mkdir -p "$TEST_HOME/Aster/scripts" "$TEST_HOME/.shortcuts"
+mkdir -p "$TEST_HOME/Aster/scripts" "$TEST_HOME/.shortcuts" "$TEST_HOME/prefix/bin"
 cat > "$TEST_HOME/Aster/scripts/aster-command-map.json" <<'EOF'
 {"commands":[]}
 EOF
@@ -22,8 +22,8 @@ pixel_test_sentinel() { :; }
 eternal_test_sentinel() { :; }
 # <<< ETERNAL PREFIX <<<
 EOF
-HOME="$TEST_HOME" bash "$SOURCE_ROOT/scripts/install-termux-shortcuts.sh" >/dev/null
-HOME="$TEST_HOME" bash "$SOURCE_ROOT/scripts/install-termux-shortcuts.sh" >/dev/null
+HOME="$TEST_HOME" PREFIX="$TEST_HOME/prefix" bash "$SOURCE_ROOT/scripts/install-termux-shortcuts.sh" >/dev/null
+HOME="$TEST_HOME" PREFIX="$TEST_HOME/prefix" bash "$SOURCE_ROOT/scripts/install-termux-shortcuts.sh" >/dev/null
 grep -Fq '# preserve-me' "$TEST_HOME/.bashrc"
 grep -Fq 'pixel_test_sentinel' "$TEST_HOME/.bashrc"
 grep -Fq 'eternal_test_sentinel' "$TEST_HOME/.bashrc"
@@ -41,4 +41,9 @@ grep -Fq 'ARGS=["update","app"]' <<< "$out"
 grep -Fq "CALLER=$TEST_HOME/Aster" <<< "$out"
 out="$(cd "$TEST_HOME" && HOME="$TEST_HOME" bash --noprofile --norc -c 'source "$HOME/.bashrc"; Aster; echo CALLER="$PWD"')"
 grep -Fq "CALLER=$TEST_HOME/Aster" <<< "$out"
+wrapper_out="$(cd "$TEST_HOME/Aster" && HOME="$TEST_HOME" "$TEST_HOME/prefix/bin/UpdateApp")"
+grep -Fq "PWD=$TEST_HOME/Aster" <<< "$wrapper_out"
+grep -Fq 'ARGS=["Update App"]' <<< "$wrapper_out"
+wrapper_out="$(cd "$TEST_HOME/Aster" && HOME="$TEST_HOME" "$TEST_HOME/prefix/bin/Run")"
+grep -Fq 'ARGS=["run"]' <<< "$wrapper_out"
 echo "Aster Termux shortcut integration tests passed."
