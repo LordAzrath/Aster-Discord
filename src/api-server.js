@@ -1029,7 +1029,7 @@ function startApiServer({
           eventEngine?.publish?.({ source: 'discord-delivery', category: 'approval', severity: 'info', title: 'Discord delivery needs approval', body: (proposal.fileName || proposal.content || 'Message').slice(0, 180) + ' → #' + (proposal.channelName || proposal.channelId), notify: true, dedupeKey: 'delivery-proposal:' + proposal.id });
           return send(res, 202, { delivery: proposal, approvalRequired: true });
         }
-        const deliveryMatch = url.pathname.match(/^\\/api\\/v1\\/discord\\/deliveries\\/([a-f0-9-]{36})(?:\\/(approve|cancel|reschedule))?$/i);
+        const deliveryMatch = url.pathname.match(/^\/api\/v1\/discord\/deliveries\/([a-f0-9-]{36})(?:\/(approve|cancel|reschedule))?$/i);
         if (!deliveryMatch) return send(res, 404, { error: 'Unknown Discord delivery route.' });
         const id = deliveryMatch[1], action = deliveryMatch[2] || null;
         if (req.method === 'GET' && !action) {
