@@ -249,8 +249,8 @@ function createDiscordDeliveryScheduler({
     } finally { inFlight = false; }
   }
 
-  function observeMessage({ channelId, authorIsBot = false, messageId = null, createdAt = null } = {}) {
-    if (authorIsBot || !SNOWFLAKE.test(String(channelId || ''))) return null;
+  function observeMessage({ channelId, authorIsBot = false, authorAllowed = true, messageId = null, createdAt = null } = {}) {
+    if (authorIsBot || !authorAllowed || !SNOWFLAKE.test(String(channelId || ''))) return null;
     const at = createdAt ? Date.parse(createdAt) : now();
     if (!Number.isFinite(at)) return null;
     const item = items.filter(entry => entry.status === 'awaiting-reply' && entry.channelId === String(channelId)
