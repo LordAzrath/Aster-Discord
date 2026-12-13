@@ -94,9 +94,24 @@ test('a run approval is invalidated if its source file changes', async t => {
   await assert.rejects(() => workspace.approve(run.id), /file changed after the run request/);
 });
 
-test('Python source can be stored but cannot run without an OS sandbox', async t => {
+test('Python execution is available only when bubblewrap and resource limits pass the isolation probe', async t => {
   const workspace = fixture(t);
-  const create = workspace.propose({ operation: 'create', name: 'hello.py', content: 'print("hello")' });
+  const create = workspace.propose({
+    operation: 'create', name: 'hello.py',
+    content: 'import socket\\nprint("hello from python")\\nprint("interfaces=" + ",".join(name for _, name in socket.if_nameindex()))\\ntry:\\n open("/workspace/blocked.txt", "w").write("no")\\n print("workspace-write-open")\\nexcept OSError:\\n print("workspace-read-only")'
+  });
   await workspace.approve(create.id);
-  assert.throws(() => workspace.propose({ operation: 'run', name: 'hello.py' }), /OS-level sandbox/);
+  const sandbox = workspace.getPythonSandboxStatus();
+  assert.equal(workspace.listFiles().find(file => file.name === 'hello.py').canRun, sandbox.available);
+  if (!sandbox.available) {
+    assert.throws(() => workspace.propose({ operation: 'run', name: 'hello.py' }), /bubblewrap|prlimit|Python 3|sandbox/i);
+    return;
+  }
+  const run = workspace.propose({ operation: 'run', name: 'hello.py' });
+  const result = await workspace.approve(run.id);
+  assert.equal(result.result.exitCode, 0, result.result.stderr);
+  assert.match(result.result.stdout, /hello from python/);
+  assert.match(result.result.stdout, /interfaces=lo/);
+  assert.match(result.result.stdout, /workspace-read-only/);
+  assert.equal(result.result.networkIsolated, true);
 });
