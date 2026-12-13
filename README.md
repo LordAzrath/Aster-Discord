@@ -2,12 +2,23 @@
 
 Aster is a private, local-first Discord bot and control centre for Android and Windows. It brings Discord server tools, a local dashboard, an authenticated REST API, an MCP interface and native Companion apps together in one self-hosted project.
 
-Coordinated source version: **1.3.4.3** · Android Companion **1.3.4.3** (version code **75**) · Windows Companion **1.3.4.3**
+Coordinated source version: **1.3.4.4** · Android Companion **1.3.4.4** (version code **76**) · Windows Companion **1.3.4.4**
 
-Current source release: **1.3.4.3** · Node package **1.3.4.3**
+Current source release: **1.3.4.4** · Node package **1.3.4.4**
 
 Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 
+
+## 1.3.4.4 remote Python execution for Android
+
+- Added an opt-in Piston-compatible remote Python backend for Android/Termux, where stock Android kernels commonly prevent the Linux user/mount namespaces required by Bubblewrap.
+- Local Linux hosts continue to use the existing Bubblewrap + prlimit sandbox. Remote mode is never selected automatically and never silently falls back from local isolation.
+- Remote execution requires an explicit endpoint and a separate consent switch. The exact approved Code workspace snapshot is uploaded to that endpoint; the owner approval preview names the remote host and warns about the upload. API credentials remain in the local Termux environment.
+- Remote runs retain bounded workspace/file sizes, bounded run time and memory requests, output caps, immutable approval hashes and separate owner approval for every generated output file. Scripts should write generated files into `output/` or the path in `ASTER_OUTPUT_DIR`.
+- Aster labels remote execution as provider-managed and does not claim to independently verify the endpoint's container, network or resource-isolation policy. Use only a runner whose operator and security policy you trust. No hosted execution provider or API key is bundled.
+- Android and Windows Companion version metadata is aligned at 1.3.4.4; Android version code is 76.
+
+Configure the optional backend in `.env` with `ASTER_PYTHON_SANDBOX_MODE=remote-piston`, `ASTER_PYTHON_REMOTE_URL`, and `ASTER_PYTHON_REMOTE_CONSENT=true` only after reviewing the provider's data handling. An API key may be set with `ASTER_PYTHON_REMOTE_API_KEY`. See [the 1.3.4.4 release notes](docs/ASTER-1.3.4.4.md).
 
 ## 1.3.4.3 Python sandbox, Discord delivery and Historian reconciliation
 
