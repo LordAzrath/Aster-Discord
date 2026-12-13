@@ -110,8 +110,8 @@ test('installed shell exposes Aster prefix helpers and dispatches prefixed forms
 });
 
 test('Aster prefix dispatcher is globally available and Aster alone opens the project', () => {
-  assert.match(shortcuts, /aster_command\\(\\)/);
-  assert.match(shortcuts, /Aster\\(\\) \\{ if \\[/);
+  assert.match(shortcuts, /aster_command\(\)/);
+  assert.match(shortcuts, /Aster\(\) \{ if \[/);
   assert.ok(shortcuts.includes('AsterHelp()'));
   assert.ok(shortcuts.includes('AsterUpdate()'));
   assert.ok(shortcuts.includes('cd "$root" && node "$root/scripts/aster-command.js"'));
