@@ -74,6 +74,7 @@ test('scheduled delivery waits until its approved UTC instant and can be cancell
 test('one-shot opener sends once and closes on the first human reply without creating follow-up work', async t => {
   const f = fixture(t);
   const proposal = await f.scheduler.propose({ channelId: CHANNEL, content: 'Anyone around?', mode: 'opener' });
+  await assert.rejects(f.scheduler.propose({ channelId: CHANNEL, content: 'Another opener', mode: 'opener' }), /already has an active or uncertain one-shot opener/);
   await f.scheduler.approve(proposal.id);
   assert.equal(f.scheduler.get(proposal.id).status, 'awaiting-reply');
   assert.equal(f.sent.length, 1);
@@ -83,6 +84,8 @@ test('one-shot opener sends once and closes on the first human reply without cre
   await f.scheduler.tick();
   assert.equal(f.sent.length, 1);
   assert.equal(f.scheduler.getStatus().scheduled, 0);
+  const next = await f.scheduler.propose({ channelId: CHANNEL, content: 'A fresh opener later', mode: 'opener' });
+  assert.equal(next.status, 'pending-approval');
 });
 
 
