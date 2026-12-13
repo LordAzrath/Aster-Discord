@@ -101,6 +101,7 @@ test('Python execution is available only when bubblewrap and resource limits pas
     content: [
       'import socket',
       'print("hello from python")',
+      'with open("/output/pi_100000.txt", "w", encoding="utf-8") as output: output.write("3.14159")',
       'print("interfaces=" + ",".join(name for _, name in socket.if_nameindex()))',
       'try:',
       ' open("/workspace/blocked.txt", "w").write("no")',
@@ -123,4 +124,51 @@ test('Python execution is available only when bubblewrap and resource limits pas
   assert.match(result.result.stdout, /interfaces=lo/);
   assert.match(result.result.stdout, /workspace-read-only/);
   assert.equal(result.result.networkIsolated, true);
+  assert.equal(result.result.artifactCount, 1);
+  const artifact = workspace.listPending().find(item => item.targetName === 'pi_100000.txt');
+  assert.ok(artifact, 'Python output must become a separate owner-approved file proposal');
+  await workspace.approve(artifact.id);
+  assert.equal(workspace.readFile('pi_100000.txt').content, '3.14159');
+});
+
+test('Python sandbox output is imported only through a separate owner approval', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-python-artifacts-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const python = path.join(bin, 'python3-fake');
+  const bwrap = path.join(bin, 'bwrap');
+  const prlimit = path.join(bin, 'prlimit');
+  const writeExecutable = (file, content) => { fs.writeFileSync(file, content, { mode: 0o700 }); fs.chmodSync(file, 0o700); };
+  writeExecutable(python, '#!/bin/sh\nprintf \'%s\\n\' \'{"executable":"/usr/bin/python3","prefix":"/usr"}\'\n');
+  const content = '3.14159';
+  const envelope = JSON.stringify({
+    exitCode: 0, timedOut: false, stdout: 'pi generated', stderr: '',
+    outputTruncated: false, artifactsTruncated: false,
+    artifacts: [{ name: 'pi_100000.txt', size: Buffer.byteLength(content), base64: Buffer.from(content).toString('base64') }]
+  });
+  writeExecutable(bwrap, '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "bubblewrap fake"; exit 0; fi\ncase "$*" in *ASTER_SANDBOX_OK*) echo ASTER_SANDBOX_OK; exit 0;; esac\nprintf \'%s\\n\' \' + "'" + envelope + "'" + '\n');
+  writeExecutable(prlimit, '#!/bin/sh\necho "prlimit fake"\nexit 0\n');
+  const previousPath = process.env.PATH;
+  const previousPython = process.env.ASTER_PYTHON_EXECUTABLE;
+  process.env.PATH = bin + path.delimiter + (previousPath || '');
+  process.env.ASTER_PYTHON_EXECUTABLE = python;
+  try {
+    const workspace = createCodeWorkspace({ root: path.join(root, 'workspace'), approvalsPath: path.join(root, 'approvals.json') });
+    const create = workspace.propose({ operation: 'create', name: 'pi.py', content: 'print("generated")' });
+    await workspace.approve(create.id);
+    const run = workspace.propose({ operation: 'run', name: 'pi.py' });
+    const result = await workspace.approve(run.id);
+    assert.equal(result.result.exitCode, 0);
+    assert.equal(result.result.artifacts[0].name, 'pi_100000.txt');
+    assert.equal(result.result.artifacts[0].status, 'pending-owner-approval');
+    assert.throws(() => workspace.readFile('pi_100000.txt'), /does not exist/);
+    const artifact = workspace.listPending().find(item => item.targetName === 'pi_100000.txt');
+    assert.ok(artifact);
+    await workspace.approve(artifact.id);
+    assert.equal(workspace.readFile('pi_100000.txt').content, content);
+  } finally {
+    if (previousPath === undefined) delete process.env.PATH; else process.env.PATH = previousPath;
+    if (previousPython === undefined) delete process.env.ASTER_PYTHON_EXECUTABLE; else process.env.ASTER_PYTHON_EXECUTABLE = previousPython;
+  }
 });
