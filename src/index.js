@@ -217,7 +217,16 @@ client.once(Events.ClientReady, async (readyClient) => {
   for (const guildId of config.allowedGuildIds) {
     try {
       const guild = await client.guilds.fetch(guildId);
-      try { memoryStore.appendEvent('gateway.connected', { sessionStartedAt: new Date().toISOString() }, { guildId, source: 'gateway' }); } catch {}
+      try {
+        const lifecycle = memoryStore.getEventHistory({ guildId, limit: 500 })
+          .filter(event => ['gateway.connected', 'gateway.resumed', 'gateway.disconnected', 'gateway.process-stopped'].includes(event.type))
+          .sort((a, b) => Date.parse(a.recordedAt || a.observedAt || 0) - Date.parse(b.recordedAt || b.observedAt || 0));
+        const last = lifecycle[lifecycle.length - 1];
+        if (last && ['gateway.connected', 'gateway.resumed'].includes(last.type)) {
+          memoryStore.appendEvent('gateway.unclean-restart', { previousLastSeenAt: last.recordedAt || last.observedAt || null }, { guildId, source: 'gateway' });
+        }
+        memoryStore.appendEvent('gateway.connected', { sessionStartedAt: new Date().toISOString() }, { guildId, source: 'gateway' });
+      } catch {}
       const result = await reconcileGuildOnStartup(guild);
       console.log('Memory startup reconciliation: ' + guild.name + ' (' + result.channels + ' channels, ' + result.roles + ' roles, ' + result.backfilledMessages + ' recent messages backfilled; ' + result.inaccessibleChannels + ' channels inaccessible).');
       memoryStore.appendEvent('startup.reconciliation-complete', {
@@ -1002,6 +1011,9 @@ async function shutdownAster(signal, exitCode = 0) {
   if (passiveActivityTimer) clearTimeout(passiveActivityTimer);
   passiveActivityTimer = null;
   try { dashboard.close(); } catch (error) { console.error('Dashboard shutdown failed:', error.message); process.exitCode = 1; }
+  for (const guildId of config.allowedGuildIds) {
+    try { memoryStore.appendEvent('gateway.process-stopped', { signal, processId: process.pid }, { guildId, source: 'gateway' }); } catch {}
+  }
   try { apiServer.close(); } catch (error) { console.error('API shutdown failed:', error.message); process.exitCode = 1; }
   try { client.destroy(); } catch (error) { console.error('Discord client shutdown failed:', error.message); process.exitCode = 1; }
   try { idleThoughtScheduler.stop(); } catch (error) { console.error('Idle thought scheduler shutdown failed:', error.message); process.exitCode = 1; }
