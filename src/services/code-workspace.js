@@ -5,6 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
+const { getRemotePythonConfig, runRemotePythonFile } = require('./remote-python-sandbox');
 
 const ALLOWED_EXTENSIONS = new Set(['.txt', '.json', '.js', '.mjs', '.cjs', '.py', '.md', '.csv', '.html', '.css', '.xml', '.yaml', '.yml']);
 const MAX_FILE_BYTES = 256 * 1024;
@@ -83,7 +84,10 @@ print(json.dumps({'exitCode': exit_code, 'timedOut': timed_out, 'stdout': stdout
 `;
 
 function detectPythonSandbox() {
-  if (process.platform !== 'linux') return { available: false, reason: 'Python execution requires Linux bubblewrap and prlimit.' };
+  const selectedMode = String(process.env.ASTER_PYTHON_SANDBOX_MODE || '').trim().toLowerCase();
+  if (selectedMode === 'remote-piston') return getRemotePythonConfig();
+  if (selectedMode && selectedMode !== 'auto' && selectedMode !== 'bubblewrap') return { available: false, reason: 'Unknown Python sandbox mode. Use auto, bubblewrap or remote-piston.' };
+  if (process.platform !== 'linux') return { available: false, reason: 'This host does not support the local Linux Bubblewrap backend. On Android/Termux, configure an explicitly consented remote Piston-compatible sandbox if you want remote Python execution.' };
   const python = process.env.ASTER_PYTHON_EXECUTABLE || 'python3';
   const version = spawnSync(python, ['-I', '-S', '-c', 'import json,sys; print(json.dumps({"executable":sys.executable,"prefix":sys.prefix}))'], { encoding: 'utf8', timeout: 3000, windowsHide: true });
   if (version.status !== 0) return { available: false, reason: 'Python 3 could not be started. Set ASTER_PYTHON_EXECUTABLE to a Python 3 executable.' };
@@ -271,7 +275,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
       fileHash: action.operation === 'run' ? crypto.createHash('sha256').update(fs.readFileSync(targetFor(action.name))).digest('hex') : contentHash,
       workspaceHash: action.operation === 'run' ? workspaceHash() : null,
       preview: action.operation === 'delete' ? 'Permanently delete ' + action.name + '.'
-        : action.operation === 'run' ? 'Execute ' + action.name + ' from a read-only workspace snapshot. File SHA-256: ' + crypto.createHash('sha256').update(fs.readFileSync(targetFor(action.name))).digest('hex') + '. Workspace SHA-256: ' + workspaceHash() + '. Inspect the exact files and hashes before approval.'
+        : action.operation === 'run' ? 'Execute ' + action.name + ' from a read-only workspace snapshot. File SHA-256: ' + crypto.createHash('sha256').update(fs.readFileSync(targetFor(action.name))).digest('hex') + '. Workspace SHA-256: ' + workspaceHash() + '.' + (path.extname(action.name).toLowerCase() === '.py' && getPythonSandbox().sandbox === 'remote-piston' ? ' REMOTE EXECUTION: the complete approved Code workspace snapshot will be uploaded to ' + getPythonSandbox().host + '. Review the files and accept this external processing before approving.' : '') + ' Inspect the exact files and hashes before approval.'
           : (action.operation === 'create' ? 'Create ' : 'Replace ') + action.name + ' (' + Buffer.byteLength(action.content, 'utf8') + ' bytes). SHA-256: ' + contentHash + '. Preview: ' + cleanText(action.content, 300),
       data: action, status: 'pending', createdAtMs, expiresAtMs: createdAtMs + APPROVAL_TTL_MS
     };
@@ -335,7 +339,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     }
   }
 
-  function runFile(name, snapshotRoot) {
+  async function runFile(name, snapshotRoot) {
     const target = path.join(snapshotRoot, safeName(name));
     const ext = path.extname(name).toLowerCase();
     const nodeMajor = Number(String(process.versions.node || '0').split('.')[0]);
@@ -343,6 +347,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     if (ext === '.py') {
       const sandbox = getPythonSandbox();
       if (!sandbox.available) throw new Error(sandbox.reason || 'Python sandbox is unavailable.');
+      if (sandbox.sandbox === 'remote-piston') return runRemotePythonFile({ sandbox, snapshotRoot, name, timeoutMs });
       const args = [
         '--unshare-all', '--die-with-parent', '--new-session',
         ...sandbox.mounts,
@@ -432,7 +437,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
         const currentHash = crypto.createHash('sha256').update(fs.readFileSync(targetFor(action.name))).digest('hex');
         if (!item.fileHash || currentHash !== item.fileHash) throw new Error('The file changed after the run request was submitted. Review it and submit a new run request.');
         const snapshotRoot = createExecutionSnapshot(item.workspaceHash);
-        try { result = runFile(action.name, snapshotRoot); }
+        try { result = await runFile(action.name, snapshotRoot); }
         finally { try { fs.rmSync(snapshotRoot, { recursive: true, force: true }); } catch {} }
         if (Array.isArray(result.artifacts)) {
           const generated = result.artifacts;

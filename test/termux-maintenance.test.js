@@ -84,36 +84,20 @@ test('every synonym and orientation resolves to the intended canonical command',
   }
 });
 
-test('installed shell exposes every standalone command word and dispatches standalone and Aster-prefixed forms', { skip: process.platform === 'win32' }, () => {
+test('installed shell exposes Aster prefix helpers and dispatches prefixed forms globally', { skip: process.platform === 'win32' }, () => {
   const home = createInstalledShell();
   try {
-    const words = new Set();
-    for (const entry of commandMap.commands) {
-      for (const phrase of [entry.command, ...entry.synonyms, ...entry.orientations]) {
-        const first = phrase.split(/\s+/)[0];
-        if (/^[a-z][a-z0-9_]*$/i.test(first)) words.add(titlePhrase(first));
-      }
-    }
-    const functionNames = [...words];
     const checkFunctions = spawnSync('bash', ['--noprofile', '--norc', '-c',
-      'source "$HOME/.bashrc"; for name in "$@"; do [ "$(type -t "$name")" = function ] || { echo "missing shell function: $name"; exit 1; }; done; [ "$(type -t Aster)" = function ] && [ "$(type -t aster)" = function ]',
-      'aster-test', ...functionNames
+      'source "$HOME/.bashrc"; for name in Aster aster AsterHelp AsterUpdate AsterRun AsterStart AsterStop AsterRestart AsterStatus AsterLogs AsterDoctor AsterCheck AsterShortcuts; do [ "$(type -t "$name")" = function ] || { echo "missing shell function: $name"; exit 1; }; done'
     ], { encoding: 'utf8', env: { ...process.env, HOME: home } });
     assert.equal(checkFunctions.status, 0, checkFunctions.stderr || checkFunctions.stdout);
 
-    const standalone = spawnSync('bash', ['--noprofile', '--norc', '-c',
-      'source "$HOME/.bashrc"; cd "$HOME/Aster"; Backup; App Update; Test Notifications; Memory Search sample; Memory Verify; Memory Optimize; Record History note-1; Open Dashboard'
-    ], { encoding: 'utf8', env: { ...process.env, HOME: home, ASTER_COMMAND_RESOLVE_ONLY: '1' } });
-    assert.equal(standalone.status, 0, standalone.stderr || standalone.stdout);
-    const standaloneResults = standalone.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
-    assert.deepEqual(standaloneResults.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'memory-verify', 'memory-optimize', 'memory-record-history', 'dashboard']);
-
     const prefixed = spawnSync('bash', ['--noprofile', '--norc', '-c',
-      'source "$HOME/.bashrc"; cd "$HOME/Aster"; Aster Backup; Aster App Update; Aster Test Notifications; Aster Memory Search sample; Aster Memory Verify; Aster Memory Optimize; Aster Record History note-1; Aster Open Dashboard'
+      'source "$HOME/.bashrc"; cd /; Aster Backup; Aster App Update; Aster Test Notifications; Aster Memory Search sample; Aster Memory Verify; Aster Memory Optimize; Aster Record History note-1; Aster Open Dashboard'
     ], { encoding: 'utf8', env: { ...process.env, HOME: home, ASTER_COMMAND_RESOLVE_ONLY: '1' } });
     assert.equal(prefixed.status, 0, prefixed.stderr || prefixed.stdout);
-    const prefixedResults = prefixed.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
-    assert.deepEqual(prefixedResults.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'memory-verify', 'memory-optimize', 'memory-record-history', 'dashboard']);
+    const results = prefixed.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
+    assert.deepEqual(results.map((item) => item.command), ['backup', 'update-app', 'notifications-test', 'memory-search', 'memory-verify', 'memory-optimize', 'memory-record-history', 'dashboard']);
 
     const open = spawnSync('bash', ['--noprofile', '--norc', '-c',
       'source "$HOME/.bashrc"; cd /; Aster; printf "%s" "$PWD"'
@@ -125,11 +109,12 @@ test('installed shell exposes every standalone command word and dispatches stand
   }
 });
 
-test('Aster-prefixed commands are directory-scoped and Aster alone opens the project', () => {
-  assert.match(shortcuts, /project_command\(\)/);
-  assert.match(shortcuts, /Aster\(\)[\s\S]*if \[ "\$#" -eq 0 \]; then cd "\$HOME\/Aster"; return; fi/);
-  assert.match(shortcuts, /if \[ "\$\(pwd -P\)" != "\$HOME\/Aster" \]; then/);
-  assert.match(shortcuts, /aster\(\) \{ Aster "\$@"\; \}/);
+test('Aster prefix dispatcher is globally available and Aster alone opens the project', () => {
+  assert.match(shortcuts, /aster_command\(\)/);
+  assert.match(shortcuts, /Aster\(\) \{ if \[/);
+  assert.ok(shortcuts.includes('AsterHelp()'));
+  assert.ok(shortcuts.includes('AsterUpdate()'));
+  assert.ok(shortcuts.includes('cd "$root" && node "$root/scripts/aster-command.js"'));
 });
 
 test('generated aliases do not shadow critical Bash builtins', { skip: process.platform === 'win32' }, () => {
@@ -145,12 +130,13 @@ test('generated aliases do not shadow critical Bash builtins', { skip: process.p
   }
 });
 
-test('Termux Widget has one prefix-free entry per action and no duplicate App Update entry', () => {
+test('Termux Widget has one namespaced entry per action and no duplicate App Update entry', () => {
   const entries = ['Backup:Backup', 'Update:Update', 'Update App:Update App', 'Run:Run', 'Start:Start', 'Stop:Stop', 'Restart:Restart', 'Status:Status', 'Logs:Logs', 'Dashboard:Dashboard', 'Diagnose:Diagnose', 'Health Checkup:Health Checkup', 'Check:Check', 'Maintenance:Maintenance', 'Publicity:Publicity', 'Shortcuts:Shortcuts', 'App Setup:App Setup', 'Companion Setup:Companion Setup', 'Boot Setup:Boot Setup', 'Notifications Test:Notifications Test', 'Notifications Setup:Notifications Setup', 'Model:Model', 'Memory Status:Memory Status', 'Memory Verify:Memory Verify', 'Memory Optimize:Memory Optimize'];
   for (const entry of entries) assert.ok(shortcuts.includes('"' + entry + '"'), 'missing Widget entry: ' + entry);
   assert.match(shortcuts, /"Update App:Update App"/);
   assert.doesNotMatch(shortcuts, /"App Update:App Update"/);
-  assert.match(shortcuts, /-name 'Aster \*' -delete/);
+  assert.ok(shortcuts.includes('target="$SHORTCUTS/Aster $label"'));
+  assert.ok(shortcuts.includes('rm -f "$SHORTCUTS/$old"'));
 });
 
 test('service manager serializes operations and detects duplicate Aster processes', () => {
@@ -410,14 +396,14 @@ test('Companion updater distinguishes runner allocation failures from build fail
   assert.match(updater, /No APK was downloaded or installed/);
 });
 
-test('Aster 1.3.4.3 aligns Android and Windows Companion release metadata', () => {
+test('Aster 1.3.4.4 aligns Android and Windows Companion release metadata', () => {
   const packageInfo = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const gradle = fs.readFileSync(path.join(root, 'android-floating/app/build.gradle.kts'), 'utf8');
   const windows = fs.readFileSync(path.join(root, 'windows/Companion.csproj'), 'utf8');
-  assert.equal(packageInfo.version, '1.3.4.3');
-  assert.match(gradle, /versionCode = 75/);
-  assert.match(gradle, /versionName = "1.3.4.3"/);
-  assert.ok(windows.includes('<Version>1.3.4.3</Version>'));
+  assert.equal(packageInfo.version, '1.3.4.4');
+  assert.match(gradle, /versionCode = 76/);
+  assert.match(gradle, /versionName = "1.3.4.4"/);
+  assert.ok(windows.includes('<Version>1.3.4.4</Version>'));
 });
 
 
