@@ -1025,7 +1025,7 @@ function startApiServer({
           return send(res, 200, { deliveries: deliveryScheduler.list({ limit: Number(url.searchParams.get('limit') || 100) }) });
         }
         if (req.method === 'POST' && url.pathname === '/api/v1/discord/deliveries') {
-          const proposal = await deliveryScheduler.propose(await readBody(req), { client: clientName });
+          const proposal = await deliveryScheduler.propose(await readBody(req), { client: clientName, idempotencyKey: req.headers['idempotency-key'] || '' });
           eventEngine?.publish?.({ source: 'discord-delivery', category: 'approval', severity: 'info', title: 'Discord delivery needs approval', body: (proposal.fileName || proposal.content || 'Message').slice(0, 180) + ' → #' + (proposal.channelName || proposal.channelId), notify: true, dedupeKey: 'delivery-proposal:' + proposal.id });
           return send(res, 202, { delivery: proposal, approvalRequired: true });
         }
