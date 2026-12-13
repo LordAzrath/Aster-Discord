@@ -31,6 +31,8 @@
 - discord.delivery.propose — owner-scoped proposal only; no sending or approval.
 - discord.delivery.status — read the outbox and delivery states.
 - discord.messages.search_live — bounded, read-only search of the latest 100 messages in one allowlisted channel.
+- memory.timeline.reconcile — merge archived captures with the latest 100 live messages from one allowlisted channel.
+- memory.export — produce a bounded JSON, CSV or Markdown history export.
 
 ## Validation and release
 - Run npm run check and npm test.
