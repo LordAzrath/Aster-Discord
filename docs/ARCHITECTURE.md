@@ -148,7 +148,7 @@ The delivery scheduler is a separate durable service backed by data/discord-deli
 
 Historian reconciliation is explicitly source-aware. The timeline endpoint can fetch up to the latest 100 live messages for one allowlisted channel, merge them with captured revisions, deduplicate by Discord message ID and sort by event time. Live search similarly combines the archive with a bounded recent-channel fetch. JSON, CSV and Markdown exports are available. Gateway disconnect, resume, clean process stop, new connection and unclean restart events produce interruption windows; uncertain boundaries are described as possible gaps, never reconstructed as fact.
 
-The API and tool surface adds discord.delivery.propose, discord.delivery.status and discord.messages.search_live. Live history access requires View Channel and Read Message History permissions. Delivery proposal creation is idempotent; approval and cancellation remain owner-only.
+The API and tool surface adds discord.delivery.propose, discord.delivery.status, discord.messages.search_live, memory.timeline.reconcile and memory.export. Live history access requires View Channel and Read Message History permissions. Delivery proposal creation is idempotent; approval and cancellation remain owner-only.
 
 ## Aster 1.2.0 agent architecture foundations
 
