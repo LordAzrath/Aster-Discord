@@ -271,7 +271,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
         '--setenv', 'HOME', '/tmp', '--setenv', 'TMPDIR', '/tmp',
         '--setenv', 'PYTHONDONTWRITEBYTECODE', '1',
         '--dir', '/workspace', '--ro-bind', snapshotRoot, '/workspace', '--chdir', '/workspace', '--',
-        'prlimit', '--as=' + PYTHON_MEMORY_BYTES, '--cpu=5', '--fsize=' + PYTHON_FILE_BYTES, '--nofile=32', '--',
+        'prlimit', '--as=' + PYTHON_MEMORY_BYTES, '--cpu=5', '--fsize=' + PYTHON_FILE_BYTES, '--nofile=32', '--nproc=8', '--core=0', '--',
         sandbox.executable, '-I', '-S', '/workspace/' + safeName(name)
       ];
       const result = spawnSync('bwrap', args, {
