@@ -278,3 +278,11 @@ test('Android Companion exposes owner-controlled rescheduling for approved Disco
   assert.match(activity, /rescheduleDiscordDeliveryForUi/);
   assert.match(activity, /discord\/deliveries\/.*\/reschedule/);
 });
+
+test('Android Code workspace displays the detected reason when sandboxed execution is unavailable', () => {
+  const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
+  assert.match(ui, /runDisabledReason/);
+  assert.match(ui, /file\.optString\("runDisabledReason"\)/);
+  assert.match(ui, /runDisabledReason\.isNotBlank\(\)/);
+  assert.match(ui, /ext in setOf\("PY", "JS", "MJS", "CJS"\)/);
+});
