@@ -140,7 +140,8 @@ class MainActivity : Activity() {
             loadDeliveries = { callback -> loadDiscordDeliveriesForUi(callback) },
             createDelivery = { body, callback -> createDiscordDeliveryForUi(body, callback) },
             approveDelivery = { id, fireNow, callback -> approveDiscordDeliveryForUi(id, fireNow, callback) },
-            cancelDelivery = { id, callback -> cancelDiscordDeliveryForUi(id, callback) }
+            cancelDelivery = { id, callback -> cancelDiscordDeliveryForUi(id, callback) },
+            resolveDelivery = { id, sent, callback -> resolveDiscordDeliveryForUi(id, sent, callback) }
         )
         companionUi = ui
         setContentView(ui.build())
@@ -1537,6 +1538,21 @@ class MainActivity : Activity() {
                     val delivery = try { JSONObject(result.second).optJSONObject("delivery") } catch (_: Exception) { null }
                     callback(if (delivery == null) "Aster returned an unreadable cancellation receipt." else null, delivery)
                 } else callback("Delivery cancellation failed (HTTP " + result.first + "). " + result.second.take(220), null)
+            }
+        }.start()
+    }
+
+    private fun resolveDiscordDeliveryForUi(id: String, sent: Boolean, callback: (String?, JSONObject?) -> Unit) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}")) || !id.matches(Regex("[a-f0-9-]{36}", RegexOption.IGNORE_CASE))) { callback("A valid Companion connection and delivery ID are required.", null); return }
+        val body = JSONObject().put("sent", sent)
+        Thread {
+            val result = try { apiRequest("POST", "/api/v1/discord/deliveries/" + id + "/resolve", token, body) } catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first in 200..299) {
+                    val delivery = try { JSONObject(result.second).optJSONObject("delivery") } catch (_: Exception) { null }
+                    callback(if (delivery == null) "Aster returned an unreadable delivery resolution." else null, delivery)
+                } else callback("Delivery resolution failed (HTTP " + result.first + "). " + result.second.take(220), null)
             }
         }.start()
     }
