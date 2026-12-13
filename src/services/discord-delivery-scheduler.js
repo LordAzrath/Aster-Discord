@@ -232,7 +232,7 @@ function createDiscordDeliveryScheduler({
         due.messageId = sent?.id || null;
         due.messageUrl = sent?.url || null;
         due.deliveryDelayMs = Math.max(0, due.sentAtMs - due.scheduledAtMs);
-        due.replyDeadlineMs = due.mode === 'opener' ? due.sentAtMs + replyWindow : null;
+        due.replyDeadlineMs = ['opener', 'restart-opener'].includes(due.mode) ? due.sentAtMs + replyWindow : null;
         due.lastError = null;
         persist();
         return { sent: true, delivery: cleanItem(due) };
