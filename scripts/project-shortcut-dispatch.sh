@@ -62,7 +62,10 @@ case "$KIND:$NAME" in
   pixel:Search) set -- search "$@" ;;
   pixel:Asset) set -- asset "$@" ;;
   pixel:Version) set -- version "$@" ;;
-  *) set -- "$NAME" "$@" ;;
+  *)
+    if [ "$KIND" = "aster" ]; then set -- "$NAME" "$@";
+    else normalized="$(printf '%s' "$NAME" | tr '[:upper:]' '[:lower:]')"; set -- "$normalized" "$@"; fi
+    ;;
 esac
 
 cd "$ROOT"
