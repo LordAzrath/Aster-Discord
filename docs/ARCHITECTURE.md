@@ -131,8 +131,24 @@ The Code workspace is a separate directory under the local application data fold
 - The Android Companion combines Tasks and Approvals in Work; Code is a separate tab for file listing, viewing, editing and requesting actions.
 - File names are flat (no directories), extensions are allowlisted, symlinks are rejected, file size is bounded, and files are written atomically with owner-only permissions.
 - JavaScript execution runs from an immutable read-only snapshot of the complete Code workspace (2 MiB total cap) and is available only when Node.js 25+ provides network-denying permission controls. Execution has a short timeout, bounded output, no granted child-process permission and no access to files outside that snapshot. The Node permission model is a defence-in-depth seat belt, not a hardened sandbox against deliberately malicious programs; the owner must inspect the exact source before approving it.
-- Python files may be created, read and edited. Python execution is disabled until a genuine OS-level sandbox is available on the host. Other text/data formats are not executable.
+- Python files may be created, read and edited. In 1.3.4.3, execution is enabled only when a startup probe confirms Linux bubblewrap network isolation and prlimit resource controls. The immutable Code snapshot is mounted read-only, only the Python runtime prefix is mounted read-only, /tmp is ephemeral, and the host home directory is not mounted. If the host cannot provide those controls (including Android/Termux configurations without working user namespaces), execution remains disabled. Other text/data formats are not executable.
 - The optional fifth Code model is not enabled; the existing Specialist role drafts code and uses the same proposal/approval path.
+
+
+## Aster 1.3.4.3 Discord delivery and history reliability
+
+The delivery scheduler is a separate durable service backed by data/discord-deliveries.json. It accepts only proposals for allowlisted Discord channels and only sends after the configured owner approves them in Companion. A proposal contains either a bounded text message or one named Code workspace attachment; file attachments are re-hashed at send time and are rejected if the approved content changed.
+
+- Immediate, scheduled (maximum 30 days) and one-shot opener modes share the same approval path.
+- The scheduler records a persistent state transition before attempting a Discord send. A crash while status is sending is restored as delivery-unknown and is never retried automatically, because Discord may already have accepted the message.
+- Successful sends record the Discord message ID, URL, timestamp and delay from the scheduled target. Idempotency keys prevent duplicate proposal creation.
+- A one-shot opener posts one message and enters awaiting-reply. The first human message in that channel marks it replied; otherwise the entry closes after its reply window. It does not create a repeating task or hidden follow-up queue.
+- Approved pending deliveries can be cancelled or rescheduled. An offline Gateway leaves a scheduled delivery waiting; invalid destinations fail visibly.
+- The Companion Work tab exposes the outbox and approval controls. The AI can propose a delivery and read its status, but cannot approve it.
+
+Historian reconciliation is explicitly source-aware. The timeline endpoint can fetch up to the latest 100 live messages for one allowlisted channel, merge them with captured revisions, deduplicate by Discord message ID and sort by event time. Live search similarly combines the archive with a bounded recent-channel fetch. JSON, CSV and Markdown exports are available. Gateway disconnect, resume, clean process stop, new connection and unclean restart events produce interruption windows; uncertain boundaries are described as possible gaps, never reconstructed as fact.
+
+The API and tool surface adds discord.delivery.propose, discord.delivery.status and discord.messages.search_live. Live history access requires View Channel and Read Message History permissions. Delivery proposal creation is idempotent; approval and cancellation remain owner-only.
 
 ## Aster 1.2.0 agent architecture foundations
 
