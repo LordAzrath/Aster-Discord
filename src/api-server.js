@@ -1291,7 +1291,29 @@ function startApiServer({
       if (req.method === 'GET' && memoryMessageSearchMatch) {
         const guildId = memoryMessageSearchMatch[1];
         if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
-        return send(res, 200, { guildId, results: memoryStore?.searchMessages?.({ guildId, channelId: url.searchParams.get('channelId'), query: url.searchParams.get('q') || '', limit: Number(url.searchParams.get('limit') || 100) }) || [] });
+        const channelId = url.searchParams.get('channelId');
+        const query = String(url.searchParams.get('q') || '').trim();
+        const archived = memoryStore?.searchMessages?.({ guildId, channelId, query, limit: Number(url.searchParams.get('limit') || 100) }) || [];
+        if (url.searchParams.get('includeLive') !== 'true') return send(res, 200, { guildId, results: archived, sources: ['archive'] });
+        if (!channelId) return send(res, 400, { error: 'channelId is required for live message search.' });
+        const channel = await client.channels.fetch(channelId);
+        if (!channel || String(channel.guildId) !== guildId || !channel.messages) return send(res, 404, { error: 'Channel is not in the requested allowlisted server or does not support message history.' });
+        const permissions = channel.permissionsFor?.(client.user);
+        if (!permissions?.has('ViewChannel') || !permissions?.has('ReadMessageHistory')) return send(res, 403, { error: 'Aster needs View Channel and Read Message History to search live messages.' });
+        const live = await channel.messages.fetch({ limit: 100 });
+        const needle = query.toLowerCase();
+        const liveResults = [...live.values()].filter(message => String(message.content || '').toLowerCase().includes(needle)).map(message => ({
+          messageId: message.id, channelId: message.channelId, content: String(message.content || ''),
+          author: message.author ? { id: message.author.id, username: message.author.username, bot: message.author.bot } : null,
+          createdAt: message.createdAt?.toISOString?.() || null, editedAt: message.editedAt?.toISOString?.() || null,
+          url: message.url || null, source: 'discord-live'
+        }));
+        const seen = new Set();
+        const results = [...archived.map(item => ({ ...item, source: 'archive' })), ...liveResults]
+          .filter(item => { const id = String(item.messageId || item.id || ''); if (seen.has(id)) return false; seen.add(id); return true; })
+          .sort((a, b) => Date.parse(b.createdAt || b.recordedAt || 0) - Date.parse(a.createdAt || a.recordedAt || 0))
+          .slice(0, Math.max(1, Math.min(100, Number(url.searchParams.get('limit') || 100))));
+        return send(res, 200, { guildId, channelId, results, sources: ['archive', 'discord-live'], liveFetched: live.size, coverageNote: 'Search combines all indexed archived matches with matches from the latest 100 live Discord messages. It is not a complete server-wide Discord search.' });
       }
       const memoryMessagesMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/messages$/);
       if (req.method === 'GET' && memoryMessagesMatch) {
