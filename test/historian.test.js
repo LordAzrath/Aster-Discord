@@ -21,3 +21,47 @@ test('Historian coverage reports actual capture totals and limitations',t=>{
  const coverage=historian.coverage({guildId:GUILD});assert.equal(coverage.events.total,1);assert.equal(coverage.messages.revisions,0);assert.equal(coverage.limits.gatewayOnly,true);
  assert.match(coverage.limits.deletedContent,/never reconstructed|cached message/i);
 });
+
+
+test('Historian reconciles captured revisions with live Discord history without duplicate messages',t=>{
+ const {store,historian}=fixture(t);
+ const captured={id:'32345678901234567',guildId:GUILD,channelId:CHANNEL,author:{id:'42345678901234567',username:'member',globalName:'Member',bot:false},content:'Captured hello',createdAt:new Date('2026-12-10T10:01:00.000Z'),editedAt:null,attachments:new Map(),embeds:[],reference:null};
+ store.captureMessage(captured,'create');
+ const result=historian.reconcile({guildId:GUILD,channelId:CHANNEL,liveMessages:[
+  {id:captured.id,channelId:CHANNEL,content:'Captured hello',createdAt:captured.createdAt,author:{id:captured.author.id,username:'member',bot:false},attachments:[],embeds:[]},
+  {id:'52345678901234567',channelId:CHANNEL,content:'Live only message',createdAt:new Date('2026-12-10T10:02:00.000Z'),author:{id:'42345678901234568',username:'other',bot:false},attachments:[],embeds:[]}
+ ]});
+ assert.equal(result.liveConfirmed,1);
+ assert.equal(result.liveOnly,1);
+ assert.equal(result.entries.filter(item=>item.messageId===captured.id).length,1);
+ assert.equal(result.entries.find(item=>item.messageId===captured.id).liveConfirmed,true);
+ assert.equal(result.entries.find(item=>item.messageId==='52345678901234567').source,'discord-live');
+ assert.deepEqual(result.entries.map(item=>Date.parse(item.at)),result.entries.map(item=>Date.parse(item.at)).slice().sort((a,b)=>a-b));
+});
+
+test('Historian reports Gateway interruption intervals without claiming unknown content',t=>{
+ const {store,historian}=fixture(t);
+ store.appendEvent('gateway.disconnected',{shardId:0,code:1006},{guildId:GUILD,source:'gateway',observedAt:'2026-12-10T10:00:00.000Z'});
+ store.appendEvent('gateway.resumed',{shardId:0,replayedEvents:12},{guildId:GUILD,source:'gateway',observedAt:'2026-12-10T10:01:30.000Z'});
+ store.appendEvent('gateway.process-stopped',{signal:'SIGTERM'},{guildId:GUILD,source:'gateway',observedAt:'2026-12-10T11:00:00.000Z'});
+ store.appendEvent('gateway.connected',{sessionStartedAt:'2026-12-10T12:00:00.000Z'},{guildId:GUILD,source:'gateway',observedAt:'2026-12-10T12:00:00.000Z'});
+ const gaps=historian.coverage({guildId:GUILD}).limits.gatewayInterruptions;
+ assert.equal(gaps.length,2);
+ assert.equal(gaps[0].recovery,'gateway-resumed');
+ assert.equal(gaps[0].possibleGap,false);
+ assert.equal(gaps[0].replayedEvents,12);
+ assert.equal(gaps[1].recovery,'new-session-connected');
+ assert.equal(gaps[1].possibleGap,true);
+});
+
+test('Historian exports bounded history in JSON CSV and Markdown formats',t=>{
+ const {store,historian}=fixture(t);
+ store.captureMessage({id:'32345678901234567',guildId:GUILD,channelId:CHANNEL,author:{id:'42345678901234567',username:'member',bot:false},content:'Export me',createdAt:new Date('2026-12-10T10:01:00.000Z'),attachments:new Map(),embeds:[]},'create');
+ const json=historian.exportTimeline({guildId:GUILD,format:'json'});
+ const csv=historian.exportTimeline({guildId:GUILD,format:'csv'});
+ const markdown=historian.exportTimeline({guildId:GUILD,format:'markdown'});
+ assert.equal(JSON.parse(json.content).entries.length,1);
+ assert.match(csv.content,/messageId/);
+ assert.match(markdown.content,/Aster server history/);
+ assert.throws(()=>historian.exportTimeline({guildId:GUILD,format:'xml'}),/format must be json, csv or markdown/);
+});
