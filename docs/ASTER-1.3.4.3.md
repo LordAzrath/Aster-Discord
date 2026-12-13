@@ -3,6 +3,7 @@
 ## Python in Code
 - Python 3 execution is available only on Linux hosts where bubblewrap and prlimit are installed and a live sandbox probe succeeds.
 - The approved workspace snapshot is mounted read-only at /workspace. The host home directory is hidden (including a private empty mount over Termux home). The runtime prefix is read-only; /tmp is a 4 MiB ephemeral tmpfs and /output is an 8 MiB ephemeral tmpfs.
+- On Termux, only the Python runtime prefix is mounted read-only. Bubblewrap creates an isolated `/data` path skeleton rather than binding Android's full `/data` tree, so other apps' private data is not exposed.
 - The process runs with isolated network and process namespaces, a 256 MiB address-space limit, 5 CPU seconds, a 1 MiB file-size limit, 32 file descriptors, an 8-process limit, no core dumps and a short wall-clock timeout.
 - The Python interpreter runs with -I -S to ignore user site packages and environment-based import paths. No shell tool or arbitrary filesystem access is exposed.
 - Scripts can write generated files only to /output. Aster imports at most 10 UTF-8 files (256 KiB each, 512 KiB total, supported workspace extensions) as separate pending create proposals. The owner must approve each file before it appears in Code or can be attached to Discord; scripts cannot write directly to the real workspace.
