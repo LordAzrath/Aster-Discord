@@ -1337,7 +1337,7 @@ function startApiServer({
           writes: ['direct-message-send', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message', 'timeout-up-to-5-minutes'],
           ownerApproval: ['discord-delivery-schedule-and-attachments', 'kick-member', 'ban-member', 'unban-member', 'timeout-over-5-minutes', 'clear-timeout', 'purge-selected-messages', 'member-nickname', 'member-role-assignment', 'voice-moderation', 'automod-rule-create-edit-delete', 'thread-moderation', 'inactive-member-prune', 'create-delete-edit-channel', 'create-delete-edit-role', 'permission-overwrites', 'delete-permission-overwrites', 'server-moderation-settings', 'allowed-users-and-servers'],
           writeMode: 'discord-delivery-and-file-attachments-require-owner-approval; routine-actions-execute-after-live-permission-checks; member-moderation-bans-kicks-unbans-purges-role-permission-channel-server-settings-AutoMod-thread-management-and-member-pruning-require-owner-approval', approvalSurface: 'Aster Companion → Work',
-          deferred: ['create-delete-discord-guilds (not supported by Discord bots)', 'bulk-member-listing', 'arbitrary-shell', 'filesystem']
+          deferred: ['create-delete-discord-guilds (not supported by Discord bots)', 'bulk-member-listing', 'arbitrary-shell', 'general-filesystem-access', 'python-execution-when-host-sandbox-probe-fails']
         });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/actions/pending') return send(res, 200, { actions: [...broker.listPending(), ...(ownerCompanion ? (codeWorkspace?.listPending?.() || []) : [])].sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || ''))) });
