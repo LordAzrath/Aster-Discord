@@ -463,7 +463,7 @@ function startApiServer({
     const isCodeControl = url.pathname.startsWith('/api/v1/code/');
     const isCodeProposal = req.method === 'POST' && url.pathname === '/api/v1/code/proposals';
     const isDeliveryControl = url.pathname.startsWith('/api/v1/discord/deliveries');
-    const requiredScope = isCodeProposal ? 'propose' : (isAgentChat || isAgentConversationMutation || isToolExecution || isIdentityControl || isMemoryMaintenance || isMemoryManagement || isTaskControl || isCodeControl || isActionPreview || isOwnerControl) ? 'read' : url.pathname.includes('/approve') ? 'approve'
+    const requiredScope = isCodeProposal ? 'propose' : (isAgentChat || isAgentConversationMutation || isToolExecution || isIdentityControl || isMemoryMaintenance || isMemoryManagement || isTaskControl || isCodeControl || isActionPreview || isOwnerControl) ? 'read' : url.pathname.includes('/approve') || url.pathname.includes('/resolve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
         : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' || url.pathname === '/api/v1/tools/audit' ? 'review'
           : isDeliveryControl && req.method !== 'GET' ? 'propose'
@@ -1029,7 +1029,7 @@ function startApiServer({
           eventEngine?.publish?.({ source: 'discord-delivery', category: 'approval', severity: 'info', title: 'Discord delivery needs approval', body: (proposal.fileName || proposal.content || 'Message').slice(0, 180) + ' → #' + (proposal.channelName || proposal.channelId), notify: true, dedupeKey: 'delivery-proposal:' + proposal.id });
           return send(res, 202, { delivery: proposal, approvalRequired: true });
         }
-        const deliveryMatch = url.pathname.match(/^\/api\/v1\/discord\/deliveries\/([a-f0-9-]{36})(?:\/(approve|cancel|reschedule))?$/i);
+        const deliveryMatch = url.pathname.match(/^\/api\/v1\/discord\/deliveries\/([a-f0-9-]{36})(?:\/(approve|cancel|reschedule|resolve))?$/i);
         if (!deliveryMatch) return send(res, 404, { error: 'Unknown Discord delivery route.' });
         const id = deliveryMatch[1], action = deliveryMatch[2] || null;
         if (req.method === 'GET' && !action) {
@@ -1044,6 +1044,7 @@ function startApiServer({
         }
         if (action === 'cancel') return send(res, 200, { delivery: deliveryScheduler.cancel(id, { actor: identityOwnerId }) });
         if (action === 'reschedule') return send(res, 200, { delivery: deliveryScheduler.reschedule(id, body.scheduledAt, { actor: identityOwnerId }) });
+        if (action === 'resolve') return send(res, 200, { delivery: deliveryScheduler.resolveUnknown(id, { sent: body.sent, messageId: body.messageId || null, messageUrl: body.messageUrl || null, actor: identityOwnerId }) });
         return send(res, 404, { error: 'Unknown delivery action.' });
       }
       if (url.pathname.startsWith('/api/v1/code/')) {
