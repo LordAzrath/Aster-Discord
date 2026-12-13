@@ -171,7 +171,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     if (operation === 'edit' && input.content === undefined) throw new Error('Edited file content is required.');
     if (operation === 'run' && !['.js', '.mjs', '.cjs', '.py'].includes(path.extname(name).toLowerCase())) throw new Error('Only JavaScript and Python source files can be run.');
     if (operation === 'run' && path.extname(name).toLowerCase() === '.py' && !getPythonSandbox().available) throw new Error(getPythonSandbox().reason + ' The .py file can still be stored and edited.');
-    if (operation === 'run' && Number(String(process.versions.node || '0').split('.')[0]) < 25) throw new Error('JavaScript execution requires Node.js 25 or newer so network access can be denied.');
+    if (operation === 'run' && ['.js', '.mjs', '.cjs'].includes(path.extname(name).toLowerCase()) && Number(String(process.versions.node || '0').split('.')[0]) < 25) throw new Error('JavaScript execution requires Node.js 25 or newer so network access can be denied.');
     if (operation === 'run' && input.content !== undefined) throw new Error('Run the saved file; execution content cannot be substituted in an approval request.');
     return { operation, name, ...(operation === 'create' || operation === 'edit' ? { content } : {}) };
   }
