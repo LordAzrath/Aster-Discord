@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.3.4.2 Companion release aligned with the Aster 1.3.4.2 Termux runtime [build-apk]
+// 1.3.4.3 Companion release aligned with the Aster 1.3.4.3 Termux runtime [build-apk]
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 74
-        versionName = "1.3.4.2"
+        versionCode = 75
+        versionName = "1.3.4.3"
     }
 
     signingConfigs {
