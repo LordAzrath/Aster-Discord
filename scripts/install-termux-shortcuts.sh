@@ -18,10 +18,11 @@ write_shortcut() {
     printf 'ROOT=%q\n' "$ROOT"
     printf 'HERE="$(pwd -P)"\n'
     printf 'if [ "$HERE" != "$ROOT" ]; then echo "Aster shortcuts only run from $ROOT"; exit 2; fi\n'
-    printf 'exec node "$ROOT/scripts/aster-command.js"'
+    printf 'node "$ROOT/scripts/aster-command.js"'
     local arg
     for arg in "$@"; do printf ' %q' "$arg"; done
     printf '\n'
+    printf '%s\n' 'RESULT=$?' 'echo' 'echo "Aster command finished with exit code $RESULT."' 'read -r -p "Press Enter to close... " _'
   } > "$SHORTCUTS/$name"
   chmod 700 "$SHORTCUTS/$name"
 }
