@@ -2,14 +2,15 @@
 
 ## Python in Code
 - Python 3 execution is available only on Linux hosts where bubblewrap and prlimit are installed and a live sandbox probe succeeds.
-- The approved workspace snapshot is mounted read-only at /workspace. The host home directory is hidden (including a private empty mount over Termux home). The runtime prefix is read-only and /tmp is ephemeral.
-- The process runs with an isolated network namespace, isolated process namespace, a 256 MiB address-space limit, 5 CPU seconds, a 1 MiB file-size limit, 32 file descriptors, a short wall-clock timeout and bounded output.
+- The approved workspace snapshot is mounted read-only at /workspace. The host home directory is hidden (including a private empty mount over Termux home). The runtime prefix is read-only; /tmp is a 4 MiB ephemeral tmpfs and /output is an 8 MiB ephemeral tmpfs.
+- The process runs with isolated network and process namespaces, a 256 MiB address-space limit, 5 CPU seconds, a 1 MiB file-size limit, 32 file descriptors, an 8-process limit, no core dumps and a short wall-clock timeout.
 - The Python interpreter runs with -I -S to ignore user site packages and environment-based import paths. No shell tool or arbitrary filesystem access is exposed.
+- Scripts can write generated files only to /output. Aster imports at most 10 UTF-8 files (256 KiB each, 512 KiB total, supported workspace extensions) as separate pending create proposals. The owner must approve each file before it appears in Code or can be attached to Discord; scripts cannot write directly to the real workspace.
 - If the host does not support user namespaces (common on some Android/Termux installations), the Code tab keeps Python Run disabled and explains why. It never falls back to unsandboxed Python.
 - Every execution still requires a separate owner approval.
 
 ## Discord attachments and Delivery Outbox
-- Aster can propose one Code workspace file as a Discord attachment (up to 8 MiB). The exact file hash is bound to the proposal and checked again immediately before sending.
+- Aster can propose one Code workspace file as a Discord attachment. Current Code workspace files are capped at 256 KiB each; the Discord transport has a separate 8 MiB ceiling. The exact file hash is bound to the proposal and checked again immediately before sending.
 - Message text and attachments are mutually exclusive in a single delivery.
 - The Work tab provides a Delivery Outbox with proposal, approval, immediate-send, scheduled-send, one-shot opener and next-restart opener flows. A restart-armed opener remains dormant until the next Aster process start.
 - Scheduled messages use an absolute ISO-8601 timestamp with timezone and can be set up to 30 days ahead. The scheduler polls at one-second intervals; Discord/network delays are recorded in the receipt.
@@ -37,7 +38,7 @@
 ## Additional owner-facing features
 1. **Immutable execution snapshots:** file and whole-workspace SHA-256 hashes bind each run approval to the exact source set. Any change invalidates the approval.
 2. **Sandbox diagnostics:** the Code tab reports whether Python isolation is available and why it is disabled on unsupported hosts.
-3. **Hard execution budgets:** Python runs have bounded memory, CPU, wall time, file size, descriptors and output; no host home directory or network is exposed.
+3. **Hard execution budgets and artifact handoff:** Python runs have bounded memory, CPU, process count, wall time, file size, descriptors and temporary storage; generated files become separate owner-approved proposals, and no host home directory or network is exposed.
 4. **Execution audit and recovery:** proposals, approvals, rejections, failures and interrupted runs are recorded; expired or interrupted approvals never silently resume.
 5. **Persistent Delivery Outbox:** proposals and approved deliveries survive Aster restarts, with explicit states instead of disappearing queued work.
 6. **Delivery control:** owners can cancel or reschedule approved messages before they are sent.
