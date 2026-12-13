@@ -12,6 +12,7 @@ cat > "$TEST_HOME/Aster/scripts/aster-command.js" <<'EOF'
 console.log("PWD=" + process.cwd());
 console.log("ARGS=" + JSON.stringify(process.argv.slice(2)));
 EOF
+cp "$SOURCE_ROOT/scripts/project-shortcut-dispatch.sh" "$TEST_HOME/Aster/scripts/project-shortcut-dispatch.sh"
 chmod +x "$TEST_HOME/Aster/scripts/aster-command.js"
 cat > "$TEST_HOME/.bashrc" <<'EOF'
 # preserve-me
