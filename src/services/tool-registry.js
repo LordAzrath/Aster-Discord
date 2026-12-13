@@ -226,12 +226,12 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
   if (deliveryScheduler) {
     register({
       name: 'discord.delivery.propose', category: 'discord', risk: 'proposal', requiredScope: 'owner',
-      description: 'Propose a one-time Discord message or Code file attachment for an allowlisted channel. Supports an exact ISO scheduled time, an immediate send, or a one-shot opener that stops after one post and only records whether a human replies. The owner must approve it in Companion before anything is sent.',
+      description: 'Propose a one-time Discord message or Code file attachment for an allowlisted channel. Supports an exact ISO scheduled time, an immediate send, a one-shot opener, or an opener armed for the next Aster restart. Openers stop after one post and only record whether a human replies. The owner must approve it in Companion before anything is sent.',
       schema: { required: ['channelId'], properties: {
         channelId: { type: 'snowflake' },
         content: { type: 'string', maxLength: 2000 },
         fileName: { type: 'string', minLength: 1, maxLength: 120 },
-        mode: { type: 'string', minLength: 1, maxLength: 12 },
+        mode: { type: 'string', minLength: 1, maxLength: 20 },
         scheduledAt: { type: 'string', maxLength: 40 }
       } },
       handler: async args => ({ approvalRequired: true, delivery: await deliveryScheduler.propose(args, { client: 'aster-ai' }) })
