@@ -101,7 +101,7 @@ function createHistorian({ memoryStore, allowedGuildIds = [] } = {}) {
     const id = requireGuild(guildId);
     if (!validId(channelId)) throw new Error('A valid channelId is required for live reconciliation.');
     if (!Array.isArray(liveMessages) || liveMessages.length > 100) throw new Error('Live reconciliation accepts at most 100 fetched Discord messages.');
-    const archived = timeline({ guildId: id, channelId, after, before, limit: 200, direction: 'asc' });
+    const archived = timeline({ guildId: id, channelId, after, before, limit: 200, direction: 'desc' });
     const archivedMessages = archived.entries.filter(entry => entry.kind === 'message-revision');
     const byMessage = new Map();
     for (const entry of archivedMessages) {
