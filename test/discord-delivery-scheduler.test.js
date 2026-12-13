@@ -104,6 +104,34 @@ test('restart opener remains armed until the next process start, then posts only
   f.scheduler.close();
 });
 
+test('restart opener observes replies and closes cleanly when its reply window expires', async t => {
+  const f = fixture(t);
+  const proposal = await f.scheduler.propose({ channelId: CHANNEL, content: 'Hello after restart', mode: 'restart-opener' });
+  await f.scheduler.approve(proposal.id);
+  f.scheduler.start();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  const sent = f.scheduler.get(proposal.id);
+  assert.equal(sent.status, 'awaiting-reply');
+  assert.ok(sent.replyDeadline, 'restart openers must have a finite reply deadline');
+  const reply = f.scheduler.observeMessage({
+    channelId: CHANNEL, authorIsBot: false, messageId: '44444444444444444',
+    createdAt: new Date(f.getTime() + 1).toISOString()
+  });
+  assert.equal(reply.status, 'replied');
+  f.scheduler.close();
+
+  const second = fixture(t);
+  const pending = await second.scheduler.propose({ channelId: CHANNEL, content: 'One more hello', mode: 'restart-opener' });
+  await second.scheduler.approve(pending.id);
+  second.scheduler.start();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  const deadline = Date.parse(second.scheduler.get(pending.id).replyDeadline);
+  second.setTime(deadline + 1);
+  await second.scheduler.tick();
+  assert.equal(second.scheduler.get(pending.id).status, 'closed-no-reply');
+  second.scheduler.close();
+});
+
 test('Code workspace attachments are hash-checked and sent as files after owner approval', async t => {
   const f = fixture(t);
   const proposal = await f.scheduler.propose({ channelId: CHANNEL, fileName: 'pi_100000.txt', mode: 'immediate' });
