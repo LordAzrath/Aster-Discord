@@ -64,7 +64,7 @@ test('remote runner sends the approved snapshot and validates returned artifacts
       artifactsTruncated: false,
       artifacts: [{ name: 'pi.txt', size: artifact.length, base64: artifact.toString('base64') }]
     };
-    return response({ run: { stdout: marker + JSON.stringify(payload) + '\\n', stderr: '', code: 0, signal: null } });
+    return response({ run: { stdout: marker + JSON.stringify(payload) + '\n', stderr: '', code: 0, signal: null } });
   };
   const result = await runRemotePythonFile({ sandbox, snapshotRoot: root, name: 'hello.py', fetchImpl });
   assert.equal(calls.length, 2);
@@ -99,7 +99,7 @@ test('Code approval preview discloses remote upload and artifacts still need sep
       return response({ run: { stdout: marker + JSON.stringify({
         exitCode: 0, stdout: 'remote ok', stderr: '', outputTruncated: false, artifactsTruncated: false,
         artifacts: [{ name: 'result.txt', size: artifact.length, base64: artifact.toString('base64') }]
-      }) + '\\n', stderr: '', code: 0, signal: null } });
+      }) + '\n', stderr: '', code: 0, signal: null } });
     };
     const workspace = createCodeWorkspace({ root: path.join(root, 'workspace'), approvalsPath: path.join(root, 'approvals.json') });
     const create = workspace.propose({ operation: 'create', name: 'main.py', content: 'print("hello")' });
