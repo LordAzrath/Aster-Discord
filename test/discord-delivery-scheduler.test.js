@@ -211,4 +211,5 @@ test('invalid channel, ambiguous payload and excessive schedule windows are reje
   await assert.rejects(f.scheduler.propose({ channelId: 'bad', content: 'Hi' }), /valid Discord ID/);
   await assert.rejects(f.scheduler.propose({ channelId: CHANNEL, content: 'Hi', fileName: 'pi.txt' }), /either message content or one Code workspace file/);
   await assert.rejects(f.scheduler.propose({ channelId: CHANNEL, content: 'Hi', mode: 'scheduled', scheduledAt: new Date(f.getTime() + 31 * 86400000).toISOString() }), /30 days ahead/);
+  await assert.rejects(f.scheduler.propose({ channelId: CHANNEL, content: 'Hi', mode: 'scheduled', scheduledAt: '2026-12-14T18:00:00' }), /explicit Z or UTC offset/);
 });
