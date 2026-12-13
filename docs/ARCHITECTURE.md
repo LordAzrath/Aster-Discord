@@ -139,7 +139,7 @@ The Code workspace is a separate directory under the local application data fold
 
 The delivery scheduler is a separate durable service backed by data/discord-deliveries.json. It accepts only proposals for allowlisted Discord channels and only sends after the configured owner approves them in Companion. A proposal contains either a bounded text message or one named Code workspace attachment; file attachments are re-hashed at send time and are rejected if the approved content changed.
 
-- Immediate, scheduled (maximum 30 days) and one-shot opener modes share the same approval path.
+- Immediate, scheduled (maximum 30 days), one-shot opener and next-restart opener modes share the same approval path. A restart-armed opener stays dormant until the next process start, then posts once after Gateway readiness.
 - The scheduler records a persistent state transition before attempting a Discord send. A crash while status is sending is restored as delivery-unknown and is never retried automatically, because Discord may already have accepted the message.
 - Successful sends record the Discord message ID, URL, timestamp and delay from the scheduled target. Idempotency keys prevent duplicate proposal creation.
 - A one-shot opener posts one message and enters awaiting-reply. The first human message in that channel marks it replied; otherwise the entry closes after its reply window. It does not create a repeating task or hidden follow-up queue.
