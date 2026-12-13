@@ -2,18 +2,32 @@
 
 Aster is a private, local-first Discord bot and control centre for Android and Windows. It brings Discord server tools, a local dashboard, an authenticated REST API, an MCP interface and native Companion apps together in one self-hosted project.
 
-Coordinated source version: **1.3.4.2** · Android Companion **1.3.4.2** (version code **74**) · Windows Companion **1.3.4.2**
+Coordinated source version: **1.3.4.3** · Android Companion **1.3.4.3** (version code **75**) · Windows Companion **1.3.4.3**
 
-Current source release: **1.3.4.2** · Node package **1.3.4.2**
+Current source release: **1.3.4.3** · Node package **1.3.4.3**
 
 Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 
+
+## 1.3.4.3 Python sandbox, Discord delivery and Historian reconciliation
+
+- Added a Python runner that is enabled only when Aster verifies Linux bubblewrap network isolation and prlimit resource controls. Python executes from the approved immutable workspace snapshot, with no host home mount, read-only runtime/workspace mounts, a temporary writable /tmp, no network namespace access, bounded memory/CPU/file size/descriptors, a hard timeout and bounded output. If the sandbox probe fails (including unsupported Android/Termux environments), Python execution stays disabled; source files remain editable.
+- Added owner-approved Discord file attachments directly from Code workspace files (8 MiB maximum). The selected file's hash is checked again at send time so edits after approval invalidate the proposal.
+- Added the Discord Delivery Outbox to Work. Aster can propose immediate messages, scheduled messages (up to 30 days ahead) and one-shot conversation openers. Every send waits for owner approval; the owner can approve for the scheduled time, explicitly send now, cancel or reschedule approved pending deliveries.
+- One-shot openers post only once, then wait for a human reply or close after the reply window. They do not create a phantom follow-up queue or send another message without a new owner-approved action.
+- Added durable delivery receipts with Discord message ID/URL, actual send time and schedule delay. Delivery proposals accept idempotency keys. If Aster restarts or loses the connection while a send outcome is ambiguous, the item becomes delivery-unknown and is never automatically retried, avoiding accidental duplicate posts.
+- Added merged Historian reconciliation: the memory/timeline endpoint with includeLive=true combines archived captures with the latest 100 messages fetched from the selected Discord channel, deduplicates by message ID and sorts chronologically. Live search can combine the archive with the same bounded recent channel history.
+- Added JSON, CSV and Markdown history export, plus explicit Gateway interruption intervals. Clean stop/reconnect windows are recorded; unclean restarts are marked with an unknown offline boundary. Aster reports possible gaps instead of inventing messages or claiming a complete history.
+- Added AI tools discord.delivery.propose, discord.delivery.status and discord.messages.search_live. Delivery proposals remain owner-approved; live search is read-only and requires an allowlisted server plus View Channel and Read Message History permissions.
+- Updated Android Companion Work with the delivery outbox and Code with conditional Python run support. Version metadata is aligned at 1.3.4.3; Android version code is 75.
+
+Scheduled times are targets, not a guarantee that Discord will accept a message at the exact millisecond. Aster records the actual delivery delay and Discord's returned message receipt. Discord rate limits, process downtime and connectivity can delay a send; an uncertain send is surfaced rather than silently repeated.
 
 ## 1.3.4.2 Code workspace and Companion API
 
 - Added a dedicated persistent Code workspace for AI-drafted JSON, text, JavaScript, Python and other supported files. File creation, editing, deletion and execution are queued for explicit owner approval in the combined Work centre.
 - Added bounded workspace file APIs and AI tools (`aster_code_files`, `aster_code_propose`). Existing Companion credentials gain the required proposal scope automatically without rotating tokens. File access is confined to the Code directory; names and extensions are validated, symlinks are rejected, and file sizes are capped.
-- JavaScript runs from an immutable read-only snapshot (2 MiB total workspace cap) and is fail-closed unless Node.js 25+ can enforce filesystem, network, environment and process restrictions. Python files can be stored and edited but execution remains disabled until an OS-level sandbox is available. Node's permission model is a safety boundary, not a guarantee against malicious code; inspect the exact file before approving execution.
+- JavaScript runs from an immutable read-only snapshot (2 MiB total workspace cap) and is fail-closed unless Node.js 25+ can enforce filesystem, network, environment and process restrictions. Python files can be stored and edited; Python execution is added in 1.3.4.3 only on hosts where the OS-level bubblewrap/prlimit sandbox passes its isolation probe. Node's permission model is a safety boundary, not a guarantee against malicious code; inspect the exact file before approving execution.
 - Combined Tasks and Approvals into one Work tab and added a separate Code tab in Android Companion.
 - Raised the authenticated Companion API client's local daily request ceiling from 10,000 to 100,000 per UTC day.
 - Kept the rolling-minute ceiling at 500 requests per client. This is an API allowance only; it does not increase OpenRouter model-inference quotas or Discord rate limits.
@@ -37,7 +51,7 @@ This release closes several integration gaps found in the full source audit:
 - OpenRouter HTTP 429 responses stop model cycling and trigger a temporary backoff. Aster now limits free-model inference to 50 requests/day and 20/minute; upstream provider limits remain separate and may be lower.
 - Added regression coverage for task execution, task creation permissions, transcript delivery acknowledgement, and autonomous conversation selection.
 
-The Android Companion source metadata is version 1.3.4.2 (version code 74). Existing local data and credentials are retained. This release does not bypass OpenRouter account quotas or Discord approval requirements.
+The Android Companion source metadata in 1.3.4.2 was version 1.3.4.2 (version code 74). Existing local data and credentials are retained. This release does not bypass OpenRouter account quotas or Discord approval requirements.
 
 ## Model profile
 
