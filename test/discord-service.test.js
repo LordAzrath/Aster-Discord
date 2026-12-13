@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { PermissionFlagsBits, ChannelType } = require('discord.js');
 const { createDiscordService } = require('../src/services/discord-service');
 
-function fixture({ allowed = true, canSend = true, canReact = true } = {}) {
+function fixture({ allowed = true, canSend = true, canReact = true, canAttach = true } = {}) {
   const sent = [];
   const reactions = [];
   const edits = [];
@@ -25,8 +25,9 @@ function fixture({ allowed = true, canSend = true, canReact = true } = {}) {
     isThread: () => false,
     permissionsFor: () => ({
       has: (permission) => permission === PermissionFlagsBits.SendMessages ? canSend
-        : permission === PermissionFlagsBits.AddReactions ? canReact
-          : false
+        : permission === PermissionFlagsBits.AttachFiles ? canAttach
+          : permission === PermissionFlagsBits.AddReactions ? canReact
+            : false
     }),
     messages: { fetch: async () => target },
     send: async (payload) => { sent.push(payload); return { id: '55555555555555555' }; }
@@ -57,6 +58,9 @@ test('shared Discord service sends Code files as bounded attachments without men
   assert.equal(f.sent[0].files[0].attachment.toString('utf8'), '3.14159');
   assert.deepEqual(f.sent[0].allowedMentions, { parse: [] });
   assert.equal(receipt.channelId, f.channel.id);
+  const denied = fixture({ canAttach: false });
+  await assert.rejects(denied.service.sendAttachment({ channelId: denied.channel.id, name: 'no.txt', content: 'x' }), /Attach Files permission/);
+  assert.equal(denied.sent.length, 0);
 });
 
 test('shared Discord service rejects unsafe or oversized attachment names and payloads', async () => {
