@@ -150,6 +150,34 @@ test('delivery proposal idempotency prevents duplicate queue entries and conflic
   await assert.rejects(f.scheduler.propose({ channelId: CHANNEL, content: 'Different request', mode: 'immediate' }, { client: 'companion', idempotencyKey: 'test-key-1' }), /different delivery/);
 });
 
+
+test('owner can resolve an uncertain opener only after checking Discord, without an automatic retry', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-delivery-unknown-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  let sends = 0;
+  const scheduler = createDiscordDeliveryScheduler({
+    storagePath: path.join(root, 'deliveries.json'),
+    discordService: {
+      getChannelInfo: async () => ({ guildId: GUILD, name: 'general' }),
+      sendMessage: async () => { sends += 1; throw new Error('connection reset after request'); }
+    },
+    now: () => 100000
+  });
+  const proposal = await scheduler.propose({ channelId: CHANNEL, content: 'Opener', mode: 'opener' });
+  await scheduler.approve(proposal.id);
+  assert.equal(scheduler.get(proposal.id).status, 'delivery-unknown');
+  assert.equal(sends, 1);
+  const resolved = scheduler.resolveUnknown(proposal.id, {
+    sent: true, messageId: '82345678901234567',
+    messageUrl: 'https://discord.com/channels/' + GUILD + '/' + CHANNEL + '/82345678901234567',
+    actor: 'owner'
+  });
+  assert.equal(resolved.status, 'awaiting-reply');
+  assert.equal(sends, 1);
+  assert.throws(() => scheduler.resolveUnknown(proposal.id, { sent: false }), /delivery-unknown/);
+  scheduler.close();
+});
+
 test('invalid channel, ambiguous payload and excessive schedule windows are rejected', async t => {
   const f = fixture(t);
   await assert.rejects(f.scheduler.propose({ channelId: 'bad', content: 'Hi' }), /valid Discord ID/);
