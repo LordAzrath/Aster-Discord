@@ -30,6 +30,7 @@ function detectPythonSandbox() {
   if (prlimit.status !== 0) return { available: false, reason: 'prlimit is required to enforce Python memory, CPU, file and descriptor limits.' };
   const prefix = path.resolve(runtime.prefix);
   const mounts = [
+    ...(prefix === '/usr' ? [] : ['--ro-bind-try', '/usr', '/usr']),
     '--ro-bind', prefix, prefix,
     '--ro-bind-try', '/system', '/system',
     '--ro-bind-try', '/apex', '/apex',
