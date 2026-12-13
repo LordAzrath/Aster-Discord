@@ -96,7 +96,7 @@ mv "$TMP" "$BASHRC"
 # repository contains the current working directory.
 if [ -n "${PREFIX:-}" ] && [ -d "$PREFIX/bin" ] && [ -w "$PREFIX/bin" ]; then BIN="$PREFIX/bin"; else BIN="$HOME/.local/bin"; mkdir -p "$BIN"; fi
 install -m 755 "$ROOT/scripts/project-shortcut-dispatch.sh" "$BIN/project-shortcut-dispatch"
-for name in Help Backup Update Pull UpdateApp Run Start Stop Restart Status Logs Log Dashboard Diagnose Doctor HealthCheckup Check Test Tests Maintenance Publicity Shortcuts AppSetup CompanionSetup BootSetup NotificationsTest NotificationsSetup Model MemoryStatus MemoryVerify MemoryOptimize MemorySearch MemoryReindex MemoryEvents MemoryMessages MemorySnapshot MemoryRecordHistory Version Once Index Assets Preflight Validate Render Search Asset NewProject Reference Review Export Deps Lint Build Install BuildInstall SigningSetup SetupSigning APK APKBackup Release Clean Upstream Branch Setup ShortcutsCheck; do
+for name in Help Backup Update Pull UpdateApp Run Start Stop Restart Status Logs Log Dashboard Diagnose Doctor HealthCheckup Check Test Tests Maintenance Publicity Shortcuts AppSetup CompanionSetup BootSetup NotificationsTest NotificationsSetup Model MemoryStatus MemoryVerify MemoryOptimize MemorySearch MemoryReindex MemoryEvents MemoryMessages MemorySnapshot MemoryRecordHistory Version Once Index Assets Preflight Validate Render Search Asset NewProject Reference Review Export Deps Lint Build Install BuildInstall SigningSetup SetupSigning Signing App Companion Boot Health Notifications Memory APK APKBackup Release Clean Upstream Branch Setup ShortcutsCheck; do
   ln -sf "$BIN/project-shortcut-dispatch" "$BIN/$name"
 done
 
