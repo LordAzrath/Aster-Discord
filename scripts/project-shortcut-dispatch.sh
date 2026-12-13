@@ -60,6 +60,7 @@ case "$KIND:$NAME" in
   pixel:Search) set -- search "$@" ;;
   pixel:Asset) set -- asset "$@" ;;
   pixel:Version) set -- version "$@" ;;
+  *) set -- "$NAME" "$@" ;;
 esac
 
 cd "$ROOT"
