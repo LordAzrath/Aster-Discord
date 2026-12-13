@@ -223,6 +223,28 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
     handler: () => ({ connected: Boolean(client.isReady()), username: client.user?.tag || null, latencyMs: client.isReady() ? client.ws.ping : null })
   });
 
+  if (client) register({
+    name: 'discord.messages.search_live', category: 'historian', risk: 'read-only',
+    description: 'Search the latest 100 live messages in one channel in an allowlisted server. This complements archived message search but is not a complete server-wide Discord search.',
+    schema: { required: ['guildId', 'channelId', 'query'], properties: { guildId: { type: 'snowflake' }, channelId: { type: 'snowflake' }, query: { type: 'string', minLength: 1, maxLength: 200 }, limit: { type: 'integer', minimum: 1, maximum: 100 } } },
+    handler: async args => {
+      if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
+      const channel = await client.channels.fetch(args.channelId);
+      if (!channel || String(channel.guildId) !== args.guildId || !guilds.has(args.guildId) || !channel.messages) throw new Error('Channel is not in the requested allowlisted server or does not support message history.');
+      const permissions = channel.permissionsFor?.(client.user);
+      if (!permissions?.has('ViewChannel') || !permissions?.has('ReadMessageHistory')) throw new Error('Aster needs View Channel and Read Message History to search live messages.');
+      const collection = await channel.messages.fetch({ limit: 100 });
+      const needle = args.query.toLowerCase();
+      const results = [...collection.values()].filter(message => String(message.content || '').toLowerCase().includes(needle))
+        .slice(0, args.limit || 20).map(message => ({
+          messageId: message.id, channelId: message.channelId, content: String(message.content || ''),
+          author: message.author ? { id: message.author.id, username: message.author.username, bot: message.author.bot } : null,
+          createdAt: message.createdAt?.toISOString?.() || null, url: message.url || null, source: 'discord-live'
+        }));
+      return { guildId: args.guildId, channelId: args.channelId, results, fetched: collection.size, complete: false, note: 'Only the latest 100 live messages in this channel were searched.' };
+    }
+  });
+
   return Object.freeze({ register, list, describe, execute, getAudit: () => audit.map(item => ({ ...item })) });
 }
 
