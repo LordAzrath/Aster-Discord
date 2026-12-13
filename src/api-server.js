@@ -1252,7 +1252,33 @@ function startApiServer({
         const guildId = memoryTimelineMatch[1];
         if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
         if (!historian) return send(res, 503, { error: 'Historian timeline is unavailable.' });
-        return send(res, 200, historian.timeline({ guildId, channelId: url.searchParams.get('channelId'), after: url.searchParams.get('after'), before: url.searchParams.get('before'), limit: Number(url.searchParams.get('limit') || 100), direction: url.searchParams.get('direction') || 'desc' }));
+        const channelId = url.searchParams.get('channelId');
+        const options = { guildId, channelId, after: url.searchParams.get('after'), before: url.searchParams.get('before'), limit: Number(url.searchParams.get('limit') || 100), direction: url.searchParams.get('direction') || 'desc' };
+        if (url.searchParams.get('includeLive') === 'true') {
+          if (!channelId) return send(res, 400, { error: 'channelId is required for live history reconciliation.' });
+          const channel = await client.channels.fetch(channelId);
+          if (!channel || String(channel.guildId) !== guildId || !channel.messages) return send(res, 404, { error: 'Channel is not in the requested allowlisted server or does not support message history.' });
+          const permissions = channel.permissionsFor?.(client.user);
+          if (!permissions?.has('ViewChannel') || !permissions?.has('ReadMessageHistory')) return send(res, 403, { error: 'Aster needs View Channel and Read Message History to reconcile live history.' });
+          const live = await channel.messages.fetch({ limit: 100 });
+          const liveMessages = [...live.values()].map(message => ({
+            id: message.id, channelId: message.channelId, content: String(message.content || ''),
+            createdAt: message.createdAt, editedAt: message.editedAt,
+            author: message.author ? { id: message.author.id, username: message.author.username, bot: message.author.bot } : null,
+            attachments: [...(message.attachments?.values?.() || [])].map(file => ({ id: file.id, name: file.name, url: file.url, size: file.size, contentType: file.contentType || null })),
+            embeds: (message.embeds || []).map(embed => embed.toJSON()),
+            reference: message.reference ? { messageId: message.reference.messageId, channelId: message.reference.channelId, guildId: message.reference.guildId } : null
+          }));
+          return send(res, 200, historian.reconcile({ guildId, channelId, liveMessages, after: options.after, before: options.before, limit: options.limit }));
+        }
+        return send(res, 200, historian.timeline(options));
+      }
+      const memoryExportMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/export$/);
+      if (req.method === 'GET' && memoryExportMatch) {
+        const guildId = memoryExportMatch[1];
+        if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+        if (!historian) return send(res, 503, { error: 'Historian export is unavailable.' });
+        return send(res, 200, historian.exportTimeline({ guildId, channelId: url.searchParams.get('channelId'), format: url.searchParams.get('format') || 'json', limit: Number(url.searchParams.get('limit') || 200) }));
       }
       const memoryCoverageMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/coverage$/);
       if (req.method === 'GET' && memoryCoverageMatch) {
