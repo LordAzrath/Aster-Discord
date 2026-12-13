@@ -132,6 +132,7 @@ test('Python execution is available only when bubblewrap and resource limits pas
 });
 
 test('Python sandbox output is imported only through a separate owner approval', async t => {
+  if (process.platform !== 'linux') { t.skip('The production Python sandbox requires Linux bubblewrap and prlimit.'); return; }
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-python-artifacts-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const bin = path.join(root, 'bin');
