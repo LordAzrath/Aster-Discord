@@ -16,6 +16,71 @@ const MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024;
 
 const PYTHON_MEMORY_BYTES = 256 * 1024 * 1024;
 const PYTHON_FILE_BYTES = 1024 * 1024;
+const PYTHON_TEMP_BYTES = 4 * 1024 * 1024;
+const PYTHON_OUTPUT_BYTES = 8 * 1024 * 1024;
+const PYTHON_ARTIFACT_TOTAL_BYTES = 512 * 1024;
+const PYTHON_RESULT_MAX_BYTES = 1024 * 1024;
+const MAX_PYTHON_ARTIFACTS = 10;
+
+const PYTHON_WRAPPER = String.raw`
+import base64, json, os, re, subprocess, sys
+stdout_file = open('/tmp/aster-stdout.bin', 'wb')
+stderr_file = open('/tmp/aster-stderr.bin', 'wb')
+timed_out = False
+try:
+    process = subprocess.run([sys.executable, '-I', '-S', sys.argv[1]], cwd='/workspace', stdout=stdout_file, stderr=stderr_file, timeout=3.5, check=False)
+    exit_code = process.returncode
+except subprocess.TimeoutExpired:
+    exit_code = -1
+    timed_out = True
+stdout_file.flush()
+stderr_file.flush()
+stdout_file.seek(0)
+stderr_file.seek(0)
+stdout_raw = stdout_file.read(49153)
+stderr_raw = stderr_file.read(49153)
+stdout_truncated = len(stdout_raw) > 49152
+stderr_truncated = len(stderr_raw) > 49152
+stdout_text = stdout_raw[:49152].decode('utf-8', 'replace')
+stderr_text = stderr_raw[:49152].decode('utf-8', 'replace')
+stdout_file.close()
+stderr_file.close()
+allowed = {'.txt', '.json', '.js', '.mjs', '.cjs', '.py', '.md', '.csv', '.html', '.css', '.xml', '.yaml', '.yml'}
+name_pattern = re.compile(r'[A-Za-z0-9][A-Za-z0-9._ -]{0,119}')
+artifacts = []
+total = 0
+artifacts_truncated = False
+if exit_code == 0 and not timed_out:
+    try:
+        entries = sorted(os.scandir('/output'), key=lambda entry: entry.name)
+        for entry in entries:
+            if len(artifacts) >= 10:
+                artifacts_truncated = True
+                break
+            name = entry.name
+            if not name_pattern.fullmatch(name) or os.path.splitext(name)[1].lower() not in allowed:
+                continue
+            try:
+                if not entry.is_file(follow_symlinks=False):
+                    continue
+                info = entry.stat(follow_symlinks=False)
+                if info.st_size > 262144 or total + info.st_size > 524288:
+                    artifacts_truncated = True
+                    continue
+                with open(entry.path, 'rb') as handle:
+                    data = handle.read(262145)
+                if len(data) != info.st_size or len(data) > 262144:
+                    artifacts_truncated = True
+                    continue
+                data.decode('utf-8')
+                artifacts.append({'name': name, 'size': len(data), 'base64': base64.b64encode(data).decode('ascii')})
+                total += len(data)
+            except (OSError, UnicodeDecodeError):
+                continue
+    except OSError:
+        artifacts_truncated = True
+print(json.dumps({'exitCode': exit_code, 'timedOut': timed_out, 'stdout': stdout_text, 'stderr': stderr_text, 'outputTruncated': stdout_truncated or stderr_truncated, 'artifactsTruncated': artifacts_truncated, 'artifacts': artifacts}, separators=(',', ':')))
+`;
 
 function detectPythonSandbox() {
   if (process.platform !== 'linux') return { available: false, reason: 'Python execution requires Linux bubblewrap and prlimit.' };
@@ -43,7 +108,8 @@ function detectPythonSandbox() {
     '--ro-bind-try', '/lib', '/lib',
     '--ro-bind-try', '/lib64', '/lib64',
     '--proc', '/proc', '--dev', '/dev',
-    '--tmpfs', '/tmp',
+    '--size', String(PYTHON_TEMP_BYTES), '--tmpfs', '/tmp',
+    '--size', String(PYTHON_OUTPUT_BYTES), '--perms', '0700', '--tmpfs', '/output',
     ...(termuxHome && termuxHome.startsWith('/data/data/com.termux/files/home') ? ['--tmpfs', termuxHome] : [])
   ];
   const probe = spawnSync('bwrap', [
@@ -56,7 +122,7 @@ function detectPythonSandbox() {
     '--chdir', '/tmp', '--',
     'prlimit', '--as=' + PYTHON_MEMORY_BYTES, '--cpu=5', '--fsize=' + PYTHON_FILE_BYTES, '--nofile=32', '--nproc=8', '--core=0', '--',
     runtime.executable, '-I', '-S', '-c',
-    'import os,socket; names=[name for _,name in socket.if_nameindex()]; assert names == ["lo"], names; home=os.environ["ASTER_HOST_HOME"]; assert not os.path.exists(home) or not os.listdir(home), home; print("ASTER_SANDBOX_OK")'
+    'import os,socket; names=[name for _,name in socket.if_nameindex()]; assert names == ["lo"], names; home=os.environ["ASTER_HOST_HOME"]; assert not os.path.exists(home) or not os.listdir(home), home; open("/output/probe.txt","w").write("ok"); assert os.path.getsize("/output/probe.txt")==2; print("ASTER_SANDBOX_OK")'
   ], { encoding: 'utf8', timeout: 5000, maxBuffer: 4096, windowsHide: true });
   if (probe.status !== 0 || !String(probe.stdout || '').includes('ASTER_SANDBOX_OK')) {
     return { available: false, reason: 'bubblewrap sandbox probe failed. Python remains disabled rather than running without network and resource isolation.' };
@@ -274,16 +340,35 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
         '--setenv', 'PYTHONDONTWRITEBYTECODE', '1',
         '--dir', '/workspace', '--ro-bind', snapshotRoot, '/workspace', '--chdir', '/workspace', '--',
         'prlimit', '--as=' + PYTHON_MEMORY_BYTES, '--cpu=5', '--fsize=' + PYTHON_FILE_BYTES, '--nofile=32', '--nproc=8', '--core=0', '--',
-        sandbox.executable, '-I', '-S', '/workspace/' + safeName(name)
+        sandbox.executable, '-I', '-S', '-c', PYTHON_WRAPPER, '/workspace/' + safeName(name)
       ];
       const result = spawnSync('bwrap', args, {
         cwd: snapshotRoot, encoding: 'utf8', timeout: Math.max(1000, Math.min(10000, timeoutMs)),
-        maxBuffer: OUTPUT_LIMIT, windowsHide: true, killSignal: 'SIGKILL'
+        maxBuffer: PYTHON_RESULT_MAX_BYTES, windowsHide: true, killSignal: 'SIGKILL'
       });
       if (result.error && result.error.code !== 'ETIMEDOUT') throw new Error('Python sandbox failed: ' + cleanText(result.error.message, 300));
-      const stdout = cleanText(result.stdout, OUTPUT_LIMIT);
-      const stderr = cleanText(result.stderr, OUTPUT_LIMIT);
-      return { name, exitCode: Number.isInteger(result.status) ? result.status : -1, timedOut: result.error?.code === 'ETIMEDOUT' || result.signal === 'SIGKILL', stdout, stderr, outputTruncated: Buffer.byteLength(stdout + stderr, 'utf8') >= OUTPUT_LIMIT, sandbox: 'bubblewrap', networkIsolated: true };
+      let envelope;
+      try { envelope = JSON.parse(String(result.stdout || '').trim()); }
+      catch { throw new Error('Python sandbox returned an invalid result. The process may have exited unexpectedly.'); }
+      const artifacts = [];
+      for (const artifact of Array.isArray(envelope.artifacts) ? envelope.artifacts : []) {
+        try {
+          const artifactName = safeName(artifact.name);
+          const encoded = String(artifact.base64 || '');
+          const bytes = Buffer.from(encoded, 'base64');
+          if (artifactName !== artifact.name || bytes.length !== Number(artifact.size) || bytes.length > MAX_FILE_BYTES || bytes.toString('base64') !== encoded) continue;
+          const content = bytes.toString('utf8');
+          if (!Buffer.from(content, 'utf8').equals(bytes)) continue;
+          artifacts.push({ name: artifactName, content, size: bytes.length, fileHash: crypto.createHash('sha256').update(bytes).digest('hex') });
+        } catch {}
+      }
+      return {
+        name, exitCode: Number.isInteger(envelope.exitCode) ? envelope.exitCode : -1,
+        timedOut: Boolean(envelope.timedOut) || result.error?.code === 'ETIMEDOUT' || result.signal === 'SIGKILL',
+        stdout: cleanText(envelope.stdout, OUTPUT_LIMIT), stderr: cleanText(envelope.stderr, OUTPUT_LIMIT),
+        outputTruncated: Boolean(envelope.outputTruncated), artifacts,
+        artifactsTruncated: Boolean(envelope.artifactsTruncated), sandbox: 'bubblewrap', networkIsolated: true
+      };
     }
     const args = [
       '--permission',
@@ -332,6 +417,24 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
         const snapshotRoot = createExecutionSnapshot(item.workspaceHash);
         try { result = runFile(action.name, snapshotRoot); }
         finally { try { fs.rmSync(snapshotRoot, { recursive: true, force: true }); } catch {} }
+        if (Array.isArray(result.artifacts)) {
+          const generated = result.artifacts;
+          const proposals = [];
+          const skipped = [];
+          if (result.exitCode === 0 && !result.timedOut) {
+            for (const artifact of generated) {
+              try {
+                const proposal = propose({ operation: 'create', name: artifact.name, content: artifact.content }, { client: 'python-output:' + item.id });
+                proposals.push({ id: proposal.id, name: artifact.name, size: artifact.size, fileHash: artifact.fileHash, status: 'pending-owner-approval' });
+              } catch (error) {
+                skipped.push({ name: artifact.name, reason: cleanText(error.message, 180) });
+              }
+            }
+          }
+          result.artifacts = proposals;
+          result.artifactCount = proposals.length;
+          result.artifactWarnings = skipped;
+        }
       }
       item.status = 'completed';
       record({ id: item.id, actor: cleanText(actor, 80), type: item.type, operation: item.operation, name: item.targetName, status: 'completed' });
