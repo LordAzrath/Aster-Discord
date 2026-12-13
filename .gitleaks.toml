@@ -1,0 +1,7 @@
+title = "Aster repository secret scanning"
+
+[[allowlists]]
+description = "Historical false positive: a deterministic test-only idempotency key, not a credential"
+regexTarget = "line"
+regexes = ['delivery-12345678']
+paths = ['test/discord-delivery-scheduler\.test\.js']
