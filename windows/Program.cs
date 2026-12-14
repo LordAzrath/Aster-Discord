@@ -607,7 +607,7 @@ internal sealed class CompanionForm : Form
             var installer=Path.Combine(root,"scripts","install-windows.ps1");
             if(!File.Exists(installer)){Append("Windows installer is missing from this package.");return;}
             var commandLine="Start-Sleep -Seconds 3; & '"+installer.Replace("'","''")+"' -InstallDirectory '"+root.Replace("'","''")+"'";
-            var psi=new ProcessStartInfo("powershell.exe"){UseShellExecute=true,WorkingDirectory=root};
+            var psi=new ProcessStartInfo("powershell.exe"){UseShellExecute=false,CreateNoWindow=false,WorkingDirectory=root};
             psi.ArgumentList.Add("-NoLogo");psi.ArgumentList.Add("-NoProfile");psi.ArgumentList.Add("-ExecutionPolicy");psi.ArgumentList.Add("Bypass");psi.ArgumentList.Add("-Command");psi.ArgumentList.Add(commandLine);
             Process.Start(psi);Append("Windows Companion update started. Aster will close so the installer can replace the running application.");exiting=true;pollTimer.Stop();trayIcon.Visible=false;BeginInvoke(new Action(Close));return;
         }
