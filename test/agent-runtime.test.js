@@ -149,7 +149,8 @@ test('ordinary chat skips MCP discovery while live requests use the cached relev
       discoveryCalls++;
       return [
         { name: 'aster_memory_workspace', description: 'Read owner-scoped Memory Workspace operations.', inputSchema: { type: 'object', properties: { operation: { type: 'string' } } } },
-        { name: 'aster_get_core_instructions', description: 'Read protected instructions.', inputSchema: { type: 'object', properties: {} } }
+        { name: 'aster_get_core_instructions', description: 'Read protected instructions.', inputSchema: { type: 'object', properties: {} } },
+        { name: 'aster_code_files', description: 'Create, read and update owner-approved Code workspace files.', inputSchema: { type: 'object', properties: { operation: { type: 'string' } } } }
       ];
     }
   };
