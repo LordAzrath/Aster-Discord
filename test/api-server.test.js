@@ -43,13 +43,18 @@ const ROLE_ID = '56789012345678901';
     reactions: { cache: new Map([['reaction-1', { count: 4, me: true, emoji: { id: null, name: '👍', animated: false } }]]) },
     components: [{ type: 1, components: [{ type: 2, style: 5, label: 'Open link', disabled: false, url: 'https://example.com' }] }]
   };
-function harness({ agentRuntimeOverride = null, providerRuntimeOverride = null, deliverySchedulerOverride = null } = {}) {
+function harness({ agentRuntimeOverride = null, providerRuntimeOverride = null, deliverySchedulerOverride = null, prepopulateAutonomousPending = false } = {}) {
   const calls = [];
   const memoryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-api-memory-'));
   const memoryStore = createMemoryStore({ root: memoryRoot, ownerUserIds: [MEMBER_ID] });
   const memoryWorkspace = createMemoryWorkspace({ memoryStore, ownerUserIds: [MEMBER_ID], allowedGuildIds: [GUILD_ID] });
   const agentRuntime = agentRuntimeOverride || createAgentRuntime({ contextAssembler: createContextAssembler({ memoryStore }), ownerUserIds: [MEMBER_ID] });
   const agentConversationStore = createAgentConversationStore();
+  if (prepopulateAutonomousPending) {
+    for (const [channelId, source] of [['old-passive', 'passive-activity'], ['old-continuation', 'autonomous-continuation']]) {
+      agentConversationStore.append({ userId: MEMBER_ID, guildId: null, channelId, role: 'assistant', content: 'Previously saved autonomous update.', messageId: 'old-' + channelId, deliveryStatus: 'pending', source });
+    }
+  }
   const agentVisibilityStore = createAgentVisibilityStore({ storagePath: path.join(memoryRoot, 'agent-visibility.json') });
   const config = { allowedGuildIds: [GUILD_ID], authorisedUserIds: [MEMBER_ID], ownerUserIds: [MEMBER_ID], aiProvider: 'mock' };
   const accessControlStore = createAccessControlStore({ config, storagePath: path.join(memoryRoot, 'access-control.json') });
@@ -213,6 +218,15 @@ test('owner Companion can create durable tasks at the collection endpoint', asyn
     body: JSON.stringify({ title: 'Not owner', steps: ['No'] })
   });
   assert.equal(denied.status, 403);
+});
+
+
+test('startup reconciles old autonomous Companion messages left in pending state', async (t) => {
+  const h = await setup(t, { prepopulateAutonomousPending: true });
+  for (const channelId of ['old-passive', 'old-continuation']) {
+    const messages = h.agentConversationStore.get({ userId: MEMBER_ID, guildId: null, channelId });
+    assert.equal(messages[0].deliveryStatus, 'sent');
+  }
 });
 
 test('Companion transcript fetch acknowledges pending unsolicited assistant messages', async (t) => {
