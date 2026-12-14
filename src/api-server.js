@@ -712,6 +712,10 @@ function startApiServer({
           });
         }
         if(inFlightAgentChats.get(requestKey)===active)inFlightAgentChats.delete(requestKey);
+        if(result.status==='cancelled'){
+          agentConversationStore.setMessageStatus(scope,messageId,'interrupted');
+          return send(res,200,{status:'cancelled',messageId,sessionId,reason:'Stopped by the user.'});
+        }
         if (result.status !== 'complete' || !result.text) {
           agentConversationStore.setMessageStatus(scope, messageId, 'failed');
           return send(res, 503, {
