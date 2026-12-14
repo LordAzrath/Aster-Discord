@@ -1,11 +1,19 @@
 # Aster 1.3.5.0 — Windows Companion parity
 
-This is a Windows-focused parity release. The Android Companion remains at 1.3.4.4 (version code 76); no Android app or APK changes are included.
+This is a coordinated Android and Windows release. Both Companion apps are version 1.3.5.0; Android version code is 77.
+
+## Android Companion
+
+- Version 1.3.5.0 (version code 77).
+- Added Stop and live activity summaries to Chat, plus confirmed conversation deletion alongside rename and fork.
+- Preserved the selected page during device rotation instead of returning to Home.
 
 ## Windows Companion
 
 - Expanded native navigation to eight tabs: Home, Chat, Activity, Tools, Devices, Work, Code and Settings.
-- Added multi-session Chat history, new/rename/fork conversation controls, per-session draft persistence and explicit model-readiness checks.
+- Added multi-session Chat history, new/rename/fork/delete conversation controls, per-session draft persistence, a Stop button that aborts active provider requests, and live MCP activity summaries.
+- Added shared request cancellation and activity-status APIs. Activity summaries report observable stages and tool names only; private model chain-of-thought is never exposed and summaries do not trigger extra model calls.
+- Prevented Android activity recreation on orientation changes and rebuild the current page while retaining its selected tab and scroll state.
 - Added Work task listing, task creation, task detail/checkpoint viewing and resume requests.
 - Added a Code workspace with file listing, view/edit, and owner-approved create/edit/delete/run proposals. Runtime capability flags are respected; the UI will not request execution when Aster reports it is unavailable.
 - Added the Discord Delivery Outbox with create proposals (message or one Code file attachment), approval, send-now, cancel, reschedule and explicit resolution of uncertain outcomes. Uncertain sends are never automatically retried.
