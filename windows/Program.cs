@@ -115,6 +115,7 @@ internal sealed class CompanionForm : Form
             await Execute("status");
             await RefreshIdentity();
             await RefreshActions();
+            await RefreshChatSessions();
             RefreshDeviceSummary();
         };
         ApplySelectedTheme();
@@ -880,6 +881,7 @@ internal sealed class CompanionForm : Form
 
     private void HandleFormClosing(object? sender,FormClosingEventArgs e)
     {
+        try{preferences["chatDraft:"+currentChatSessionId]=chatInput.Text;SaveChatSessionPreference();}catch{}
         if(e.CloseReason==CloseReason.UserClosing&&!exiting&&keepInTray.Checked){
             e.Cancel=true;Hide();
             if(!trayCloseNoticeShown){
