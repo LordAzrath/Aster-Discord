@@ -1,6 +1,34 @@
 'use strict';
 
 const { createTaskTemplates } = require('./task-templates');
+
+function collectPendingApprovalReferences(value, output = new Map(), depth = 0) {
+  if (depth > 8 || value == null) return output;
+  if (typeof value === 'string') return output;
+  if (Array.isArray(value)) {
+    for (const item of value.slice(0, 100)) collectPendingApprovalReferences(item, output, depth + 1);
+    return output;
+  }
+  if (typeof value !== 'object') return output;
+  if (value.type === 'text' && typeof value.text === 'string') {
+    const raw = value.text.trim();
+    if (raw.startsWith('{') || raw.startsWith('[')) {
+      try { collectPendingApprovalReferences(JSON.parse(raw), output, depth + 1); } catch {}
+    }
+  }
+  const action = value.action && typeof value.action === 'object' ? value.action : value;
+  const status = String(action.status || value.status || '').toLowerCase();
+  const required = value.approvalRequired === true || action.approvalRequired === true ||
+    status === 'pending-approval' || status === 'waiting-approval' ||
+    (status === 'pending' && (value.approvalRequired === true || action.approvalRequired === true));
+  const id = String(action.id || value.actionId || value.id || '').trim();
+  if (required && /^[0-9a-f-]{36}$/i.test(id)) {
+    output.set(id, { id, title: String(action.title || value.title || 'Owner approval').slice(0, 120) });
+  }
+  for (const child of Object.values(value)) if (child && typeof child === 'object') collectPendingApprovalReferences(child, output, depth + 1);
+  return output;
+}
+
 const { createAgentIntelligenceArchitecture } = require('./agent-intelligence');
 
 // Architect 1 uses deterministic role routing; one primary model handles each turn.
@@ -339,7 +367,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
             ].join('\n\n')
           : 'ASTER MCP — LIVE CATALOGUE UNAVAILABLE FOR THIS MESSAGE. No tools were discovered. Do not claim to have inspected live Discord, Memory or Historian, and do not invent results.';
         const passiveInstructions = passiveActivity
-          ? 'AUTONOMOUS PASSIVE ACTIVITY: You may initiate a useful conversation or contribute an unsolicited message only in an allowlisted server/channel where Aster has permission. Inspect the context first and choose a genuinely useful, non-repetitive reason to speak. Never spam, impersonate a human, mass-mention or send sensitive/private content. If there is no useful reason to act, return exactly [[NO_ACTION]]. Verify every action.'
+          ? 'AUTONOMOUS PASSIVE ACTIVITY: Independently inspect recent events and relevant context. When useful, perform routine Discord actions through the available tools if the normal live allowlist, target and permission checks permit them; do not limit yourself to Companion messages. If an action requires owner authority, submit its normal approval proposal and clearly tell the owner what is waiting. Never bypass approvals or other controls. You may also initiate a useful, non-repetitive Companion update. Never spam, impersonate a human, mass-mention or expose sensitive/private content. If there is no useful reason to act, return exactly [[NO_ACTION]]. Verify every action.'
           : '';
         const messages = [
           {
@@ -369,6 +397,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         const messagesForModel = [...messages];
         let result = null;
         let toolCallsUsed = 0;
+        const pendingApprovals = new Map();
         const maxToolCalls = 48;
         const maxToolRounds = 16;
         for (let round = 0; round < maxToolRounds; round++) {
@@ -433,6 +462,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
             } catch (error) {
               toolResult = { error: String(error?.message || 'The requested Aster MCP tool could not be completed.').slice(0, 300) };
             }
+            collectPendingApprovalReferences(toolResult, pendingApprovals);
             throwIfAborted();
             messagesForModel.push({
               role: 'tool',
@@ -475,6 +505,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           modelInfo,
           usage: result.usage || null,
           toolCalls: toolCallsUsed,
+          pendingApprovals: [...pendingApprovals.values()],
           toolExecution: { catalogueLoaded: availableTools.length > 0, catalogueSize: availableTools.length, transport: mcpTools.length ? 'mcp-stdio' : 'local-registry', callsCompleted: toolCallsUsed },
           orchestration: { mode: 'direct-role-routing', coordinatorUsed: false, helperRoles: [], review: null },
           attempts: failures.length + 1,
@@ -517,4 +548,4 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
   return Object.freeze({ getStatus, setEnabled, prepare, respond, createTask, getTask, listTasks, snoozeTask, assignTaskOwner, handoverTask, checkpointTask, transitionTask, resumeTask, retryTaskStep, updateTaskDetails, addTaskComment, addTaskReference, listTaskTemplates, createTaskFromTemplate, listThoughtArchives, readThoughtArchive, recordTaskReflection });
 }
 
-module.exports = { createAgentRuntime };
+module.exports = { createAgentRuntime, collectPendingApprovalReferences };

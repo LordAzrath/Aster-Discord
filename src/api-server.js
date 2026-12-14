@@ -12,7 +12,7 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, providerRuntime = null, mcpAgentClient = null, agentConversationStore = null, agentVisibilityStore = null, accessControlStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, idleThoughtScheduler = null, convenienceKit = null, codeWorkspace = null, deliveryScheduler = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, agentTaskExecutor = null, providerRuntime = null, mcpAgentClient = null, agentConversationStore = null, agentVisibilityStore = null, accessControlStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, idleThoughtScheduler = null, convenienceKit = null, codeWorkspace = null, deliveryScheduler = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -32,12 +32,29 @@ function startApiServer({
     storagePath: path.join(__dirname, '..', 'data', 'autonomous-conversations.json'),
     respond: async input => agentRuntime.respond({ ...input, conversation: agentConversationStore.get(input) }),
     append: entry => {
-      const saved = agentConversationStore.append({ ...entry, deliveryStatus: 'pending' });
+      const saved = agentConversationStore.append({ ...entry, deliveryStatus: 'sent' });
       eventEngine?.publish?.({ source: 'companion', category: 'companion', severity: 'info', title: 'Aster continued the conversation', body: String(entry.content || '').slice(0, 1200), notify: true, dedupeKey: 'autonomous-companion:' + entry.messageId });
       return saved;
     }
   });
   autonomousConversationRunner.start();
+  // Older autonomous Companion entries were left pending until a future transcript poll.
+  // They are already durably journalled, so reconcile those historical entries on startup.
+  try {
+    const ownerId = String(config.ownerUserIds?.[0] || '');
+    if (/^\d{17,20}$/.test(ownerId) && agentConversationStore?.listSessions && agentConversationStore?.get && agentConversationStore?.setMessageStatus) {
+      for (const session of agentConversationStore.listSessions({ userId: ownerId, guildId: null })) {
+        const scope = { userId: ownerId, guildId: null, channelId: session.sessionId };
+        for (const message of agentConversationStore.get(scope) || []) {
+          if (message.role === 'assistant' && message.deliveryStatus === 'pending' && ['passive-activity', 'autonomous-continuation'].includes(message.source)) {
+            agentConversationStore.setMessageStatus(scope, message.messageId, 'sent');
+          }
+        }
+      }
+    }
+  } catch (error) {
+    console.warn('Could not reconcile old autonomous Companion delivery states:', String(error?.message || error).slice(0, 180));
+  }
   const swaggerDir = require('swagger-ui-dist').getAbsoluteFSPath();
   const swaggerAssets = new Map([
     ['swagger-ui.css', 'text/css; charset=utf-8'],
@@ -1466,11 +1483,21 @@ function startApiServer({
               const result = codeAction
                 ? await codeWorkspace.approve(approveMatch[1], { actor: clientName, confirmation: String(body.confirmation || '') })
                 : await broker.approve(approveMatch[1], { actor: clientName, confirmation: String(body.confirmation || '') });
-              return send(res, 200, result);
+              const resumedTaskIds = result?.status === 'completed' ? await agentTaskExecutor?.resolveApproval?.(approveMatch[1]) || [] : [];
+              return send(res, 200, { ...result, resumedTaskIds });
             }
             const codeAction = codeWorkspace?.listPending?.().find(item => item.id === approveMatch[1]);
             if (codeAction && !ownerCompanion) return send(res, 403, { error: 'Code approvals require the authenticated configured owner in Aster Companion.' });
-            return send(res, 200, codeAction ? codeWorkspace.reject(approveMatch[1], { actor: clientName }) : broker.reject(approveMatch[1], { actor: clientName }));
+            const result = codeAction ? codeWorkspace.reject(approveMatch[1], { actor: clientName }) : broker.reject(approveMatch[1], { actor: clientName });
+            const pausedTasks = agentTaskExecutor?.rejectApproval?.(approveMatch[1]) || [];
+            for (const task of pausedTasks) for (const pendingId of task.cancelApprovalIds) {
+              try {
+                const pendingCode = codeWorkspace?.listPending?.().some(item => item.id === pendingId);
+                if (pendingCode) codeWorkspace.reject(pendingId, { actor: clientName });
+                else broker.reject(pendingId, { actor: clientName });
+              } catch {}
+            }
+            return send(res, 200, { ...result, pausedTaskIds: pausedTasks.map(item => item.taskId) });
           } else return send(res, 404, { error: 'Unknown action route.' });
         }
         const proposal = broker.propose({ client: clientName, type, input: await attachTargetName(input), idempotencyKey: req.headers['idempotency-key'] });

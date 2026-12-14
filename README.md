@@ -2,12 +2,22 @@
 
 Aster is a private, local-first Discord bot and control centre for Android and Windows. It brings Discord server tools, a local dashboard, an authenticated REST API, an MCP interface and native Companion apps together in one self-hosted project.
 
-Source release: **1.3.5.0** · Node package **1.3.5.0** · Android Companion **1.3.5.0** (version code **77**) · Windows Companion **1.3.5.0**
+Source release: **1.3.6.0** · Node package **1.3.6.0** · Android Companion **1.3.6.0** (version code **78**) · Windows Companion **1.3.6.0**
 
-Current source release: **1.3.5.0** · Node package **1.3.5.0**
+Current source release: **1.3.6.0** · Node package **1.3.6.0**
 
 Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 
+
+## 1.3.6.0 autonomous execution and Chat navigation
+
+See the [1.3.6.0 release notes](docs/ASTER-1.3.6.0.md).
+
+- Chat on Android and Windows now shows a **↓ Latest** control only when the transcript is scrolled away from the newest message. Selecting it returns to the bottom; normal polling continues to preserve the reader's position when they are browsing older messages.
+- Passive autonomy can use the available tool catalogue to perform routine actions that pass Aster's live allowlist and permission checks, rather than being limited to a Companion-only message decision. It reports the result in Companion and raises a notification when owner approval is required.
+- Autonomous task steps now retain the exact approval IDs returned by tool execution. Approving the linked request automatically resumes the waiting task; multiple linked approvals must all be resolved first.
+- Passive Companion updates are recorded as delivered when committed to the local conversation store, avoiding stale pending delivery labels while the Companion is closed.
+- High-impact actions, Code mutations/execution, external-processing consent, provider configuration and resource limits remain protected by their existing controls. Aster does not gain arbitrary shell or unrestricted filesystem access.
 
 ## 1.3.5.0 Windows Companion parity
 

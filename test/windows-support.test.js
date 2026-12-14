@@ -90,7 +90,7 @@ test('Windows Companion exposes Dashboard and Memory Workspace and ships an inst
  assert.doesNotMatch(workflow,/continue-on-error: true/);
  assert.ok(workflow.indexOf('uses: actions/upload-artifact@v6') < workflow.indexOf('uses: softprops/action-gh-release@v2'));
  assert.match(workflow,/tags: \["v\*"\]/);
-  assert.ok(readme.includes('Source release: **1.3.5.0**'));
+  assert.ok(readme.includes('Source release: **1.3.6.0**'));
 });
 
 
@@ -102,8 +102,8 @@ test('Windows Companion mirrors Android navigation and has persistent appearance
   assert.match(ui,/Display density/);assert.match(ui,/defaultTab/);
   assert.match(ui,/companion-settings\.json/);
   assert.match(ui,/ApplySelectedTheme/);assert.match(ui,/SavePreferences/);
-  assert.ok(project.includes('<Version>1.3.5.0</Version>'));
-  assert.ok(readme.includes('Source release: **1.3.5.0**'));
+  assert.ok(project.includes('<Version>1.3.6.0</Version>'));
+  assert.ok(readme.includes('Source release: **1.3.6.0**'));
   assert.match(doc,/Aster on Windows — 1\.3\.5\.0/);
 });
 
@@ -145,4 +145,13 @@ test('Windows command dispatcher reads the same command registry as Android',()=
  assert.match(ps,/aster-command-map\.json/);assert.match(ps,/update-app/);assert.match(ps,/Start-Aster/);
  assert.match(installer,/aster-command-map\.json/);assert.match(installer,/Aster.*\.cmd/);assert.match(installer,/Commands/);
  assert.match(cmd,/explorer\.exe/);assert.match(ps,/Ctrl\+6 Work/);assert.match(ps,/Ctrl\+7 Code/);
+});
+
+
+test('Windows Chat exposes a conditional jump-to-latest control',()=>{
+  const ui=read('windows/Program.cs');
+  assert.match(ui,/chatBottomButton/);
+  assert.match(ui,/ScrollChatToBottom/);
+  assert.match(ui,/UpdateChatBottomButton/);
+  assert.match(ui,/GetPositionFromCharIndex/);
 });
