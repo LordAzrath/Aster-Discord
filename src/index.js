@@ -46,6 +46,7 @@ const activity = [];
 const replyTargetCache = new Map();
 let lastPassiveActivityAt = 0;
 let passiveActivityInFlight = false;
+let passiveUnavailableNotifiedReason = null;
 let passiveActivityTimer = null;
 let passiveNextCheckAt = 0;
 const passiveActivityQueue = [];
@@ -456,10 +457,25 @@ async function runPassiveActivity(triggerMessage = null) {
     }
     return { queued: false, nextCheckAt: new Date(passiveNextCheckAt).toISOString() };
   }
-  if (!client.isReady() || !agentRuntime?.getStatus?.().chatReady || !config.aiExternalProcessingEnabled || !config.ownerUserIds[0]) {
+  const runtimeStatus = agentRuntime?.getStatus?.() || {};
+  const unavailableReason = !client.isReady()
+    ? 'Discord is not connected yet.'
+    : !config.ownerUserIds[0]
+      ? 'The configured owner identity is missing.'
+      : !config.aiExternalProcessingEnabled
+        ? 'External AI processing consent is disabled. Enable it in Aster settings before autonomous model activity can run.'
+        : !runtimeStatus.chatReady
+          ? String(runtimeStatus.chatUnavailableReason || 'The selected AI model route is not ready.')
+          : null;
+  if (unavailableReason) {
+    if (unavailableReason !== passiveUnavailableNotifiedReason) {
+      passiveUnavailableNotifiedReason = unavailableReason;
+      eventEngine.publish({ source: 'autonomy', category: 'companion', severity: 'warning', title: 'Aster autonomy is waiting', body: unavailableReason, notify: true, dedupeKey: 'autonomy-waiting:' + unavailableReason.slice(0, 100) });
+    }
     schedulePassiveActivity(PASSIVE_DECISION_DEFAULT_MS);
-    return { skipped: true };
+    return { skipped: true, reason: unavailableReason };
   }
+  passiveUnavailableNotifiedReason = null;
   if (agentTaskStore.getStatus().inProgress > 0 || idleThoughtScheduler.getStatus().inFlight) {
     schedulePassiveActivity(5 * 60 * 1000);
     return { queued: Boolean(triggerMessage) };
