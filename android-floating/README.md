@@ -1,6 +1,6 @@
-# Aster Companion App 1.3.4.4
+# Aster Companion App 1.3.5.0
 
-The Android app is named **Aster Companion App**. Version 1.3.4.4 includes a native eight-tab interface: Home, Chat, Activity, Tools, Devices, Work, Code and Settings. Home cards can be reordered, shown or hidden, and individually resized; quick actions, display density and the default opening tab are configurable. The Chat page connects to Aster’s local authenticated Companion API and uses the AI runtime configured in Termux. Open conversations refresh in the background so unsolicited Aster messages appear without reopening the chat. The Work tab combines persistent Tasks and owner Approvals. The Code tab lists, views and edits files in Aster's separate Code workspace; file creation, edits, deletion and execution are owner-approved. Python execution uses verified local Bubblewrap isolation on supported Linux hosts. Android/Termux can optionally use a configured Piston-compatible remote runner, but only after explicit external-processing consent; approved Code workspace files are uploaded to that endpoint and its isolation policy is not independently verified by Aster. Work also includes an owner-approved Discord delivery outbox for timed messages, one-shot openers and Code file attachments. Provider credentials remain on the Termux side and are never embedded in the APK. The existing local dashboard remains available from Tools.
+The Android app is named **Aster Companion App**. Version 1.3.5.0 includes a native eight-tab interface: Home, Chat, Activity, Tools, Devices, Work, Code and Settings. Home cards can be reordered, shown or hidden, and individually resized; quick actions, display density and the default opening tab are configurable. The Chat page connects to Aster’s local authenticated Companion API and uses the AI runtime configured in Termux. Open conversations refresh in the background so unsolicited Aster messages appear without reopening the chat. The Work tab combines persistent Tasks and owner Approvals. The Code tab lists, views and edits files in Aster's separate Code workspace; file creation, edits, deletion and execution are owner-approved. Python execution uses verified local Bubblewrap isolation on supported Linux hosts. Android/Termux can optionally use a configured Piston-compatible remote runner, but only after explicit external-processing consent; approved Code workspace files are uploaded to that endpoint and its isolation policy is not independently verified by Aster. Work also includes an owner-approved Discord delivery outbox for timed messages, one-shot openers and Code file attachments. Provider credentials remain on the Termux side and are never embedded in the APK. The existing local dashboard remains available from Tools.
 
 ## Requirements
 
@@ -165,3 +165,12 @@ These tools require user interaction. Shared text, filenames, file metadata and 
 - Settings groups appearance, Home layout, privacy, API credential actions and diagnostics.
 - The existing Discord dashboard remains accessible through Tools. Opening the Companion does not start or restart Aster.
 - Home layout, density, default tab and local Activity history are stored in Companion-private preferences. No existing bot database or credential is reset.
+
+
+## 1.3.5.0 Chat and orientation updates
+
+- Chat has a Stop button that requests cancellation of the active model generation.
+- A lightweight activity line shows observable progress and MCP tool names without exposing private chain-of-thought or making additional model calls.
+- Saved conversations can be renamed, forked or permanently deleted after confirmation.
+- Rotating the device preserves the current Companion page rather than returning to Home.
+- Android version code: 77.
