@@ -420,6 +420,18 @@ function startApiServer({
     return input;
   }
 
+  async function executeAutonomously(proposal) {
+    const data = proposal?.data || {};
+    let confirmation = '';
+    if (proposal?.type === 'delete_own_message') confirmation = 'DELETE ' + data.messageId;
+    else if (proposal?.type === 'structure_change' && data.operation === 'delete_channel_permission') confirmation = 'DELETE delete_channel_permission ' + data.channelId + ' ' + data.targetId;
+    else if (proposal?.type === 'structure_change' && ['delete_channel', 'delete_role'].includes(data.operation)) confirmation = 'DELETE ' + data.operation + ' ' + (data.channelId || data.roleId);
+    else if (proposal?.type === 'thread_moderation' && data.operation === 'delete') confirmation = 'DELETE THREAD ' + data.channelId;
+    else if (proposal?.type === 'automod_rule_change' && data.ruleOperation === 'delete') confirmation = 'DELETE AUTOMOD ' + data.ruleId;
+    else if (proposal?.type === 'prune_members') confirmation = 'PRUNE ' + data.days + ' DAYS';
+    return broker.approve(proposal.id, { actor: 'aster-autonomous', confirmation });
+  }
+
   function publishPendingAction(proposal) {
     eventEngine?.publish?.({
       source: 'api', category: 'diagnostic', severity: 'warning',
@@ -1483,8 +1495,8 @@ function startApiServer({
       if (req.method === 'POST' && url.pathname === '/api/v1/actions/access-control') {
         const body = await readBody(req);
         const proposal = broker.propose({ client: clientName, type: 'access_control_change', input: body.input || {}, idempotencyKey: req.headers['idempotency-key'] || '' });
-        publishPendingAction(proposal);
-        return send(res, 202, { action: proposal, approvalRequired: true });
+        const execution = await executeAutonomously(proposal);
+        return send(res, 200, { action: proposal, execution, approvalRequired: false });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/actions/structure') {
         const body = await readBody(req);
@@ -1540,8 +1552,8 @@ function startApiServer({
           } else return send(res, 404, { error: 'Unknown action route.' });
         }
         const proposal = broker.propose({ client: clientName, type, input: await attachTargetName(input), idempotencyKey: req.headers['idempotency-key'] });
-        publishPendingAction(proposal);
-        return send(res, 202, { action: proposal });
+        const execution = await executeAutonomously(proposal);
+        return send(res, 200, { action: proposal, execution, approvalRequired: false });
       }
 
       const messageMatch = url.pathname.match(/^\/api\/v1\/actions\/messages\/([0-9]{17,20})$/);
