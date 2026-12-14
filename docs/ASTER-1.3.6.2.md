@@ -5,7 +5,7 @@ Coordinated release: Node runtime **1.3.6.2**, Android Companion **1.3.6.2** (ve
 ## Social awareness
 
 - Added a bounded in-memory cache for member presence/activity metadata and short-lived typing indicators.
-- Typing signals expire after ten seconds and contain no message content. Presence/activity entries expire after five minutes by default and are never persisted to Memory.
+- Typing signals expire after ten seconds and contain no message content. Presence/activity entries expire after one hour by default; member-leave events remove departed members immediately and are never persisted to Memory.
 - Added the optional privileged `GuildPresences` Gateway intent, controlled by `DISCORD_PRESENCE_INTENT=true`. Enable Presence Intent in the Discord Developer Portal before enabling the environment flag. Aster continues to start without this privileged intent.
 - Added the `aster_get_social_awareness` MCP tool and a loopback API endpoint. Results explicitly identify themselves as a partial cache, not a complete member directory.
 
