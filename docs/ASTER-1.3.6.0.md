@@ -25,6 +25,7 @@ Coordinated release: Node runtime **1.3.6.0**, Android Companion **1.3.6.0** (ve
 - If the owner rejects a linked approval, the task is paused, sibling proposals for that step are cancelled where possible, and a notification explains why execution stopped.
 - If a model reports an approval request but Aster cannot verify its request ID, the task fails visibly with an explanation instead of remaining in an unresolvable pending state.
 - Queued tasks blocked because the model runtime is unavailable produce a one-time notification explaining the missing prerequisite; they remain queued and are picked up when the runtime becomes ready.
+- On upgrade, legacy tasks waiting for approval without a stored approval ID are marked failed with an explanation rather than being left in a state that cannot automatically resume.
 
 ## Authority and safety
 
