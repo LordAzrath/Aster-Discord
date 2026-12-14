@@ -1191,7 +1191,7 @@ function startApiServer({
         const guildId = socialAwarenessMatch[1];
         if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
         if (!socialAwareness) return send(res, 503, { error: 'Social awareness is unavailable.' });
-        return send(res, 200, socialAwareness.getGuildAwareness(guildId, { limit: Number(url.searchParams.get('limit') || 100) }));
+        return send(res, 200, { ...socialAwareness.getGuildAwareness(guildId, { limit: Number(url.searchParams.get('limit') || 100) }), presenceIntentEnabled: Boolean(config.discordPresenceIntent) });
       }
 
       const invitesMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/invites$/);
