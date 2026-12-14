@@ -56,9 +56,10 @@ test('executor leaves queued work untouched while AI is unavailable', async t =>
 test('executor pauses for owner approval and resumes without replaying the proposed action', async t => {
   const store = fixture(t);
   const task = store.createTask({ title: 'Request restricted action', steps: ['Request the restricted action'] });
+  const approvalId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
   const runtime = {
     getStatus: () => ({ chatReady: true }),
-    respond: async () => ({ status: 'complete', text: 'The action is awaiting owner approval in Companion.' })
+    respond: async () => ({ status: 'complete', text: 'The action is awaiting owner approval in Companion.', pendingApprovals: [{ id: approvalId }] })
   };
   const executor = createAgentTaskExecutor({ taskStore: store, agentRuntime: runtime, ownerUserId: '12345678901234567' });
   try {
