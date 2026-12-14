@@ -454,7 +454,8 @@ function startApiServer({
     const isWrite = ['POST', 'PATCH', 'DELETE'].includes(req.method) && !isToolExecution && !isActionPreview;
     const isAgentChat = req.method === 'POST' && url.pathname === '/api/v1/agent/chat';
     const isAgentConversationMutation = (req.method === 'PATCH' && /^\/api\/v1\/agent\/conversations\/[A-Za-z0-9_-]{1,80}$/.test(url.pathname)) ||
-      (req.method === 'POST' && /^\/api\/v1\/agent\/conversations\/[A-Za-z0-9_-]{1,80}\/fork$/.test(url.pathname));
+      (req.method === 'DELETE' && /^\/api\/v1\/agent\/conversations\/[A-Za-z0-9_-]{1,80}$/.test(url.pathname)) ||
+      (req.method === 'POST' && (/^\/api\/v1\/agent\/conversations\/[A-Za-z0-9_-]{1,80}\/fork$/.test(url.pathname) || url.pathname === '/api/v1/agent/chat/cancel'));
     const isIdentityControl = req.method === 'POST' && url.pathname.startsWith('/api/v1/identity/');
     const isMemoryMaintenance = req.method === 'POST' && url.pathname === '/api/v1/memory/optimize';
     const isMemoryManagement = req.method === 'POST' && url.pathname === '/api/v1/memory/manage';
@@ -620,6 +621,12 @@ function startApiServer({
           try{return send(res,200,{conversation:agentConversationStore.rename(scope,body.title)});}
           catch(error){return send(res,/not found/i.test(error.message)?404:400,{error:error.message});}
         }
+        if(req.method==='DELETE'){
+          if(conversationPath!==requestedConversationId)return send(res,404,{error:'Conversation not found.'});
+          for(const [key,entry] of inFlightAgentChats){if(key.startsWith(ownerId+':'+requestedConversationId+':')){entry.controller.abort();inFlightAgentChats.delete(key);}}
+          const removed=agentConversationStore.clear(scope);
+          return send(res,removed?200:404,{deleted:removed,sessionId:requestedConversationId});
+        }
         if(req.method==='POST'&&conversationPath===requestedConversationId+'/fork'){
           const newSessionId=String(body.newSessionId||'');
           if(!/^[A-Za-z0-9_-]{1,80}$/.test(newSessionId))return send(res,400,{error:'A valid newSessionId is required.'});
@@ -627,6 +634,23 @@ function startApiServer({
           catch(error){return send(res,/not found/i.test(error.message)?404:400,{error:error.message});}
         }
         return send(res,404,{error:'Conversation operation not found.'});
+      }
+      if (req.method === 'GET' && url.pathname === '/api/v1/agent/chat/activity') {
+        if(!/^companion(?:Windows)?$/i.test(clientName))return send(res,403,{error:'Chat activity is available only to an authenticated Aster Companion.'});
+        const sessionId=String(url.searchParams.get('sessionId')||''),messageId=String(url.searchParams.get('messageId')||'');
+        if(!/^[A-Za-z0-9_-]{1,80}$/.test(sessionId)||!/^[A-Za-z0-9_-]{1,80}$/.test(messageId))return send(res,400,{error:'A valid sessionId and messageId are required.'});
+        const entry=inFlightAgentChats.get(ownerId+':'+sessionId+':'+messageId);
+        return send(res,200,entry?{active:true,...entry.activity}:{active:false,state:'complete',summary:'No active request.'});
+      }
+      if (req.method === 'POST' && url.pathname === '/api/v1/agent/chat/cancel') {
+        if(!/^companion(?:Windows)?$/i.test(clientName))return send(res,403,{error:'Chat cancellation is available only to an authenticated Aster Companion.'});
+        const body=await readBody(req),sessionId=String(body.sessionId||''),messageId=String(body.messageId||'');
+        if(!/^[A-Za-z0-9_-]{1,80}$/.test(sessionId)||!/^[A-Za-z0-9_-]{1,80}$/.test(messageId))return send(res,400,{error:'A valid sessionId and messageId are required.'});
+        const entry=inFlightAgentChats.get(ownerId+':'+sessionId+':'+messageId);
+        if(!entry)return send(res,200,{cancelled:false,reason:'Request is no longer active.'});
+        entry.controller.abort();
+        entry.activity={state:'cancelling',summary:'Cancellation requested',tools:[],updatedAt:new Date().toISOString()};
+        return send(res,200,{cancelled:true,sessionId,messageId});
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/agent/chat') {
         if (!agentRuntime || !agentConversationStore) return send(res, 503, { status: 'unavailable', error: 'The local agent runtime is unavailable.' });
@@ -669,11 +693,16 @@ function startApiServer({
         agentConversationStore.setMessageStatus(scope, messageId, 'pending');
         let result;
         const requestKey=ownerId+':'+sessionId+':'+messageId;
-        let generation=inFlightAgentChats.get(requestKey);
-        if(!generation){generation=Promise.resolve().then(()=>agentRuntime.respond({...scope,message,conversation:priorConversation}));inFlightAgentChats.set(requestKey,generation);}
-        try { result=await generation; }
+        let active=inFlightAgentChats.get(requestKey);
+        if(!active){
+          const controller=new AbortController();
+          const entry={controller,activity:{state:'starting',summary:'Preparing the request',tools:[],updatedAt:new Date().toISOString()}};
+          entry.promise=Promise.resolve().then(()=>agentRuntime.respond({...scope,message,conversation:priorConversation,signal:controller.signal,onProgress:update=>{entry.activity={...entry.activity,...update,updatedAt:new Date().toISOString()};}}));
+          active=entry;inFlightAgentChats.set(requestKey,active);
+        }
+        try { result=await active.promise; }
         catch (error) {
-          if(inFlightAgentChats.get(requestKey)===generation)inFlightAgentChats.delete(requestKey);
+          if(inFlightAgentChats.get(requestKey)===active)inFlightAgentChats.delete(requestKey);
           agentConversationStore.setMessageStatus(scope, messageId, 'failed');
           return send(res, 503, {
             status: 'unavailable', messageId,
@@ -681,7 +710,7 @@ function startApiServer({
             detail: String(error?.message || 'runtime-error').replace(/Bearer\s+[^\s]+/gi, 'Bearer [REDACTED]').replace(/(key|token|secret)[=: ]+[^\s,;]+/gi, '$1=[REDACTED]').slice(0, 240)
           });
         }
-        if(inFlightAgentChats.get(requestKey)===generation)inFlightAgentChats.delete(requestKey);
+        if(inFlightAgentChats.get(requestKey)===active)inFlightAgentChats.delete(requestKey);
         if (result.status !== 'complete' || !result.text) {
           agentConversationStore.setMessageStatus(scope, messageId, 'failed');
           return send(res, 503, {
