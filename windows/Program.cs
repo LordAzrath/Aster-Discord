@@ -68,6 +68,8 @@ internal sealed class CompanionForm : Form
     public CompanionForm(string? requestedTab = null)
     {
         startupTab = requestedTab?.Trim();
+        currentChatSessionId=Preference("chatSession","windows-companion");
+        if(!System.Text.RegularExpressions.Regex.IsMatch(currentChatSessionId,"^[A-Za-z0-9_-]{1,80}$"))currentChatSessionId="windows-companion";
         Text = "Aster Companion";
         MinimumSize = new Size(820, 600);
         Size = new Size(1120, 780);
@@ -220,6 +222,7 @@ internal sealed class CompanionForm : Form
             if(loadingChatSessions)return;
             var index=chatSessionSelect.SelectedIndex;
             if(index<0||index>=chatSessionRecords.Count)return;
+            preferences["chatDraft:"+currentChatSessionId]=chatInput.Text;
             currentChatSessionId=chatSessionRecords[index].Id;
             SaveChatSessionPreference();
             await LoadChatSession(currentChatSessionId);
@@ -707,9 +710,11 @@ internal sealed class CompanionForm : Form
                 chatSessionRecords.Add((id,title,preview));chatSessionSelect.Items.Add(title+"  ·  "+count+" messages");
             }
             var selected=chatSessionRecords.FindIndex(x=>x.Id==currentChatSessionId);
-            if(selected<0){chatSessionRecords.Add((currentChatSessionId,"New conversation",""));chatSessionSelect.Items.Add("New conversation  ·  current");selected=chatSessionRecords.Count-1;}
+            var archived=selected>=0;
+            if(!archived){chatSessionRecords.Add((currentChatSessionId,"New conversation",""));chatSessionSelect.Items.Add("New conversation  ·  current");selected=chatSessionRecords.Count-1;}
             chatSessionSelect.SelectedIndex=selected;loadingChatSessions=false;
-            await LoadChatSession(currentChatSessionId);
+            if(archived)await LoadChatSession(currentChatSessionId);else chatTranscript.Clear();
+            chatInput.Text=Preference("chatDraft:"+currentChatSessionId,"");
             Append("Loaded "+chatSessionRecords.Count+" chat session(s).");
         }catch(Exception ex){loadingChatSessions=false;Append("Could not parse saved chats: "+ex.Message);}
     }
@@ -726,7 +731,8 @@ internal sealed class CompanionForm : Form
 
     private async Task NewChatSession()
     {
-        currentChatSessionId="windows-"+Guid.NewGuid().ToString("N");SaveChatSessionPreference();chatTranscript.Clear();
+        preferences["chatDraft:"+currentChatSessionId]=chatInput.Text;
+        currentChatSessionId="windows-"+Guid.NewGuid().ToString("N");SaveChatSessionPreference();chatTranscript.Clear();chatInput.Clear();
         loadingChatSessions=true;chatSessionSelect.SelectedIndex=-1;loadingChatSessions=false;
         await RefreshChatSessions();Append("Started a new private chat.");
     }
@@ -786,7 +792,7 @@ internal sealed class CompanionForm : Form
             }
             AppendChat(reply.Length>0?"ASTER: "+reply+modelSuffix:"ASTER: "+(statusMessage.Length>0?statusMessage:"Message received; no model response is configured."));
             if(Get("status")=="disabled")AppendChat("No model request was made. AI remains disabled.");
-            chatInput.Clear();
+            chatInput.Clear();preferences.Remove("chatDraft:"+currentChatSessionId);SaveChatSessionPreference();await RefreshChatSessions();
         }catch(Exception ex){Append("Could not read Aster's chat response: "+ex.Message);}
         finally{chatInput.Enabled=true;chatInput.Focus();}
     }
