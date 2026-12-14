@@ -34,7 +34,7 @@ try {
       $canonical = [string]$entry.command
       foreach ($alias in @($canonical) + @($entry.synonyms)) {
         $fileName = ($alias -replace '[^A-Za-z0-9]', '')
-        if (![string]::IsNullOrWhiteSpace($fileName)) { $names[$fileName] = $canonical }
+        if (![string]::IsNullOrWhiteSpace($fileName)) { $names[$fileName] = if ($fileName -ieq "setup") { "setup" } else { $canonical } }
       }
     }
     foreach ($name in $names.Keys) {
