@@ -150,10 +150,10 @@ if(Test-Path $registryPath){
 $tokens=@($Command)+@($Arguments)
 $canonical=$null;$consumed=0
 if($Command -ieq "setup" -and $Arguments.Count -eq 0){$canonical="setup";$consumed=1}
-for($count=[Math]::Min(4,$tokens.Count);$count -ge 1;$count--){
+if(!$canonical){ for($count=[Math]::Min(4,$tokens.Count);$count -ge 1;$count--){
   $candidate=(($tokens[0..($count-1)] -join " ").ToLowerInvariant() -replace '[^a-z0-9]','')
   if($aliasMap.ContainsKey($candidate)){$canonical=$aliasMap[$candidate];$consumed=$count;break}
-}
+} }
 if(!$canonical){$canonical=($Command.ToLowerInvariant() -replace '[^a-z0-9]','');$consumed=1}
 $Arguments=@();if($tokens.Count -gt $consumed){$Arguments=@($tokens[$consumed..($tokens.Count-1)])}
 
