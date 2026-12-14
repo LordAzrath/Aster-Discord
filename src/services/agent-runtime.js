@@ -548,4 +548,4 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
   return Object.freeze({ getStatus, setEnabled, prepare, respond, createTask, getTask, listTasks, snoozeTask, assignTaskOwner, handoverTask, checkpointTask, transitionTask, resumeTask, retryTaskStep, updateTaskDetails, addTaskComment, addTaskReference, listTaskTemplates, createTaskFromTemplate, listThoughtArchives, readThoughtArchive, recordTaskReflection });
 }
 
-module.exports = { createAgentRuntime };
+module.exports = { createAgentRuntime, collectPendingApprovalReferences };
