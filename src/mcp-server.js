@@ -188,12 +188,12 @@ async function main() {
   registerRead('aster_health', 'Read Aster API and Gateway health.', z.object({}), () => '/api/v1/health');
   registerRead('aster_get_status', 'Read Aster runtime status without private message content.', z.object({}), () => '/api/v1/status');
   registerRead('aster_discord_status', 'Read Discord Gateway connection status.', z.object({}), () => '/api/v1/discord/status');
+  registerRead('aster_get_social_awareness', 'Inspect the in-memory, partial presence/activity cache and short-lived typing signals for an allowlisted server. Presence requires the optional privileged Discord Presence Intent; typing signals expire after ten seconds and contain no message text.', z.object({ guildId: id, limit: z.number().int().min(1).max(500).optional() }), (a) => '/api/v1/guilds/' + a.guildId + '/social-awareness?limit=' + (a.limit || 100));
+  registerRead('aster_list_server_invites', 'List up to 100 invites in an allowlisted server. Requires Manage Server permission. Invite metadata only; no invite is created or revoked.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/invites');
+  registerRead('aster_list_server_webhooks', 'List up to 100 webhook metadata records in an allowlisted server. Requires Manage Webhooks permission. Webhook tokens are never returned.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/webhooks');
   registerRead('aster_list_guilds', 'List only servers explicitly allowlisted in Aster.', z.object({}), () => '/api/v1/guilds');
-  registerRead('aster_get_guild', 'Read metadata for one allowlisted Discord server.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId);
   registerRead('aster_list_channels', 'List channels visible to Aster in one allowlisted server.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/channels');
   registerRead('aster_get_server_explorer', 'Explore an allowlisted server in one response: server profile, categories, visible channels, channel permission overwrites, role hierarchy and permissions, custom emojis and stickers.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/explorer');
-  registerRead('aster_list_guild_emojis', 'List custom emojis and their availability, animation, managed status and role restrictions in an allowlisted server.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/emojis');
-  registerRead('aster_list_guild_stickers', 'List server stickers with format, description, tags and availability.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/stickers');
   registerRead('aster_get_channel_details', 'Get a visible channel profile including type, category, topic, slowmode, voice metadata, effective bot permissions and permission overwrites.', z.object({ guildId: id, channelId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/channels/' + a.channelId);
   registerRead('aster_get_channel_messages', 'Browse the latest 1–50 messages in a visible channel with enriched author, timestamp, reply, mention, embed, attachment, sticker, reaction and safe component metadata. Requires View Channel and Read Message History.', z.object({ guildId: id, channelId: id, limit: z.number().int().min(1).max(50).optional(), before: id.optional(), after: id.optional() }).refine((a) => !(a.before && a.after), { message: 'Use before or after, not both.' }), (a) => '/api/v1/guilds/' + a.guildId + '/channels/' + a.channelId + '/messages?limit=' + (a.limit || 25) + (a.before ? '&before=' + encodeURIComponent(a.before) : '') + (a.after ? '&after=' + encodeURIComponent(a.after) : ''));
   registerRead('aster_get_channel_message', 'Fetch one message by ID with enriched embeds, attachments, stickers, reactions, replies and component labels.', z.object({ guildId: id, channelId: id, messageId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/channels/' + a.channelId + '/messages/' + a.messageId);
@@ -277,7 +277,7 @@ async function main() {
     catch (error) { return failure(error); }
   });
   server.registerTool('aster_request_structure_change', {
-    description: 'Request an owner-approved change to a server, channel, role or permission overwrite. Supported operations: create_channel, delete_channel, edit_channel, create_role, delete_role, edit_role, set_channel_permission, edit_server. This creates a pending approval and does not change Discord until the owner approves it. Discord bots cannot create or delete guilds.',
+    description: 'Request an owner-approved change to a server, channel, role or permission overwrite. Supported operations: create_channel, delete_channel, edit_channel, create_role, delete_role, edit_role, set_channel_permission, delete_channel_permission, edit_server, and channel/role position changes. This creates a pending approval and does not change Discord until the owner approves it. Discord bots cannot create or delete guilds.',
     inputSchema: z.object({
       guildId: id,
       operation: z.enum(['create_channel', 'delete_channel', 'edit_channel', 'create_role', 'delete_role', 'edit_role', 'set_channel_permission', 'delete_channel_permission', 'edit_server']),
@@ -303,7 +303,8 @@ async function main() {
       afkChannelId: id.nullable().optional(),
       systemChannelId: id.nullable().optional(),
       rulesChannelId: id.nullable().optional(),
-      publicUpdatesChannelId: id.nullable().optional()
+      publicUpdatesChannelId: id.nullable().optional(),
+      position: z.number().int().min(0).max(1000).optional()
     }),
     annotations: proposalAnnotations
   }, async (args) => {

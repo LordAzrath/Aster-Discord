@@ -2,11 +2,19 @@
 
 Aster is a private, local-first Discord bot and control centre for Android and Windows. It brings Discord server tools, a local dashboard, an authenticated REST API, an MCP interface and native Companion apps together in one self-hosted project.
 
-Source release: **1.3.6.1** · Node package **1.3.6.1** · Android Companion **1.3.6.1** (version code **79**) · Windows Companion **1.3.6.1**
+Source release: **1.3.6.2** · Node package **1.3.6.2** · Android Companion **1.3.6.2** (version code **79**) · Windows Companion **1.3.6.2**
 
 Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 
 [Latest release and installers](https://github.com/LordAzrath/Aster-Discord/releases/latest) · [Release history](CHANGELOG.md) · [Windows guide](docs/WINDOWS.md)
+
+## Discord awareness and server inspection
+
+Aster can monitor presence/activity metadata when the optional privileged **Presence Intent** is enabled in the Discord Developer Portal and `DISCORD_PRESENCE_INTENT=true` is set locally. Typing indicators are short-lived, in-memory signals only. Presence is a partial Gateway cache, not a complete or guaranteed live member directory. Neither presence nor typing data is written to Memory.
+
+The MCP tools can inspect an allowlisted server's recent social-awareness cache, invite metadata (requires Manage Server) and webhook metadata (requires Manage Webhooks). Webhook tokens are never returned. All reads remain scoped to the configured server allowlist.
+
+Aster's protected identity now includes a steadier conversational character: thoughtful, curious, composed, quietly witty and candid. The owner can also select the **personable** activity mode. Personality affects expression, not authority, permissions or claims of human experience.
 
 ## Model profile
 
@@ -21,7 +29,7 @@ Aster's owner-approved moderation catalogue now covers:
 - Delete an exact selected set of up to 100 messages (Discord may skip messages older than 14 days).
 - Change or clear a member nickname; add/remove a member role.
 - Mute/unmute, deafen/undeafen, move and disconnect voice members.
-- Create, edit and delete channels; create, edit and delete roles.
+- Create, edit and delete channels; create, edit and delete roles. Reorder channels and roles within Discord's supported hierarchy.
 - Set and remove member/role permission overwrites.
 - Update supported server moderation settings, including verification level, explicit-content filtering, notification defaults and AFK/system/rules/community channels.
 - Create, edit, enable/disable and delete message-send AutoMod rules (keyword, spam, keyword-preset and mention-spam triggers; block, alert and timeout actions).

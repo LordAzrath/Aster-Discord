@@ -48,6 +48,24 @@ test('malformed or structurally invalid access-control files fail closed', () =>
   }
 });
 
+test('Discord presence intent is opt-in and does not affect default startup configuration', () => {
+  const key = 'DISCORD_PRESENCE_INTENT';
+  const previous = process.env[key];
+  const previousApplicationId = process.env.DISCORD_APPLICATION_ID;
+  try {
+    process.env.DISCORD_APPLICATION_ID = '12345678901234567';
+    delete process.env[key];
+    assert.equal(require('../src/config').loadConfig().discordPresenceIntent, false);
+    process.env[key] = 'true';
+    assert.equal(require('../src/config').loadConfig().discordPresenceIntent, true);
+  } finally {
+    if (previous === undefined) delete process.env[key];
+    else process.env[key] = previous;
+    if (previousApplicationId === undefined) delete process.env.DISCORD_APPLICATION_ID;
+    else process.env.DISCORD_APPLICATION_ID = previousApplicationId;
+  }
+});
+
 test('free-model request limits cannot exceed the conservative provider allowance', () => {
   const keys = ['DISCORD_APPLICATION_ID', 'AI_PER_MINUTE_REQUEST_LIMIT', 'AI_DAILY_REQUEST_LIMIT', 'ALLOWED_USER_IDS', 'OWNER_USER_IDS', 'ALLOWED_GUILD_IDS'];
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));

@@ -41,6 +41,12 @@ Discord Gateway / Interactions
          +---------+
 ```
 
+## Social awareness and server administration
+
+The optional social-awareness cache is separate from durable Memory. Presence/activity metadata is collected only when `DISCORD_PRESENCE_INTENT=true` and the privileged Presence Intent is enabled in the Discord Developer Portal. Typing indicators are retained in memory for ten seconds and never include message content. The cache is bounded and expires presence records after one hour and removes members when they leave; results are explicitly partial and are not a complete member directory.
+
+Read-only server inspection exposes invite and webhook metadata only after checking the bot's current Manage Server or Manage Webhooks permission. Webhook tokens are never returned. Channel and role reordering uses the same owner-approved structural-action path as other high-impact server changes and rechecks live permissions and role hierarchy.
+
 ## Component responsibilities
 
 ### Event router

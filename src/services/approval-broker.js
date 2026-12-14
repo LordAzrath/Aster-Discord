@@ -139,15 +139,18 @@ function validateAction(type, input) {
       }
     }
     if (data.operation === 'edit_channel') {
-      const fields = ['name', 'topic', 'nsfw', 'slowmodeSeconds', 'parentId'];
+      const fields = ['name', 'topic', 'nsfw', 'slowmodeSeconds', 'parentId', 'position'];
       if (!fields.some(key => data[key] !== undefined)) throw new Error('Provide at least one channel property to change.');
       if (data.name !== undefined && (typeof data.name !== 'string' || !data.name.trim() || data.name.trim().length > 100)) throw new Error('Channel name must contain 1–100 characters.');
       if (data.topic !== undefined && (typeof data.topic !== 'string' || data.topic.length > 1024)) throw new Error('Channel topic must contain at most 1,024 characters.');
       if (data.nsfw !== undefined && typeof data.nsfw !== 'boolean') throw new Error('Channel NSFW flag must be true or false.');
       if (data.slowmodeSeconds !== undefined && (!Number.isInteger(data.slowmodeSeconds) || data.slowmodeSeconds < 0 || data.slowmodeSeconds > 21600)) throw new Error('Channel slowmode must be between 0 and 21,600 seconds.');
       if (data.parentId !== undefined) requireId('parentId');
+      if (data.position !== undefined && (!Number.isInteger(data.position) || data.position < 0 || data.position > 1000)) throw new Error('Channel position must be an integer from 0 to 1,000.');
     }
     if (data.operation === 'edit_role') {
+      if (!['name', 'permissions', 'colour', 'hoist', 'mentionable', 'position'].some(key => data[key] !== undefined)) throw new Error('Provide at least one role property to change.');
+      if (data.position !== undefined && (!Number.isInteger(data.position) || data.position < 0 || data.position > 1000)) throw new Error('Role position must be an integer from 0 to 1,000.');
       if (data.permissions !== undefined && (!data.permissions || typeof data.permissions !== 'object' || Array.isArray(data.permissions) || !Object.keys(data.permissions).length)) throw new Error('Role permissions must be a non-empty object.');
       if (data.name !== undefined && (typeof data.name !== 'string' || !data.name.trim() || data.name.trim().length > 100)) throw new Error('Role name must contain 1–100 characters.');
     }

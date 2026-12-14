@@ -259,7 +259,7 @@ test('channel edits are exact owner-approved structural proposals', async () => 
   const guildId = '34567890123456789';
   const proposal = broker.propose({
     client: 'mcp', type: 'structure_change',
-    input: { guildId, operation: 'edit_channel', channelId, name: 'rules-and-info', slowmodeSeconds: 15 }
+    input: { guildId, operation: 'edit_channel', channelId, name: 'rules-and-info', slowmodeSeconds: 15, position: 4 }
   });
   assert.equal(proposal.status, 'pending');
   assert.equal(service.calls.length, 0);
@@ -267,6 +267,8 @@ test('channel edits are exact owner-approved structural proposals', async () => 
   assert.equal(service.calls[0][0], 'executeStructuralAction');
   assert.equal(service.calls[0][1].operation, 'edit_channel');
   assert.equal(service.calls[0][1].slowmodeSeconds, 15);
+  assert.equal(service.calls[0][1].position, 4);
+  assert.throws(() => broker.propose({ type: 'structure_change', input: { guildId, operation: 'edit_channel', channelId, position: 1001 } }), /Channel position must be an integer/);
 });
 
 

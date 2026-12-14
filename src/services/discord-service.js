@@ -274,9 +274,15 @@ function createDiscordService({ client, config } = {}) {
         if (!parent || parent.type !== ChannelType.GuildCategory) throw new Error('parentId must identify a category in this server.');
         patch.parent = parent.id;
       }
-      if (!Object.keys(patch).length) throw new Error('No channel changes were supplied.');
-      await channel.edit(patch, 'Owner-approved Aster channel edit');
-      return { operation, guildId, channelId, updated: Object.keys(patch) };
+      if (input.position !== undefined && (!Number.isInteger(input.position) || input.position < 0 || input.position > 1000)) throw new Error('Channel position must be an integer from 0 to 1,000.');
+      if (!Object.keys(patch).length && input.position === undefined) throw new Error('No channel changes were supplied.');
+      const updated = Object.keys(patch);
+      if (updated.length) await channel.edit(patch, 'Owner-approved Aster channel edit');
+      if (input.position !== undefined) {
+        await channel.setPosition(input.position, { reason: 'Owner-approved Aster channel ordering' });
+        updated.push('position');
+      }
+      return { operation, guildId, channelId, updated };
     }
     if (operation === 'create_role') {
       requirePermission(PermissionFlagsBits.ManageRoles, 'Manage Roles');
@@ -314,9 +320,18 @@ function createDiscordService({ client, config } = {}) {
       }
       if (input.hoist !== undefined) patch.hoist = Boolean(input.hoist);
       if (input.mentionable !== undefined) patch.mentionable = Boolean(input.mentionable);
-      if (!Object.keys(patch).length) throw new Error('No role changes were supplied.');
-      await role.edit(patch, 'Owner-approved Aster structural action');
-      return { operation, guildId, roleId, updated: Object.keys(patch) };
+      if (input.position !== undefined) {
+        if (!Number.isInteger(input.position) || input.position < 0 || input.position > 1000) throw new Error('Role position must be an integer from 0 to 1,000.');
+        if (input.position >= actor.roles.highest.position) throw new Error('Aster cannot move a role to or above its highest role.');
+      }
+      if (!Object.keys(patch).length && input.position === undefined) throw new Error('No role changes were supplied.');
+      const updated = Object.keys(patch);
+      if (updated.length) await role.edit(patch, 'Owner-approved Aster structural action');
+      if (input.position !== undefined) {
+        await role.setPosition(input.position, { reason: 'Owner-approved Aster role ordering' });
+        updated.push('position');
+      }
+      return { operation, guildId, roleId, updated };
     }
     if (operation === 'delete_channel_permission') {
       requirePermission(PermissionFlagsBits.ManageRoles, 'Manage Roles');

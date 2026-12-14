@@ -12,7 +12,7 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, agentTaskExecutor = null, providerRuntime = null, mcpAgentClient = null, agentConversationStore = null, agentVisibilityStore = null, accessControlStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, idleThoughtScheduler = null, convenienceKit = null, codeWorkspace = null, deliveryScheduler = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, agentTaskExecutor = null, providerRuntime = null, mcpAgentClient = null, agentConversationStore = null, agentVisibilityStore = null, accessControlStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, idleThoughtScheduler = null, convenienceKit = null, codeWorkspace = null, deliveryScheduler = null, socialAwareness = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -157,7 +157,8 @@ function startApiServer({
       uptimeSeconds: Math.floor(process.uptime()), nodeVersion: process.version,
       provider: config.aiProvider || 'mock', aiEnabled: Boolean(agentRuntime?.getStatus?.().modelCallsEnabled), aiConfigured: Boolean(agentRuntime?.getStatus?.().providerConfigured), aiStatus: agentRuntime?.getStatus?.().mode || 'unavailable', persistentMemoryEnabled: Boolean(memoryStore), memory: memoryStore?.getStatus?.() || null,
       eventHealth: eventEngine?.getHealth?.() || null,
-      mcp: mcpAgentClient?.getStatus?.() || { connected: false, initialized: false, toolCount: 0, lastError: null }
+      mcp: mcpAgentClient?.getStatus?.() || { connected: false, initialized: false, toolCount: 0, lastError: null },
+      socialAwareness: { presenceIntentEnabled: Boolean(config.discordPresenceIntent), ...(socialAwareness?.getStatus?.() || {}) }
     };
   }
 
@@ -1185,6 +1186,44 @@ function startApiServer({
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/guilds') return send(res, 200, { guilds: listGuilds() });
 
+      const socialAwarenessMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/social-awareness$/);
+      if (req.method === 'GET' && socialAwarenessMatch) {
+        const guildId = socialAwarenessMatch[1];
+        if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+        if (!socialAwareness) return send(res, 503, { error: 'Social awareness is unavailable.' });
+        return send(res, 200, { ...socialAwareness.getGuildAwareness(guildId, { limit: Number(url.searchParams.get('limit') || 100) }), presenceIntentEnabled: Boolean(config.discordPresenceIntent) });
+      }
+
+      const invitesMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/invites$/);
+      if (req.method === 'GET' && invitesMatch) {
+        const guildId = invitesMatch[1];
+        if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+        const guild = await client.guilds.fetch(guildId);
+        const actor = await guild.members.fetch(client.user.id);
+        if (!actor.permissions.has('ManageGuild')) return send(res, 403, { error: 'Aster needs Manage Server permission to inspect server invites.' });
+        const invites = await guild.invites.fetch();
+        return send(res, 200, { guildId, invites: [...invites.values()].slice(0, 100).map(invite => ({
+          code: invite.code, channelId: invite.channelId || null, inviterId: invite.inviter?.id || null,
+          uses: invite.uses ?? null, maxUses: invite.maxUses ?? null, maxAge: invite.maxAge ?? null,
+          temporary: Boolean(invite.temporary), createdAt: invite.createdAt?.toISOString?.() || null,
+          expiresAt: invite.expiresAt?.toISOString?.() || null
+        })) });
+      }
+
+      const webhooksMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/webhooks$/);
+      if (req.method === 'GET' && webhooksMatch) {
+        const guildId = webhooksMatch[1];
+        if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+        const guild = await client.guilds.fetch(guildId);
+        const actor = await guild.members.fetch(client.user.id);
+        if (!actor.permissions.has('ManageWebhooks')) return send(res, 403, { error: 'Aster needs Manage Webhooks permission to inspect server webhooks.' });
+        const hooks = await guild.fetchWebhooks();
+        return send(res, 200, { guildId, webhooks: [...hooks.values()].slice(0, 100).map(hook => ({
+          id: hook.id, name: hook.name || null, type: hook.type ?? null, channelId: hook.channelId || null,
+          creatorId: hook.owner?.id || hook.applicationId || null, avatarUrl: hook.avatarURL?.() || null
+        })) });
+      }
+
       const explorerMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/explorer$/);
       if (req.method === 'GET' && explorerMatch) {
         const result = await guildExplorer(explorerMatch[1]);
@@ -1386,11 +1425,11 @@ function startApiServer({
       if (req.method === 'GET' && url.pathname === '/api/v1/capabilities') {
         return send(res, 200, {
           version: packageInfo.version, transports: ['rest', 'mcp-stdio'],
-          reads: ['health', 'status', 'memory-status', 'memory-search', 'server-event-history', 'server-message-archive', 'server-snapshots', 'discord-status', 'guilds', 'guild-explorer', 'channels', 'channel-details', 'roles', 'emojis', 'stickers', 'channel-permissions', 'guild-member-by-id', 'enriched-message-history', 'single-message', 'active-threads', 'activity', 'capabilities'],
+          reads: ['health', 'status', 'memory-status', 'memory-search', 'server-event-history', 'server-message-archive', 'server-snapshots', 'discord-status', 'guilds', 'guild-explorer', 'channels', 'channel-details', 'roles', 'emojis', 'stickers', 'channel-permissions', 'guild-member-by-id', 'enriched-message-history', 'single-message', 'active-threads', 'social-awareness', 'server-invites', 'server-webhooks', 'activity', 'capabilities'],
           toolRegistry: toolRegistry?.list?.().map(item => ({ name: item.name, risk: item.risk, category: item.category })) || [],
           memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
           writes: ['direct-message-send', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message', 'timeout-up-to-5-minutes'],
-          ownerApproval: ['discord-delivery-schedule-and-attachments', 'kick-member', 'ban-member', 'unban-member', 'timeout-over-5-minutes', 'clear-timeout', 'purge-selected-messages', 'member-nickname', 'member-role-assignment', 'voice-moderation', 'automod-rule-create-edit-delete', 'thread-moderation', 'inactive-member-prune', 'create-delete-edit-channel', 'create-delete-edit-role', 'permission-overwrites', 'delete-permission-overwrites', 'server-moderation-settings', 'allowed-users-and-servers'],
+          ownerApproval: ['discord-delivery-schedule-and-attachments', 'kick-member', 'ban-member', 'unban-member', 'timeout-over-5-minutes', 'clear-timeout', 'purge-selected-messages', 'member-nickname', 'member-role-assignment', 'voice-moderation', 'automod-rule-create-edit-delete', 'thread-moderation', 'inactive-member-prune', 'create-delete-edit-channel', 'create-delete-edit-role', 'channel-position', 'role-position', 'permission-overwrites', 'delete-permission-overwrites', 'server-moderation-settings', 'allowed-users-and-servers'],
           writeMode: 'discord-delivery-and-file-attachments-require-owner-approval; routine-actions-execute-after-live-permission-checks; member-moderation-bans-kicks-unbans-purges-role-permission-channel-server-settings-AutoMod-thread-management-and-member-pruning-require-owner-approval', approvalSurface: 'Aster Companion → Work',
           deferred: ['create-delete-discord-guilds (not supported by Discord bots)', 'bulk-member-listing', 'arbitrary-shell', 'general-filesystem-access', 'python-execution-when-host-sandbox-probe-fails']
         });

@@ -18,6 +18,10 @@ function fixture(t){
 test('identity remains stable while activity modes alter only response style',t=>{
   const {identity}=fixture(t),base=identity.buildInstructions();
   assert.match(base,/You are Aster/);
+  assert.match(base,/recognisable, steady conversational character/);
+  assert.match(base,/Keep the same underlying voice in Discord and Companion Chat/);
+  identity.setMode('personable',{actorId:OWNER});
+  assert.match(identity.buildInstructions(),/naturally conversational and expressive/);
   identity.setMode('focused',{actorId:OWNER});
   const focused=identity.buildInstructions();
   assert.match(focused,/Prioritise the requested objective/);
