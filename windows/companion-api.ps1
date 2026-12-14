@@ -106,7 +106,7 @@ switch ($Command) {
 
   "agent-conversation-delete" {
     if ($ActionId -notmatch "^[A-Za-z0-9_-]{1,80}$") { throw "Invalid conversation identifier." }
-    $result = Invoke-AsterApi "DELETE" ("/agent/conversations/" + $ActionId)
+    $result = Invoke-AsterApi "DELETE" ("/agent/conversations/" + $ActionId) @{}
     ConvertTo-Json -InputObject $result -Depth 12 -Compress
   }
 
