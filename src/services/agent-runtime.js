@@ -1,6 +1,34 @@
 'use strict';
 
 const { createTaskTemplates } = require('./task-templates');
+
+function collectPendingApprovalReferences(value, output = new Map(), depth = 0) {
+  if (depth > 8 || value == null) return output;
+  if (typeof value === 'string') {
+    const raw = value.trim();
+    if (raw.startsWith('{') || raw.startsWith('[')) {
+      try { collectPendingApprovalReferences(JSON.parse(raw), output, depth + 1); } catch {}
+    }
+    return output;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value.slice(0, 100)) collectPendingApprovalReferences(item, output, depth + 1);
+    return output;
+  }
+  if (typeof value !== 'object') return output;
+  const action = value.action && typeof value.action === 'object' ? value.action : value;
+  const status = String(action.status || '').toLowerCase();
+  const required = value.approvalRequired === true || action.approvalRequired === true ||
+    status === 'pending-approval' || status === 'waiting-approval' ||
+    (status === 'pending' && (value.approvalRequired === true || action.approvalRequired === true));
+  const id = String(action.id || value.actionId || '').trim();
+  if (required && /^[0-9a-f-]{36}$/i.test(id)) {
+    output.set(id, { id, title: String(action.title || value.title || 'Owner approval').slice(0, 120) });
+  }
+  for (const child of Object.values(value)) collectPendingApprovalReferences(child, output, depth + 1);
+  return output;
+}
+
 const { createAgentIntelligenceArchitecture } = require('./agent-intelligence');
 
 // Architect 1 uses deterministic role routing; one primary model handles each turn.
@@ -369,6 +397,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         const messagesForModel = [...messages];
         let result = null;
         let toolCallsUsed = 0;
+        const pendingApprovals = new Map();
         const maxToolCalls = 48;
         const maxToolRounds = 16;
         for (let round = 0; round < maxToolRounds; round++) {
@@ -433,6 +462,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
             } catch (error) {
               toolResult = { error: String(error?.message || 'The requested Aster MCP tool could not be completed.').slice(0, 300) };
             }
+            collectPendingApprovalReferences(toolResult, pendingApprovals);
             throwIfAborted();
             messagesForModel.push({
               role: 'tool',
@@ -475,6 +505,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           modelInfo,
           usage: result.usage || null,
           toolCalls: toolCallsUsed,
+          pendingApprovals: [...pendingApprovals.values()],
           toolExecution: { catalogueLoaded: availableTools.length > 0, catalogueSize: availableTools.length, transport: mcpTools.length ? 'mcp-stdio' : 'local-registry', callsCompleted: toolCallsUsed },
           orchestration: { mode: 'direct-role-routing', coordinatorUsed: false, helperRoles: [], review: null },
           attempts: failures.length + 1,
