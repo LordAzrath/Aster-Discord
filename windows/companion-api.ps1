@@ -1,7 +1,7 @@
 # Aster 1.3.3.4: chat waits up to 10 minutes, messages up to 48,000 characters, and passive tasks are serialized.
 param(
   [Parameter(Position=0)]
-  [ValidateSet("actions","approve","reject","agent-status","agent-chat","identity-status","identity-mode","server-profile-get","server-profile","server-profile-clear","memory-status","memory-verify","memory-optimize","tasks","task-create","task-resume","code-files","code-read","code-propose","deliveries")]
+  [ValidateSet("actions","approve","reject","agent-status","agent-chat","identity-status","identity-mode","server-profile-get","server-profile","server-profile-clear","memory-status","memory-verify","memory-optimize","tasks","task-create","task-resume","code-files","code-read","code-propose","deliveries","delivery-propose","delivery-approve","delivery-cancel","delivery-reschedule","delivery-resolve")]
   [string]$Command = "actions",
 
   [Parameter(Position=1)]
@@ -204,6 +204,71 @@ switch ($Command) {
 
   "deliveries" {
     $result = Invoke-AsterApi "GET" "/discord/deliveries?limit=100"
+    ConvertTo-Json -InputObject $result -Depth 16 -Compress
+  }
+
+  "delivery-propose" {
+    if ([string]::IsNullOrWhiteSpace($Confirmation) -or !(Test-Path -LiteralPath $Confirmation -PathType Leaf)) { throw "The temporary delivery payload is missing." }
+    $payload = Get-Content -LiteralPath $Confirmation -Raw | ConvertFrom-Json
+    if (!$payload.channelId) { throw "A Discord channel ID is required." }
+    $result = Invoke-AsterApi "POST" "/discord/deliveries" $payload
+    ConvertTo-Json -InputObject $result -Depth 16 -Compress
+  }
+
+  "delivery-approve" {
+    if ($ActionId -notmatch '^[a-f0-9-]{36}
+    if ($ActionId -notmatch '^\d{17,20}$') {
+      throw "A valid server ID is required."
+    }
+    $result = Invoke-AsterApi "POST" "/identity/server-profile/clear" @{ guildId = $ActionId }
+    ConvertTo-Json -InputObject $result -Depth 12 -Compress
+  }
+}
+) { throw "Invalid delivery ID." }
+    $fireNow = $Confirmation -eq "true"
+    $result = Invoke-AsterApi "POST" ("/discord/deliveries/" + $ActionId + "/approve") @{ fireNow = $fireNow }
+    ConvertTo-Json -InputObject $result -Depth 16 -Compress
+  }
+
+  "delivery-cancel" {
+    if ($ActionId -notmatch '^[a-f0-9-]{36}
+    if ($ActionId -notmatch '^\d{17,20}$') {
+      throw "A valid server ID is required."
+    }
+    $result = Invoke-AsterApi "POST" "/identity/server-profile/clear" @{ guildId = $ActionId }
+    ConvertTo-Json -InputObject $result -Depth 12 -Compress
+  }
+}
+) { throw "Invalid delivery ID." }
+    $result = Invoke-AsterApi "POST" ("/discord/deliveries/" + $ActionId + "/cancel") @{}
+    ConvertTo-Json -InputObject $result -Depth 16 -Compress
+  }
+
+  "delivery-reschedule" {
+    if ($ActionId -notmatch '^[a-f0-9-]{36}
+    if ($ActionId -notmatch '^\d{17,20}$') {
+      throw "A valid server ID is required."
+    }
+    $result = Invoke-AsterApi "POST" "/identity/server-profile/clear" @{ guildId = $ActionId }
+    ConvertTo-Json -InputObject $result -Depth 12 -Compress
+  }
+}
+ -or [string]::IsNullOrWhiteSpace($Confirmation)) { throw "A delivery ID and ISO-8601 schedule time are required." }
+    $result = Invoke-AsterApi "POST" ("/discord/deliveries/" + $ActionId + "/reschedule") @{ scheduledAt = $Confirmation }
+    ConvertTo-Json -InputObject $result -Depth 16 -Compress
+  }
+
+  "delivery-resolve" {
+    if ($ActionId -notmatch '^[a-f0-9-]{36}
+    if ($ActionId -notmatch '^\d{17,20}$') {
+      throw "A valid server ID is required."
+    }
+    $result = Invoke-AsterApi "POST" "/identity/server-profile/clear" @{ guildId = $ActionId }
+    ConvertTo-Json -InputObject $result -Depth 12 -Compress
+  }
+}
+ -or $Confirmation -notin @("true","false")) { throw "A delivery ID and explicit sent/not-sent decision are required." }
+    $result = Invoke-AsterApi "POST" ("/discord/deliveries/" + $ActionId + "/resolve") @{ sent = ($Confirmation -eq "true") }
     ConvertTo-Json -InputObject $result -Depth 16 -Compress
   }
 
