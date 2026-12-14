@@ -15,6 +15,8 @@ Coordinated release: Node runtime **1.3.6.2**, Android Companion **1.3.6.2** (ve
 - Added `aster_list_server_webhooks`, requiring Manage Webhooks permission.
 - Webhook tokens and other secrets are never returned. Both tools are read-only, restricted to allowlisted servers and return bounded metadata.
 
+- Added owner-approved channel and role ordering, with position validation and a guard that prevents moving roles to or above Aster's highest role.
+
 ## Personality
 
 - Strengthened Aster's protected identity instructions with a consistent conversational temperament, natural casual conversation, considered opinions, polite disagreement, continuity across Discord and Companion Chat, and restrained contextual humour.
