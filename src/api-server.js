@@ -12,7 +12,7 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, providerRuntime = null, mcpAgentClient = null, agentConversationStore = null, agentVisibilityStore = null, accessControlStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, idleThoughtScheduler = null, convenienceKit = null, codeWorkspace = null, deliveryScheduler = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, agentTaskExecutor = null, providerRuntime = null, mcpAgentClient = null, agentConversationStore = null, agentVisibilityStore = null, accessControlStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, idleThoughtScheduler = null, convenienceKit = null, codeWorkspace = null, deliveryScheduler = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -1466,7 +1466,8 @@ function startApiServer({
               const result = codeAction
                 ? await codeWorkspace.approve(approveMatch[1], { actor: clientName, confirmation: String(body.confirmation || '') })
                 : await broker.approve(approveMatch[1], { actor: clientName, confirmation: String(body.confirmation || '') });
-              return send(res, 200, result);
+              const resumedTaskIds = agentTaskExecutor?.resolveApproval?.(approveMatch[1]) || [];
+              return send(res, 200, { ...result, resumedTaskIds });
             }
             const codeAction = codeWorkspace?.listPending?.().find(item => item.id === approveMatch[1]);
             if (codeAction && !ownerCompanion) return send(res, 403, { error: 'Code approvals require the authenticated configured owner in Aster Companion.' });
