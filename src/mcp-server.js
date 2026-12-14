@@ -279,7 +279,7 @@ async function main() {
     catch (error) { return failure(error); }
   });
   server.registerTool('aster_request_structure_change', {
-    description: 'Request an owner-approved change to a server, channel, role or permission overwrite. Supported operations: create_channel, delete_channel, edit_channel, create_role, delete_role, edit_role, set_channel_permission, edit_server. This creates a pending approval and does not change Discord until the owner approves it. Discord bots cannot create or delete guilds.',
+    description: 'Request an owner-approved change to a server, channel, role or permission overwrite. Supported operations: create_channel, delete_channel, edit_channel, create_role, delete_role, edit_role, set_channel_permission, delete_channel_permission, edit_server, and channel/role position changes. This creates a pending approval and does not change Discord until the owner approves it. Discord bots cannot create or delete guilds.',
     inputSchema: z.object({
       guildId: id,
       operation: z.enum(['create_channel', 'delete_channel', 'edit_channel', 'create_role', 'delete_role', 'edit_role', 'set_channel_permission', 'delete_channel_permission', 'edit_server']),
@@ -305,7 +305,8 @@ async function main() {
       afkChannelId: id.nullable().optional(),
       systemChannelId: id.nullable().optional(),
       rulesChannelId: id.nullable().optional(),
-      publicUpdatesChannelId: id.nullable().optional()
+      publicUpdatesChannelId: id.nullable().optional(),
+      position: z.number().int().min(0).max(1000).optional()
     }),
     annotations: proposalAnnotations
   }, async (args) => {
