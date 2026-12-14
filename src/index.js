@@ -140,7 +140,7 @@ const approvalBroker = createApprovalBroker({ discordService, accessControlStore
 const toolRegistry = createToolRegistry({ memoryStore, historian, client, allowedGuildIds: config.allowedGuildIds, codeWorkspace, deliveryScheduler });
 agentRuntime = createAgentRuntime({ contextAssembler, router: openRouterRuntime.router, toolRegistry, mcpClient: mcpAgentClient, visibilityStore: agentVisibilityStore, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore, intelligence: agentIntelligence });
 const agentTaskOwnerId = String(config.ownerUserIds[0] || '');
-const agentTaskExecutor = /^\d{17,20}$/.test(agentTaskOwnerId) && config.authorisedUserIds.includes(agentTaskOwnerId) ? createAgentTaskExecutor({
+const agentTaskExecutor = /^\d{17,20}$/.test(agentTaskOwnerId) && true ? createAgentTaskExecutor({
   taskStore: agentTaskStore,
   agentRuntime,
   ownerUserId: config.ownerUserIds[0],
@@ -180,16 +180,8 @@ if (agentRuntime.getStatus().chatReady && config.aiExternalProcessingEnabled && 
 console.log('Aster Agent runtime initialised: ' + (agentRuntime.getStatus().modelCallsEnabled ? 'live AI enabled' : 'AI disabled') + '; the complete local MCP tool catalogue is available to capable models, with Discord writes routed through Companion approval.');
 
 function isAuthorised(interaction) {
-  if (config.authorisedUserIds.length === 0) return false;
-  if (!config.authorisedUserIds.includes(interaction.user.id)) return false;
-
-  if (config.allowedGuildIds.length > 0) {
-    if (!interaction.guildId || !config.allowedGuildIds.includes(interaction.guildId)) {
-      return false;
-    }
-  }
-
-  return true;
+  // Any Discord member can interact with Aster in any server it has joined.
+  return Boolean(interaction?.user?.id);
 }
 
 async function reconcileGuildOnStartup(guild) {
