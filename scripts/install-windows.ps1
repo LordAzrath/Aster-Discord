@@ -36,6 +36,11 @@ try {
         $fileName = ($alias -replace '[^A-Za-z0-9]', '')
         if (![string]::IsNullOrWhiteSpace($fileName)) { $names[$fileName] = if ($fileName -ieq "setup") { "setup" } else { $canonical } }
       }
+      foreach ($orientation in $entry.orientations) {
+        $firstWord = ([string]$orientation -split '\s+')[0]
+        $prefixName = ($firstWord -replace '[^A-Za-z0-9]', '')
+        if (![string]::IsNullOrWhiteSpace($prefixName) -and !$names.ContainsKey($prefixName)) { $names[$prefixName] = $firstWord }
+      }
     }
     foreach ($name in $names.Keys) {
       $canonical = $names[$name]
