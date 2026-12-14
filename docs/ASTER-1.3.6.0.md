@@ -15,6 +15,7 @@ Coordinated release: Node runtime **1.3.6.0**, Android Companion **1.3.6.0** (ve
 - Actions that require owner authority create their normal approval proposal. Aster notifies the owner and records a Companion update describing what is waiting.
 - Autonomous Companion updates are marked delivered when committed to the local conversation journal, rather than remaining in a transport-pending state until the app next polls.
 - The autonomous loop remains bounded by its existing cooldown, model availability, provider quotas and explicit external-processing consent.
+- If Discord, the selected model route or external-processing consent is unavailable, Aster sends a one-time notification explaining what is blocking autonomy instead of silently appearing idle.
 
 ## Autonomous task continuation
 
