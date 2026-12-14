@@ -41,6 +41,7 @@ const { createCodeWorkspace } = require('./services/code-workspace');
 const { createDiscordDeliveryScheduler } = require('./services/discord-delivery-scheduler');
 const { createThoughtArchive, createIdleThoughtScheduler } = require('./services/thought-archive');
 const { createConvenienceKit, formatDiscordTimestamp, parseDiscordMessageLink, formatMention } = require('./services/convenience-kit');
+const { createSocialAwareness } = require('./services/social-awareness');
 
 const activity = [];
 const replyTargetCache = new Map();
@@ -55,6 +56,7 @@ let healthMonitorRunning = false;
 
 const config = loadConfig();
 const eventEngine = createEventEngine();
+const socialAwareness = createSocialAwareness();
 // Load protected identity, authority and security instructions before accepting Discord events.
 const memoryStore = createMemoryStore({ ownerUserIds: config.ownerUserIds });
 const coreInstructions = memoryStore.getCoreInstructions();
@@ -124,6 +126,8 @@ const client = new Client({
     GatewayIntentBits.GuildMessagePolls,
     GatewayIntentBits.DirectMessages,
     GatewayIntentBits.GuildMessageReactions,
+    GatewayIntentBits.GuildMessageTyping,
+    ...(config.discordPresenceIntent ? [GatewayIntentBits.GuildPresences] : []),
     GatewayIntentBits.MessageContent
   ],
   partials: [Partials.Message, Partials.Channel, Partials.Reaction]
@@ -339,6 +343,18 @@ function archiveGuildEvent(type, guild, payload, source = 'gateway') {
     });
   } catch (error) { console.warn('Could not archive ' + type + ':', error.message); }
 }
+client.on(Events.PresenceUpdate, (_before, presence) => {
+  const guildId = String(presence?.guild?.id || '');
+  if (!config.discordPresenceIntent || !config.allowedGuildIds.includes(guildId)) return;
+  socialAwareness.recordPresence(guildId, presence);
+});
+client.on(Events.TypingStart, typing => {
+  const guildId = String(typing?.guild?.id || typing?.channel?.guildId || '');
+  const userId = String(typing?.user?.id || '');
+  if (!config.allowedGuildIds.includes(guildId) || !userId || typing.user?.bot) return;
+  socialAwareness.recordTyping(guildId, typing.channel?.id, userId);
+});
+
 client.on(Events.MessageUpdate, async (_oldMessage, newMessage) => {
   try {
     if (newMessage.partial) await newMessage.fetch();
@@ -1065,7 +1081,7 @@ const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter
 const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, agentRuntime, agentConversationStore, identityProfile, convenienceKit, approvalBroker });
 let apiServer = { close() {} };
 try {
-  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, capabilityWorkspace, historian, memoryIntelligence, memoryMaintenance, agentRuntime, agentTaskExecutor, providerRuntime: openRouterRuntime, mcpAgentClient, agentConversationStore, agentVisibilityStore, accessControlStore, toolRegistry, identityProfile, thoughtArchive, idleThoughtScheduler, convenienceKit, codeWorkspace, deliveryScheduler, approvalBroker, requestLimiterPath: path.join(__dirname, '..', 'data', 'api-requests.sqlite') });
+  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, capabilityWorkspace, historian, memoryIntelligence, memoryMaintenance, agentRuntime, agentTaskExecutor, providerRuntime: openRouterRuntime, mcpAgentClient, agentConversationStore, agentVisibilityStore, accessControlStore, toolRegistry, identityProfile, thoughtArchive, idleThoughtScheduler, convenienceKit, codeWorkspace, deliveryScheduler, socialAwareness, approvalBroker, requestLimiterPath: path.join(__dirname, '..', 'data', 'api-requests.sqlite') });
   apiServer.ready.catch((error) => {
     console.error('Aster local API could not start:', error.message);
     eventEngine.publish({ source: 'runtime', category: 'warning', severity: 'warning', title: 'Aster API unavailable', body: 'The local API could not bind to its configured loopback port. The Discord bot and dashboard remain available.', dedupeKey: 'api-start-failed' });
