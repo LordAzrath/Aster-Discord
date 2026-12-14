@@ -38,6 +38,23 @@ function startApiServer({
     }
   });
   autonomousConversationRunner.start();
+  // Older autonomous Companion entries were left pending until a future transcript poll.
+  // They are already durably journalled, so reconcile those historical entries on startup.
+  try {
+    const ownerId = String(config.ownerUserIds?.[0] || '');
+    if (/^\\d{17,20}$/.test(ownerId) && agentConversationStore?.listSessions && agentConversationStore?.get && agentConversationStore?.setMessageStatus) {
+      for (const session of agentConversationStore.listSessions({ userId: ownerId, guildId: null })) {
+        const scope = { userId: ownerId, guildId: null, channelId: session.sessionId };
+        for (const message of agentConversationStore.get(scope) || []) {
+          if (message.role === 'assistant' && message.deliveryStatus === 'pending' && ['passive-activity', 'autonomous-continuation'].includes(message.source)) {
+            agentConversationStore.setMessageStatus(scope, message.messageId, 'sent');
+          }
+        }
+      }
+    }
+  } catch (error) {
+    console.warn('Could not reconcile old autonomous Companion delivery states:', String(error?.message || error).slice(0, 180));
+  }
   const swaggerDir = require('swagger-ui-dist').getAbsoluteFSPath();
   const swaggerAssets = new Map([
     ['swagger-ui.css', 'text/css; charset=utf-8'],
