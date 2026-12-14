@@ -595,14 +595,14 @@ function startApiServer({
         if(!/^companion(?:Windows)?$/i.test(clientName))return send(res,403,{error:'Chat activity is available only to an authenticated Aster Companion.'});
         const sessionId=String(url.searchParams.get('sessionId')||''),messageId=String(url.searchParams.get('messageId')||'');
         if(!/^[A-Za-z0-9_-]{1,80}$/.test(sessionId)||!/^[A-Za-z0-9_-]{1,80}$/.test(messageId))return send(res,400,{error:'A valid sessionId and messageId are required.'});
-        const entry=inFlightAgentChats.get(ownerId+':'+sessionId+':'+messageId);
+        const entry=inFlightAgentChats.get(identityOwnerId+':'+sessionId+':'+messageId);
         return send(res,200,entry?{active:true,...entry.activity}:{active:false,state:'complete',summary:'No active request.'});
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/agent/chat/cancel') {
         if(!/^companion(?:Windows)?$/i.test(clientName))return send(res,403,{error:'Chat cancellation is available only to an authenticated Aster Companion.'});
         const body=await readBody(req),sessionId=String(body.sessionId||''),messageId=String(body.messageId||'');
         if(!/^[A-Za-z0-9_-]{1,80}$/.test(sessionId)||!/^[A-Za-z0-9_-]{1,80}$/.test(messageId))return send(res,400,{error:'A valid sessionId and messageId are required.'});
-        const entry=inFlightAgentChats.get(ownerId+':'+sessionId+':'+messageId);
+        const entry=inFlightAgentChats.get(identityOwnerId+':'+sessionId+':'+messageId);
         if(!entry)return send(res,200,{cancelled:false,reason:'Request is no longer active.'});
         entry.controller.abort();
         entry.activity={state:'cancelling',summary:'Cancellation requested',tools:[],updatedAt:new Date().toISOString()};
