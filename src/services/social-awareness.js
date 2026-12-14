@@ -24,7 +24,7 @@ function createSocialAwareness({ now = () => Date.now(), ttlMs = 5 * 60 * 1000, 
     const value = { guildId: guild, userId, status: ['online', 'idle', 'dnd', 'offline'].includes(presence.status) ? presence.status : 'unknown', activities };
     const key = guild + ':' + userId;
     const previous = presences.get(key);
-    if (previous && JSON.stringify({ status: previous.status, activities: previous.activities }) === JSON.stringify(value)) return false;
+    if (previous && JSON.stringify({ status: previous.status, activities: previous.activities }) === JSON.stringify({ status: value.status, activities: value.activities })) return false;
     presences.delete(key);
     presences.set(key, { ...value, observedAt: now() });
     prune();
