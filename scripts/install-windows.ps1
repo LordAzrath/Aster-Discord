@@ -73,11 +73,11 @@ try {
     @{Name="Run";Command="run"},@{Name="Start";Command="start"},@{Name="Stop";Command="stop"},
     @{Name="Restart";Command="restart"},@{Name="Status";Command="status"},@{Name="Logs";Command="logs"},
     @{Name="Dashboard";Command="dashboard"},@{Name="Diagnose";Command="diagnose"},@{Name="Check";Command="check"},
-    @{Name="Backup";Command="backup"},@{Name="Shortcuts";Command="shortcuts"}
+    @{Name="Backup";Command="backup"},@{Name="Shortcuts";Command="shortcuts"},@{Name="Work";Tab="Work"},@{Name="Code";Tab="Code"}
   )) {
     $link = $shell.CreateShortcut((Join-Path $commandsFolder ($entry.Name + ".lnk")))
-    $link.TargetPath = Join-Path $InstallDirectory "Aster.cmd"
-    $link.Arguments = $entry.Command
+    $link.TargetPath = if ($entry.Tab) { Join-Path $InstallDirectory "Aster.exe" } else { Join-Path $InstallDirectory "Aster.cmd" }
+    $link.Arguments = if ($entry.Tab) { "--tab " + $entry.Tab } else { $entry.Command }
     $link.WorkingDirectory = $InstallDirectory
     $link.Description = "Aster " + $entry.Name
     $link.Save()
