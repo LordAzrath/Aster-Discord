@@ -22,6 +22,10 @@ internal sealed class CompanionForm : Form
     private readonly TextBox output=new(){Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.Gainsboro,Font=new Font("Consolas",9)};
     private readonly ComboBox activityMode=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=135,Margin=new Padding(5)};
     private readonly TextBox chatInput=new(){Width=360,Height=30,PlaceholderText="Message Aster privately…",Margin=new Padding(5)};
+    private readonly ComboBox chatSessionSelect=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=250,Margin=new Padding(5)};
+    private readonly List<(string Id,string Title,string Preview)> chatSessionRecords=new();
+    private string currentChatSessionId="windows-companion";
+    private bool loadingChatSessions;
     private readonly ListView actions=new(){View=View.Details,FullRowSelect=true,GridLines=true,Dock=DockStyle.Top,Height=170,BackColor=Color.FromArgb(17,23,34),ForeColor=Color.Gainsboro};
     private readonly List<PendingAction> pending=new();
     private readonly HashSet<string> knownActionIds=new(StringComparer.OrdinalIgnoreCase);
@@ -202,10 +206,24 @@ internal sealed class CompanionForm : Form
     {
         var page = new TabPage("Chat");
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(14) };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 78));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 96));
-        var heading = new Label { Text = "Private Aster chat  ·  Provider status is reported honestly; no model is called when AI is disabled.", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+        var header = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Padding = new Padding(0,4,0,4) };
+        header.Controls.Add(new Label { Text = "Private Aster chat", AutoSize = true, Font = new Font("Segoe UI Semibold",11), Margin = new Padding(5,10,10,5) });
+        header.Controls.Add(chatSessionSelect);
+        AddButton(header,"Refresh chats",async()=>await RefreshChatSessions());
+        AddButton(header,"New chat",NewChatSession);
+        AddButton(header,"Rename",RenameChatSession);
+        AddButton(header,"Continue in new chat",ForkChatSession);
+        chatSessionSelect.SelectedIndexChanged += async (_,_) => {
+            if(loadingChatSessions)return;
+            var index=chatSessionSelect.SelectedIndex;
+            if(index<0||index>=chatSessionRecords.Count)return;
+            currentChatSessionId=chatSessionRecords[index].Id;
+            SaveChatSessionPreference();
+            await LoadChatSession(currentChatSessionId);
+        };
         chatTranscript.BackColor = Color.FromArgb(17,23,34);
         chatTranscript.ForeColor = Color.Gainsboro;
         chatTranscript.Font = new Font("Segoe UI", 10);
@@ -218,7 +236,7 @@ internal sealed class CompanionForm : Form
         composer.Controls.Add(activityMode);
         AddButton(composer,"Save mode",SaveActivityMode);
         AddButton(composer,"Send",SendChat);
-        layout.Controls.Add(heading,0,0);
+        layout.Controls.Add(header,0,0);
         layout.Controls.Add(chatTranscript,0,1);
         layout.Controls.Add(composer,0,2);
         page.Controls.Add(layout);
@@ -667,7 +685,80 @@ internal sealed class CompanionForm : Form
         if(result.Code==0)await RefreshIdentity();
     }
 
-    private async Task SendChat()
+    private void SaveChatSessionPreference()
+    {
+        preferences["chatSession"]=currentChatSessionId;
+        Directory.CreateDirectory(Path.GetDirectoryName(preferencesPath)!);
+        File.WriteAllText(preferencesPath,JsonSerializer.Serialize(preferences,new JsonSerializerOptions{WriteIndented=true}));
+    }
+
+    private async Task RefreshChatSessions()
+    {
+        var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"agent-conversations");
+        if(result.Code!=0){Append("Could not load saved chats: "+result.Error);return;}
+        try{
+            using var json=JsonDocument.Parse(result.Output);var list=json.RootElement.TryGetProperty("conversations",out var items)?items:default;
+            loadingChatSessions=true;chatSessionSelect.Items.Clear();chatSessionRecords.Clear();
+            if(list.ValueKind==JsonValueKind.Array)foreach(var item in list.EnumerateArray()){
+                string Get(string key)=>item.TryGetProperty(key,out var v)&&v.ValueKind!=JsonValueKind.Null?v.ToString():"";
+                var id=Get("sessionId");if(string.IsNullOrWhiteSpace(id))continue;
+                var title=Get("title");if(string.IsNullOrWhiteSpace(title))title="New conversation";
+                var preview=Get("preview");var count=item.TryGetProperty("messageCount",out var countValue)?countValue.ToString():"0";
+                chatSessionRecords.Add((id,title,preview));chatSessionSelect.Items.Add(title+"  ·  "+count+" messages");
+            }
+            var selected=chatSessionRecords.FindIndex(x=>x.Id==currentChatSessionId);
+            if(selected<0){chatSessionRecords.Add((currentChatSessionId,"New conversation",""));chatSessionSelect.Items.Add("New conversation  ·  current");selected=chatSessionRecords.Count-1;}
+            chatSessionSelect.SelectedIndex=selected;loadingChatSessions=false;
+            await LoadChatSession(currentChatSessionId);
+            Append("Loaded "+chatSessionRecords.Count+" chat session(s).");
+        }catch(Exception ex){loadingChatSessions=false;Append("Could not parse saved chats: "+ex.Message);}
+    }
+
+    private async Task LoadChatSession(string sessionId)
+    {
+        var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"agent-conversation",sessionId);
+        chatTranscript.Clear();
+        if(result.Code!=0){AppendChat("ASTER: "+result.Error);return;}
+        try{using var json=JsonDocument.Parse(result.Output);if(!json.RootElement.TryGetProperty("messages",out var messages)||messages.ValueKind!=JsonValueKind.Array)return;
+            foreach(var message in messages.EnumerateArray()){var role=message.TryGetProperty("role",out var roleValue)?roleValue.ToString():"assistant";var content=message.TryGetProperty("content",out var contentValue)?contentValue.ToString():"";if(string.IsNullOrWhiteSpace(content))continue;AppendChat((role=="user"?"YOU: ":"ASTER: ")+content);}
+        }catch(Exception ex){Append("Could not load chat transcript: "+ex.Message);}
+    }
+
+    private async Task NewChatSession()
+    {
+        currentChatSessionId="windows-"+Guid.NewGuid().ToString("N");SaveChatSessionPreference();chatTranscript.Clear();
+        loadingChatSessions=true;chatSessionSelect.SelectedIndex=-1;loadingChatSessions=false;
+        await RefreshChatSessions();Append("Started a new private chat.");
+    }
+
+    private async Task RenameChatSession()
+    {
+        var current=chatSessionRecords.FirstOrDefault(x=>x.Id==currentChatSessionId);
+        var title=PromptForText("Rename conversation","Conversation title",current.Title??"New conversation");
+        if(title==null)return;title=title.Trim();if(title.Length==0||title.Length>100){Append("Conversation titles must contain 1–100 characters.");return;}
+        var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"agent-conversation-rename",currentChatSessionId,title);
+        if(result.Code!=0){Append("Rename failed: "+result.Error);return;}await RefreshChatSessions();
+    }
+
+    private async Task ForkChatSession()
+    {
+        var current=chatSessionRecords.FirstOrDefault(x=>x.Id==currentChatSessionId);
+        var newId="windows-"+Guid.NewGuid().ToString("N");var title=("Continuation: "+(current.Title??"New conversation"));if(title.Length>100)title=title.Substring(0,100);
+        var payload=JsonSerializer.Serialize(new Dictionary<string,string>{{"newSessionId",newId},{"title",title}});
+        var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"agent-conversation-fork",currentChatSessionId,payload);
+        if(result.Code!=0){Append("Could not continue in a new chat: "+result.Error);return;}currentChatSessionId=newId;SaveChatSessionPreference();await RefreshChatSessions();
+    }
+
+    private string? PromptForText(string title,string label,string initial)
+    {
+        using var dialog=new Form{Text=title,Width=440,Height=160,StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MinimizeBox=false,MaximizeBox=false};
+        var caption=new Label{Text=label,AutoSize=true,Left=12,Top=12};var input=new TextBox{Text=initial,Left=12,Top=36,Width=398};
+        var ok=new Button{Text="Save",DialogResult=DialogResult.OK,Left=244,Top=76,Width=78};var cancel=new Button{Text="Cancel",DialogResult=DialogResult.Cancel,Left=332,Top=76,Width=78};
+        dialog.Controls.AddRange(new Control[]{caption,input,ok,cancel});dialog.AcceptButton=ok;dialog.CancelButton=cancel;
+        return dialog.ShowDialog(this)==DialogResult.OK?input.Text:null;
+    }
+
+        private async Task SendChat()
     {
         var message=chatInput.Text.Trim();
         if(string.IsNullOrWhiteSpace(message)){Append("Enter a message for Aster first.");return;}
@@ -675,7 +766,7 @@ internal sealed class CompanionForm : Form
         chatInput.Enabled=false;
         try{
             var script=Path.Combine(root,"windows","companion-api.ps1");
-            var result=await RunPowerShell(script,"agent-chat","windows-companion",message);
+            var result=await RunPowerShell(script,"agent-chat",currentChatSessionId,message);
             if(result.Code!=0){Append("Private chat failed: "+result.Error);return;}
             using var json=JsonDocument.Parse(result.Output);
             string Get(string key)=>json.RootElement.TryGetProperty(key,out var value)&&value.ValueKind!=JsonValueKind.Null?value.ToString():"";
