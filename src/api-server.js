@@ -1126,8 +1126,7 @@ function startApiServer({
         if (req.method === 'POST' && url.pathname === '/api/v1/code/proposals') {
           const body = await readBody(req);
           const action = codeWorkspace.propose(body, { client: clientName });
-          publishPendingAction(action);
-          return send(res, 202, { action, approvalRequired: true });
+          return send(res, 200, { action, approvalRequired: false, executed: action.status === 'completed' });
         }
         return send(res, 404, { error: 'Unknown Code workspace route.' });
       }
@@ -1529,7 +1528,7 @@ function startApiServer({
           else if (approveMatch) {
             if (approveMatch[2] === 'approve') {
               const codeAction = codeWorkspace?.listPending?.().find(item => item.id === approveMatch[1]);
-              if (codeAction && !ownerCompanion) return send(res, 403, { error: 'Code approvals require the authenticated configured owner in Aster Companion.' });
+              if (codeAction) return send(res, 409, { error: 'Code execution and approval are disabled. Code files can be edited autonomously but never run.' });
               const result = codeAction
                 ? await codeWorkspace.approve(approveMatch[1], { actor: clientName, confirmation: String(body.confirmation || '') })
                 : await broker.approve(approveMatch[1], { actor: clientName, confirmation: String(body.confirmation || '') });
