@@ -1145,6 +1145,21 @@ class CompanionUi(
 
         val composerRow = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
         composerRow.addView(label("Drafts save automatically · 48,000 character limit", 9f, muted, false), LinearLayout.LayoutParams(0, -2, 1f))
+        val activityHandler = Handler(Looper.getMainLooper())
+        var activityPoll: Runnable? = null
+        val stop = actionButton("■", false) {
+            val activeId = currentMessageId ?: return@actionButton
+            stop.isEnabled = false
+            activityText.text = "Stopping…"
+            cancelChat(sessionId, activeId) { cancelled, failure ->
+                if (failure != null) CompanionFeedback.showError(activity, failure)
+                else if (cancelled) activityText.text = "Cancellation requested"
+            }
+        }
+        stopButton = stop
+        stop.contentDescription = "Stop Aster's response"
+        stop.visibility = View.GONE
+        composerRow.addView(stop, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(6) })
         val send = actionButton("↑", true) {
             val message = input.text?.toString()?.trim().orEmpty()
             if (message.isEmpty() || sending) return@actionButton
@@ -1157,6 +1172,27 @@ class CompanionUi(
             sendButton?.isEnabled = false
             val messageId = prefs.getString(messageIdKey, null)?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,80}")) }
                 ?: java.util.UUID.randomUUID().toString().replace("-", "").also { prefs.edit().putString(messageIdKey, it).commit() }
+            currentMessageId = messageId
+            stop.visibility = View.VISIBLE
+            stop.isEnabled = true
+            activityText.text = "Preparing request…"
+            activityPoll = object : Runnable {
+                override fun run() {
+                    if (!sending || currentMessageId != messageId) return
+                    getChatActivity(sessionId, messageId) { response, _ ->
+                        if (!sending || currentMessageId != messageId) return@getChatActivity
+                        if (response != null) try {
+                            val state = JSONObject(response)
+                            val summary = state.optString("summary", "Aster is working…")
+                            val tools = state.optJSONArray("tools") ?: JSONArray()
+                            val names = (0 until tools.length()).map { tools.optString(it) }.filter { it.isNotBlank() }
+                            activityText.text = if (names.isEmpty()) summary else summary + " · " + names.distinct().takeLast(3).joinToString(", ")
+                        } catch (_: Exception) { activityText.text = "Aster is working…" }
+                        activityHandler.postDelayed(this, 1100)
+                    }
+                }
+            }
+            activityHandler.postDelayed(activityPoll!!, 500)
             appendTranscriptCache("user", message, messageId, "pending")
             transcript.removeAllViews()
             restoreTranscriptCache()
@@ -1168,6 +1204,10 @@ class CompanionUi(
             sendChat(message, sessionId, messageId) { reply, failure, modelInfo ->
                 transcript.removeView(thinking)
                 sending = false
+                currentMessageId = null
+                stop.visibility = View.GONE
+                activityPoll?.let { activityHandler.removeCallbacks(it) }
+                activityText.text = if (failure?.contains("Stopped by the user", true) == true) "Stopped · draft kept" else if (reply != null) "Complete" else "Request failed"
                 if (reply != null) {
                     appendTranscriptCache("user", message, messageId, "sent")
                     appendTranscriptCache("assistant", reply, messageId + "-assistant", "sent", modelInfo = modelInfo)
@@ -1181,10 +1221,11 @@ class CompanionUi(
                     setChatAvailability(true)
                     conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
                 } else {
-                    appendTranscriptCache("user", message, messageId, "failed")
+                    val stopped = failure?.contains("Stopped by the user", true) == true
+                    appendTranscriptCache("user", message, messageId, if (stopped) "interrupted" else "failed")
                     transcript.removeAllViews()
                     restoreTranscriptCache()
-                    setChatAvailability(true, (failure ?: "Model unavailable") + " · draft kept; tap Send to retry")
+                    setChatAvailability(true, if (stopped) "Stopped · draft kept; tap Send to retry" else (failure ?: "Model unavailable") + " · draft kept; tap Send to retry")
                     input.isEnabled = chatConnected()
                     sendButton?.isEnabled = true
                 }
