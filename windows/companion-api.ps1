@@ -157,7 +157,7 @@ switch ($Command) {
   "task-create" {
     if ([string]::IsNullOrWhiteSpace($ActionId) -or $ActionId.Length -gt 180) { throw "Task title is required (maximum 180 characters)." }
     if ([string]::IsNullOrWhiteSpace($Confirmation) -or $Confirmation.Length -gt 4000) { throw "Task goal is required (maximum 4,000 characters)." }
-    $result = Invoke-AsterApi "POST" "/agent/tasks" @{ title = $ActionId; goal = $Confirmation; steps = @(@{ title = $ActionId }); source = "windows-companion" }
+    $result = Invoke-AsterApi "POST" "/agent/tasks" @{ title = $ActionId; goal = $Confirmation; steps = @(@{ title = $ActionId }); source = "companion" }
     ConvertTo-Json -InputObject $result -Depth 16 -Compress
   }
 
