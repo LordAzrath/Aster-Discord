@@ -68,6 +68,7 @@ test('every new message retains protected Memory instructions and exposes all Me
       assert.equal(options.force, undefined);
       return [
         { name: 'aster_get_core_instructions', description: 'Read protected instructions.', inputSchema: { type: 'object', properties: {} } },
+        { name: 'aster_code_files', description: 'Create, read and update owner-approved Code workspace files.', inputSchema: { type: 'object', properties: { operation: { type: 'string' } } } },
         { name: 'aster_memory_workspace', description: 'Read all owner-scoped Memory Workspace operations.', inputSchema: { type: 'object', properties: { operation: { type: 'string' } } } },
         { name: 'aster_propose_memory_change', description: 'Propose durable Memory changes for owner review.', inputSchema: { type: 'object', properties: { action: { type: 'string' } } } }
       ];
@@ -181,6 +182,12 @@ test('ordinary chat skips MCP discovery while live requests use the cached relev
   assert.match(generated.messages[0].content, /ASTER TOOL CATALOGUE — RELEVANT LIVE TOOLS/);
   assert.match(generated.messages[0].content, /aster_memory_workspace/);
   assert.match(generated.messages[0].content, /inputSchema/);
+
+  const code = await runtime.respond({ skipCoordinator: true, userId: OWNER, message: 'Create a code file called notes.txt.' });
+  assert.equal(code.status, 'complete');
+  assert.equal(discoveryCalls, 2);
+  assert.equal(routeInput.requireToolCalling, true);
+  assert.ok(generated.tools.some(item => item.function.name === 'aster_code_files'));
 });
 
 test('agent runtime stops fallback cycling on OpenRouter rate limits and backs off', async () => {
@@ -339,7 +346,7 @@ test('task reflections require owner authority and terminal task status', () => 
 });
 
 
-test('Specialist receives the complete MCP catalogue and calls tools through the local MCP client', async () => {
+test('Specialist receives relevant MCP tools and calls them through the local MCP client', async () => {
   const calls = [];
   let generation = 0;
   const mcpClient = {
@@ -381,7 +388,7 @@ test('Specialist receives the complete MCP catalogue and calls tools through the
   }) };
   const runtime = createAgentRuntime({ contextAssembler, router, mcpClient, ownerUserIds: [OWNER] });
   runtime.setEnabled(true, { actorId: OWNER });
-  const result = await runtime.respond({ message: 'Inspect the Discord server roles and channels.', userId: OWNER });
+  const result = await runtime.respond({ message: 'Inspect the Discord server roles and channels.', userId: OWNER, forceTools: true });
   assert.equal(result.status, 'complete');
   assert.equal(result.agentRole, 'specialist');
   assert.equal(result.toolCalls, 1);
@@ -418,7 +425,7 @@ test('owner Hide All removes personal context but never removes protected instru
     const result = await runtime.respond({ userId: OWNER, message: 'Say hello' });
     assert.equal(result.status, 'complete');
     assert.match(request.messages[0].content, /You are Aster/);
-    assert.match(request.messages[0].content, /ASTER MCP — LIVE CATALOGUE UNAVAILABLE/);
+    assert.match(request.messages[0].content, /ASTER MCP — No live tools were needed/);
     assert.equal(request.messages.length, 3);
     assert.equal(request.messages[2].role, 'user');
     assert.equal(request.messages[2].content, 'Say hello');
