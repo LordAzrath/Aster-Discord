@@ -60,9 +60,9 @@ test('autonomous message text is bounded before it is stored', () => {
   assert.equal(result.message.length, 4000);
 });
 
-test('autonomous Companion messages remain pending until the Companion transcript is fetched', () => {
+test('autonomous Companion messages are delivered when committed to the local conversation journal', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.js'), 'utf8');
-  assert.match(source, /messageId: 'passive-' \+ now, deliveryStatus: 'pending', source: 'passive-activity'/);
+  assert.match(source, /messageId: 'passive-' \+ now, deliveryStatus: 'sent', source: 'passive-activity'/);
 });
 
 test('autonomous message decisions can select a validated Companion session', () => {
