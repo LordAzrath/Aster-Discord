@@ -30,6 +30,7 @@ internal sealed class CompanionForm : Form
     private readonly Label chatActivityLabel=new(){AutoSize=true,Text="Idle",Margin=new Padding(8)};
     private readonly Button chatStopButton=new(){Text="■ Stop",AutoSize=true,Enabled=false,Visible=false,Margin=new Padding(5)};
     private readonly Button chatBottomButton=new(){Text="↓ Latest",AutoSize=true,Visible=false,Margin=new Padding(5)};
+    private readonly System.Windows.Forms.Timer chatScrollTimer=new(){Interval=250};
     private readonly List<(string Id,string Title,string Preview)> chatSessionRecords=new();
     private string currentChatSessionId="windows-companion";
     private bool loadingChatSessions;
@@ -105,6 +106,8 @@ internal sealed class CompanionForm : Form
         BuildSettingsTab();
         Controls.Add(navigation);
         navigation.SelectedIndexChanged += (_,_) => UpdateChatBottomButton();
+        chatScrollTimer.Tick += (_,_) => UpdateChatBottomButton();
+        chatScrollTimer.Start();
         Controls.Add(header);
 
         var trayMenu = new ContextMenuStrip();
@@ -982,7 +985,7 @@ internal sealed class CompanionForm : Form
             }
             return;
         }
-        pollTimer.Stop();pollTimer.Dispose();trayIcon.Visible=false;trayIcon.Dispose();
+        pollTimer.Stop();pollTimer.Dispose();chatScrollTimer.Stop();chatScrollTimer.Dispose();trayIcon.Visible=false;trayIcon.Dispose();
     }
 
     private bool IsChatAtBottom()
