@@ -36,7 +36,8 @@ Run Aster.exe for the graphical Windows Companion, or Aster.cmd start to start t
 | Aster Logs | Follow stdout logs |
 | Aster.cmd backup | Create a verified ZIP in Documents\Aster-Backups |
 | Aster Diagnose | Check Node, config and dependencies |
-| Aster MCP | Run MCP over stdio |\n| Aster Update App | Download and install the latest Windows package, preserving local data |
+| Aster MCP | Run MCP over stdio |
+| Aster Update App | Download and install the latest Windows package, preserving local data |
 
 PowerShell can run .\Aster.ps1 <command> or .\windows\aster.ps1 <command>. The desktop Companion includes service, update, backup, diagnostics, log and dashboard controls, an authenticated pending-action inbox with explicit approve/reject and extra deletion confirmation, a Work tab for Agent Tasks and Code/Discord approval routing, and a Code workspace with file view/edit plus owner-approved create/edit/delete/run proposals. Its token is protected with Windows DPAPI for the current Windows account.
 
