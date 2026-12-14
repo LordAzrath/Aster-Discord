@@ -2,7 +2,7 @@
 
 Aster is a private, local-first Discord bot and control centre for Android and Windows. It brings Discord server tools, a local dashboard, an authenticated REST API, an MCP interface and native Companion apps together in one self-hosted project.
 
-Source release: **1.3.5.0** · Node package **1.3.5.0** · Android Companion **1.3.4.4** (version code **76**) · Windows Companion **1.3.5.0**
+Source release: **1.3.5.0** · Node package **1.3.5.0** · Android Companion **1.3.5.0** (version code **77**) · Windows Companion **1.3.5.0**
 
 Current source release: **1.3.5.0** · Node package **1.3.5.0**
 
@@ -14,7 +14,8 @@ Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 See the [1.3.5.0 release notes](docs/ASTER-1.3.5.0.md).
 
 - Expanded the Windows Companion to the same eight-tab structure as Android: Home, Chat, Activity, Tools, Devices, Work, Code and Settings.
-- Added native Windows multi-session Chat with saved history, new/rename/fork controls, per-session drafts and model-readiness checks; Work task listing, creation and resume controls; and a dedicated Code workspace for listing, viewing, creating, editing, deleting and requesting execution of files. All Code mutations and runs remain proposals that require owner approval.
+- Added native Windows multi-session Chat with saved history, new/rename/fork/delete controls, per-session drafts, Stop and live activity summaries; Work task listing, creation and resume controls; and a dedicated Code workspace for listing, viewing, creating, editing, deleting and requesting execution of files. All Code mutations and runs remain proposals that require owner approval.
+- Android and Windows Chat now share cancellable provider requests, MCP activity summaries and confirmed conversation deletion. Android retains the selected Companion tab across orientation changes.
 - Added the Windows delivery outbox status view, shared approval inbox, matching visual themes and brightness modes, density and default-tab settings, and keyboard navigation for Work and Code.
 - Windows command dispatch now reads the same `aster-command-map.json` registry as Android, including multiword commands and aliases such as `Aster Update App`. `Run` remains a start-only operation and never installs dependencies; `Update` performs source/dependency updates and checks; `Update App` refreshes the Windows Companion package while preserving local data.
 - The Windows installer now installs command shims, Start Menu command shortcuts, desktop/Start Menu app shortcuts and the user PATH entry without administrator access. Windows-specific integrations use native equivalents; Android-only Termux, Shizuku, Quick Settings and notification-channel controls remain platform-specific.
