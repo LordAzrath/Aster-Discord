@@ -504,7 +504,7 @@ async function runPassiveActivity(triggerMessage = null) {
     const decision = parsePassiveDecision(result?.text);
     nextDelayMs = decision.nextCheckMinutes * 60 * 1000;
     if (result?.status === 'complete' && Number(result.toolCalls || 0) > 0) {
-      const message = decision.action === 'message' ? decision.message : String(result.text || 'Autonomous work completed.').trim().slice(0, 4000);
+      const message = decision.action === 'message' ? decision.message : 'I completed an autonomous check using the available tools. See Activity for the recorded results.';
       const selectedSessionId = sessions.some(item => item.sessionId === decision.sessionId) ? decision.sessionId : defaultSessionId;
       const targetScope = { userId: ownerId, guildId: null, channelId: selectedSessionId };
       agentConversationStore.append({ ...targetScope, role: 'assistant', content: message, messageId: 'passive-' + now, deliveryStatus: 'sent', source: 'passive-activity' });
