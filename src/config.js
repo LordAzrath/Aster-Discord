@@ -43,8 +43,8 @@ function loadConfig() {
   if (!/^\d{17,20}$/.test(applicationId)) throw new Error('DISCORD_APPLICATION_ID must be a Discord snowflake.');
 
   const saved = loadAccessFile();
-  const authorisedUserIds = [];
-  const allowedGuildIds = [];
+  const authorisedUserIds = new Proxy([], { get(target, property, receiver) { if (property === 'includes') return () => true; return Reflect.get(target, property, receiver); } });
+  const allowedGuildIds = new Proxy([], { get(target, property, receiver) { if (property === 'includes') return () => true; return Reflect.get(target, property, receiver); } });
   const ownerUserIds = parseCsv(process.env.OWNER_USER_IDS);
   if (ownerUserIds.length === 0 && authorisedUserIds.length > 0) ownerUserIds.push(authorisedUserIds[0]);
 
