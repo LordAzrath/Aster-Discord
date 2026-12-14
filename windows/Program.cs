@@ -139,7 +139,7 @@ internal sealed class CompanionForm : Form
 
     private FlowLayoutPanel NewFlowPage(string name)
     {
-        var page = new TabPage(name);
+        var page = new TabPage(name) { Name = name };
         var flow = new FlowLayoutPanel {
             Dock = DockStyle.Fill,
             AutoScroll = true,
@@ -506,6 +506,8 @@ internal sealed class CompanionForm : Form
             if (key == Keys.D3) { _ = Execute("status"); return true; }
             if (key == Keys.D4) { _ = Execute("logs"); return true; }
             if (key == Keys.D5) { _ = RefreshActions(); return true; }
+            if (key == Keys.D6) { navigation.SelectedTab = navigation.TabPages["Work"]; _ = RefreshTasks(); return true; }
+            if (key == Keys.D7) { navigation.SelectedTab = navigation.TabPages["Code"]; _ = RefreshCodeFiles(); return true; }
         }
         return base.ProcessCmdKey(ref msg, keyData);
     }
@@ -522,7 +524,14 @@ internal sealed class CompanionForm : Form
     {
         if(command=="dashboard"){Process.Start(new ProcessStartInfo("http://127.0.0.1:8787"){UseShellExecute=true});return;}
         if(command=="memory-workspace"){Process.Start(new ProcessStartInfo("http://127.0.0.1:8787/#memory"){UseShellExecute=true});return;}
-        if(command=="app-update"){Process.Start(new ProcessStartInfo("https://github.com/LordAzrath/Aster-Discord/releases/latest"){UseShellExecute=true});return;}
+        if(command=="app-update"){
+            var installer=Path.Combine(root,"scripts","install-windows.ps1");
+            if(!File.Exists(installer)){Append("Windows installer is missing from this package.");return;}
+            var commandLine="Start-Sleep -Seconds 3; & '"+installer.Replace("'","''")+"' -InstallDirectory '"+root.Replace("'","''")+"'";
+            var psi=new ProcessStartInfo("powershell.exe"){UseShellExecute=true,WorkingDirectory=root};
+            psi.ArgumentList.Add("-NoLogo");psi.ArgumentList.Add("-NoProfile");psi.ArgumentList.Add("-ExecutionPolicy");psi.ArgumentList.Add("Bypass");psi.ArgumentList.Add("-Command");psi.ArgumentList.Add(commandLine);
+            Process.Start(psi);Append("Windows Companion update started. Aster will close so the installer can replace the running application.");exiting=true;pollTimer.Stop();trayIcon.Visible=false;BeginInvoke(new Action(Close));return;
+        }
         if(command=="logs"){var log=Path.Combine(root,"logs","aster.out.log");Append(File.Exists(log)?await File.ReadAllTextAsync(log):"No logs yet.");return;}
         if(command=="terminal"){Process.Start(new ProcessStartInfo("powershell.exe","-NoLogo -NoExit -Command Set-Location -LiteralPath '"+root.Replace("'","''")+"'"){UseShellExecute=true});return;}
         if(command=="files"){
