@@ -51,7 +51,8 @@ internal sealed class CompanionForm : Form
     private readonly ListBox deliveryItems = new() { Width = 920, Height = 150, IntegralHeight = false };
     private readonly List<(string Id,string Label,string Status,string Mode)> deliveryRecords = new();
     private readonly TextBox deliveryChannel = new() { Width = 420, PlaceholderText = "Discord channel ID" };
-    private readonly TextBox deliveryMessage = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, Width = 920, Height = 70, PlaceholderText = "Message text" };
+    private readonly TextBox deliveryMessage = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, Width = 920, Height = 70, PlaceholderText = "Message text (or use one Code file attachment)" };
+    private readonly TextBox deliveryFile = new() { Width = 420, PlaceholderText = "Optional Code workspace file name" };
     private readonly TextBox deliverySchedule = new() { Width = 420, PlaceholderText = "Optional ISO-8601 schedule with timezone" };
     private readonly CheckBox deliveryOpener = new() { Text = "One-shot opener", AutoSize = true };
     private readonly CheckBox deliveryRestartOpener = new() { Text = "Arm for next Aster restart", AutoSize = true };
@@ -322,7 +323,7 @@ internal sealed class CompanionForm : Form
         AddButton(deliveryControls,"Confirm not sent",()=>DeliveryAction("delivery-resolve","false"));
         flow.Controls.Add(deliveryControls);
         flow.Controls.Add(new Label { Text = "Create Discord delivery", AutoSize = true, Font = new Font("Segoe UI Semibold", 12), Margin = new Padding(8,16,8,5) });
-        flow.Controls.Add(deliveryChannel); flow.Controls.Add(deliveryMessage); flow.Controls.Add(deliverySchedule);
+        flow.Controls.Add(deliveryChannel); flow.Controls.Add(deliveryMessage); flow.Controls.Add(deliveryFile); flow.Controls.Add(deliverySchedule);
         flow.Controls.Add(deliveryOpener); flow.Controls.Add(deliveryRestartOpener);
         AddButton(flow,"Propose delivery (approval required)",CreateDelivery);
         AddButton(flow,"Connect / refresh Companion API",async()=>await RefreshActions());
@@ -436,13 +437,13 @@ internal sealed class CompanionForm : Form
 
     private async Task CreateDelivery()
     {
-        var channel=deliveryChannel.Text.Trim();var message=deliveryMessage.Text.Trim();var scheduled=deliverySchedule.Text.Trim();
-        if(channel.Length==0||message.Length==0){Append("Enter a channel ID and message text.");return;}
+        var channel=deliveryChannel.Text.Trim();var message=deliveryMessage.Text.Trim();var file=deliveryFile.Text.Trim();var scheduled=deliverySchedule.Text.Trim();
+        if(channel.Length==0||(message.Length==0&&file.Length==0)||(message.Length>0&&file.Length>0)){Append("Enter a channel ID and either message text or one Code file attachment.");return;}
         if(deliveryRestartOpener.Checked&&scheduled.Length>0){Append("A next-restart opener cannot also have a scheduled time.");return;}
         var mode=deliveryRestartOpener.Checked?"restart-opener":deliveryOpener.Checked?"opener":scheduled.Length>0?"scheduled":"immediate";
-        var payload=new Dictionary<string,string>{{"channelId",channel},{"content",message},{"mode",mode}};if(scheduled.Length>0)payload["scheduledAt"]=scheduled;
+        var payload=new Dictionary<string,string>{{"channelId",channel},{"mode",mode}};if(message.Length>0)payload["content"]=message;if(file.Length>0)payload["fileName"]=file;if(scheduled.Length>0)payload["scheduledAt"]=scheduled;
         var temp=Path.Combine(Path.GetTempPath(),"aster-delivery-"+Guid.NewGuid().ToString("N")+".json");
-        try{await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(payload));var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"delivery-propose",temp);if(result.Code!=0){Append("Delivery proposal failed: "+result.Error);return;}deliveryMessage.Clear();Append("Delivery proposal created. It has not been sent; owner approval is required.");await RefreshDeliveries();}
+        try{await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(payload));var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"delivery-propose",temp);if(result.Code!=0){Append("Delivery proposal failed: "+result.Error);return;}deliveryMessage.Clear();deliveryFile.Clear();Append("Delivery proposal created. It has not been sent; owner approval is required.");await RefreshDeliveries();}
         finally{try{File.Delete(temp);}catch{}}
     }
 
@@ -450,9 +451,14 @@ internal sealed class CompanionForm : Form
     {
         var index=deliveryItems.SelectedIndex;if(index<0||index>=deliveryRecords.Count){Append("Select a delivery first.");return;}
         var record=deliveryRecords[index];if(string.IsNullOrWhiteSpace(record.Id)){Append("The selected delivery has no valid ID.");return;}
-        if(command=="delivery-reschedule"&&string.IsNullOrWhiteSpace(confirmation)){Append("Enter an ISO-8601 schedule time with timezone.");return;}
+        if(command=="delivery-approve"&&record.Status!="pending-approval"&&confirmation=="false"){Append("Only a pending-approval delivery can be approved.");return;}
+        if(command=="delivery-approve"&&record.Status!="pending-approval"&&record.Status!="scheduled"&&record.Status!="armed-for-restart"&&confirmation=="true"){Append("This delivery cannot be sent from its current state.");return;}
+        if(command=="delivery-cancel"&&record.Status!="scheduled"&&record.Status!="armed-for-restart"){Append("Only scheduled or restart-armed deliveries can be cancelled.");return;}
+        if(command=="delivery-reschedule"&&(record.Status!="scheduled"||string.IsNullOrWhiteSpace(confirmation))){Append("Select a scheduled delivery and enter an ISO-8601 time with timezone.");return;}
+        if(command=="delivery-resolve"&&record.Status!="delivery-unknown"){Append("Only an uncertain delivery can be manually resolved.");return;}
         if(command=="delivery-cancel"&&MessageBox.Show("Cancel this pending delivery?","Confirm cancellation",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
         if(command=="delivery-approve"&&confirmation=="true"&&MessageBox.Show("Send this delivery immediately?","Confirm send",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
+        if(command=="delivery-resolve"&&MessageBox.Show("Confirm the delivery outcome as "+(confirmation=="true"?"sent":"not sent")+"? Check Discord first.","Resolve uncertain delivery",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
         var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),command,record.Id,confirmation);
         Append(result.Code==0?"Delivery action completed: "+command:"Delivery action failed: "+result.Error);await RefreshDeliveries();
     }
