@@ -1010,7 +1010,16 @@ class MainActivity : Activity() {
     }
     private fun deleteAgentConversation(id: String, callback: (String?, String?) -> Unit) {
         if (!id.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { callback(null, "Invalid conversation identifier."); return }
-        mutateAgentConversation("DELETE", "/api/v1/agent/conversations/" + id, JSONObject(), callback)
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { callback(null, "Connect the Companion API first."); return }
+        Thread {
+            val result = try { apiRequest("DELETE", "/api/v1/agent/conversations/" + id, token) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first in 200..299) callback(result.second, null)
+                else callback(null, try { JSONObject(result.second).optString("error", "HTTP " + result.first) } catch (_: Exception) { "HTTP " + result.first })
+            }
+        }.start()
     }
 
     private fun renameAgentConversation(id: String, title: String, callback: (String?, String?) -> Unit) {
