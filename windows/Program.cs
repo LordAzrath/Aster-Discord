@@ -28,7 +28,7 @@ internal sealed class CompanionForm : Form
     private bool chatSending;
     private string activeChatMessageId="";
     private readonly Label chatActivityLabel=new(){AutoSize=true,Text="Idle",Margin=new Padding(8)};
-    private readonly Button chatStopButton=new(){Text="■ Stop",AutoSize=true,Enabled=false,Margin=new Padding(5)};
+    private readonly Button chatStopButton=new(){Text="■ Stop",AutoSize=true,Enabled=false,Visible=false,Margin=new Padding(5)};
     private readonly List<(string Id,string Title,string Preview)> chatSessionRecords=new();
     private string currentChatSessionId="windows-companion";
     private bool loadingChatSessions;
@@ -851,7 +851,7 @@ internal sealed class CompanionForm : Form
         if(chatSending)return;
         chatSending=true;activeChatMessageId=Guid.NewGuid().ToString("N");
         preferences["chatDraft:"+currentChatSessionId]=message;SaveChatSessionPreference();
-        chatInput.Enabled=false;chatStopButton.Enabled=true;chatActivityLabel.Text="Preparing request…";
+        chatInput.Enabled=false;chatStopButton.Enabled=true;chatStopButton.Visible=true;chatActivityLabel.Text="Preparing request…";
         _=PollChatActivity(currentChatSessionId,activeChatMessageId);
         try{
             var script=Path.Combine(root,"windows","companion-api.ps1");
@@ -879,7 +879,7 @@ internal sealed class CompanionForm : Form
             if(Get("status")=="disabled")AppendChat("No model request was made. AI remains disabled.");
             chatInput.Clear();preferences.Remove("chatDraft:"+currentChatSessionId);SaveChatSessionPreference();chatActivityLabel.Text="Complete";await RefreshChatSessions();
         }catch(Exception ex){Append("Could not read Aster's chat response: "+ex.Message);}
-        finally{chatSending=false;activeChatMessageId="";chatStopButton.Enabled=false;chatInput.Enabled=chatReady;chatInput.Focus();}
+        finally{chatSending=false;activeChatMessageId="";chatStopButton.Enabled=false;chatStopButton.Visible=false;chatInput.Enabled=chatReady;chatInput.Focus();}
     }
 
     private async Task MemoryCommand(string command)
