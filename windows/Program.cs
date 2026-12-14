@@ -23,6 +23,8 @@ internal sealed class CompanionForm : Form
     private readonly ComboBox activityMode=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=135,Margin=new Padding(5)};
     private readonly TextBox chatInput=new(){Width=360,Height=30,PlaceholderText="Message Aster privately…",Margin=new Padding(5)};
     private readonly ComboBox chatSessionSelect=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=250,Margin=new Padding(5)};
+    private readonly Label chatStatusLabel=new(){AutoSize=true,Text="AI status not checked",Margin=new Padding(8)};
+    private bool chatReady;
     private readonly List<(string Id,string Title,string Preview)> chatSessionRecords=new();
     private string currentChatSessionId="windows-companion";
     private bool loadingChatSessions;
@@ -116,6 +118,7 @@ internal sealed class CompanionForm : Form
             await RefreshIdentity();
             await RefreshActions();
             await RefreshChatSessions();
+            await RefreshChatStatus();
             RefreshDeviceSummary();
         };
         ApplySelectedTheme();
@@ -215,6 +218,8 @@ internal sealed class CompanionForm : Form
         var header = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Padding = new Padding(0,4,0,4) };
         header.Controls.Add(new Label { Text = "Private Aster chat", AutoSize = true, Font = new Font("Segoe UI Semibold",11), Margin = new Padding(5,10,10,5) });
         header.Controls.Add(chatSessionSelect);
+        header.Controls.Add(chatStatusLabel);
+        AddButton(header,"Check AI",RefreshChatStatus);
         AddButton(header,"Refresh chats",async()=>await RefreshChatSessions());
         AddButton(header,"New chat",NewChatSession);
         AddButton(header,"Rename",RenameChatSession);
@@ -767,8 +772,27 @@ internal sealed class CompanionForm : Form
         return dialog.ShowDialog(this)==DialogResult.OK?input.Text:null;
     }
 
-        private async Task SendChat()
+        private async Task RefreshChatStatus()
     {
+        var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"agent-status");
+        if(result.Code!=0){chatReady=false;chatStatusLabel.Text="AI unavailable · "+result.Error;chatInput.Enabled=false;return;}
+        try{
+            using var json=JsonDocument.Parse(result.Output);
+            var ready=json.RootElement.TryGetProperty("chatReady",out var top)&&top.ValueKind==JsonValueKind.True;
+            string reason=json.RootElement.TryGetProperty("chatUnavailableReason",out var why)?why.ToString():"";
+            if(json.RootElement.TryGetProperty("runtime",out var runtime)&&runtime.ValueKind==JsonValueKind.Object){
+                if(runtime.TryGetProperty("chatReady",out var nested))ready=ready||nested.ValueKind==JsonValueKind.True;
+                if(string.IsNullOrWhiteSpace(reason)&&runtime.TryGetProperty("chatUnavailableReason",out var nestedReason))reason=nestedReason.ToString();
+                if(runtime.TryGetProperty("modelProfile",out var profile)&&profile.ValueKind==JsonValueKind.Object&&profile.TryGetProperty("name",out var profileName)&&ready)reason=profileName.ToString();
+            }
+            chatReady=ready;chatStatusLabel.Text=ready?"AI ready"+(string.IsNullOrWhiteSpace(reason)?"":" · "+reason):"AI unavailable · "+(string.IsNullOrWhiteSpace(reason)?"No ready model is configured.":reason);
+            chatInput.Enabled=ready;
+        }catch(Exception ex){chatReady=false;chatStatusLabel.Text="AI status unavailable · "+ex.Message;chatInput.Enabled=false;}
+    }
+
+    private async Task SendChat()
+    {
+        if(!chatReady){await RefreshChatStatus();if(!chatReady){Append("Aster Chat is unavailable until a model is ready.");return;}}
         var message=chatInput.Text.Trim();
         if(string.IsNullOrWhiteSpace(message)){Append("Enter a message for Aster first.");return;}
         if(message.Length>48000){Append("Private chat messages are limited to 48,000 characters.");return;}
@@ -797,7 +821,7 @@ internal sealed class CompanionForm : Form
             if(Get("status")=="disabled")AppendChat("No model request was made. AI remains disabled.");
             chatInput.Clear();preferences.Remove("chatDraft:"+currentChatSessionId);SaveChatSessionPreference();await RefreshChatSessions();
         }catch(Exception ex){Append("Could not read Aster's chat response: "+ex.Message);}
-        finally{chatInput.Enabled=true;chatInput.Focus();}
+        finally{chatInput.Enabled=chatReady;chatInput.Focus();}
     }
 
     private async Task MemoryCommand(string command)
