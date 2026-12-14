@@ -1,7 +1,7 @@
 # Aster 1.3.5.0: chat waits up to 10 minutes, messages up to 48,000 characters, and passive tasks are serialized.
 param(
   [Parameter(Position=0)]
-  [ValidateSet("actions","approve","reject","agent-status","agent-chat","agent-conversations","agent-conversation","agent-conversation-rename","agent-conversation-fork","identity-status","identity-mode","server-profile-get","server-profile","server-profile-clear","memory-status","memory-verify","memory-optimize","tasks","task-create","task-resume","code-files","code-read","code-propose","deliveries","delivery-propose","delivery-approve","delivery-cancel","delivery-reschedule","delivery-resolve")]
+  [ValidateSet("actions","approve","reject","agent-status","agent-chat","agent-conversations","agent-conversation","agent-conversation-rename","agent-conversation-fork","agent-conversation-delete","agent-chat-cancel","agent-chat-activity","identity-status","identity-mode","server-profile-get","server-profile","server-profile-clear","memory-status","memory-verify","memory-optimize","tasks","task-create","task-resume","code-files","code-read","code-propose","deliveries","delivery-propose","delivery-approve","delivery-cancel","delivery-reschedule","delivery-resolve")]
   [string]$Command = "actions",
 
   [Parameter(Position=1)]
@@ -84,13 +84,30 @@ switch ($Command) {
   "agent-chat" {
     if ($ActionId -notmatch "^[A-Za-z0-9_-]{1,80}$") { throw "A valid chat session ID is required." }
     if ([string]::IsNullOrWhiteSpace($Confirmation)) { throw "Enter a message for Aster." }
-    if ($Confirmation.Length -gt 48000) { throw "Private chat messages are limited to 48,000 characters." }
-    $result = Invoke-AsterApi "POST" "/agent/chat" @{
-      message = $Confirmation
-      sessionId = $ActionId
-      messageId = [guid]::NewGuid().ToString("N")
-    }
+    $payload = ConvertFrom-Json -InputObject $Confirmation
+    $message = [string]$payload.message
+    $messageId = [string]$payload.messageId
+    if ([string]::IsNullOrWhiteSpace($message) -or $message.Length -gt 48000 -or $messageId -notmatch "^[A-Za-z0-9_-]{1,80}$") { throw "The chat message or message ID is invalid." }
+    $result = Invoke-AsterApi "POST" "/agent/chat" @{ message = $message; sessionId = $ActionId; messageId = $messageId }
     ConvertTo-Json -InputObject $result -Depth 16 -Compress
+  }
+
+  "agent-chat-cancel" {
+    if ($ActionId -notmatch "^[A-Za-z0-9_-]{1,80}$" -or $Confirmation -notmatch "^[A-Za-z0-9_-]{1,80}$") { throw "A valid session and message ID are required." }
+    $result = Invoke-AsterApi "POST" "/agent/chat/cancel" @{ sessionId = $ActionId; messageId = $Confirmation }
+    ConvertTo-Json -InputObject $result -Depth 12 -Compress
+  }
+
+  "agent-chat-activity" {
+    if ($ActionId -notmatch "^[A-Za-z0-9_-]{1,80}$" -or $Confirmation -notmatch "^[A-Za-z0-9_-]{1,80}$") { throw "A valid session and message ID are required." }
+    $result = Invoke-AsterApi "GET" ("/agent/chat/activity?sessionId=" + $ActionId + "&messageId=" + $Confirmation)
+    ConvertTo-Json -InputObject $result -Depth 12 -Compress
+  }
+
+  "agent-conversation-delete" {
+    if ($ActionId -notmatch "^[A-Za-z0-9_-]{1,80}$") { throw "Invalid conversation identifier." }
+    $result = Invoke-AsterApi "DELETE" ("/agent/conversations/" + $ActionId)
+    ConvertTo-Json -InputObject $result -Depth 12 -Compress
   }
 
   "agent-conversations" {
