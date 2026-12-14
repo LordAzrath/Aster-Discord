@@ -910,6 +910,18 @@ class CompanionUi(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(4), dp(8), dp(4), dp(12))
         }
+        val latestButton = actionButton("↓ Latest", false) {
+            conversationScroll.post { conversationScroll.smoothScrollTo(0, transcript.bottom) }
+        }.apply {
+            visibility = View.GONE
+            elevation = dp(8).toFloat()
+        }
+        fun updateLatestButton() {
+            val content = conversationScroll.getChildAt(0)
+            val atBottom = content == null || content.bottom - conversationScroll.scrollY <= conversationScroll.height + dp(48)
+            latestButton.visibility = if (atBottom) View.GONE else View.VISIBLE
+        }
+        conversationScroll.setOnScrollChangeListener { _, _, _, _, _ -> updateLatestButton() }
         fun addMessage(who: String, message: String, mine: Boolean, deliveryStatus: String = "sent", modelInfo: String? = null): TextView? {
             val bubble = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
@@ -934,7 +946,12 @@ class CompanionUi(
             row.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply {
                 width = (activity.resources.displayMetrics.widthPixels * 0.78f).toInt()
             })
+            val wasAtBottom = transcript.height <= conversationScroll.height || transcript.bottom - conversationScroll.scrollY <= conversationScroll.height + dp(48)
             transcript.addView(row)
+            conversationScroll.post {
+                if (wasAtBottom) conversationScroll.fullScroll(View.FOCUS_DOWN)
+                updateLatestButton()
+            }
             return delivery
         }
         fun modelDisplay(info: JSONObject?): String? {
@@ -1062,6 +1079,7 @@ class CompanionUi(
                         }
                         if (wasAtBottom) conversationScroll.post { conversationScroll.fullScroll(View.FOCUS_DOWN) }
                         else conversationScroll.post { conversationScroll.scrollTo(0, previousScrollY) }
+                        conversationScroll.post { updateLatestButton() }
                     }
                 }
                 conversationScroll.postDelayed({ pollPendingConversation() }, 3000)
@@ -1113,7 +1131,14 @@ class CompanionUi(
             setChatAvailability(false, "Companion API not connected")
         }
         conversationScroll.addView(transcript, FrameLayout.LayoutParams(-1, -2))
-        page.addView(conversationScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val conversationContainer = FrameLayout(activity).apply {
+            addView(conversationScroll, FrameLayout.LayoutParams(-1, -1))
+            addView(latestButton, FrameLayout.LayoutParams(-2, dp(44), Gravity.BOTTOM or Gravity.END).apply {
+                setMargins(0, 0, dp(18), dp(14))
+            })
+        }
+        page.addView(conversationContainer, LinearLayout.LayoutParams(-1, 0, 1f))
+        conversationContainer.post { updateLatestButton() }
 
         val composer = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
