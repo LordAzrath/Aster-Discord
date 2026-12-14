@@ -1471,7 +1471,16 @@ function startApiServer({
             }
             const codeAction = codeWorkspace?.listPending?.().find(item => item.id === approveMatch[1]);
             if (codeAction && !ownerCompanion) return send(res, 403, { error: 'Code approvals require the authenticated configured owner in Aster Companion.' });
-            return send(res, 200, codeAction ? codeWorkspace.reject(approveMatch[1], { actor: clientName }) : broker.reject(approveMatch[1], { actor: clientName }));
+            const result = codeAction ? codeWorkspace.reject(approveMatch[1], { actor: clientName }) : broker.reject(approveMatch[1], { actor: clientName });
+            const pausedTasks = agentTaskExecutor?.rejectApproval?.(approveMatch[1]) || [];
+            for (const task of pausedTasks) for (const pendingId of task.cancelApprovalIds) {
+              try {
+                const pendingCode = codeWorkspace?.listPending?.().some(item => item.id === pendingId);
+                if (pendingCode) codeWorkspace.reject(pendingId, { actor: clientName });
+                else broker.reject(pendingId, { actor: clientName });
+              } catch {}
+            }
+            return send(res, 200, { ...result, pausedTaskIds: pausedTasks.map(item => item.taskId) });
           } else return send(res, 404, { error: 'Unknown action route.' });
         }
         const proposal = broker.propose({ client: clientName, type, input: await attachTargetName(input), idempotencyKey: req.headers['idempotency-key'] });
