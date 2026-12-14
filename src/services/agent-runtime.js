@@ -174,6 +174,11 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
   }
 
   async function respond(input = {}) {
+    const signal=input.signal;
+    const progress=typeof input.onProgress==='function'?input.onProgress:()=>{};
+    const throwIfAborted=()=>{if(signal?.aborted)throw Object.assign(new Error('The request was stopped by the user.'),{code:'REQUEST_CANCELLED'});};
+    throwIfAborted();
+    progress({state:'preparing',summary:'Preparing context and available tools',tools:[]});
     const rawMessage = String(input.message || '').trim().replace(/^aster[,:!]?\s+/i, '');
     const owner = ownerUserIds.map(String).includes(String(input.userId || ''));
     const visibilityCommand = rawMessage.match(/^(hide|show)\s+(instructions|core|memory|history|conversation|all|(?:servers?|users?|misc|archive)(?:\/[A-Za-z0-9 _.-]{1,100})?)$/i);
@@ -252,6 +257,8 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
     const failures = [];
     for (const selection of selections) {
       try {
+        throwIfAborted();
+        progress({state:'thinking',summary:'Waiting for the selected model',model:selection.model?.label||selection.modelId,tools:[]});
         const supportsTools = true; // The MCP client is the source of truth; model metadata is frequently incomplete.
         const hideMemory = visibility.hidden?.includes('memory');
         const hideHistory = visibility.hidden?.includes('history') || (visibility.hiddenFolders || []).some(folder => folder === 'Archive');
@@ -365,12 +372,16 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         const maxToolCalls = 48;
         const maxToolRounds = 16;
         for (let round = 0; round < maxToolRounds; round++) {
+          throwIfAborted();
+          progress({state:'thinking',summary:round===0?'Aster is reasoning about the request':'Aster is reviewing tool results',model:selection.model?.label||selection.modelId,tools:[]});
           result = await selection.adapter.generate({
             model: selection.model.id,
             messages: messagesForModel,
             tools: round < maxToolRounds - 1 ? toolDefinitions.slice(0, 50) : [],
-            metadata: { taskType: input.taskType || 'general', agentRole, scope: context.scope, pricingTier: selection.model.pricingTier, paidFallback: false }
+            metadata: { taskType: input.taskType || 'general', agentRole, scope: context.scope, pricingTier: selection.model.pricingTier, paidFallback: false },
+            signal
           });
+          throwIfAborted();
           if (!result || typeof result.text !== 'string' || (result.toolCalls !== undefined && !Array.isArray(result.toolCalls))) throw new Error('invalid-provider-response');
           const returnedToolCalls = Array.isArray(result.toolCalls) ? result.toolCalls : [];
           if (!returnedToolCalls.length) break;
@@ -386,6 +397,9 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
             }))
           });
           for (const call of calls) {
+            throwIfAborted();
+            const calledToolName=String(call.name||'unknown').slice(0,64);
+            progress({state:'using-tool',summary:'Using MCP tool '+calledToolName,model:selection.model?.label||selection.modelId,tools:[calledToolName]});
             let toolResult;
             const toolName = toolNameMap.get(String(call.name || ''));
             try {
@@ -419,6 +433,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
             } catch (error) {
               toolResult = { error: String(error?.message || 'The requested Aster MCP tool could not be completed.').slice(0, 300) };
             }
+            throwIfAborted();
             messagesForModel.push({
               role: 'tool',
               tool_call_id: String(call.id || 'invalid').slice(0, 128),
@@ -428,6 +443,8 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
             toolCallsUsed++;
           }
         }
+        throwIfAborted();
+        progress({state:'finalising',summary:'Preparing Aster’s response',model:selection.model?.label||selection.modelId,tools:[]});
         if (!result || typeof result.text !== 'string' || !result.text.trim()) throw Object.assign(new Error('The model did not return a final text response.'), { code: 'INVALID_PROVIDER_RESPONSE' });
         const output = result.text.slice(0, outputLimit);
         const actualModel = typeof result.actualModel === 'string' && result.actualModel.trim() ? result.actualModel.trim() : selection.modelId;
@@ -464,6 +481,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           context: { scope: context.scope, memoryRecords: (context.memoryGroups || []).reduce((sum, group) => sum + group.records.length, 0), historyMessages: context.relevantHistory.length, visibility }
         };
       } catch (error) {
+        if(signal?.aborted||String(error?.code||'')==='REQUEST_CANCELLED')return {status:'cancelled',reason:'Stopped by the user.',agentRole,context};
         failures.push({
           provider: selection.providerId,
           model: selection.modelId,
