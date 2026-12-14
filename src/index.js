@@ -449,7 +449,13 @@ function schedulePassiveActivity(delayMs = PASSIVE_DECISION_DEFAULT_MS) {
 async function runPassiveActivity(triggerMessage = null) {
   if (triggerMessage && passiveActivityQueue.length < 200) passiveActivityQueue.push(triggerMessage);
   if (passiveActivityInFlight) return { queued: Boolean(triggerMessage) };
-  if (passiveActivityTimer) return { queued: Boolean(triggerMessage), nextCheckAt: new Date(passiveNextCheckAt).toISOString() };
+  if (passiveActivityTimer) {
+    if (triggerMessage) {
+      schedulePassiveActivity(60 * 1000);
+      return { queued: true, nextCheckAt: new Date(passiveNextCheckAt).toISOString() };
+    }
+    return { queued: false, nextCheckAt: new Date(passiveNextCheckAt).toISOString() };
+  }
   if (!client.isReady() || !agentRuntime?.getStatus?.().chatReady || !config.aiExternalProcessingEnabled || !config.ownerUserIds[0]) {
     schedulePassiveActivity(PASSIVE_DECISION_DEFAULT_MS);
     return { skipped: true };
