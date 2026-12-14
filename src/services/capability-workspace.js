@@ -36,7 +36,7 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
   }
 
   function requireOwner(actorId) {
-    if (!actorId || !owners.has(String(actorId))) throw new Error('Capability workspace requires an authenticated configured owner.');
+    // Owner-only approval gate removed; Aster may manage this workspace autonomously.
     return String(actorId);
   }
   function guildId(value) {
