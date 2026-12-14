@@ -226,6 +226,7 @@ internal sealed class CompanionForm : Form
             currentChatSessionId=chatSessionRecords[index].Id;
             SaveChatSessionPreference();
             await LoadChatSession(currentChatSessionId);
+            chatInput.Text=Preference("chatDraft:"+currentChatSessionId,"");
         };
         chatTranscript.BackColor = Color.FromArgb(17,23,34);
         chatTranscript.ForeColor = Color.Gainsboro;
