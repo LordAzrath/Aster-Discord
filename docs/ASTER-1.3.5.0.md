@@ -5,6 +5,7 @@ This is a Windows-focused parity release. The Android Companion remains at 1.3.4
 ## Windows Companion
 
 - Expanded native navigation to eight tabs: Home, Chat, Activity, Tools, Devices, Work, Code and Settings.
+- Added multi-session Chat history, new/rename/fork conversation controls, per-session draft persistence and explicit model-readiness checks.
 - Added Work task listing, task creation, task detail/checkpoint viewing and resume requests.
 - Added a Code workspace with file listing, view/edit, and owner-approved create/edit/delete/run proposals. Runtime capability flags are respected; the UI will not request execution when Aster reports it is unavailable.
 - Added the Discord Delivery Outbox with create proposals (message or one Code file attachment), approval, send-now, cancel, reschedule and explicit resolution of uncertain outcomes. Uncertain sends are never automatically retried.
