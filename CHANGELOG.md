@@ -6,6 +6,7 @@ See the [1.3.6.2 release notes](docs/ASTER-1.3.6.2.md).
 
 - Added optional presence/activity awareness and transient typing indicators, with bounded in-memory retention and no message-content capture.
 - Added read-only MCP tools for allowlisted server presence snapshots, invite metadata and webhook metadata.
+- Added owner-approved channel and role ordering with hierarchy checks.
 - Strengthened Aster's consistent personality across Discord and Companion Chat; added the owner-selectable personable mode.
 - Added focused social-awareness and MCP integration tests.
 - Synchronized Node, Android and Windows to 1.3.6.2; Android version code is 80.
