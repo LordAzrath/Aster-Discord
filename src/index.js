@@ -709,7 +709,7 @@ async function runHealthMonitor() {
   try {
     let mcp = { connected: false, toolCount: 0, lastError: 'MCP not checked' };
     try {
-      await mcpAgentClient.listTools({ force: true });
+      await mcpAgentClient.listTools();
       mcp = mcpAgentClient.getStatus();
     } catch (error) {
       mcp = mcpAgentClient.getStatus();

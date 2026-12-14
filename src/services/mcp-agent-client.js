@@ -13,7 +13,8 @@ function createMcpAgentClient({
   args = [],
   cwd = process.cwd(),
   env = process.env,
-  requestTimeoutMs = 120000
+  requestTimeoutMs = 120000,
+  toolCacheTtlMs = 10 * 60 * 1000
 } = {}) {
   let child = null;
   let reader = null;
@@ -21,6 +22,10 @@ function createMcpAgentClient({
   let startPromise = null;
   let toolsCache = null;
   let toolsCachedAt = 0;
+  let toolsRefreshPromise = null;
+  let lastToolsDurationMs = null;
+  let catalogueCacheHits = 0;
+  let catalogueRefreshes = 0;
   let initialized = false;
   let serverInfo = null;
   let lastError = null;
@@ -122,23 +127,40 @@ function createMcpAgentClient({
 
   async function listTools({ force = false } = {}) {
     await start();
-    if (!force && toolsCache && Date.now() - toolsCachedAt < 60000) return toolsCache.map((tool) => ({ ...tool }));
-    const result = await request('tools/list');
-    if (!Array.isArray(result.tools)) throw new Error('Aster MCP did not return a tool catalogue.');
-    toolsCache = result.tools.filter((tool) =>
-      tool && typeof tool.name === 'string' && tool.name.length <= 80 &&
-      tool.inputSchema && typeof tool.inputSchema === 'object'
-    ).map((tool) => ({
-      name: tool.name,
-      description: String(tool.description || '').slice(0, 1000),
-      inputSchema: tool.inputSchema,
-      annotations: tool.annotations || {}
-    }));
-    toolsCachedAt = Date.now();
-    lastToolsAt = new Date(toolsCachedAt).toISOString();
-    toolCount = toolsCache.length;
-    lastError = null;
-    return toolsCache.map((tool) => ({ ...tool }));
+    if (!force && toolsCache && Date.now() - toolsCachedAt < Math.max(1000, Number(toolCacheTtlMs) || 600000)) {
+      catalogueCacheHits++;
+      return toolsCache.map((tool) => ({ ...tool }));
+    }
+    if (toolsRefreshPromise) {
+      await toolsRefreshPromise;
+      return (toolsCache || []).map((tool) => ({ ...tool }));
+    }
+    const startedAt = Date.now();
+    catalogueRefreshes++;
+    toolsRefreshPromise = (async () => {
+      const result = await request('tools/list');
+      if (!Array.isArray(result.tools)) throw new Error('Aster MCP did not return a tool catalogue.');
+      toolsCache = result.tools.filter((tool) =>
+        tool && typeof tool.name === 'string' && tool.name.length <= 80 &&
+        tool.inputSchema && typeof tool.inputSchema === 'object'
+      ).map((tool) => ({
+        name: tool.name,
+        description: String(tool.description || '').slice(0, 1000),
+        inputSchema: tool.inputSchema,
+        annotations: tool.annotations || {}
+      }));
+      toolsCachedAt = Date.now();
+      lastToolsAt = new Date(toolsCachedAt).toISOString();
+      lastToolsDurationMs = toolsCachedAt - startedAt;
+      toolCount = toolsCache.length;
+      lastError = null;
+    })();
+    try {
+      await toolsRefreshPromise;
+      return (toolsCache || []).map((tool) => ({ ...tool }));
+    } finally {
+      toolsRefreshPromise = null;
+    }
   }
 
   async function callTool(name, args = {}) {
@@ -166,7 +188,7 @@ function createMcpAgentClient({
     try { const parsed = JSON.parse(text); lastCall = { ...lastCall, status: 'completed', finishedAt: new Date().toISOString() }; return parsed; } catch { lastCall = { ...lastCall, status: 'completed', finishedAt: new Date().toISOString() }; return { text: text.slice(0, 12000) }; }
   }
 
-  function getStatus() { return { connected: Boolean(child && child.exitCode === null && initialized), processRunning: Boolean(child && child.exitCode === null), initialized, serverInfo, toolCount, catalogueFingerprint: toolsCache ? toolsCache.map(tool => tool.name + ':' + String(tool.description || '')).join('|').slice(0, 4000) : null, lastToolsAt, lastError, lastCall, pendingRequests: pending.size, requestTimeoutMs }; }
+  function getStatus() { return { connected: Boolean(child && child.exitCode === null && initialized), processRunning: Boolean(child && child.exitCode === null), initialized, serverInfo, toolCount, catalogueFingerprint: toolsCache ? toolsCache.map(tool => tool.name + ':' + String(tool.description || '')).join('|').slice(0, 4000) : null, lastToolsAt, lastToolsDurationMs, catalogueCacheHits, catalogueRefreshes, catalogueTtlMs: Math.max(1000, Number(toolCacheTtlMs) || 600000), lastError, lastCall, pendingRequests: pending.size, requestTimeoutMs }; }
 
   function close() {
     rejectPending(new Error('Aster MCP client is closing.'));

@@ -1,0 +1,158 @@
+name: Publish coordinated Aster release
+
+run-name: Publish Aster v${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Coordinated release version (must match package and Companion metadata)
+        required: true
+        type: string
+        default: "1.3.6.1"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aster-release-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Validate coordinated version
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          node -e "const p=require('./package.json'); if(p.version!==process.env.RELEASE_VERSION) throw new Error('package.json version mismatch: '+p.version)"
+          grep -F "versionName = \"$RELEASE_VERSION\"" android-floating/app/build.gradle.kts
+      - name: Check signing secrets
+        env:
+          KEYSTORE: ${{ secrets.ASTER_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ASTER_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ASTER_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Android signing secrets are missing."
+            exit 1
+          fi
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "8.9"
+      - name: Restore signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ASTER_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/aster-release.jks"
+          chmod 600 "$RUNNER_TEMP/aster-release.jks"
+      - name: Build signed Android release APK
+        working-directory: android-floating
+        env:
+          ASTER_KEYSTORE_PATH: ${{ runner.temp }}/aster-release.jks
+          ASTER_KEYSTORE_PASSWORD: ${{ secrets.ASTER_KEYSTORE_PASSWORD }}
+          ASTER_KEY_PASSWORD: ${{ secrets.ASTER_KEY_PASSWORD }}
+        run: gradle --no-daemon :app:assembleRelease
+      - uses: actions/upload-artifact@v6
+        with:
+          name: aster-release-android
+          path: android-floating/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Validate coordinated version and tests
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $package = Get-Content package.json -Raw | ConvertFrom-Json
+          $project = Get-Content windows/Companion.csproj -Raw
+          $gradle = Get-Content android-floating/app/build.gradle.kts -Raw
+          if ($package.version -ne $env:RELEASE_VERSION) { throw "package.json version mismatch: $($package.version)" }
+          if ($project -notmatch "<Version>$([regex]::Escape($env:RELEASE_VERSION))</Version>") { throw "Windows Companion version mismatch." }
+          if ($gradle -notmatch "versionName = `"$([regex]::Escape($env:RELEASE_VERSION))`"") { throw "Android Companion version mismatch." }
+          npm install
+          npm run check
+          npm test
+      - name: Check PowerShell syntax
+        shell: pwsh
+        run: |
+          foreach ($file in @("windows/aster.ps1","windows/run-aster-mcp.ps1","windows/companion-api.ps1","scripts/install-windows.ps1")) {
+            $tokens=$null; $errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file),[ref]$tokens,[ref]$errors) | Out-Null
+            if($errors.Count){$errors | ForEach-Object {Write-Error $_};exit 1}
+          }
+      - name: Build Windows Companion
+        run: dotnet publish windows/Companion.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts/companion
+      - name: Assemble Windows x64 package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference="Stop"
+          $root=Join-Path $PWD "artifacts/Aster-Windows-x64"
+          New-Item -ItemType Directory -Force -Path $root,(Join-Path $root "windows"),(Join-Path $root "runtime") | Out-Null
+          $exclude=@(".git","node_modules","logs","data","runtime","artifacts","android-floating")
+          Get-ChildItem -Force | Where-Object {$_.Name -notin $exclude} | Copy-Item -Destination $root -Recurse -Force
+          Copy-Item windows/aster.ps1,windows/run-aster-mcp.ps1,windows/companion-api.ps1 -Destination (Join-Path $root "windows") -Force
+          Remove-Item (Join-Path $root "windows/bin"),(Join-Path $root "windows/obj") -Recurse -Force -ErrorAction SilentlyContinue
+          Copy-Item artifacts/companion/Aster.exe -Destination (Join-Path $root "Aster.exe") -Force
+          npm install --omit=dev
+          Copy-Item node_modules -Destination (Join-Path $root "node_modules") -Recurse -Force
+          $nodePath=(Get-Command node.exe -ErrorAction Stop).Source
+          Copy-Item (Join-Path (Split-Path $nodePath -Parent) "*") -Destination (Join-Path $root "runtime") -Recurse -Force
+          if(!(Test-Path (Join-Path $root "runtime/npm.cmd"))){throw "The packaged Node.js runtime is missing npm.cmd."}
+          Compress-Archive -Path (Join-Path $root "*") -DestinationPath artifacts/Aster-Windows-x64.zip -CompressionLevel Optimal
+      - uses: actions/upload-artifact@v6
+        with:
+          name: aster-release-windows
+          path: artifacts/Aster-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: [android, windows]
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: aster-release-android
+          path: release-assets/android
+      - uses: actions/download-artifact@v6
+        with:
+          name: aster-release-windows
+          path: release-assets/windows
+      - name: Publish one coordinated GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ inputs.version }}
+          target_commitish: main
+          name: Aster v${{ inputs.version }}
+          make_latest: true
+          generate_release_notes: true
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/android/app-release.apk
+            release-assets/windows/Aster-Windows-x64.zip

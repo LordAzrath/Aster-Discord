@@ -13,13 +13,14 @@ test('internal MCP client discovers the server catalogue and calls only register
   const fixture = [
     "const readline = require('node:readline');",
     "const input = readline.createInterface({ input: process.stdin });",
+    "let listCalls = 0;",
     "const tools = [{ name: 'aster_health', description: 'Read health.', inputSchema: { type: 'object', properties: {} } }];",
     "input.on('line', line => {",
     "  let message; try { message = JSON.parse(line); } catch { return; }",
     "  if (message.id === undefined) return;",
     "  let result = {};",
     "  if (message.method === 'initialize') result = { protocolVersion: '2026-07-28', capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } };",
-    "  else if (message.method === 'tools/list') result = { tools };",
+    "  else if (message.method === 'tools/list') { listCalls++; result = { tools: tools.map(tool => ({ ...tool, description: 'Read health ' + listCalls })) }; }",
     "  else if (message.method === 'tools/call' && message.params.name === 'aster_health') result = { content: [{ type: 'text', text: JSON.stringify({ ok: true }) }] };",
     "  else result = { isError: true, content: [{ type: 'text', text: 'Unknown tool.' }] };",
     "  process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }) + String.fromCharCode(10));",
@@ -30,6 +31,12 @@ test('internal MCP client discovers the server catalogue and calls only register
   try {
     const tools = await client.listTools();
     assert.deepEqual(tools.map(item => item.name), ['aster_health']);
+    const cached = await client.listTools();
+    assert.equal(cached[0].description, tools[0].description);
+    const refreshed = await client.listTools({ force: true });
+    assert.notEqual(refreshed[0].description, tools[0].description);
+    assert.ok(client.getStatus().catalogueCacheHits >= 1);
+    assert.equal(client.getStatus().catalogueRefreshes, 2);
     assert.deepEqual(await client.callTool('aster_health', {}), { ok: true });
     const status = client.getStatus();
     assert.equal(status.connected, true);
