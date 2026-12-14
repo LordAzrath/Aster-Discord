@@ -35,8 +35,8 @@ test('Android Companion exposes five complete visual themes and a separate brigh
   assert.doesNotMatch(ui, /private fun chooseAccent/);
   assert.doesNotMatch(ui, /private fun chooseAppIcon/);
   assert.match(ui, /fun styleCommandOutput/);
-  assert.match(gradle, /versionCode = 76/);
-  assert.match(gradle, /versionName = "1.3.4.4"/);
+  assert.match(gradle, /versionCode = 77/);
+  assert.match(gradle, /versionName = "1.3.5.0"/);
 });
 
 test('Android Companion theme and mode choices render real selectable buttons', () => {
@@ -128,6 +128,14 @@ test('Android Companion Chat uses the authenticated local agent API instead of a
   assert.match(ui, /val ime = insets\.getInsets\(WindowInsetsCompat\.Type\.ime\(\)\)/);
   assert.match(ui, /maxOf\(safe\.bottom, if \(keyboardVisible\) ime\.bottom else 0\)/);
   assert.match(ui, /addTextChangedListener/);
+  assert.match(ui, /cancelChat\(sessionId, activeId\)/);
+  assert.match(ui, /getChatActivity\(sessionId, messageId\)/);
+  assert.match(ui, /Delete conversation/);
+  assert.match(activity, /api\/v1\/agent\/chat\/cancel/);
+  assert.match(activity, /api\/v1\/agent\/chat\/activity/);
+  assert.match(activity, /deleteAgentConversation/);
+  assert.match(activity, /override fun onConfigurationChanged/);
+  assert.match(read('android-floating/app/src/main/AndroidManifest.xml'), /configChanges="orientation\|screenSize\|smallestScreenSize"/);
   assert.match(ui, /Search chats/);
   assert.match(ui, /AI availability/);
   assert.doesNotMatch(ui, /I'm connected and ready\. This conversation will be saved locally/);

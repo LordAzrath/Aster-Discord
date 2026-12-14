@@ -13,6 +13,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -123,6 +124,9 @@ class MainActivity : Activity() {
             actions = actions,
             chatConnected = { companionApiToken().matches(Regex("[a-f0-9]{64}")) },
             sendChat = { message, sessionId, messageId, callback -> sendAgentChat(message, sessionId, messageId, callback) },
+            cancelChat = { sessionId, messageId, callback -> cancelAgentChat(sessionId, messageId, callback) },
+            getChatActivity = { sessionId, messageId, callback -> getAgentChatActivity(sessionId, messageId, callback) },
+            deleteChatSession = { sessionId, callback -> deleteAgentConversation(sessionId, callback) },
             listChatSessions = { callback -> listAgentConversations(callback) },
             loadChatSession = { sessionId, callback -> loadAgentConversation(sessionId, callback) },
             renameChatSession = { sessionId, title, callback -> renameAgentConversation(sessionId, title, callback) },
@@ -985,6 +989,39 @@ class MainActivity : Activity() {
             }
         }.start()
     }
+
+    private fun cancelAgentChat(sessionId: String, messageId: String, callback: (Boolean, String?) -> Unit) {
+        if (!sessionId.matches(Regex("[A-Za-z0-9_-]{1,80}")) || !messageId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { callback(false, "Invalid active chat request."); return }
+        mutateAgentConversation("POST", "/api/v1/agent/chat/cancel", JSONObject().put("sessionId", sessionId).put("messageId", messageId)) { response, failure ->
+            callback(response != null && JSONObject(response).optBoolean("cancelled"), failure)
+        }
+    }
+    private fun getAgentChatActivity(sessionId: String, messageId: String, callback: (String?, String?) -> Unit) {
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { callback(null, "Connect the Companion API first."); return }
+        Thread {
+            val result = try { apiRequest("GET", "/api/v1/agent/chat/activity?sessionId=" + sessionId + "&messageId=" + messageId, token) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first == 200) callback(result.second, null)
+                else callback(null, "Chat activity unavailable (HTTP " + result.first + ").")
+            }
+        }.start()
+    }
+    private fun deleteAgentConversation(id: String, callback: (String?, String?) -> Unit) {
+        if (!id.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { callback(null, "Invalid conversation identifier."); return }
+        val token = companionApiToken()
+        if (!token.matches(Regex("[a-f0-9]{64}"))) { callback(null, "Connect the Companion API first."); return }
+        Thread {
+            val result = try { apiRequest("DELETE", "/api/v1/agent/conversations/" + id, token) }
+                catch (error: Exception) { 0 to error.javaClass.simpleName }
+            runOnUiThread {
+                if (result.first in 200..299) callback(result.second, null)
+                else callback(null, try { JSONObject(result.second).optString("error", "HTTP " + result.first) } catch (_: Exception) { "HTTP " + result.first })
+            }
+        }.start()
+    }
+
     private fun renameAgentConversation(id: String, title: String, callback: (String?, String?) -> Unit) {
         if (!id.matches(Regex("[A-Za-z0-9_-]{1,80}"))) { callback(null, "Invalid conversation identifier."); return }
         mutateAgentConversation("PATCH", "/api/v1/agent/conversations/" + id, JSONObject().put("title", title), callback)
@@ -1053,7 +1090,9 @@ class MainActivity : Activity() {
                     Triple(null, detail, null)
                 } else {
                     val body = JSONObject(response)
-                    if (body.optString("status") == "complete") {
+                    if (body.optString("status") == "cancelled") {
+                        Triple(null, "Stopped by the user.", null)
+                    } else if (body.optString("status") == "complete") {
                         val model = body.optJSONObject("modelInfo")
                         val modelLabel = model?.optString("modelLabel").orEmpty().ifBlank { model?.optString("model").orEmpty() }
                         val role = model?.optString("agentRole").orEmpty()
@@ -1866,6 +1905,13 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         if (::companionUi.isInitialized && companionUi.handleBack()) return
         super.onBackPressed()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::companionUi.isInitialized) companionUi.refreshVisiblePage()
+        if (::webView.isInitialized) webView.onResume()
+        ViewCompat.requestApplyInsets(window.decorView)
     }
 
     override fun onResume() {

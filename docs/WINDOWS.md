@@ -1,4 +1,4 @@
-# Aster on Windows — 1.3.4.4
+# Aster on Windows — 1.3.5.0
 
 **[Download the latest Windows Companion](https://github.com/LordAzrath/Aster-Discord/releases/latest)**. One-command install from PowerShell:
 
@@ -8,7 +8,7 @@ irm https://raw.githubusercontent.com/LordAzrath/Aster-Discord/main/scripts/inst
 
 The installer downloads the portable Windows release, installs to `%LOCALAPPDATA%\\Programs\\Aster`, adds the folder to the current user's PATH, and creates Start Menu and desktop shortcuts. Existing `.env`, `data`, `logs` and `Memory` are preserved on update. Open a new terminal and run `Aster.cmd setup` for first-time configuration.
 
-The Windows Companion now mirrors the Android Companion's six-part navigation: **Home**, **Chat**, **Activity**, **Tools**, **Devices** and **Settings**. It includes native service controls, update, backup, diagnostics, logs, private chat, activity mode, Memory maintenance, pending-action approvals, tray support, local file/folder selection, clipboard access, terminal launch, persistent visual themes, Light/Ash Dark modes, display density and default-tab preferences, plus direct **Dashboard** and **Memory Workspace** buttons. The shared browser surfaces contain the Discord explorer, messages/reactions/rich composition, forum/thread tools, access controls, identity profiles, notifications and Memory curation. Windows uses native process controls and tray notifications; Android-only Termux, Shizuku, notification channels, Quick Settings and home-screen widgets remain specific to Android.
+The Windows Companion now mirrors Android's eight-tab navigation and Chat controls (saved sessions, rename/fork/delete, Stop and live activity summaries): **Home**, **Chat**, **Activity**, **Tools**, **Devices**, **Work**, **Code** and **Settings**. It includes native service controls, update, backup, diagnostics, logs, private chat, activity mode, Memory maintenance, pending-action approvals, tray support, local file/folder selection, clipboard access, terminal launch, persistent visual themes, Light/Ash Dark modes, display density and default-tab preferences, plus direct **Dashboard** and **Memory Workspace** buttons. The shared browser surfaces contain the Discord explorer, messages/reactions/rich composition, forum/thread tools, access controls, identity profiles, notifications and Memory curation. Windows uses native process controls and tray notifications; Android-only Termux, Shizuku, notification channels, Quick Settings and home-screen widgets remain specific to Android.
 
 Aster 1.1.8 hardens the shared REST API and MCP transport. Aster 1.1.7 improved the Windows desktop Companion with optional tray residency and privacy-preserving approval notifications; Aster 1.1.6 introduced the Windows runtime while retaining the Android/Termux implementation. Both platforms use the same Node.js bot, local REST API, MCP stdio server, dashboard, Discord allowlists and approval broker.
 
@@ -26,21 +26,28 @@ Run Aster.exe for the graphical Windows Companion, or Aster.cmd start to start t
 
 | Command | Action |
 |---|---|
-| Aster.cmd setup | First-time configuration |
-| Aster.cmd update | Fast-forward source update, install dependencies and run tests |
+| Aster setup | First-time configuration |
+| Aster Update | Fast-forward source update, install dependencies and run tests; restarts only if previously running |
 | Aster.cmd deploy | Register/update Discord slash commands |
 | Aster.cmd api-docs | Open the local OpenAPI/Swagger documentation (while Aster is running) |
-| Aster.cmd run | Start the installed version without updating packages |
-| Aster.cmd start/stop/restart/status | Manage the local bot process |
-| Aster.cmd dashboard | Open the dashboard |
-| Aster.cmd logs | Follow stdout logs |
+| Aster Run | Start the installed version without updating packages or installing dependencies |
+| Aster Start / Stop / Restart / Status | Manage and inspect the local bot process |
+| Aster Dashboard | Open the dashboard |
+| Aster Logs | Follow stdout logs |
 | Aster.cmd backup | Create a verified ZIP in Documents\Aster-Backups |
-| Aster.cmd doctor | Check Node, config and dependencies |
-| Aster.cmd mcp | Run MCP over stdio |
+| Aster Diagnose | Check Node, config and dependencies |
+| Aster MCP | Run MCP over stdio |
+| Aster Update App | Download and install the latest Windows package, preserving local data |
 
-PowerShell can run .\Aster.ps1 <command> or .\windows\aster.ps1 <command>. The desktop Companion includes service, update, backup, diagnostics, log and dashboard controls, plus its own authenticated pending-action inbox with explicit approve/reject and the extra deletion confirmation. Its token is protected with Windows DPAPI for the current Windows account.
+PowerShell can run .\Aster.ps1 <command> or .\windows\aster.ps1 <command>. The desktop Companion includes service, update, backup, diagnostics, log and dashboard controls, an authenticated pending-action inbox with explicit approve/reject and extra deletion confirmation, a Work tab for Agent Tasks and Code/Discord approval routing, and a Code workspace with file view/edit plus owner-approved create/edit/delete/run proposals. Its token is protected with Windows DPAPI for the current Windows account.
 
-## Windows Companion interface (1.3.1.2)\n\nThe desktop app uses responsive tab navigation and a wrapping command layout rather than one fixed-height button panel. Visual theme and display mode are independent; settings are stored in the current user's `%LOCALAPPDATA%\\Aster\\companion-settings.json`. The Tools tab includes Windows equivalents for local file selection, folder bookmarking, clipboard inspection, terminal launch, notification inbox and tray-alert testing. Android-only Termux, Shizuku, notification channels, Quick Settings and home-screen widgets remain unavailable on Windows.\n\nKeyboard shortcuts: **Ctrl+1** Dashboard, **Ctrl+2** Memory Workspace, **Ctrl+3** Status, **Ctrl+4** Logs, **Ctrl+5** pending approvals. The installer creates Start Menu and desktop shortcuts and adds the install folder to the current user's PATH.\n\n## Windows tray and approval notifications (1.1.7)
+## Windows Companion interface (1.3.5.0)
+
+The Chat tab mirrors Android's saved multi-session history, new/rename/fork controls, per-session drafts and model-readiness checks. The Work tab mirrors Android task management, checkpoint details, resume controls and Discord delivery outbox operations. The Code tab supports file listing, view/edit, create/edit/delete/run proposals, and runtime availability reporting. All changes and runs remain owner-approved. Settings include native Windows notification testing and Windows notification preferences.
+
+Keyboard shortcuts: **Ctrl+1** Dashboard, **Ctrl+2** Memory Workspace, **Ctrl+3** Status, **Ctrl+4** Logs, **Ctrl+5** pending approvals, **Ctrl+6** Work and **Ctrl+7** Code. Start Menu shortcuts can open Work and Code directly.
+
+## Windows tray and approval notifications (1.1.7)
 
 The Companion displays an Aster icon in the Windows notification area. **Keep running in tray when window closes** is opt-in and unchecked by default; when enabled, closing the window hides it instead of exiting. Use the tray icon's context menu to reopen the Companion, refresh pending actions, or exit completely.
 
