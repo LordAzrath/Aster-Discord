@@ -130,9 +130,9 @@ test('Windows Home exposes Android-style Open, Run, Update and Update App shortc
 test('Windows Companion now exposes native Work and Code parity surfaces',()=>{
  const ui=read('windows/Program.cs'),api=read('windows/companion-api.ps1');
  for(const tab of ['Work','Code'])assert.match(ui,new RegExp('NewFlowPage\\("'+tab+'"\\)'));
- assert.match(ui,/RefreshChatSessions/);assert.match(ui,/ForkChatSession/);assert.match(ui,/RenameChatSession/);assert.match(ui,/currentChatSessionId/);assert.match(ui,/RefreshChatStatus/);
- for(const label of ['Refresh chats','New chat','Rename','Continue in new chat','Check AI','Create task','Refresh tasks','Resume selected','Refresh files','View selected','Request create','Request edit','Request delete','Request run','Propose delivery (approval required)','Confirm sent','Confirm not sent','Reschedule'])assert.ok(ui.includes('"'+label+'"'),'missing '+label);
- for(const command of ['agent-conversations','agent-conversation','agent-conversation-rename','agent-conversation-fork','tasks','task-create','task-resume','code-files','code-read','code-propose','deliveries','delivery-propose','delivery-approve','delivery-cancel','delivery-reschedule','delivery-resolve'])assert.ok(api.includes('"'+command+'"'),'missing API operation '+command);
+ assert.match(ui,/RefreshChatSessions/);assert.match(ui,/ForkChatSession/);assert.match(ui,/RenameChatSession/);assert.match(ui,/currentChatSessionId/);assert.match(ui,/RefreshChatStatus/);assert.match(ui,/StopChat/);assert.match(ui,/PollChatActivity/);assert.match(ui,/DeleteChatSession/);
+ for(const label of ['Refresh chats','New chat','Rename','Delete chat','Continue in new chat','Check AI','■ Stop','Create task','Refresh tasks','Resume selected','Refresh files','View selected','Request create','Request edit','Request delete','Request run','Propose delivery (approval required)','Confirm sent','Confirm not sent','Reschedule'])assert.ok(ui.includes('"'+label+'"'),'missing '+label);
+ for(const command of ['agent-conversations','agent-conversation','agent-conversation-rename','agent-conversation-fork','agent-conversation-delete','agent-chat-cancel','agent-chat-activity','tasks','task-create','task-resume','code-files','code-read','code-propose','deliveries','delivery-propose','delivery-approve','delivery-cancel','delivery-reschedule','delivery-resolve'])assert.ok(api.includes('"'+command+'"'),'missing API operation '+command);
  assert.match(api,/agent\/tasks/);assert.match(api,/code\/proposals/);
  assert.match(ui,/Keys\.D6/);assert.match(ui,/Keys\.D7/);
 });
