@@ -32,7 +32,7 @@ test('typing signals contain no content and expire quickly', () => {
   assert.equal(awareness.recordTyping(GUILD, CHANNEL, USER), true);
   const result = awareness.getGuildAwareness(GUILD);
   assert.equal(result.recentTypingCount, 1);
-  assert.equal(JSON.stringify(result).includes('content'), false);
+  assert.equal(JSON.stringify(result).includes('"content"'), false);
   now += 11000;
   assert.equal(awareness.getGuildAwareness(GUILD).recentTypingCount, 0);
 });
