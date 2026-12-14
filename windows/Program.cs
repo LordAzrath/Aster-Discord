@@ -367,6 +367,11 @@ internal sealed class CompanionForm : Form
         notifyNewActions.Checked = !bool.TryParse(Preference("notifyNewActions","true"),out var notify) || notify;
         flow.Controls.Add(keepInTray);
         flow.Controls.Add(notifyNewActions);
+        AddButton(flow,"Send test notification",()=>{
+            trayIcon.ShowBalloonTip(3500,"Aster Companion","Windows notification delivery is working.",ToolTipIcon.Info);
+            Append("Test notification sent to the Windows notification area.");return Task.CompletedTask;
+        });
+        AddButton(flow,"Open Windows notification settings",()=>{Process.Start(new ProcessStartInfo("ms-settings:notifications"){UseShellExecute=true});return Task.CompletedTask;});
         AddButton(flow,"Save settings",()=>{SavePreferences();return Task.CompletedTask;});
         AddButton(flow,"Preview theme",()=>{ApplySelectedTheme();Append("Theme preview applied. Save settings to keep it.");return Task.CompletedTask;});
         AddButton(flow,"Restore defaults",()=>{
