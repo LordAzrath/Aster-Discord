@@ -426,6 +426,8 @@ internal sealed class CompanionForm : Form
     private async Task ProposeCode(string operation)
     {
         var name=codeName.Text.Trim();if(operation=="delete"||operation=="run"){var index=codeItems.SelectedIndex;if(index<0||index>=codeRecords.Count){Append("Select a Code file first.");return;}name=codeRecords[index].Name;if(operation=="run"&&!codeRecords[index].CanRun){Append("Execution is disabled on this runtime: "+codeRecords[index].RunDisabledReason);return;}}if(string.IsNullOrWhiteSpace(name)){Append("Enter a file name.");return;}
+        if(operation=="delete"&&MessageBox.Show("Request deletion of "+name+"? The file remains until you approve the proposal in Work.","Confirm deletion request",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
+        if(operation=="run"&&MessageBox.Show("Queue this exact file for execution review? It will not run until you approve the request in Work.","Confirm run request",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
         var payload=new Dictionary<string,string>{{"name",name}};if(operation=="create"||operation=="edit")payload["content"]=codeEditor.Text;var temp=Path.Combine(Path.GetTempPath(),"aster-code-"+Guid.NewGuid().ToString("N")+".json");
         try{await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(payload));var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"code-propose",operation,temp);if(result.Code!=0){Append("Code "+operation+" proposal failed: "+result.Error);return;}Append("Code "+operation+" proposal submitted. Review and approve it in Work before it takes effect.");await RefreshActions();}finally{try{File.Delete(temp);}catch{}}
     }
