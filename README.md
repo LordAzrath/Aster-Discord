@@ -2,12 +2,20 @@
 
 Aster is a private, local-first Discord bot and control centre for Android and Windows. It brings Discord server tools, a local dashboard, an authenticated REST API, an MCP interface and native Companion apps together in one self-hosted project.
 
-Coordinated source version: **1.3.4.4** · Android Companion **1.3.4.4** (version code **76**) · Windows Companion **1.3.4.4**
+Source release: **1.3.5.0** · Node package **1.3.5.0** · Android Companion **1.3.4.4** (version code **76**) · Windows Companion **1.3.5.0**
 
-Current source release: **1.3.4.4** · Node package **1.3.4.4**
+Current source release: **1.3.5.0** · Node package **1.3.5.0**
 
 Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 
+
+## 1.3.5.0 Windows Companion parity
+
+- Expanded the Windows Companion to the same eight-tab structure as Android: Home, Chat, Activity, Tools, Devices, Work, Code and Settings.
+- Added native Windows Work task listing, task creation and resume controls, plus a dedicated Code workspace for listing, viewing, creating, editing, deleting and requesting execution of files. All Code mutations and runs remain proposals that require owner approval.
+- Added the Windows delivery outbox status view, shared approval inbox, matching visual themes and brightness modes, density and default-tab settings, and keyboard navigation for Work and Code.
+- Windows command dispatch now reads the same `aster-command-map.json` registry as Android, including multiword commands and aliases such as `Aster Update App`. `Run` remains a start-only operation and never installs dependencies; `Update` performs source/dependency updates and checks; `Update App` refreshes the Windows Companion package while preserving local data.
+- The Windows installer now installs command shims, Start Menu command shortcuts, desktop/Start Menu app shortcuts and the user PATH entry without administrator access. Windows-specific integrations use native equivalents; Android-only Termux, Shizuku, Quick Settings and notification-channel controls remain platform-specific.
 
 ## 1.3.4.4 remote Python execution for Android
 
@@ -198,13 +206,13 @@ The registry exposes standalone commands and equivalent Aster-prefixed forms. Co
 | Backup | Create a local backup |
 | Shortcuts | Refresh Termux:Widget shortcuts |
 
-The same actions are available through Aster-prefixed Termux:Widget entries (for example, **Aster Update** and **Aster Status**). The global shell prefix `Aster <command>` works from any directory; invoking `Aster` by itself changes the interactive shell into `~/Aster`. `AsterUpdate`, `AsterRun`, `AsterStatus` and other `Aster...` helpers are also available. Prefix commands run inside the Aster checkout without changing the caller's directory. Run does not install dependencies; use Update for updates.
+The same actions are available through Aster-prefixed Termux:Widget entries (for example, **Aster Update** and **Aster Status**). Windows installs the shared command aliases as `.cmd` shims and creates matching Start Menu command shortcuts. The global shell prefix `Aster <command>` works from any directory; invoking `Aster` by itself changes the interactive shell into `~/Aster`. `AsterUpdate`, `AsterRun`, `AsterStatus` and other `Aster...` helpers are also available. Prefix commands run inside the Aster checkout without changing the caller's directory. Run does not install dependencies; use Update for updates.
 
 ### Windows commands
 
-After installation, use Aster.cmd followed by a command from Command Prompt or PowerShell. Common commands include setup, update, run, start, stop, restart, status, dashboard, logs, backup, doctor, deploy and mcp.
+After installation, use `Aster Update`, `Aster Update App`, `Aster Run`, `Aster Start`, `Aster Stop`, `Aster Restart`, `Aster Status`, `Aster Logs`, `Aster Dashboard`, `Aster Diagnose`, `Aster Check`, `Aster Backup` and `Aster Shortcuts` from Command Prompt or PowerShell. The installer also creates standalone and `Aster`-prefixed `.cmd` aliases from the shared command registry. `Run` only starts the already-installed runtime; it never installs dependencies. `Update` updates the source and dependencies, runs tests, and restarts Aster if it was running. `Update App` updates the Windows Companion package and preserves `.env`, `data`, `logs` and `Memory`.
 
-The Windows Companion provides graphical controls for the main operations, plus keyboard shortcuts for Dashboard, Memory Workspace, Status, Logs and pending approvals. See the [Windows guide](docs/WINDOWS.md) for details.
+The Windows Companion provides the same eight-tab navigation as Android, including Work and Code. Keyboard shortcuts: Ctrl+1 Dashboard, Ctrl+2 Memory Workspace, Ctrl+3 Status, Ctrl+4 Logs, Ctrl+5 pending approvals, Ctrl+6 Work and Ctrl+7 Code. See the [Windows guide](docs/WINDOWS.md) for details.
 
 ## Dashboard and local services
 
