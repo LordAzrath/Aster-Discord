@@ -47,7 +47,7 @@ internal sealed class CompanionForm : Form
     private readonly TextBox taskTitle = new() { Width = 420, PlaceholderText = "Task title" };
     private readonly TextBox taskGoal = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, Width = 920, Height = 90, PlaceholderText = "Describe the work Aster should do…" };
     private readonly List<(string Id,string Label)> taskRecords = new();
-    private readonly List<(string Name,string Label)> codeRecords = new();
+    private readonly List<(string Name,string Label,bool CanRun,string RunDisabledReason)> codeRecords = new();
     private readonly string preferencesPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Aster", "companion-settings.json");
     private Dictionary<string,string> preferences = LoadPreferences();
 
@@ -379,7 +379,7 @@ internal sealed class CompanionForm : Form
     private async Task RefreshCodeFiles()
     {
         var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"code-files");if(result.Code!=0){Append("Code workspace unavailable: "+result.Error);return;}
-        try{using var json=JsonDocument.Parse(result.Output);var list=json.RootElement.TryGetProperty("files",out var items)?items:default;codeItems.Items.Clear();codeRecords.Clear();if(list.ValueKind!=JsonValueKind.Array){Append("Aster returned no Code file list.");return;}foreach(var item in list.EnumerateArray()){string Get(string key)=>item.TryGetProperty(key,out var v)&&v.ValueKind!=JsonValueKind.Null?v.ToString():"";var name=Get("name");var label=name+"  ·  "+Get("extension")+"  ·  "+Get("size")+" bytes";codeRecords.Add((name,label));codeItems.Items.Add(label);}Append("Loaded "+codeRecords.Count+" Code workspace file(s).");}catch(Exception ex){Append("Could not read Code files: "+ex.Message);}
+        try{using var json=JsonDocument.Parse(result.Output);var list=json.RootElement.TryGetProperty("files",out var items)?items:default;codeItems.Items.Clear();codeRecords.Clear();if(list.ValueKind!=JsonValueKind.Array){Append("Aster returned no Code file list.");return;}foreach(var item in list.EnumerateArray()){string Get(string key)=>item.TryGetProperty(key,out var v)&&v.ValueKind!=JsonValueKind.Null?v.ToString():"";var name=Get("name");var label=name+"  ·  "+Get("extension")+"  ·  "+Get("size")+" bytes";var canRun=item.TryGetProperty("canRun",out var runValue)&&runValue.ValueKind==JsonValueKind.True;var disabled=Get("runDisabledReason");codeRecords.Add((name,label,canRun,disabled));codeItems.Items.Add(label);}Append("Loaded "+codeRecords.Count+" Code workspace file(s).");}catch(Exception ex){Append("Could not read Code files: "+ex.Message);}
     }
 
     private async Task LoadSelectedCodeFile()
@@ -391,7 +391,7 @@ internal sealed class CompanionForm : Form
 
     private async Task ProposeCode(string operation)
     {
-        var name=codeName.Text.Trim();if(operation=="delete"||operation=="run"){var index=codeItems.SelectedIndex;if(index<0||index>=codeRecords.Count){Append("Select a Code file first.");return;}name=codeRecords[index].Name;}if(string.IsNullOrWhiteSpace(name)){Append("Enter a file name.");return;}
+        var name=codeName.Text.Trim();if(operation=="delete"||operation=="run"){var index=codeItems.SelectedIndex;if(index<0||index>=codeRecords.Count){Append("Select a Code file first.");return;}name=codeRecords[index].Name;if(operation=="run"&&!codeRecords[index].CanRun){Append("Execution is disabled on this runtime: "+codeRecords[index].RunDisabledReason);return;}}if(string.IsNullOrWhiteSpace(name)){Append("Enter a file name.");return;}
         var payload=new Dictionary<string,string>{{"name",name}};if(operation=="create"||operation=="edit")payload["content"]=codeEditor.Text;var temp=Path.Combine(Path.GetTempPath(),"aster-code-"+Guid.NewGuid().ToString("N")+".json");
         try{await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(payload));var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"code-propose",operation,temp);if(result.Code!=0){Append("Code "+operation+" proposal failed: "+result.Error);return;}Append("Code "+operation+" proposal submitted. Review and approve it in Work before it takes effect.");await RefreshActions();}finally{try{File.Delete(temp);}catch{}}
     }
