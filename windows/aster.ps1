@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([Parameter(Position=0)][string]$Command="help")
+param([Parameter(Position=0)][string]$Command="help",[Parameter(Position=1,ValueFromRemainingArguments=$true)][string[]]$Arguments=@())
 $ErrorActionPreference="Stop"
 $Root=(Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Data=Join-Path $Root "data"; $Logs=Join-Path $Root "logs"; $State=Join-Path $env:LOCALAPPDATA "Aster"
@@ -114,20 +114,58 @@ function Backup-Aster {
   Write-Warning "Backup includes Memory, message transcripts, .env and API credentials. Keep it private."
   Write-Host "Verified backup: $archive"
 }
+function Update-App {
+  $installer=Join-Path $Root "scripts\install-windows.ps1"
+  if(!(Test-Path $installer)){throw "Windows installer is missing."}
+  & $installer -InstallDirectory $Root
+}
+function Install-BootShortcut {
+  $startup=[Environment]::GetFolderPath("Startup")
+  $shell=New-Object -ComObject WScript.Shell
+  $shortcut=$shell.CreateShortcut((Join-Path $startup "Aster Companion.lnk"))
+  $shortcut.TargetPath=Join-Path $Root "Aster.exe";$shortcut.WorkingDirectory=$Root
+  $shortcut.Description="Start Aster Companion when this Windows account signs in"
+  $shortcut.Save()
+  Write-Host "Aster Companion startup shortcut installed. Remove it from the Startup folder to disable."
+}
 function Show-Help {
   Write-Host "Aster Windows commands:"
   Write-Host "  Aster.cmd setup | update | run | start | stop | restart | status"
   Write-Host "  Aster.cmd deploy | api-docs | dashboard | memory-workspace | logs | backup | memory | doctor | check | shortcuts | mcp | companion | install"
   Write-Host "PowerShell: .\windows\aster.ps1 <command>"
+  Write-Host "The Android command names and word-order aliases are accepted where a Windows equivalent exists."
 }
+$registryPath=Join-Path $Root "scripts\aster-command-map.json"
+$aliasMap=@{}
+if(Test-Path $registryPath){
+  $registry=Get-Content -LiteralPath $registryPath -Raw | ConvertFrom-Json
+  foreach($entry in $registry.commands){
+    foreach($alias in @($entry.command)+@($entry.synonyms)+@($entry.orientations)){
+      $key=($alias.ToLowerInvariant() -replace '[^a-z0-9]','')
+      if($aliasMap.ContainsKey($key) -and $aliasMap[$key] -ne $entry.command){throw "Ambiguous command alias: $alias"}
+      $aliasMap[$key]=$entry.command
+    }
+  }
+}
+$tokens=@($Command)+@($Arguments)
+$canonical=$null;$consumed=0
+for($count=[Math]::Min(4,$tokens.Count);$count -ge 1;$count--){
+  $candidate=(($tokens[0..($count-1)] -join " ").ToLowerInvariant() -replace '[^a-z0-9]','')
+  if($aliasMap.ContainsKey($candidate)){$canonical=$aliasMap[$candidate];$consumed=$count;break}
+}
+if(!$canonical){$canonical=($Command.ToLowerInvariant() -replace '[^a-z0-9]','');$consumed=1}
+$Arguments=@();if($tokens.Count -gt $consumed){$Arguments=@($tokens[$consumed..($tokens.Count-1)])}
+
 try {
-  switch($Command.ToLowerInvariant()) {
+  switch($canonical) {
     {$_ -in @("help","-h","--help")} {Show-Help}
     "setup" {Setup-Aster}
     "install" { & (Join-Path $Root "scripts\install-windows.ps1") }
+    "open" { Start-Process explorer.exe -ArgumentList @($Root); Write-Host "Aster project: $Root" }
     "check" { Assert-Node; Push-Location $Root; try { & $Node "scripts/check.js"; if($LASTEXITCODE -ne 0){throw "Syntax checks failed."}; & $Node "--test"; if($LASTEXITCODE -ne 0){throw "Automated tests failed."} } finally { Pop-Location } }
-    "shortcuts" { Show-Help; Write-Host "  Ctrl+1 Dashboard | Ctrl+2 Memory Workspace | Ctrl+3 Status | Ctrl+4 Logs | Ctrl+5 Pending approvals" }
+    "shortcuts" { Show-Help; Write-Host "  Ctrl+1 Dashboard | Ctrl+2 Memory Workspace | Ctrl+3 Status | Ctrl+4 Logs | Ctrl+5 Pending approvals | Ctrl+6 Work | Ctrl+7 Code"; Start-Process explorer.exe -ArgumentList @((Join-Path ([Environment]::GetFolderPath("Programs")) "Aster")) }
     "update" {Update-Aster}
+    "update-app" {Update-App}
     "deploy" {Assert-Node;Push-Location $Root;try{& $Node "src/deploy-commands.js";if($LASTEXITCODE -ne 0){throw "Discord slash-command deployment failed."}}finally{Pop-Location}}
     "api-docs" {Start-Process "http://127.0.0.1:8788/docs"}
     "start" {Start-Aster}
@@ -143,6 +181,24 @@ try {
     {$_ -in @("doctor","diagnose")} {try{Assert-Node;Write-Host "Node OK ($(& $Node --version))"}catch{Write-Warning $_};Write-Host "Project: $Root";Write-Host ".env: $(if(Test-Path (Join-Path $Root '.env')){'present'}else{'missing'})";Write-Host "Dependencies: $(if(Test-Path (Join-Path $Root 'node_modules')){'present'}else{'missing'})";Write-Host "API/dashboard are loopback-only."}
     "mcp" {Assert-Node;if(!(Test-Path (Join-Path $Data "api-credentials.json"))){throw "Start Aster once to initialise MCP credentials."};Push-Location $Root;try{& $Node "src/mcp-server.js"}finally{Pop-Location}}
     "companion" {$exe=Join-Path $Root "Aster.exe";if(Test-Path $exe){Start-Process $exe}else{Start-Process "http://127.0.0.1:8787"}}
+    "boot-setup" {Install-BootShortcut}
+    "notifications-setup" {Start-Process "ms-settings:notifications"}
+    "notifications-test" {Write-Host "Open Aster Companion → Settings → Windows integration to test tray notifications."}
+    "app-setup" {Write-Host "Android APK signing is Android-specific. Windows Companion is installed and updated with Update App."}
+    "companion-setup" {Start-Process (Join-Path $Root "Aster.exe")}
+    "health-checkup" {try{Assert-Node;Write-Host "Windows health check: Node and project paths verified." -ForegroundColor Green;Write-Host "Run Aster Check for automated tests."}catch{Write-Warning $_}}
+    "maintenance" {Assert-Node;Push-Location $Root;try{& $Node "--test";if($LASTEXITCODE -ne 0){throw "Maintenance tests failed."}}finally{Pop-Location}}
+    "publicity" {Write-Host "Repository publicity audit is available through the GitHub workflow; local Windows checks are run with Aster Check."}
+    "model" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-model-profile.js" "show";if($LASTEXITCODE -ne 0){throw "Model status failed."}}finally{Pop-Location}}
+    "memory-status" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-memory.js" "status"}finally{Pop-Location}}
+    "memory-verify" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-memory.js" "verify"}finally{Pop-Location}}
+    "memory-optimize" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-memory.js" "optimize"}finally{Pop-Location}}
+    "memory-reindex" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-memory.js" "reindex"}finally{Pop-Location}}
+    "memory-search" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-memory.js" "search" @Arguments}finally{Pop-Location}}
+    "memory-events" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-memory.js" "events" @Arguments}finally{Pop-Location}}
+    "memory-messages" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-memory.js" "messages" @Arguments}finally{Pop-Location}}
+    "memory-snapshot" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-memory.js" "snapshot" @Arguments}finally{Pop-Location}}
+    "memory-record-history" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-memory.js" "history" @Arguments}finally{Pop-Location}}
     default {throw "Unknown command '$Command'. Run Aster.cmd help."}
   }
 } catch {Write-Error $_;exit 1}
