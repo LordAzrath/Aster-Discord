@@ -61,7 +61,8 @@ function loadConfig() {
     aiExternalProcessingEnabled: process.env.AI_EXTERNAL_PROCESSING_ENABLED === 'true',
     aiEnabled: process.env.AI_ENABLED === 'true',
     aiDailyRequestLimit: Math.max(1, Math.min(50, Number(process.env.AI_DAILY_REQUEST_LIMIT) || 50)),
-    aiPerMinuteRequestLimit: Math.max(1, Math.min(20, Number(process.env.AI_PER_MINUTE_REQUEST_LIMIT) || 20))
+    aiPerMinuteRequestLimit: Math.max(1, Math.min(20, Number(process.env.AI_PER_MINUTE_REQUEST_LIMIT) || 20)),
+    discordPresenceIntent: process.env.DISCORD_PRESENCE_INTENT === 'true'
   });
 }
 
