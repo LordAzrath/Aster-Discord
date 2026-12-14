@@ -114,6 +114,21 @@ function createAgentTaskExecutor({ taskStore, agentRuntime, ownerUserId, interva
     return resumed;
   }
 
+  function rejectApproval(approvalId) {
+    if (closed || !/^[0-9a-f-]{36}$/i.test(String(approvalId || ''))) return [];
+    const paused = [];
+    for (const task of taskStore.listTasks({ status: 'waiting-approval', limit: 200, includeSnoozed: true })) {
+      if (!(task.approvalIds || []).includes(String(approvalId))) continue;
+      const cancelApprovalIds = task.approvalIds.filter(value => value !== String(approvalId));
+      const updated = taskStore.rejectApproval(task.id, String(approvalId));
+      if (updated?.status === 'paused') {
+        paused.push({ taskId: updated.id, cancelApprovalIds });
+        onEvent({ type: 'approval-rejected', task: updated, approvalId: String(approvalId) });
+      }
+    }
+    return paused;
+  }
+
   function start() {
     if (closed || timer) return;
     timer = setInterval(() => { void tick(); }, interval);
@@ -129,7 +144,7 @@ function createAgentTaskExecutor({ taskStore, agentRuntime, ownerUserId, interva
   function getStatus() {
     return Object.freeze({ running: Boolean(timer) && !closed, inFlight, intervalMs: interval, lastRunAt, lastError, completedSteps });
   }
-  return Object.freeze({ start, tick, resolveApproval, close, getStatus });
+  return Object.freeze({ start, tick, resolveApproval, rejectApproval, close, getStatus });
 }
 
 module.exports = { createAgentTaskExecutor };
