@@ -1083,8 +1083,7 @@ test('Owner Companion can permanently delete a saved conversation', async t => {
   h.agentConversationStore.append({ ...scope, role: 'user', content: 'Delete this transcript', messageId: 'delete-message' });
   const deleted = await fetch(h.base + '/api/v1/agent/conversations/delete-test', {
     method: 'DELETE',
-    headers: { ...h.companion, 'Content-Type': 'application/json' },
-    body: '{}'
+    headers: h.companion
   });
   assert.equal(deleted.status, 200);
   assert.equal((await deleted.json()).deleted, true);
