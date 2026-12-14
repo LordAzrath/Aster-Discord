@@ -74,3 +74,10 @@ test('autonomous message decisions can select a validated Companion session', ()
     action: 'message', message: 'A message.', sessionId: '../invalid', nextCheckMinutes: 6
   })).sessionId, null);
 });
+
+
+test('passive autonomy reports missing AI readiness or external-processing consent', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.js'), 'utf8');
+  assert.match(source, /Aster autonomy is waiting/);
+  assert.match(source, /External AI processing consent is disabled/);
+});
