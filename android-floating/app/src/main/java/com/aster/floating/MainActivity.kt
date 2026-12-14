@@ -1080,7 +1080,9 @@ class MainActivity : Activity() {
                     Triple(null, detail, null)
                 } else {
                     val body = JSONObject(response)
-                    if (body.optString("status") == "complete") {
+                    if (body.optString("status") == "cancelled") {
+                        Triple(null, "Stopped by the user.", null)
+                    } else if (body.optString("status") == "complete") {
                         val model = body.optJSONObject("modelInfo")
                         val modelLabel = model?.optString("modelLabel").orEmpty().ifBlank { model?.optString("model").orEmpty() }
                         val role = model?.optString("agentRole").orEmpty()
