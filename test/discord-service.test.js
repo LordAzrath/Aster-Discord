@@ -390,7 +390,7 @@ test('Discord structural actions reorder channels and roles with live permission
   assert.deepEqual(channelResult.updated, ['position']);
   assert.deepEqual(roleResult.updated, ['position']);
   assert.deepEqual(calls.map(item => item[0]), ['channel-position', 'role-position']);
-  await assert.rejects(service.executeStructuralAction({ guildId, operation: 'edit_role', roleId, position: 20 }), /at or above its highest role/);
+  await assert.rejects(service.executeStructuralAction({ guildId, operation: 'edit_role', roleId, position: 20 }), /to or above its highest role/);
 });
 
 test('Discord service rejects AutoMod rules and thread moderation outside the server allowlist', async () => {
