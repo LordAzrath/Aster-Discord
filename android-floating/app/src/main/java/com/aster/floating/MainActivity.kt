@@ -13,6 +13,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -1895,6 +1896,13 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         if (::companionUi.isInitialized && companionUi.handleBack()) return
         super.onBackPressed()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::companionUi.isInitialized) companionUi.refreshVisiblePage()
+        if (::webView.isInitialized) webView.onResume()
+        ViewCompat.requestApplyInsets(window.decorView)
     }
 
     override fun onResume() {
