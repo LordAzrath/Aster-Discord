@@ -67,6 +67,8 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
         task.errorCode = 'TASK_APPROVAL_UNLINKED';
         task.resultSummary = 'This older task was waiting for approval but did not retain a verifiable approval ID. It was stopped during upgrade instead of remaining pending indefinitely. Review any outstanding approval requests and create a fresh task if needed.';
         task.updatedAt = now().toISOString();
+        for (const step of task.steps || []) if (step.status === 'running') step.status = 'failed';
+        task.recovery = { status: 'legacy-approval-unlinked', detectedAt: task.updatedAt };
         changed = true;
       }
       if (task.status === 'running') {
