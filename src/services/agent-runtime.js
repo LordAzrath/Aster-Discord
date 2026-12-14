@@ -398,7 +398,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
           });
           for (const call of calls) {
             throwIfAborted();
-            const calledToolName=String(call.name||'unknown').slice(0,64);
+            const calledToolName=toolNameMap.get(String(call.name||''))||'unavailable tool';
             progress({state:'using-tool',summary:'Using MCP tool '+calledToolName,model:selection.model?.label||selection.modelId,tools:[calledToolName]});
             let toolResult;
             const toolName = toolNameMap.get(String(call.name || ''));
