@@ -844,16 +844,22 @@ internal sealed class CompanionForm : Form
         var message=chatInput.Text.Trim();
         if(string.IsNullOrWhiteSpace(message)){Append("Enter a message for Aster first.");return;}
         if(message.Length>48000){Append("Private chat messages are limited to 48,000 characters.");return;}
-        chatInput.Enabled=false;
+        if(chatSending)return;
+        chatSending=true;activeChatMessageId=Guid.NewGuid().ToString("N");
+        preferences["chatDraft:"+currentChatSessionId]=message;SaveChatSessionPreference();
+        chatInput.Enabled=false;chatStopButton.Enabled=true;chatActivityLabel.Text="Preparing request…";
+        _=PollChatActivity(currentChatSessionId,activeChatMessageId);
         try{
             var script=Path.Combine(root,"windows","companion-api.ps1");
-            var result=await RunPowerShell(script,"agent-chat",currentChatSessionId,message);
+            var payload=JsonSerializer.Serialize(new Dictionary<string,string>{{"message",message},{"messageId",activeChatMessageId}});
+            var result=await RunPowerShell(script,"agent-chat",currentChatSessionId,payload);
             if(result.Code!=0){Append("Private chat failed: "+result.Error);return;}
             using var json=JsonDocument.Parse(result.Output);
             string Get(string key)=>json.RootElement.TryGetProperty(key,out var value)&&value.ValueKind!=JsonValueKind.Null?value.ToString():"";
             AppendChat("YOU: "+message);
             var reply=Get("reply");
             var statusMessage=Get("message");
+            if(Get("status")=="cancelled"){AppendChat("ASTER: Response stopped. Your draft is still available.");chatActivityLabel.Text="Stopped";return;}
             var modelSuffix="";
             if(json.RootElement.TryGetProperty("modelInfo",out var modelInfo)&&modelInfo.ValueKind==JsonValueKind.Object){
                 string ModelField(string key)=>modelInfo.TryGetProperty(key,out var value)&&value.ValueKind!=JsonValueKind.Null?value.ToString():"";
@@ -867,9 +873,9 @@ internal sealed class CompanionForm : Form
             }
             AppendChat(reply.Length>0?"ASTER: "+reply+modelSuffix:"ASTER: "+(statusMessage.Length>0?statusMessage:"Message received; no model response is configured."));
             if(Get("status")=="disabled")AppendChat("No model request was made. AI remains disabled.");
-            chatInput.Clear();preferences.Remove("chatDraft:"+currentChatSessionId);SaveChatSessionPreference();await RefreshChatSessions();
+            chatInput.Clear();preferences.Remove("chatDraft:"+currentChatSessionId);SaveChatSessionPreference();chatActivityLabel.Text="Complete";await RefreshChatSessions();
         }catch(Exception ex){Append("Could not read Aster's chat response: "+ex.Message);}
-        finally{chatInput.Enabled=chatReady;chatInput.Focus();}
+        finally{chatSending=false;activeChatMessageId="";chatStopButton.Enabled=false;chatInput.Enabled=chatReady;chatInput.Focus();}
     }
 
     private async Task MemoryCommand(string command)
