@@ -849,6 +849,10 @@ class CompanionUi(
                                                                 deleteChatSession(id) { _, failure ->
                                                                     if (failure != null) CompanionFeedback.showError(activity, failure)
                                                                     else {
+                                                                        val cacheOrder = prefs.getString("chat_transcript_cache_order", "").orEmpty().split(',').filter { it.isNotBlank() && it != id }
+                                                                        prefs.edit().remove("chat_draft_" + id).remove("chat_message_id_" + id)
+                                                                            .remove("chat_transcript_cache_" + id)
+                                                                            .putString("chat_transcript_cache_order", cacheOrder.joinToString(",")).apply()
                                                                         items.remove(item)
                                                                         if (id == sessionId) {
                                                                             prefs.edit().putString("chat_session_id", "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")).apply()
