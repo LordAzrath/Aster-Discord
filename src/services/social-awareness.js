@@ -2,7 +2,7 @@
 
 const SNOWFLAKE = /^\d{17,20}$/;
 
-function createSocialAwareness({ now = () => Date.now(), ttlMs = 5 * 60 * 1000, typingTtlMs = 10 * 1000, maxMembers = 5000, maxTyping = 200 } = {}) {
+function createSocialAwareness({ now = () => Date.now(), ttlMs = 60 * 60 * 1000, typingTtlMs = 10 * 1000, maxMembers = 5000, maxTyping = 200 } = {}) {
   const presences = new Map();
   const typing = new Map();
 
@@ -41,6 +41,11 @@ function createSocialAwareness({ now = () => Date.now(), ttlMs = 5 * 60 * 1000, 
     return true;
   }
 
+  function removeMember(guildId, userId) {
+    const key = String(guildId || '') + ':' + String(userId || '');
+    return presences.delete(key);
+  }
+
   function getGuildAwareness(guildId, { limit = 100 } = {}) {
     const guild = String(guildId || '');
     if (!SNOWFLAKE.test(guild)) throw new Error('A valid Discord server ID is required.');
@@ -48,7 +53,7 @@ function createSocialAwareness({ now = () => Date.now(), ttlMs = 5 * 60 * 1000, 
     const cap = Math.max(1, Math.min(500, Number(limit) || 100));
     const members = [...presences.values()].filter(item => item.guildId === guild)
       .sort((a, b) => b.observedAt - a.observedAt).slice(0, cap)
-      .map(({ observedAt, ...item }) => ({ ...item, lastChangedAt: new Date(observedAt).toISOString() }));
+      .map(({ observedAt, ...item }) => ({ ...item, lastChangedAt: new Date(observedAt).toISOString(), ageSeconds: Math.max(0, Math.floor((now() - observedAt) / 1000)) }));
     const recentTyping = [...typing.values()].filter(item => item.guildId === guild)
       .sort((a, b) => b.observedAt - a.observedAt).slice(0, Math.min(cap, 100))
       .map(({ observedAt, ...item }) => ({ ...item, typingAt: new Date(observedAt).toISOString() }));
@@ -62,7 +67,7 @@ function createSocialAwareness({ now = () => Date.now(), ttlMs = 5 * 60 * 1000, 
   }
 
   return Object.freeze({
-    recordPresence, recordTyping, getGuildAwareness,
+    recordPresence, recordTyping, removeMember, getGuildAwareness,
     getStatus: () => ({ presenceRecords: presences.size, typingSignals: typing.size, presenceTtlMs: ttlMs, typingTtlMs: typingTtlMs })
   });
 }
