@@ -1010,9 +1010,16 @@ internal sealed class CompanionForm : Form
     private void AppendChat(string text)
     {
         if(chatTranscript.IsDisposed)return;
-        if(chatTranscript.InvokeRequired)chatTranscript.BeginInvoke(new Action(()=>chatTranscript.AppendText(text+Environment.NewLine+Environment.NewLine)));
-        else chatTranscript.AppendText(text+Environment.NewLine+Environment.NewLine);
-        if(!chatTranscript.IsDisposed)UpdateChatBottomButton();
+        if(chatTranscript.InvokeRequired){
+            chatTranscript.BeginInvoke(new Action(()=>{
+                if(chatTranscript.IsDisposed)return;
+                chatTranscript.AppendText(text+Environment.NewLine+Environment.NewLine);
+                UpdateChatBottomButton();
+            }));
+            return;
+        }
+        chatTranscript.AppendText(text+Environment.NewLine+Environment.NewLine);
+        UpdateChatBottomButton();
     }
 
     private void Append(string text)
