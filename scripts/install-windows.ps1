@@ -77,7 +77,7 @@ try {
   )) {
     $link = $shell.CreateShortcut((Join-Path $commandsFolder ($entry.Name + ".lnk")))
     $link.TargetPath = if ($entry.Tab) { Join-Path $InstallDirectory "Aster.exe" } else { Join-Path $InstallDirectory "Aster.cmd" }
-    $link.Arguments = if ($entry.Tab) { "--tab " + $entry.Tab } else { $entry.Command }
+    $link.Arguments = if ($entry.Tab) { $entry.Tab } else { $entry.Command }
     $link.WorkingDirectory = $InstallDirectory
     $link.Description = "Aster " + $entry.Name
     $link.Save()
