@@ -130,7 +130,10 @@ if [ "${#TRACKED_PATHS[@]}" -gt 0 ] || [ "${#UNTRACKED_PATHS[@]}" -gt 0 ]; then
   if [[ -r /dev/tty && -w /dev/tty ]]; then
     # A readable /dev/tty node may still be unavailable to a non-interactive
     # test/launcher. Fall back to stdin if opening the controlling TTY fails.
-    if ! read -r REPLY </dev/tty 2>/dev/null; then
+    if ! read -r REPLY </dev/tty 2>/dev/null || [[ -z "$REPLY" ]]; then
+      # Some launchers expose a controlling TTY but route the actual response
+      # through stdin. An empty TTY read must therefore fall back as well.
+      REPLY=""
       if ! read -r REPLY; then
         echo "No interactive terminal input available. Update cancelled; nothing was changed."
         exit 1
