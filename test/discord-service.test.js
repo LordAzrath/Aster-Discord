@@ -371,6 +371,28 @@ test('Discord service applies owner-approved AutoMod, thread, prune and permissi
   assert.equal(calls[8][1].systemChannel, channelId);
 });
 
+test('Discord structural actions reorder channels and roles with live permission and hierarchy checks', async () => {
+  const guildId = '33333333333333333';
+  const channelId = '44444444444444444';
+  const roleId = '55555555555555555';
+  const calls = [];
+  const actor = { permissions: { has: () => true }, roles: { highest: { position: 20 } } };
+  const channel = { id: channelId, guildId, edit: async patch => calls.push(['channel-edit', patch]), setPosition: async (position, options) => calls.push(['channel-position', position, options.reason]) };
+  const role = { id: roleId, guild: { id: guildId }, position: 3, managed: false, edit: async patch => calls.push(['role-edit', patch]), setPosition: async (position, options) => calls.push(['role-position', position, options.reason]) };
+  const guild = {
+    members: { fetch: async () => actor },
+    channels: { fetch: async () => channel },
+    roles: { fetch: async () => role }
+  };
+  const service = createDiscordService({ client: { user: { id: 'aster-user' }, isReady: () => true, guilds: { fetch: async () => guild } }, config: { allowedGuildIds: [guildId] } });
+  const channelResult = await service.executeStructuralAction({ guildId, operation: 'edit_channel', channelId, position: 4 });
+  const roleResult = await service.executeStructuralAction({ guildId, operation: 'edit_role', roleId, position: 6 });
+  assert.deepEqual(channelResult.updated, ['position']);
+  assert.deepEqual(roleResult.updated, ['position']);
+  assert.deepEqual(calls.map(item => item[0]), ['channel-position', 'role-position']);
+  await assert.rejects(service.executeStructuralAction({ guildId, operation: 'edit_role', roleId, position: 20 }), /at or above its highest role/);
+});
+
 test('Discord service rejects AutoMod rules and thread moderation outside the server allowlist', async () => {
   const service = createDiscordService({
     client: { user: { id: 'aster-user' }, isReady: () => true, guilds: { fetch: async () => { throw new Error('must not fetch'); } } },
