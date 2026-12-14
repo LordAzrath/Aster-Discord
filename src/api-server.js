@@ -453,9 +453,10 @@ function startApiServer({
     const isActionPreview = req.method === 'POST' && url.pathname === '/api/v1/actions/preview';
     const isWrite = ['POST', 'PATCH', 'DELETE'].includes(req.method) && !isToolExecution && !isActionPreview;
     const isAgentChat = req.method === 'POST' && url.pathname === '/api/v1/agent/chat';
+    const isAgentChatCancel = req.method === 'POST' && url.pathname === '/api/v1/agent/chat/cancel';
     const isAgentConversationMutation = (req.method === 'PATCH' && /^\/api\/v1\/agent\/conversations\/[A-Za-z0-9_-]{1,80}$/.test(url.pathname)) ||
       (req.method === 'DELETE' && /^\/api\/v1\/agent\/conversations\/[A-Za-z0-9_-]{1,80}$/.test(url.pathname)) ||
-      (req.method === 'POST' && (/^\/api\/v1\/agent\/conversations\/[A-Za-z0-9_-]{1,80}\/fork$/.test(url.pathname) || url.pathname === '/api/v1/agent/chat/cancel'));
+      (req.method === 'POST' && (/^\/api\/v1\/agent\/conversations\/[A-Za-z0-9_-]{1,80}\/fork$/.test(url.pathname) ));
     const isIdentityControl = req.method === 'POST' && url.pathname.startsWith('/api/v1/identity/');
     const isMemoryMaintenance = req.method === 'POST' && url.pathname === '/api/v1/memory/optimize';
     const isMemoryManagement = req.method === 'POST' && url.pathname === '/api/v1/memory/manage';
@@ -464,7 +465,7 @@ function startApiServer({
     const isCodeControl = url.pathname.startsWith('/api/v1/code/');
     const isCodeProposal = req.method === 'POST' && url.pathname === '/api/v1/code/proposals';
     const isDeliveryControl = url.pathname.startsWith('/api/v1/discord/deliveries');
-    const requiredScope = isCodeProposal ? 'propose' : (isAgentChat || isAgentConversationMutation || isToolExecution || isIdentityControl || isMemoryMaintenance || isMemoryManagement || isTaskControl || isCodeControl || isActionPreview || isOwnerControl) ? 'read' : url.pathname.includes('/approve') || url.pathname.includes('/resolve') ? 'approve'
+    const requiredScope = isCodeProposal ? 'propose' : (isAgentChat || isAgentChatCancel || isAgentConversationMutation || isToolExecution || isIdentityControl || isMemoryMaintenance || isMemoryManagement || isTaskControl || isCodeControl || isActionPreview || isOwnerControl) ? 'read' : url.pathname.includes('/approve') || url.pathname.includes('/resolve') ? 'approve'
       : url.pathname.includes('/reject') ? 'reject'
         : url.pathname === '/api/v1/actions/pending' || url.pathname === '/api/v1/actions/audit' || url.pathname === '/api/v1/tools/audit' ? 'review'
           : isDeliveryControl && req.method !== 'GET' ? 'propose'
@@ -590,6 +591,23 @@ function startApiServer({
         const result = await providerRuntime.testConnection();
         return send(res, result.connected ? 200 : 502, result);
       }
+      if (req.method === 'GET' && url.pathname === '/api/v1/agent/chat/activity') {
+        if(!/^companion(?:Windows)?$/i.test(clientName))return send(res,403,{error:'Chat activity is available only to an authenticated Aster Companion.'});
+        const sessionId=String(url.searchParams.get('sessionId')||''),messageId=String(url.searchParams.get('messageId')||'');
+        if(!/^[A-Za-z0-9_-]{1,80}$/.test(sessionId)||!/^[A-Za-z0-9_-]{1,80}$/.test(messageId))return send(res,400,{error:'A valid sessionId and messageId are required.'});
+        const entry=inFlightAgentChats.get(ownerId+':'+sessionId+':'+messageId);
+        return send(res,200,entry?{active:true,...entry.activity}:{active:false,state:'complete',summary:'No active request.'});
+      }
+      if (req.method === 'POST' && url.pathname === '/api/v1/agent/chat/cancel') {
+        if(!/^companion(?:Windows)?$/i.test(clientName))return send(res,403,{error:'Chat cancellation is available only to an authenticated Aster Companion.'});
+        const body=await readBody(req),sessionId=String(body.sessionId||''),messageId=String(body.messageId||'');
+        if(!/^[A-Za-z0-9_-]{1,80}$/.test(sessionId)||!/^[A-Za-z0-9_-]{1,80}$/.test(messageId))return send(res,400,{error:'A valid sessionId and messageId are required.'});
+        const entry=inFlightAgentChats.get(ownerId+':'+sessionId+':'+messageId);
+        if(!entry)return send(res,200,{cancelled:false,reason:'Request is no longer active.'});
+        entry.controller.abort();
+        entry.activity={state:'cancelling',summary:'Cancellation requested',tools:[],updatedAt:new Date().toISOString()};
+        return send(res,200,{cancelled:true,sessionId,messageId});
+      }
       const conversationListPath='/api/v1/agent/conversations';
       const conversationPrefix=conversationListPath+'/';
       const conversationPath=url.pathname.startsWith(conversationPrefix)?url.pathname.slice(conversationPrefix.length):'';
@@ -634,23 +652,6 @@ function startApiServer({
           catch(error){return send(res,/not found/i.test(error.message)?404:400,{error:error.message});}
         }
         return send(res,404,{error:'Conversation operation not found.'});
-      }
-      if (req.method === 'GET' && url.pathname === '/api/v1/agent/chat/activity') {
-        if(!/^companion(?:Windows)?$/i.test(clientName))return send(res,403,{error:'Chat activity is available only to an authenticated Aster Companion.'});
-        const sessionId=String(url.searchParams.get('sessionId')||''),messageId=String(url.searchParams.get('messageId')||'');
-        if(!/^[A-Za-z0-9_-]{1,80}$/.test(sessionId)||!/^[A-Za-z0-9_-]{1,80}$/.test(messageId))return send(res,400,{error:'A valid sessionId and messageId are required.'});
-        const entry=inFlightAgentChats.get(ownerId+':'+sessionId+':'+messageId);
-        return send(res,200,entry?{active:true,...entry.activity}:{active:false,state:'complete',summary:'No active request.'});
-      }
-      if (req.method === 'POST' && url.pathname === '/api/v1/agent/chat/cancel') {
-        if(!/^companion(?:Windows)?$/i.test(clientName))return send(res,403,{error:'Chat cancellation is available only to an authenticated Aster Companion.'});
-        const body=await readBody(req),sessionId=String(body.sessionId||''),messageId=String(body.messageId||'');
-        if(!/^[A-Za-z0-9_-]{1,80}$/.test(sessionId)||!/^[A-Za-z0-9_-]{1,80}$/.test(messageId))return send(res,400,{error:'A valid sessionId and messageId are required.'});
-        const entry=inFlightAgentChats.get(ownerId+':'+sessionId+':'+messageId);
-        if(!entry)return send(res,200,{cancelled:false,reason:'Request is no longer active.'});
-        entry.controller.abort();
-        entry.activity={state:'cancelling',summary:'Cancellation requested',tools:[],updatedAt:new Date().toISOString()};
-        return send(res,200,{cancelled:true,sessionId,messageId});
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/agent/chat') {
         if (!agentRuntime || !agentConversationStore) return send(res, 503, { status: 'unavailable', error: 'The local agent runtime is unavailable.' });
