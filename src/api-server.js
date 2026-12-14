@@ -42,7 +42,7 @@ function startApiServer({
   // They are already durably journalled, so reconcile those historical entries on startup.
   try {
     const ownerId = String(config.ownerUserIds?.[0] || '');
-    if (/^\\d{17,20}$/.test(ownerId) && agentConversationStore?.listSessions && agentConversationStore?.get && agentConversationStore?.setMessageStatus) {
+    if (/^\d{17,20}$/.test(ownerId) && agentConversationStore?.listSessions && agentConversationStore?.get && agentConversationStore?.setMessageStatus) {
       for (const session of agentConversationStore.listSessions({ userId: ownerId, guildId: null })) {
         const scope = { userId: ownerId, guildId: null, channelId: session.sessionId };
         for (const message of agentConversationStore.get(scope) || []) {
