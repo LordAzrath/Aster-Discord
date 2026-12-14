@@ -29,6 +29,7 @@ internal sealed class CompanionForm : Form
     private string activeChatMessageId="";
     private readonly Label chatActivityLabel=new(){AutoSize=true,Text="Idle",Margin=new Padding(8)};
     private readonly Button chatStopButton=new(){Text="■ Stop",AutoSize=true,Enabled=false,Visible=false,Margin=new Padding(5)};
+    private readonly Button chatBottomButton=new(){Text="↓ Latest",AutoSize=true,Visible=false,Margin=new Padding(5)};
     private readonly List<(string Id,string Title,string Preview)> chatSessionRecords=new();
     private string currentChatSessionId="windows-companion";
     private bool loadingChatSessions;
@@ -230,6 +231,8 @@ internal sealed class CompanionForm : Form
         AddButton(header,"Rename",RenameChatSession);
         AddButton(header,"Delete chat",DeleteChatSession);
         AddButton(header,"Continue in new chat",ForkChatSession);
+        chatBottomButton.Click += (_,_) => ScrollChatToBottom();
+        header.Controls.Add(chatBottomButton);
         chatSessionSelect.SelectedIndexChanged += async (_,_) => {
             if(loadingChatSessions)return;
             var index=chatSessionSelect.SelectedIndex;
@@ -243,6 +246,11 @@ internal sealed class CompanionForm : Form
         chatTranscript.BackColor = Color.FromArgb(17,23,34);
         chatTranscript.ForeColor = Color.Gainsboro;
         chatTranscript.Font = new Font("Segoe UI", 10);
+        chatTranscript.TextChanged += (_,_) => UpdateChatBottomButton();
+        chatTranscript.Resize += (_,_) => UpdateChatBottomButton();
+        chatTranscript.MouseWheel += (_,_) => UpdateChatBottomButton();
+        chatTranscript.MouseUp += (_,_) => UpdateChatBottomButton();
+        chatTranscript.KeyUp += (_,_) => UpdateChatBottomButton();
         var composer = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Padding = new Padding(0,8,0,0) };
         chatInput.Width = 540;
         composer.Controls.Add(chatInput);
@@ -976,11 +984,34 @@ internal sealed class CompanionForm : Form
         pollTimer.Stop();pollTimer.Dispose();trayIcon.Visible=false;trayIcon.Dispose();
     }
 
+    private bool IsChatAtBottom()
+    {
+        if(chatTranscript.IsDisposed||chatTranscript.TextLength==0)return true;
+        var last=chatTranscript.GetPositionFromCharIndex(Math.Max(0,chatTranscript.TextLength-1));
+        return last.Y + chatTranscript.Font.Height <= chatTranscript.ClientSize.Height + 2;
+    }
+
+    private void UpdateChatBottomButton()
+    {
+        if(chatBottomButton.IsDisposed)return;
+        chatBottomButton.Visible=navigation.SelectedTab?.Text=="Chat"&&!IsChatAtBottom();
+    }
+
+    private void ScrollChatToBottom()
+    {
+        if(chatTranscript.IsDisposed)return;
+        chatTranscript.SelectionStart=chatTranscript.TextLength;
+        chatTranscript.SelectionLength=0;
+        chatTranscript.ScrollToCaret();
+        UpdateChatBottomButton();
+    }
+
     private void AppendChat(string text)
     {
         if(chatTranscript.IsDisposed)return;
         if(chatTranscript.InvokeRequired)chatTranscript.BeginInvoke(new Action(()=>chatTranscript.AppendText(text+Environment.NewLine+Environment.NewLine)));
         else chatTranscript.AppendText(text+Environment.NewLine+Environment.NewLine);
+        if(!chatTranscript.IsDisposed)UpdateChatBottomButton();
     }
 
     private void Append(string text)
