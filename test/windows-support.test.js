@@ -132,13 +132,13 @@ test('Windows Companion now exposes native Work and Code parity surfaces',()=>{
  for(const tab of ['Work','Code'])assert.match(ui,new RegExp('NewFlowPage\\("'+tab+'"\\)'));
  for(const label of ['Create task','Refresh tasks','Resume selected','Refresh files','View selected','Request create','Request edit','Request delete','Request run'])assert.ok(ui.includes('"'+label+'"'),'missing '+label);
  for(const command of ['tasks','task-create','task-resume','code-files','code-read','code-propose','deliveries'])assert.ok(api.includes('"'+command+'"'),'missing API operation '+command);
- assert.match(api,/agent\\/tasks/);assert.match(api,/code\\/proposals/);
- assert.match(ui,/Keys\\.D6/);assert.match(ui,/Keys\\.D7/);
+ assert.match(api,/agent\/tasks/);assert.match(api,/code\/proposals/);
+ assert.match(ui,/Keys\.D6/);assert.match(ui,/Keys\.D7/);
 });
 
 test('Windows command dispatcher reads the same command registry as Android',()=>{
  const ps=read('windows/aster.ps1'),installer=read('scripts/install-windows.ps1'),cmd=read('Aster.cmd');
- assert.match(ps,/aster-command-map\\.json/);assert.match(ps,/update-app/);assert.match(ps,/Start-Aster/);
- assert.match(installer,/aster-command-map\\.json/);assert.match(installer,/Aster.*\\.cmd/);assert.match(installer,/Commands/);
- assert.match(cmd,/explorer\\.exe/);assert.match(ps,/Ctrl\\+6 Work/);assert.match(ps,/Ctrl\\+7 Code/);
+ assert.match(ps,/aster-command-map\.json/);assert.match(ps,/update-app/);assert.match(ps,/Start-Aster/);
+ assert.match(installer,/aster-command-map\.json/);assert.match(installer,/Aster.*\.cmd/);assert.match(installer,/Commands/);
+ assert.match(cmd,/explorer\.exe/);assert.match(ps,/Ctrl\+6 Work/);assert.match(ps,/Ctrl\+7 Code/);
 });
