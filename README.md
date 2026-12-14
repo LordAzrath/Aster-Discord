@@ -29,7 +29,7 @@ Aster's owner-approved moderation catalogue now covers:
 - Delete an exact selected set of up to 100 messages (Discord may skip messages older than 14 days).
 - Change or clear a member nickname; add/remove a member role.
 - Mute/unmute, deafen/undeafen, move and disconnect voice members.
-- Create, edit and delete channels; create, edit and delete roles.
+- Create, edit and delete channels; create, edit and delete roles. Reorder channels and roles within Discord's supported hierarchy.
 - Set and remove member/role permission overwrites.
 - Update supported server moderation settings, including verification level, explicit-content filtering, notification defaults and AFK/system/rules/community channels.
 - Create, edit, enable/disable and delete message-send AutoMod rules (keyword, spam, keyword-preset and mention-spam triggers; block, alert and timeout actions).
