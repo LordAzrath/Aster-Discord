@@ -255,3 +255,20 @@ test('paused and interrupted tasks do not count as active execution that blocks 
   assert.equal(status.active, 0);
   assert.equal(status.inProgress, 0);
 });
+
+
+test('legacy waiting-approval tasks without linked approval IDs are stopped during upgrade', t => {
+  const { root, store } = fixture(t);
+  const task = store.createTask({ title: 'Legacy approval task', steps: ['Perform a restricted action'] });
+  store.transition(task.id, 'running');
+  store.checkpoint(task.id, { stepId: 'step-1', status: 'running' });
+  store.transition(task.id, 'waiting-approval', { resultSummary: 'Waiting for approval in an older version.' });
+  store.close();
+  const reopened = createAgentTaskStore({ root });
+  t.after(() => reopened.close());
+  const recovered = reopened.getTask(task.id);
+  assert.equal(recovered.status, 'failed');
+  assert.equal(recovered.errorCode, 'TASK_APPROVAL_UNLINKED');
+  assert.match(recovered.resultSummary, /did not retain a verifiable approval ID/);
+  assert.deepEqual(recovered.approvalIds, []);
+});
