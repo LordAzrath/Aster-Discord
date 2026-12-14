@@ -104,6 +104,7 @@ internal sealed class CompanionForm : Form
         BuildCodeTab();
         BuildSettingsTab();
         Controls.Add(navigation);
+        navigation.SelectedIndexChanged += (_,_) => UpdateChatBottomButton();
         Controls.Add(header);
 
         var trayMenu = new ContextMenuStrip();
