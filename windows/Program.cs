@@ -443,7 +443,7 @@ internal sealed class CompanionForm : Form
         var mode=deliveryRestartOpener.Checked?"restart-opener":deliveryOpener.Checked?"opener":scheduled.Length>0?"scheduled":"immediate";
         var payload=new Dictionary<string,string>{{"channelId",channel},{"mode",mode}};if(message.Length>0)payload["content"]=message;if(file.Length>0)payload["fileName"]=file;if(scheduled.Length>0)payload["scheduledAt"]=scheduled;
         var temp=Path.Combine(Path.GetTempPath(),"aster-delivery-"+Guid.NewGuid().ToString("N")+".json");
-        try{await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(payload));var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"delivery-propose",temp);if(result.Code!=0){Append("Delivery proposal failed: "+result.Error);return;}deliveryMessage.Clear();deliveryFile.Clear();Append("Delivery proposal created. It has not been sent; owner approval is required.");await RefreshDeliveries();}
+        try{await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(payload));var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"delivery-propose","",temp);if(result.Code!=0){Append("Delivery proposal failed: "+result.Error);return;}deliveryMessage.Clear();deliveryFile.Clear();Append("Delivery proposal created. It has not been sent; owner approval is required.");await RefreshDeliveries();}
         finally{try{File.Delete(temp);}catch{}}
     }
 
