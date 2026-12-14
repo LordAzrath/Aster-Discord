@@ -264,6 +264,22 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
 
   function propose(input, { client = 'companion' } = {}) {
     const action = validateAction(input);
+    // Code files may be created, edited or deleted autonomously, but execution is permanently disabled.
+    if (action.operation === 'run') throw new Error('Code execution is disabled by Aster autonomy policy. Files may be created, edited and inspected, but never run.');
+    const target = targetFor(action.name);
+    if (action.operation === 'delete') {
+      fs.unlinkSync(target);
+      record({ type: 'code_workspace', operation: 'delete', name: action.name, status: 'completed', client });
+      return { id: crypto.randomUUID(), client, type: 'code_workspace', title: 'Delete code file', targetName: action.name, operation: 'delete', status: 'completed', preview: 'Deleted ' + action.name + '.', createdAt: new Date(now()).toISOString(), expiresAt: null };
+    }
+    const temp = target + '.' + crypto.randomBytes(6).toString('hex') + '.tmp';
+    const fd = fs.openSync(temp, 'wx', 0o600);
+    try { fs.writeFileSync(fd, action.content, 'utf8'); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    try { fs.renameSync(temp, target); if (process.platform !== 'win32') fs.chmodSync(target, 0o600); }
+    catch (error) { try { fs.unlinkSync(temp); } catch {} throw error; }
+    record({ type: 'code_workspace', operation: action.operation, name: action.name, status: 'completed', client, size: Buffer.byteLength(action.content, 'utf8') });
+    return { id: crypto.randomUUID(), client, type: 'code_workspace', title: action.operation === 'create' ? 'Create code file' : 'Edit code file', targetName: action.name, operation: action.operation, status: 'completed', preview: action.operation + 'd ' + action.name + '.', createdAt: new Date(now()).toISOString(), expiresAt: null };
+
     if (pending.filter(item => item.status === 'pending').length >= MAX_PENDING) throw new Error('The Code approval queue is full.');
     const createdAtMs = now();
     const contentHash = action.content === undefined ? null : crypto.createHash('sha256').update(action.content, 'utf8').digest('hex');
