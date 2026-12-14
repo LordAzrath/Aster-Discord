@@ -146,3 +146,12 @@ test('Windows command dispatcher reads the same command registry as Android',()=
  assert.match(installer,/aster-command-map\.json/);assert.match(installer,/Aster.*\.cmd/);assert.match(installer,/Commands/);
  assert.match(cmd,/explorer\.exe/);assert.match(ps,/Ctrl\+6 Work/);assert.match(ps,/Ctrl\+7 Code/);
 });
+
+
+test('Windows Chat exposes a conditional jump-to-latest control',()=>{
+  const ui=read('windows/Program.cs');
+  assert.match(ui,/chatBottomButton/);
+  assert.match(ui,/ScrollChatToBottom/);
+  assert.match(ui,/UpdateChatBottomButton/);
+  assert.match(ui,/GetPositionFromCharIndex/);
+});
