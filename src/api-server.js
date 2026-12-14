@@ -157,7 +157,8 @@ function startApiServer({
       uptimeSeconds: Math.floor(process.uptime()), nodeVersion: process.version,
       provider: config.aiProvider || 'mock', aiEnabled: Boolean(agentRuntime?.getStatus?.().modelCallsEnabled), aiConfigured: Boolean(agentRuntime?.getStatus?.().providerConfigured), aiStatus: agentRuntime?.getStatus?.().mode || 'unavailable', persistentMemoryEnabled: Boolean(memoryStore), memory: memoryStore?.getStatus?.() || null,
       eventHealth: eventEngine?.getHealth?.() || null,
-      mcp: mcpAgentClient?.getStatus?.() || { connected: false, initialized: false, toolCount: 0, lastError: null }
+      mcp: mcpAgentClient?.getStatus?.() || { connected: false, initialized: false, toolCount: 0, lastError: null },
+      socialAwareness: { presenceIntentEnabled: Boolean(config.discordPresenceIntent), ...(socialAwareness?.getStatus?.() || {}) }
     };
   }
 
