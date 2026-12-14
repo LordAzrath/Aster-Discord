@@ -532,7 +532,7 @@ async function runPassiveActivity(triggerMessage = null) {
     return { status: 'failed' };
   } finally {
     passiveActivityInFlight = false;
-    schedulePassiveActivity(nextDelayMs);
+    schedulePassiveActivity(passiveActivityQueue.length ? 60 * 1000 : nextDelayMs);
   }
 }
 
