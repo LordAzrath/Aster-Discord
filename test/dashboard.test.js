@@ -150,6 +150,11 @@ test('dashboard exposes owner-authenticated activity mode controls', async (t) =
   });
   assert.equal(changed.status, 200);
   assert.equal((await changed.json()).identity.mode, 'quiet');
+  const personable = await fetch(base + '/api/identity/mode', {
+    method: 'POST', headers, body: JSON.stringify({ mode: 'personable' })
+  });
+  assert.equal(personable.status, 200);
+  assert.equal((await personable.json()).identity.mode, 'personable');
   const unauthorised = await fetch(base + '/api/identity/mode', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base },
     body: JSON.stringify({ mode: 'creative' })
