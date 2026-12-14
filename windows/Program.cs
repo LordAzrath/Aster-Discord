@@ -48,6 +48,13 @@ internal sealed class CompanionForm : Form
     private readonly TextBox taskGoal = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, Width = 920, Height = 90, PlaceholderText = "Describe the work Aster should do…" };
     private readonly List<(string Id,string Label)> taskRecords = new();
     private readonly List<(string Name,string Label,bool CanRun,string RunDisabledReason)> codeRecords = new();
+    private readonly ListBox deliveryItems = new() { Width = 920, Height = 150, IntegralHeight = false };
+    private readonly List<(string Id,string Label,string Status,string Mode)> deliveryRecords = new();
+    private readonly TextBox deliveryChannel = new() { Width = 420, PlaceholderText = "Discord channel ID" };
+    private readonly TextBox deliveryMessage = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, Width = 920, Height = 70, PlaceholderText = "Message text" };
+    private readonly TextBox deliverySchedule = new() { Width = 420, PlaceholderText = "Optional ISO-8601 schedule with timezone" };
+    private readonly CheckBox deliveryOpener = new() { Text = "One-shot opener", AutoSize = true };
+    private readonly CheckBox deliveryRestartOpener = new() { Text = "Arm for next Aster restart", AutoSize = true };
     private readonly string preferencesPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Aster", "companion-settings.json");
     private Dictionary<string,string> preferences = LoadPreferences();
 
@@ -305,6 +312,19 @@ internal sealed class CompanionForm : Form
         AddButton(deliveryBar,"Refresh Discord delivery outbox",RefreshDeliveries);
         AddButton(deliveryBar,"Open approvals",async()=>{navigation.SelectedTab=navigation.TabPages["Activity"];await RefreshActions();});
         flow.Controls.Add(deliveryBar);
+        flow.Controls.Add(deliveryItems);
+        var deliveryControls = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Width = 940 };
+        AddButton(deliveryControls,"Approve",()=>DeliveryAction("delivery-approve","false"));
+        AddButton(deliveryControls,"Send now",()=>DeliveryAction("delivery-approve","true"));
+        AddButton(deliveryControls,"Cancel",()=>DeliveryAction("delivery-cancel",""));
+        AddButton(deliveryControls,"Reschedule",()=>DeliveryAction("delivery-reschedule",deliverySchedule.Text.Trim()));
+        AddButton(deliveryControls,"Confirm sent",()=>DeliveryAction("delivery-resolve","true"));
+        AddButton(deliveryControls,"Confirm not sent",()=>DeliveryAction("delivery-resolve","false"));
+        flow.Controls.Add(deliveryControls);
+        flow.Controls.Add(new Label { Text = "Create Discord delivery", AutoSize = true, Font = new Font("Segoe UI Semibold", 12), Margin = new Padding(8,16,8,5) });
+        flow.Controls.Add(deliveryChannel); flow.Controls.Add(deliveryMessage); flow.Controls.Add(deliverySchedule);
+        flow.Controls.Add(deliveryOpener); flow.Controls.Add(deliveryRestartOpener);
+        AddButton(flow,"Propose delivery (approval required)",CreateDelivery);
         AddButton(flow,"Connect / refresh Companion API",async()=>await RefreshActions());
         _ = RefreshTasks();
     }
@@ -398,7 +418,43 @@ internal sealed class CompanionForm : Form
 
     private async Task RefreshDeliveries()
     {
-        var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"deliveries");if(result.Code!=0){Append("Discord delivery outbox unavailable: "+result.Error);return;}try{using var json=JsonDocument.Parse(result.Output);var list=json.RootElement.TryGetProperty("deliveries",out var items)?items:default;var count=list.ValueKind==JsonValueKind.Array?list.GetArrayLength():0;Append("Discord delivery outbox: "+count+" item(s). Use the local dashboard to inspect receipts, schedules and uncertain outcomes: http://127.0.0.1:8787");}catch(Exception ex){Append("Could not read delivery outbox: "+ex.Message);}
+        var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"deliveries");
+        if(result.Code!=0){Append("Discord delivery outbox unavailable: "+result.Error);return;}
+        try{
+            using var json=JsonDocument.Parse(result.Output);var list=json.RootElement.TryGetProperty("deliveries",out var items)?items:default;
+            deliveryItems.Items.Clear();deliveryRecords.Clear();
+            if(list.ValueKind==JsonValueKind.Array)foreach(var item in list.EnumerateArray()){
+                string Get(string key)=>item.TryGetProperty(key,out var v)&&v.ValueKind!=JsonValueKind.Null?v.ToString():"";
+                var id=Get("id");var status=Get("status");var mode=Get("mode");var channel=Get("channelName");if(string.IsNullOrWhiteSpace(channel))channel=Get("channelId");
+                var summary=Get("fileName");if(string.IsNullOrWhiteSpace(summary))summary=Get("content");if(summary.Length>80)summary=summary.Substring(0,80)+"…";
+                var label=summary+"  ·  #"+channel+"  ·  "+status.ToUpperInvariant()+"  ·  "+mode;
+                deliveryRecords.Add((id,label,status,mode));deliveryItems.Items.Add(label);
+            }
+            Append("Discord delivery outbox refreshed: "+deliveryRecords.Count+" item(s). Delivery-unknown items are never retried automatically.");
+        }catch(Exception ex){Append("Could not read delivery outbox: "+ex.Message);}
+    }
+
+    private async Task CreateDelivery()
+    {
+        var channel=deliveryChannel.Text.Trim();var message=deliveryMessage.Text.Trim();var scheduled=deliverySchedule.Text.Trim();
+        if(channel.Length==0||message.Length==0){Append("Enter a channel ID and message text.");return;}
+        if(deliveryRestartOpener.Checked&&scheduled.Length>0){Append("A next-restart opener cannot also have a scheduled time.");return;}
+        var mode=deliveryRestartOpener.Checked?"restart-opener":deliveryOpener.Checked?"opener":scheduled.Length>0?"scheduled":"immediate";
+        var payload=new Dictionary<string,string>{{"channelId",channel},{"content",message},{"mode",mode}};if(scheduled.Length>0)payload["scheduledAt"]=scheduled;
+        var temp=Path.Combine(Path.GetTempPath(),"aster-delivery-"+Guid.NewGuid().ToString("N")+".json");
+        try{await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(payload));var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"delivery-propose",temp);if(result.Code!=0){Append("Delivery proposal failed: "+result.Error);return;}deliveryMessage.Clear();Append("Delivery proposal created. It has not been sent; owner approval is required.");await RefreshDeliveries();}
+        finally{try{File.Delete(temp);}catch{}}
+    }
+
+    private async Task DeliveryAction(string command,string confirmation)
+    {
+        var index=deliveryItems.SelectedIndex;if(index<0||index>=deliveryRecords.Count){Append("Select a delivery first.");return;}
+        var record=deliveryRecords[index];if(string.IsNullOrWhiteSpace(record.Id)){Append("The selected delivery has no valid ID.");return;}
+        if(command=="delivery-reschedule"&&string.IsNullOrWhiteSpace(confirmation)){Append("Enter an ISO-8601 schedule time with timezone.");return;}
+        if(command=="delivery-cancel"&&MessageBox.Show("Cancel this pending delivery?","Confirm cancellation",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
+        if(command=="delivery-approve"&&confirmation=="true"&&MessageBox.Show("Send this delivery immediately?","Confirm send",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
+        var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),command,record.Id,confirmation);
+        Append(result.Code==0?"Delivery action completed: "+command:"Delivery action failed: "+result.Error);await RefreshDeliveries();
     }
 
     private static Control Labeled(string title, Control control)
