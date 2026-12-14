@@ -1466,7 +1466,7 @@ function startApiServer({
               const result = codeAction
                 ? await codeWorkspace.approve(approveMatch[1], { actor: clientName, confirmation: String(body.confirmation || '') })
                 : await broker.approve(approveMatch[1], { actor: clientName, confirmation: String(body.confirmation || '') });
-              const resumedTaskIds = agentTaskExecutor?.resolveApproval?.(approveMatch[1]) || [];
+              const resumedTaskIds = await agentTaskExecutor?.resolveApproval?.(approveMatch[1]) || [];
               return send(res, 200, { ...result, resumedTaskIds });
             }
             const codeAction = codeWorkspace?.listPending?.().find(item => item.id === approveMatch[1]);
