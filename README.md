@@ -8,6 +8,14 @@ Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 
 [Latest release and installers](https://github.com/LordAzrath/Aster-Discord/releases/latest) · [Release history](CHANGELOG.md) · [Windows guide](docs/WINDOWS.md)
 
+## Discord awareness and server inspection
+
+Aster can monitor presence/activity metadata when the optional privileged **Presence Intent** is enabled in the Discord Developer Portal and `DISCORD_PRESENCE_INTENT=true` is set locally. Typing indicators are short-lived, in-memory signals only. Presence is a partial Gateway cache, not a complete or guaranteed live member directory. Neither presence nor typing data is written to Memory.
+
+The MCP tools can inspect an allowlisted server's recent social-awareness cache, invite metadata (requires Manage Server) and webhook metadata (requires Manage Webhooks). Webhook tokens are never returned. All reads remain scoped to the configured server allowlist.
+
+Aster's protected identity now includes a steadier conversational character: thoughtful, curious, composed, quietly witty and candid. The owner can also select the **personable** activity mode. Personality affects expression, not authority, permissions or claims of human experience.
+
 ## Model profile
 
 Aster uses **Architect 1** only: four free OpenRouter roles with deterministic task routing. Use the Termux Widget shortcut **Model** to inspect the active models. There is no paid profile or profile-switch command.
