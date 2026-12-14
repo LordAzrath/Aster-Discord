@@ -701,20 +701,14 @@ client.on(Events.MessageCreate, async (message) => {
   });
 });
 
-// Continuous health checks: discover the live MCP catalogue and verify the gateway/provider.
- // Only state transitions generate a Discord DM, avoiding noisy periodic status spam.
+// Continuous health checks inspect MCP only when it is already active.
+// They never wake the MCP process just to report health; live requests start it on demand.
+// Only state transitions generate a Discord DM, avoiding noisy periodic status spam.
 async function runHealthMonitor() {
   if (healthMonitorRunning || !client.isReady()) return;
   healthMonitorRunning = true;
   try {
-    let mcp = { connected: false, toolCount: 0, lastError: 'MCP not checked' };
-    try {
-      await mcpAgentClient.listTools({ force: true });
-      mcp = mcpAgentClient.getStatus();
-    } catch (error) {
-      mcp = mcpAgentClient.getStatus();
-      mcp.lastError = String(error?.message || error).slice(0, 180);
-    }
+    const mcp = mcpAgentClient.getStatus();
     const ai = agentRuntime.getStatus();
     const health = {
       gateway: client.isReady() ? 'online' : 'offline',
