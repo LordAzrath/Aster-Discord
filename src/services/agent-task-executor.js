@@ -99,7 +99,7 @@ function createAgentTaskExecutor({ taskStore, agentRuntime, ownerUserId, interva
     }
   }
 
-  function resolveApproval(approvalId) {
+  async function resolveApproval(approvalId) {
     if (closed || !/^[0-9a-f-]{36}$/i.test(String(approvalId || ''))) return [];
     const resumed = [];
     for (const task of taskStore.listTasks({ status: 'waiting-approval', limit: 200, includeSnoozed: true })) {
@@ -110,7 +110,7 @@ function createAgentTaskExecutor({ taskStore, agentRuntime, ownerUserId, interva
         onEvent({ type: 'approval-resolved', task: updated, approvalId: String(approvalId) });
       }
     }
-    if (resumed.length) void tick();
+    if (resumed.length) await tick();
     return resumed;
   }
 
