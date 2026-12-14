@@ -1149,7 +1149,7 @@ class CompanionUi(
         var activityPoll: Runnable? = null
         val stop = actionButton("■", false) {
             val activeId = currentMessageId ?: return@actionButton
-            stop.isEnabled = false
+            stopButton?.isEnabled = false
             activityText.text = "Stopping…"
             cancelChat(sessionId, activeId) { cancelled, failure ->
                 if (failure != null) CompanionFeedback.showError(activity, failure)
