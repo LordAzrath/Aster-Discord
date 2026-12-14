@@ -58,13 +58,17 @@ function createAgentTaskExecutor({ taskStore, agentRuntime, ownerUserId, interva
         skipCoordinator: true,
         skipReview: true
       });
-      const approvalPending = /\b(?:awaiting|pending|requires?|needs?)\b.{0,40}\b(?:owner\s+)?approval\b|\b(?:owner\s+)?approval\b.{0,40}\b(?:pending|required|needed)\b/i.test(String(result?.text || ''));
+      const approvalIds = Array.isArray(result?.pendingApprovals)
+        ? [...new Set(result.pendingApprovals.map(item => String(item?.id || '')).filter(id => /^[0-9a-f-]{36}$/i.test(id)))]
+        : [];
+      const approvalPending = approvalIds.length > 0 || /\b(?:awaiting|pending|requires?|needs?)\b.{0,40}\b(?:owner\s+)?approval\b|\b(?:owner\s+)?approval\b.{0,40}\b(?:pending|required|needed)\b/i.test(String(result?.text || ''));
       if (result?.status === 'complete' && approvalPending) {
         const waiting = taskStore.transition(task.id, 'waiting-approval', {
-          resultSummary: 'Aster submitted an action that is waiting for owner approval. Review it in Companion → Work, approve or reject it, then resume this task only after approval.'
+          resultSummary: 'Aster submitted an action that is waiting for owner approval. Review it in Companion → Work. The task will resume automatically after its linked approval is completed.',
+          approvalIds
         });
-        onEvent({ type: 'waiting-approval', task: waiting, step });
-        return { waitingApproval: true, taskId: task.id, stepId: step.id };
+        onEvent({ type: 'waiting-approval', task: waiting, step, approvalIds });
+        return { waitingApproval: true, taskId: task.id, stepId: step.id, approvalIds };
       }
       if (result?.status !== 'complete' || !String(result.text || '').trim()) {
         const failed = taskStore.transition(task.id, 'failed', {
@@ -95,6 +99,21 @@ function createAgentTaskExecutor({ taskStore, agentRuntime, ownerUserId, interva
     }
   }
 
+  function resolveApproval(approvalId) {
+    if (closed || !/^[0-9a-f-]{36}$/i.test(String(approvalId || ''))) return [];
+    const resumed = [];
+    for (const task of taskStore.listTasks({ status: 'waiting-approval', limit: 200, includeSnoozed: true })) {
+      if (!(task.approvalIds || []).includes(String(approvalId))) continue;
+      const updated = taskStore.resolveApproval(task.id, String(approvalId));
+      if (updated?.status === 'queued') {
+        resumed.push(updated.id);
+        onEvent({ type: 'approval-resolved', task: updated, approvalId: String(approvalId) });
+      }
+    }
+    if (resumed.length) void tick();
+    return resumed;
+  }
+
   function start() {
     if (closed || timer) return;
     timer = setInterval(() => { void tick(); }, interval);
@@ -110,7 +129,7 @@ function createAgentTaskExecutor({ taskStore, agentRuntime, ownerUserId, interva
   function getStatus() {
     return Object.freeze({ running: Boolean(timer) && !closed, inFlight, intervalMs: interval, lastRunAt, lastError, completedSteps });
   }
-  return Object.freeze({ start, tick, close, getStatus });
+  return Object.freeze({ start, tick, resolveApproval, close, getStatus });
 }
 
 module.exports = { createAgentTaskExecutor };
