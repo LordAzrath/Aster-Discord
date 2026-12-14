@@ -104,7 +104,7 @@ test('linked owner approval automatically resumes and completes a waiting autono
     assert.equal(store.getTask(task.id).status, 'waiting-approval');
     assert.deepEqual(await executor.resolveApproval(secondApprovalId), [task.id]);
     assert.equal(store.getTask(task.id).status, 'completed');
-    assert.equal(calls, 2);
+    assert.equal(calls, 1, 'the approved step is checkpointed as completed and is not replayed');
     assert.ok(events.some(event => event.type === 'approval-resolved'));
   } finally { executor.close(); }
 });
