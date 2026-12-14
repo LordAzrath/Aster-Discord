@@ -675,7 +675,7 @@ internal sealed class CompanionForm : Form
         chatInput.Enabled=false;
         try{
             var script=Path.Combine(root,"windows","companion-api.ps1");
-            var result=await RunPowerShell(script,"agent-chat",message);
+            var result=await RunPowerShell(script,"agent-chat","windows-companion",message);
             if(result.Code!=0){Append("Private chat failed: "+result.Error);return;}
             using var json=JsonDocument.Parse(result.Output);
             string Get(string key)=>json.RootElement.TryGetProperty(key,out var value)&&value.ValueKind!=JsonValueKind.Null?value.ToString():"";
