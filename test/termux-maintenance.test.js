@@ -227,7 +227,9 @@ test('Termux updater reads Y/N from its controlling terminal when launched by th
   assert.match(updater, /Update cancelled; nothing was changed/);
   assert.match(updater, /git stash push --include-untracked/);
   assert.match(updater, /git pull --ff-only origin main/);
-  assert.match(updater, /pre-update-/);
+  assert.match(updater, /pre-update-.*BASHPID/);
+  assert.match(updater, /REPLY=\"\$\{REPLY,,\}\"/);
+  assert.match(updater, /y\|yes\)/);
   assert.match(updater, /tar -tzf/);
   assert.match(updater, /Verified local \.env\/data\/Memory paths remain present/);
 });
@@ -400,10 +402,10 @@ test('Aster 1.3.6.2 aligns Android and Windows Companion release metadata', () =
   const packageInfo = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const gradle = fs.readFileSync(path.join(root, 'android-floating/app/build.gradle.kts'), 'utf8');
   const windows = fs.readFileSync(path.join(root, 'windows/Companion.csproj'), 'utf8');
-  assert.equal(packageInfo.version, '1.3.6.2');
-  assert.match(gradle, /versionCode = 80/);
-  assert.match(gradle, /versionName = "1.3.6.2"/);
-  assert.ok(windows.includes('<Version>1.3.6.2</Version>'));
+  assert.equal(packageInfo.version, '1.3.6.3');
+  assert.match(gradle, /versionCode = 81/);
+  assert.match(gradle, /versionName = "1.3.6.3"/);
+  assert.ok(windows.includes('<Version>1.3.6.3</Version>'));
 });
 
 
