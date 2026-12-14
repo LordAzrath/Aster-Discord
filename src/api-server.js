@@ -12,7 +12,7 @@ const { openApiDocument } = require('./services/openapi');
 const packageInfo = require('../package.json');
 
 function startApiServer({
-  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, agentTaskExecutor = null, providerRuntime = null, mcpAgentClient = null, agentConversationStore = null, agentVisibilityStore = null, accessControlStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, idleThoughtScheduler = null, convenienceKit = null, codeWorkspace = null, deliveryScheduler = null,
+  client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, agentTaskExecutor = null, providerRuntime = null, mcpAgentClient = null, agentConversationStore = null, agentVisibilityStore = null, accessControlStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, idleThoughtScheduler = null, convenienceKit = null, codeWorkspace = null, deliveryScheduler = null, socialAwareness = null,
   port = 8788,
   host = '127.0.0.1',
   credentialsPath = path.join(__dirname, '..', 'data', 'api-credentials.json'),
@@ -1184,6 +1184,44 @@ function startApiServer({
         return send(res, 200, { connected: client.isReady(), username: client.user?.tag || null, latencyMs: client.isReady() ? client.ws.ping : null });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/guilds') return send(res, 200, { guilds: listGuilds() });
+
+      const socialAwarenessMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/social-awareness$/);
+      if (req.method === 'GET' && socialAwarenessMatch) {
+        const guildId = socialAwarenessMatch[1];
+        if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+        if (!socialAwareness) return send(res, 503, { error: 'Social awareness is unavailable.' });
+        return send(res, 200, socialAwareness.getGuildAwareness(guildId, { limit: Number(url.searchParams.get('limit') || 100) }));
+      }
+
+      const invitesMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/invites$/);
+      if (req.method === 'GET' && invitesMatch) {
+        const guildId = invitesMatch[1];
+        if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+        const guild = await client.guilds.fetch(guildId);
+        const actor = await guild.members.fetch(client.user.id);
+        if (!actor.permissions.has('ManageGuild')) return send(res, 403, { error: 'Aster needs Manage Server permission to inspect server invites.' });
+        const invites = await guild.invites.fetch();
+        return send(res, 200, { guildId, invites: [...invites.values()].slice(0, 100).map(invite => ({
+          code: invite.code, channelId: invite.channelId || null, inviterId: invite.inviter?.id || null,
+          uses: invite.uses ?? null, maxUses: invite.maxUses ?? null, maxAge: invite.maxAge ?? null,
+          temporary: Boolean(invite.temporary), createdAt: invite.createdAt?.toISOString?.() || null,
+          expiresAt: invite.expiresAt?.toISOString?.() || null
+        })) });
+      }
+
+      const webhooksMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/webhooks$/);
+      if (req.method === 'GET' && webhooksMatch) {
+        const guildId = webhooksMatch[1];
+        if (!config.allowedGuildIds.includes(guildId)) return send(res, 404, { error: 'Guild is not allowlisted.' });
+        const guild = await client.guilds.fetch(guildId);
+        const actor = await guild.members.fetch(client.user.id);
+        if (!actor.permissions.has('ManageWebhooks')) return send(res, 403, { error: 'Aster needs Manage Webhooks permission to inspect server webhooks.' });
+        const hooks = await guild.fetchWebhooks();
+        return send(res, 200, { guildId, webhooks: [...hooks.values()].slice(0, 100).map(hook => ({
+          id: hook.id, name: hook.name || null, type: hook.type ?? null, channelId: hook.channelId || null,
+          creatorId: hook.owner?.id || hook.applicationId || null, avatarUrl: hook.avatarURL?.() || null
+        })) });
+      }
 
       const explorerMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/explorer$/);
       if (req.method === 'GET' && explorerMatch) {
