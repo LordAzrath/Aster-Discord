@@ -699,6 +699,7 @@ internal sealed class CompanionForm : Form
 
     private async Task RefreshChatSessions()
     {
+        preferences["chatDraft:"+currentChatSessionId]=chatInput.Text;SaveChatSessionPreference();
         var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"agent-conversations");
         if(result.Code!=0){Append("Could not load saved chats: "+result.Error);return;}
         try{
