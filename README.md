@@ -11,6 +11,8 @@ Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 
 ## 1.3.5.0 Windows Companion parity
 
+See the [1.3.5.0 release notes](docs/ASTER-1.3.5.0.md).
+
 - Expanded the Windows Companion to the same eight-tab structure as Android: Home, Chat, Activity, Tools, Devices, Work, Code and Settings.
 - Added native Windows Work task listing, task creation and resume controls, plus a dedicated Code workspace for listing, viewing, creating, editing, deleting and requesting execution of files. All Code mutations and runs remain proposals that require owner approval.
 - Added the Windows delivery outbox status view, shared approval inbox, matching visual themes and brightness modes, density and default-tab settings, and keyboard navigation for Work and Code.
