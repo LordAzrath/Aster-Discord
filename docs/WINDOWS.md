@@ -41,7 +41,13 @@ Run Aster.exe for the graphical Windows Companion, or Aster.cmd start to start t
 
 PowerShell can run .\Aster.ps1 <command> or .\windows\aster.ps1 <command>. The desktop Companion includes service, update, backup, diagnostics, log and dashboard controls, an authenticated pending-action inbox with explicit approve/reject and extra deletion confirmation, a Work tab for Agent Tasks and Code/Discord approval routing, and a Code workspace with file view/edit plus owner-approved create/edit/delete/run proposals. Its token is protected with Windows DPAPI for the current Windows account.
 
-## Windows Companion interface (1.3.1.2)\n\nThe desktop app uses responsive tab navigation and a wrapping command layout rather than one fixed-height button panel. Visual theme and display mode are independent; settings are stored in the current user's `%LOCALAPPDATA%\\Aster\\companion-settings.json`. The Tools tab includes Windows equivalents for local file selection, folder bookmarking, clipboard inspection, terminal launch, notification inbox and tray-alert testing. Android-only Termux, Shizuku, notification channels, Quick Settings and home-screen widgets remain unavailable on Windows.\n\nKeyboard shortcuts: **Ctrl+1** Dashboard, **Ctrl+2** Memory Workspace, **Ctrl+3** Status, **Ctrl+4** Logs, **Ctrl+5** pending approvals, **Ctrl+6** Work and **Ctrl+7** Code. The installer creates Start Menu and desktop shortcuts and adds the install folder to the current user's PATH.\n\n## Windows tray and approval notifications (1.1.7)
+## Windows Companion interface (1.3.5.0)
+
+The Work tab mirrors Android task management, checkpoint details, resume controls and Discord delivery outbox operations. The Code tab supports file listing, view/edit, create/edit/delete/run proposals, and runtime availability reporting. All changes and runs remain owner-approved. Settings include native Windows notification testing and Windows notification preferences.
+
+Keyboard shortcuts: **Ctrl+1** Dashboard, **Ctrl+2** Memory Workspace, **Ctrl+3** Status, **Ctrl+4** Logs, **Ctrl+5** pending approvals, **Ctrl+6** Work and **Ctrl+7** Code. Start Menu shortcuts can open Work and Code directly.
+
+## Windows tray and approval notifications (1.1.7)
 
 The Companion displays an Aster icon in the Windows notification area. **Keep running in tray when window closes** is opt-in and unchecked by default; when enabled, closing the window hides it instead of exiting. Use the tray icon's context menu to reopen the Companion, refresh pending actions, or exit completely.
 
