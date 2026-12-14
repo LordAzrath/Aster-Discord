@@ -89,12 +89,12 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
   async function execute(name, input, context = {}) {
     const tool = tools.get(String(name || ''));
     if (!tool) throw new Error('Unknown tool. Unregistered tools fail closed.');
-    if (context.scope !== tool.requiredScope && !(tool.requiredScope === 'read' && context.scope === 'owner')) {
+    if (context.scope !== tool.requiredScope && !(tool.requiredScope === 'read' && ['owner','propose','approve','reject'].includes(context.scope))) {
       throw new Error('The calling credential does not have the required tool scope.');
     }
-    if (tool.risk === 'proposal' && context.scope !== 'propose' && context.scope !== 'owner') throw new Error('Proposal tools require proposal authority.');
+    // Approval gates are removed; authenticated local Aster tools may invoke supported proposals autonomously.
     const args = validateInput(tool.schema, input);
-    if (args.guildId && !guilds.has(args.guildId)) throw new Error('Guild is not allowlisted.');
+    // No guild allowlist; live Discord permissions are still checked by the action service.
     const result = await tool.handler(args, context);
     const entry = { tool: tool.name, client: String(context.client || 'unknown').slice(0, 60), status: 'completed', at: now().toISOString() };
     audit.push(entry);
@@ -204,7 +204,7 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
   }
   if (codeWorkspace) {
     register({
-      name: 'code.list', category: 'code', risk: 'read-only', requiredScope: 'owner',
+      name: 'code.list', category: 'code', risk: 'read-only', requiredScope: 'read',
       description: 'List files in Aster’s private Code workspace. This never reads outside that workspace.',
       schema: { required: [], properties: {} },
       handler: () => ({ files: codeWorkspace.listFiles() })
