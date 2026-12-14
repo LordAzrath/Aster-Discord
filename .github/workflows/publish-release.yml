@@ -1,6 +1,6 @@
 name: Publish coordinated Aster release
 
-run-name: Publish coordinated Aster release (${{ inputs.version || github.sha }})
+run-name: Publish coordinated Aster release (${{ github.event.inputs.version || github.sha }})
 
 on:
   push:
@@ -21,7 +21,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: aster-release-${{ inputs.version || github.ref }}
+  group: aster-release-${{ github.event.inputs.version || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -37,7 +37,7 @@ jobs:
       - name: Validate coordinated version
         id: validate
         env:
-          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_VERSION: ${{ github.event.inputs.version }}
         run: |
           VERSION="$RELEASE_VERSION"
           if [ -z "$VERSION" ]; then VERSION="$(node -p "require('./package.json').version")"; fi
@@ -103,7 +103,7 @@ jobs:
         id: validate
         shell: pwsh
         env:
-          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_VERSION: ${{ github.event.inputs.version }}
         run: |
           $ErrorActionPreference = "Stop"
           $package = Get-Content package.json -Raw | ConvertFrom-Json
