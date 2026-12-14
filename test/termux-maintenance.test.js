@@ -229,7 +229,7 @@ test('Termux updater reads Y/N from its controlling terminal when launched by th
   assert.match(updater, /git pull --ff-only origin main/);
   assert.match(updater, /pre-update-.*BASHPID/);
   assert.match(updater, /REPLY=\"\$\{REPLY,,\}\"/);
-  assert.match(updater, /tr -d '\\\\r'/);
+  assert.match(updater, /tr -d '\\r'/);
   assert.match(updater, /y\|yes\)/);
   assert.match(updater, /tar -tzf/);
   assert.match(updater, /Verified local \.env\/data\/Memory paths remain present/);
