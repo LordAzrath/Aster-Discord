@@ -141,7 +141,7 @@ const agentTaskExecutor = /^\d{17,20}$/.test(agentTaskOwnerId) && config.authori
   ownerUserId: config.ownerUserIds[0],
   onEvent: event => {
     const task = event.task;
-    if (task) eventEngine.publish({ source: 'agent-tasks', category: 'companion', severity: event.type === 'failed' ? 'warning' : 'info', title: 'Aster task ' + event.type.replaceAll('-', ' '), body: String(task.title || task.id).slice(0, 160) + (event.step?.title ? ' · ' + event.step.title : '') + (event.type === 'waiting-approval' ? ' · Owner approval required. This task will resume after approval.' : ''), notify: event.type === 'completed' || event.type === 'failed' || event.type === 'waiting-approval', dedupeKey: 'agent-task:' + task.id + ':' + event.type + ':' + (event.step?.id || '') });
+    if (task) eventEngine.publish({ source: 'agent-tasks', category: 'companion', severity: event.type === 'failed' ? 'warning' : 'info', title: 'Aster task ' + event.type.replaceAll('-', ' '), body: String(task.title || task.id).slice(0, 160) + (event.step?.title ? ' · ' + event.step.title : '') + (event.type === 'waiting-approval' ? ' · Owner approval required. This task will resume after approval.' : event.type === 'approval-rejected' ? ' · A linked approval was rejected; the task is paused.' : ''), notify: event.type === 'completed' || event.type === 'failed' || event.type === 'waiting-approval' || event.type === 'approval-rejected', dedupeKey: 'agent-task:' + task.id + ':' + event.type + ':' + (event.step?.id || '') });
   }
 }) : null;
 if (config.aiEnabled && config.ownerUserIds[0]) {
