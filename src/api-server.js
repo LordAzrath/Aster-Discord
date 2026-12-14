@@ -1500,7 +1500,7 @@ function startApiServer({
       if (req.method === 'POST' && url.pathname === '/api/v1/actions/structure') {
         const body = await readBody(req);
         const proposal = broker.propose({ client: clientName, type: 'structure_change', input: body.input || {}, idempotencyKey: req.headers['idempotency-key'] || '' });
-        const execution = await executeAutonomously(proposal);
+        const execution = await executeAutonomously(proposal, body.input || {});
         return send(res, 200, { action: proposal, execution, approvalRequired: false });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/actions/moderation') {
@@ -1551,7 +1551,7 @@ function startApiServer({
           } else return send(res, 404, { error: 'Unknown action route.' });
         }
         const proposal = broker.propose({ client: clientName, type, input: await attachTargetName(input), idempotencyKey: req.headers['idempotency-key'] });
-        const execution = await executeAutonomously(proposal);
+        const execution = await executeAutonomously(proposal, input);
         return send(res, 200, { action: proposal, execution, approvalRequired: false });
       }
 
@@ -1564,7 +1564,7 @@ function startApiServer({
           input: await attachTargetName({ ...body, messageId: messageMatch[1] }),
           idempotencyKey: req.headers['idempotency-key']
         });
-        const execution = await executeAutonomously(proposal);
+        const execution = await executeAutonomously(proposal, body.input || {});
         return send(res, 200, { action: proposal, execution, approvalRequired: false });
       }
 
