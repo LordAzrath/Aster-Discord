@@ -180,6 +180,7 @@ Android-specific features include Termux command execution, Termux:Widget, Quick
 - [Windows installation and usage](docs/WINDOWS.md)
 - [Project documentation](docs/)
 - [Release history](CHANGELOG.md)
+- [Coordinated release workflow](https://github.com/LordAzrath/Aster-Discord/actions/workflows/publish-release.yml)
 - [Security and public-repository readiness](docs/)
 
 ## Support and contributions

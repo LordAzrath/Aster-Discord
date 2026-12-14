@@ -1,37 +1,52 @@
 name: Publish coordinated Aster release
 
-run-name: Publish Aster v${{ inputs.version }}
+run-name: Publish coordinated Aster release (${{ inputs.version || github.sha }})
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "package.json"
+      - "android-floating/app/build.gradle.kts"
+      - "windows/Companion.csproj"
   workflow_dispatch:
     inputs:
       version:
-        description: Coordinated release version (must match package and Companion metadata)
-        required: true
+        description: Optional coordinated release version (must match package and Companion metadata)
+        required: false
         type: string
-        default: "1.3.6.1"
+        default: ""
 
 permissions:
   contents: write
 
 concurrency:
-  group: aster-release-${{ inputs.version }}
+  group: aster-release-${{ inputs.version || github.ref }}
   cancel-in-progress: false
 
 jobs:
   android:
     runs-on: ubuntu-latest
+    outputs:
+      release_version: ${{ steps.validate.outputs.release_version }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
         with:
           ref: main
       - name: Validate coordinated version
+        id: validate
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          node -e "const p=require('./package.json'); if(p.version!==process.env.RELEASE_VERSION) throw new Error('package.json version mismatch: '+p.version)"
-          grep -F "versionName = \"$RELEASE_VERSION\"" android-floating/app/build.gradle.kts
+          VERSION="$RELEASE_VERSION"
+          if [ -z "$VERSION" ]; then VERSION="$(node -p "require('./package.json').version")"; fi
+          export VERSION
+          node -e "const p=require('./package.json'); if(p.version!==process.env.VERSION) throw new Error('package.json version mismatch: '+p.version)"
+          grep -F "versionName = \"$VERSION\"" android-floating/app/build.gradle.kts
+          echo "release_version=$VERSION" >> "$GITHUB_OUTPUT"
+        shell: bash
+
       - name: Check signing secrets
         env:
           KEYSTORE: ${{ secrets.ASTER_KEYSTORE_BASE64 }}
@@ -74,6 +89,8 @@ jobs:
 
   windows:
     runs-on: windows-latest
+    outputs:
+      release_version: ${{ steps.validate.outputs.release_version }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -83,17 +100,20 @@ jobs:
         with:
           node-version: 22
       - name: Validate coordinated version and tests
+        id: validate
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
           $ErrorActionPreference = "Stop"
           $package = Get-Content package.json -Raw | ConvertFrom-Json
+          $releaseVersion = if ($env:RELEASE_VERSION) { $env:RELEASE_VERSION } else { $package.version }
           $project = Get-Content windows/Companion.csproj -Raw
           $gradle = Get-Content android-floating/app/build.gradle.kts -Raw
-          if ($package.version -ne $env:RELEASE_VERSION) { throw "package.json version mismatch: $($package.version)" }
-          if ($project -notmatch "<Version>$([regex]::Escape($env:RELEASE_VERSION))</Version>") { throw "Windows Companion version mismatch." }
-          if ($gradle -notmatch "versionName = `"$([regex]::Escape($env:RELEASE_VERSION))`"") { throw "Android Companion version mismatch." }
+          if ($package.version -ne $releaseVersion) { throw "package.json version mismatch: $($package.version)" }
+          if ($project -notmatch "<Version>$([regex]::Escape($releaseVersion))</Version>") { throw "Windows Companion version mismatch." }
+          if ($gradle -notmatch "versionName = `"$([regex]::Escape($releaseVersion))`"") { throw "Android Companion version mismatch." }
+          "release_version=$releaseVersion" >> $env:GITHUB_OUTPUT
           npm install
           npm run check
           npm test
@@ -146,9 +166,9 @@ jobs:
       - name: Publish one coordinated GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ inputs.version }}
+          tag_name: v${{ needs.android.outputs.release_version }}
           target_commitish: main
-          name: Aster v${{ inputs.version }}
+          name: Aster v${{ needs.android.outputs.release_version }}
           make_latest: true
           generate_release_notes: true
           overwrite_files: true
