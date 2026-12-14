@@ -62,6 +62,14 @@ function createAgentTaskExecutor({ taskStore, agentRuntime, ownerUserId, interva
         ? [...new Set(result.pendingApprovals.map(item => String(item?.id || '')).filter(id => /^[0-9a-f-]{36}$/i.test(id)))]
         : [];
       const approvalPending = approvalIds.length > 0 || /\b(?:awaiting|pending|requires?|needs?)\b.{0,40}\b(?:owner\s+)?approval\b|\b(?:owner\s+)?approval\b.{0,40}\b(?:pending|required|needed)\b/i.test(String(result?.text || ''));
+      if (result?.status === 'complete' && approvalPending && approvalIds.length === 0) {
+        const failed = taskStore.transition(task.id, 'failed', {
+          errorCode: 'TASK_APPROVAL_UNLINKED',
+          resultSummary: 'Aster reported that an action needs owner approval, but no verifiable approval ID was returned. The task was stopped instead of waiting indefinitely. Review the pending approvals and verify the action before creating a fresh task.'
+        });
+        onEvent({ type: 'failed', task: failed, step });
+        return { failed: true, taskId: task.id, reason: 'Approval request could not be linked to a verifiable approval ID.' };
+      }
       if (result?.status === 'complete' && approvalPending) {
         const waiting = taskStore.transition(task.id, 'waiting-approval', {
           resultSummary: 'Aster submitted an action that is waiting for owner approval. Review it in Companion → Work. The task will resume automatically after its linked approval is completed.',
