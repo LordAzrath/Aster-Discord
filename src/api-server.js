@@ -474,7 +474,7 @@ function startApiServer({
     if (clientName === null) return send(res, 401, { error: 'A valid Aster API credential is required.' });
     if (clientName === false) return send(res, 403, { error: 'This API credential does not have the required scope.' });
     if (!limited(req, res, clientName, isWrite)) return;
-    if (isWrite && !String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
+    if (isWrite && req.method !== 'DELETE' && !String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
       return send(res, 415, { error: 'Write requests must use application/json.' });
     }
 
