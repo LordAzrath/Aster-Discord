@@ -762,6 +762,45 @@ internal sealed class CompanionForm : Form
         if(result.Code!=0){Append("Rename failed: "+result.Error);return;}await RefreshChatSessions();
     }
 
+
+    private async Task DeleteChatSession()
+    {
+        if(chatSending){Append("Stop the active response before deleting this conversation.");return;}
+        var current=chatSessionRecords.FirstOrDefault(x=>x.Id==currentChatSessionId);
+        var title=current.Title??"New conversation";
+        if(MessageBox.Show(this,"Permanently delete '"+title+"' and its saved transcript? This cannot be undone.","Delete conversation",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
+        var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"agent-conversation-delete",currentChatSessionId);
+        if(result.Code!=0){Append("Delete failed: "+result.Error);return;}
+        preferences.Remove("chatDraft:"+currentChatSessionId);
+        currentChatSessionId="windows-"+Guid.NewGuid().ToString("N");chatInput.Clear();chatTranscript.Clear();SaveChatSessionPreference();
+        await RefreshChatSessions();Append("Conversation deleted.");
+    }
+
+    private async Task PollChatActivity(string sessionId,string messageId)
+    {
+        while(chatSending&&activeChatMessageId==messageId){
+            var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"agent-chat-activity",sessionId,messageId);
+            if(result.Code==0){
+                try{using var json=JsonDocument.Parse(result.Output);
+                    var summary=json.RootElement.TryGetProperty("summary",out var value)?value.ToString():"Working…";
+                    var tools=json.RootElement.TryGetProperty("tools",out var list)&&list.ValueKind==JsonValueKind.Array?string.Join(", ",list.EnumerateArray().Select(x=>x.ToString())):"";
+                    chatActivityLabel.Text=string.IsNullOrWhiteSpace(tools)?summary:summary+" · "+tools;
+                    if(json.RootElement.TryGetProperty("active",out var active)&&active.ValueKind==JsonValueKind.False)return;
+                }catch{}
+            }
+            await Task.Delay(1200);
+        }
+    }
+
+    private async Task StopChat()
+    {
+        if(!chatSending||string.IsNullOrWhiteSpace(activeChatMessageId))return;
+        chatStopButton.Enabled=false;chatActivityLabel.Text="Stopping…";
+        var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"agent-chat-cancel",currentChatSessionId,activeChatMessageId);
+        if(result.Code!=0){chatStopButton.Enabled=true;chatActivityLabel.Text="Stop request failed";Append("Could not stop Aster: "+result.Error);return;}
+        chatActivityLabel.Text="Cancellation requested";
+    }
+
     private async Task ForkChatSession()
     {
         var current=chatSessionRecords.FirstOrDefault(x=>x.Id==currentChatSessionId);
