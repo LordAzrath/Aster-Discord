@@ -87,21 +87,21 @@ test('Windows Companion exposes Dashboard and Memory Workspace and ships an inst
  assert.doesNotMatch(workflow,/continue-on-error: true/);
  assert.ok(workflow.indexOf('uses: actions/upload-artifact@v6') < workflow.indexOf('uses: softprops/action-gh-release@v2'));
  assert.match(workflow,/tags: \["v\*"\]/);
-  assert.ok(readme.includes('Coordinated source version: **1.3.4.4**'));
+  assert.ok(readme.includes('Source release: **1.3.5.0**'));
 });
 
 
 test('Windows Companion mirrors Android navigation and has persistent appearance settings',()=>{
   const ui=read('windows/Program.cs'),project=read('windows/Companion.csproj'),readme=read('README.md'),doc=read('docs/WINDOWS.md');
-  for(const tab of ['Home','Chat','Activity','Tools','Devices','Settings'])assert.ok(ui.includes('NewFlowPage("'+tab+'")')||ui.includes('new TabPage("'+tab+'")'),'missing tab '+tab);
+  for(const tab of ['Home','Chat','Activity','Tools','Devices','Work','Code','Settings'])assert.ok(ui.includes('NewFlowPage("'+tab+'")')||ui.includes('new TabPage("'+tab+'")'),'missing tab '+tab);
   for(const theme of ['Minimal','Celestial','Fantasy','Aurora','Ember'])assert.ok(ui.includes('"'+theme+'"'));
   assert.match(ui,/Light/);assert.match(ui,/Ash Dark/);
   assert.match(ui,/Display density/);assert.match(ui,/defaultTab/);
   assert.match(ui,/companion-settings\.json/);
   assert.match(ui,/ApplySelectedTheme/);assert.match(ui,/SavePreferences/);
-  assert.ok(project.includes('<Version>1.3.4.4</Version>'));
+  assert.ok(project.includes('<Version>1.3.5.0</Version>'));
   assert.ok(readme.includes('Coordinated source version: **1.3.4.4**'));
-  assert.match(doc,/Aster on Windows — 1\.3\.4\.4/);
+  assert.match(doc,/Aster on Windows — 1\.3\.5\.0/);
 });
 
 test('Windows Tools tab dispatches Windows equivalents for Android local utilities',()=>{
@@ -125,4 +125,20 @@ test('Windows Home exposes Android-style Open, Run, Update and Update App shortc
  const ui=read('windows/Program.cs');
  for(const label of ['"Open"','"Run"','"Update"','"Update App"','"Start"','"Stop"','"Restart"','"Status"','"Logs"','"Dashboard"','"Shortcuts"'])assert.ok(ui.includes(label),'missing Home shortcut '+label);
  assert.match(ui,/command=="app-update"/);
+});
+
+test('Windows Companion now exposes native Work and Code parity surfaces',()=>{
+ const ui=read('windows/Program.cs'),api=read('windows/companion-api.ps1');
+ for(const tab of ['Work','Code'])assert.match(ui,new RegExp('NewFlowPage\\("'+tab+'"\\)'));
+ for(const label of ['Create task','Refresh tasks','Resume selected','Refresh files','View selected','Request create','Request edit','Request delete','Request run'])assert.ok(ui.includes('"'+label+'"'),'missing '+label);
+ for(const command of ['tasks','task-create','task-resume','code-files','code-read','code-propose','deliveries'])assert.ok(api.includes('"'+command+'"'),'missing API operation '+command);
+ assert.match(api,/agent\\/tasks/);assert.match(api,/code\\/proposals/);
+ assert.match(ui,/Keys\\.D6/);assert.match(ui,/Keys\\.D7/);
+});
+
+test('Windows command dispatcher reads the same command registry as Android',()=>{
+ const ps=read('windows/aster.ps1'),installer=read('scripts/install-windows.ps1'),cmd=read('Aster.cmd');
+ assert.match(ps,/aster-command-map\\.json/);assert.match(ps,/update-app/);assert.match(ps,/Start-Aster/);
+ assert.match(installer,/aster-command-map\\.json/);assert.match(installer,/Aster.*\\.cmd/);assert.match(installer,/Commands/);
+ assert.match(cmd,/explorer\\.exe/);assert.match(ps,/Ctrl\\+6 Work/);assert.match(ps,/Ctrl\\+7 Code/);
 });
