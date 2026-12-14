@@ -10,7 +10,7 @@ internal static class Program
     [STAThread] private static void Main()
     {
         ApplicationConfiguration.Initialize();
-        Application.Run(new CompanionForm());
+        Application.Run(new CompanionForm(Environment.GetCommandLineArgs().Skip(1).FirstOrDefault()));
     }
 }
 
@@ -59,9 +59,11 @@ internal sealed class CompanionForm : Form
     private readonly CheckBox deliveryRestartOpener = new() { Text = "Arm for next Aster restart", AutoSize = true };
     private readonly string preferencesPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Aster", "companion-settings.json");
     private Dictionary<string,string> preferences = LoadPreferences();
+    private readonly string? startupTab;
 
-    public CompanionForm()
+    public CompanionForm(string? requestedTab = null)
     {
+        startupTab = requestedTab?.Trim();
         Text = "Aster Companion";
         MinimumSize = new Size(820, 600);
         Size = new Size(1120, 780);
@@ -141,7 +143,7 @@ internal sealed class CompanionForm : Form
 
     private void RestoreSelectedTab()
     {
-        var name = Preference("defaultTab", "Home");
+        var name = !string.IsNullOrWhiteSpace(startupTab) ? startupTab : Preference("defaultTab", "Home");
         var page = navigation.TabPages.Cast<TabPage>().FirstOrDefault(x => x.Text == name);
         if (page != null) navigation.SelectedTab = page;
     }
