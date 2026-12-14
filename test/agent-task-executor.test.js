@@ -103,3 +103,30 @@ test('linked owner approval automatically resumes and completes a waiting autono
     assert.ok(events.some(event => event.type === 'approval-resolved'));
   } finally { executor.close(); }
 });
+
+
+test('rejecting one linked approval pauses the task and prevents sibling approvals from continuing it', async t => {
+  const store = fixture(t);
+  const task = store.createTask({ title: 'Stop after rejected approval', steps: ['Request two restricted actions'] });
+  const first = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const second = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  const events = [];
+  const executor = createAgentTaskExecutor({
+    taskStore: store,
+    agentRuntime: {
+      getStatus: () => ({ chatReady: true }),
+      respond: async () => ({ status: 'complete', text: 'Both requests are waiting for owner approval.', pendingApprovals: [{ id: first }, { id: second }] })
+    },
+    ownerUserId: '12345678901234567',
+    onEvent: event => events.push(event)
+  });
+  try {
+    await executor.tick();
+    const paused = executor.rejectApproval(first);
+    assert.equal(paused.length, 1);
+    assert.deepEqual(paused[0], { taskId: task.id, cancelApprovalIds: [second] });
+    assert.equal(store.getTask(task.id).status, 'paused');
+    assert.deepEqual(store.getTask(task.id).approvalIds, []);
+    assert.ok(events.some(event => event.type === 'approval-rejected'));
+  } finally { executor.close(); }
+});
