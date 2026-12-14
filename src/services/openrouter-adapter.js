@@ -26,7 +26,7 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
   let requests = 0;
   let failures = 0;
 
-  async function generate({ model, messages, tools = [] } = {}) {
+  async function generate({ model, messages, tools = [], signal = null } = {}) {
     const modelId = String(model || '');
     const modelConfig = allowed.get(modelId);
     if (!modelConfig) throw safeError(modelId && !modelId.endsWith(':free') ? 'Paid models are not available in Architect 1.' : 'The requested model is not in the Architect 1 free catalogue.', modelId && !modelId.endsWith(':free') ? 'PAID_MODEL_BLOCKED' : 'MODEL_NOT_APPROVED');
@@ -72,6 +72,9 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
     const reservation = usageLedger.reserveRequest(modelId, estimatedCostUsd);
     requests++;
     try {
+      if(signal?.aborted)throw Object.assign(new Error('Stopped by the user.'),{code:'REQUEST_CANCELLED'});
+      const timeoutSignal=AbortSignal.timeout(Math.max(1000, Math.min(120000, Number(timeoutMs) || 45000)));
+      const requestSignal=signal?AbortSignal.any([signal,timeoutSignal]):timeoutSignal;
       const response = await fetchImpl(ENDPOINT, {
         method: 'POST',
         headers: {
@@ -81,7 +84,7 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
         },
         body: JSON.stringify({ model: modelId, messages: cleanMessages, ...(cleanTools.length ? { tools: cleanTools, tool_choice: 'auto' } : {}), provider: { allow_fallbacks: true },
         max_tokens: MAX_OUTPUT_TOKENS, stream: false }),
-        signal: AbortSignal.timeout(Math.max(1000, Math.min(120000, Number(timeoutMs) || 45000)))
+        signal: requestSignal
       });
       let payload = null;
       try { payload = await response.json(); } catch {}
@@ -142,6 +145,7 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
       };
     } catch (error) {
       usageLedger.recordOutcome(reservation.id, 'failed');
+      if(signal?.aborted)throw Object.assign(new Error('Stopped by the user.'),{code:'REQUEST_CANCELLED'});
       if (error?.code) throw error;
       failures++;
       throw safeError(
