@@ -2,6 +2,15 @@
 
 Historical release summaries are kept here so the repository front page stays focused on installation, capabilities and current usage.
 
+## 1.3.6.1 — synchronisation and MCP performance
+
+See the [1.3.6.1 release notes](docs/ASTER-1.3.6.1.md).
+
+- Ordinary conversation no longer starts or waits for MCP; background health checks inspect the client without waking it.
+- Live tool requests reuse a ten-minute catalogue cache, share concurrent refreshes and send a relevance-ranked subset of tool schemas.
+- Node, Android and Windows versions are aligned at 1.3.6.1; Android version code is 79.
+- The coordinated release workflow builds and publishes the signed Android APK and Windows x64 package together.
+
 ## 1.3.6.0 autonomous execution and Chat navigation
 
 See the [1.3.6.0 release notes](docs/ASTER-1.3.6.0.md).
