@@ -100,7 +100,7 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
   assert.equal(names.includes('aster_request_ban_member'), false);
   assert.ok(names.includes('aster_request_structure_change'));
   assert.ok(names.includes('aster_request_access_control_change'));
-  for (const name of ['aster_memory_status', 'aster_search_server_memory', 'aster_get_server_event_history', 'aster_search_server_messages', 'aster_get_server_message_archive', 'aster_get_server_snapshot', 'aster_get_server_explorer', 'aster_list_guild_emojis', 'aster_list_guild_stickers', 'aster_get_channel_details', 'aster_get_channel_messages', 'aster_get_channel_message', 'aster_list_active_threads', 'aster_add_reaction']) assert.ok(names.includes(name), name);
+  for (const name of ['aster_memory_status', 'aster_search_server_memory', 'aster_get_server_event_history', 'aster_search_server_messages', 'aster_get_server_message_archive', 'aster_get_server_snapshot', 'aster_get_server_explorer', 'aster_list_guild_emojis', 'aster_list_guild_stickers', 'aster_get_channel_details', 'aster_get_channel_messages', 'aster_get_channel_message', 'aster_list_active_threads', 'aster_add_reaction', 'aster_get_social_awareness', 'aster_list_server_invites', 'aster_list_server_webhooks']) assert.ok(names.includes(name), name);
 
   const codeList = await rpc(30, 'tools/call', { name: 'aster_code_files', arguments: {} });
   assert.equal(codeList.error, undefined);
@@ -130,6 +130,16 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
   assert.ok(directWriteRequest);
   assert.equal(directWriteRequest.authorization, 'Bearer ' + token);
   assert.equal(requests.some((item) => /approve/.test(item.url)), false);
+
+  const awareness = await rpc(40, 'tools/call', { name: 'aster_get_social_awareness', arguments: { guildId: '12345678901234567', limit: 25 } });
+  assert.equal(awareness.error, undefined);
+  const invites = await rpc(41, 'tools/call', { name: 'aster_list_server_invites', arguments: { guildId: '12345678901234567' } });
+  assert.equal(invites.error, undefined);
+  const webhooks = await rpc(42, 'tools/call', { name: 'aster_list_server_webhooks', arguments: { guildId: '12345678901234567' } });
+  assert.equal(webhooks.error, undefined);
+  assert.ok(requests.some(item => item.url === '/api/v1/guilds/12345678901234567/social-awareness?limit=25'));
+  assert.ok(requests.some(item => item.url === '/api/v1/guilds/12345678901234567/invites'));
+  assert.ok(requests.some(item => item.url === '/api/v1/guilds/12345678901234567/webhooks'));
 
   const explorer = await rpc(5, 'tools/call', {
     name: 'aster_get_server_explorer', arguments: { guildId: '12345678901234567' }
