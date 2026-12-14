@@ -23,6 +23,7 @@ Coordinated release: Node runtime **1.3.6.0**, Android Companion **1.3.6.0** (ve
 - When the final linked approval is granted, Aster automatically resumes the task from its saved checkpoint and continues the remaining steps.
 - Aster publishes an owner notification when a task reaches an approval checkpoint.
 - If the owner rejects a linked approval, the task is paused, sibling proposals for that step are cancelled where possible, and a notification explains why execution stopped.
+- If a model reports an approval request but Aster cannot verify its request ID, the task fails visibly with an explanation instead of remaining in an unresolvable pending state.
 
 ## Authority and safety
 
