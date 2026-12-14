@@ -7,11 +7,13 @@ const { collectPendingApprovalReferences } = require('../src/services/agent-runt
 test('approval references are found in direct, nested and MCP text tool results', () => {
   const first = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const second = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const third = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
   const found = collectPendingApprovalReferences([
     { approvalRequired: true, action: { id: first, status: 'pending', title: 'Moderation request' } },
-    { content: [{ type: 'text', text: JSON.stringify({ action: { id: second, status: 'pending-approval' } }) }] }
+    { content: [{ type: 'text', text: JSON.stringify({ action: { id: second, status: 'pending-approval' } }) }] },
+    { id: third, status: 'pending-approval', action: { title: 'Wrapped approval' } }
   ]);
-  assert.deepEqual([...found.keys()].sort(), [first, second].sort());
+  assert.deepEqual([...found.keys()].sort(), [first, second, third].sort());
 });
 
 test('ordinary completed tool results are not treated as approval requests', () => {
