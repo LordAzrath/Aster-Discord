@@ -778,6 +778,7 @@ internal sealed class CompanionForm : Form
 
     private async Task PollChatActivity(string sessionId,string messageId)
     {
+        var seenActive=false;var initialMisses=0;
         while(chatSending&&activeChatMessageId==messageId){
             var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"agent-chat-activity",sessionId,messageId);
             if(result.Code==0){
@@ -785,7 +786,10 @@ internal sealed class CompanionForm : Form
                     var summary=json.RootElement.TryGetProperty("summary",out var value)?value.ToString():"Working…";
                     var tools=json.RootElement.TryGetProperty("tools",out var list)&&list.ValueKind==JsonValueKind.Array?string.Join(", ",list.EnumerateArray().Select(x=>x.ToString())):"";
                     chatActivityLabel.Text=string.IsNullOrWhiteSpace(tools)?summary:summary+" · "+tools;
-                    if(json.RootElement.TryGetProperty("active",out var active)&&active.ValueKind==JsonValueKind.False)return;
+                    if(json.RootElement.TryGetProperty("active",out var active)){
+                        if(active.ValueKind==JsonValueKind.True)seenActive=true;
+                        else if(active.ValueKind==JsonValueKind.False){if(seenActive)return;if(++initialMisses>=10)return;}
+                    }
                 }catch{}
             }
             await Task.Delay(1200);
