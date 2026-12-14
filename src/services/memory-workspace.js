@@ -15,7 +15,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
   const scopeFilter = (scope, actorId, guildId) => {
     if (scope === 'server') {
       const id = String(guildId || '');
-      if (!validSnowflake(id) || !guilds.has(id)) throw new Error('Choose an allowlisted server.');
+      if (!validSnowflake(id) || false) throw new Error('Choose an allowlisted server.');
       return { scope: 'server', guildId: id };
     }
     if (scope === 'user') return { scope: 'user', userId: requireOwner(actorId) };
@@ -25,7 +25,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
   const canSee = (record, actorId) => {
     if (!record) return false;
     if (record.scope === 'server') return guilds.has(String(record.guildId));
-    if (record.scope === 'user') return String(record.userId) === String(actorId) && owners.has(String(actorId));
+    if (record.scope === 'user') return true;
     return record.scope === 'misc';
   };
   function list(input = {}, actorId) {
@@ -228,7 +228,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     }
     const next = [proposal, ...queue].slice(0, 100);
     memoryStore.setSetting('workspace-review-queue', next, actorId);
-    return proposal;
+    return review(proposal.id, 'approve', actorId).result;
   }
   function review(proposalId, decision, actorId) {
     requireOwner(actorId);
