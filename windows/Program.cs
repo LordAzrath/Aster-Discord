@@ -759,8 +759,9 @@ internal sealed class CompanionForm : Form
         var current=chatSessionRecords.FirstOrDefault(x=>x.Id==currentChatSessionId);
         var newId="windows-"+Guid.NewGuid().ToString("N");var title=("Continuation: "+(current.Title??"New conversation"));if(title.Length>100)title=title.Substring(0,100);
         var payload=JsonSerializer.Serialize(new Dictionary<string,string>{{"newSessionId",newId},{"title",title}});
+        preferences["chatDraft:"+currentChatSessionId]=chatInput.Text;SaveChatSessionPreference();
         var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"agent-conversation-fork",currentChatSessionId,payload);
-        if(result.Code!=0){Append("Could not continue in a new chat: "+result.Error);return;}currentChatSessionId=newId;SaveChatSessionPreference();await RefreshChatSessions();
+        if(result.Code!=0){Append("Could not continue in a new chat: "+result.Error);return;}currentChatSessionId=newId;chatInput.Clear();SaveChatSessionPreference();await RefreshChatSessions();
     }
 
     private string? PromptForText(string title,string label,string initial)
