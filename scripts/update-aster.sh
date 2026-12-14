@@ -123,25 +123,28 @@ if [ "${#TRACKED_PATHS[@]}" -gt 0 ] || [ "${#UNTRACKED_PATHS[@]}" -gt 0 ]; then
   echo "Local changes detected:"
   git status --short
   echo
-  echo "Continue updating while preserving these local files? (Y/N)"
-  REPLY=""
-  # Companion/GUI command launchers may leave stdin detached from the terminal.
-  # Prefer the controlling TTY so the user's Y/N answer is actually received.
-  if [[ -r /dev/tty && -w /dev/tty ]]; then
-    # A readable /dev/tty node may still be unavailable to a non-interactive
-    # test/launcher. Fall back to stdin if opening the controlling TTY fails.
-    if ! read -r REPLY </dev/tty 2>/dev/null || [[ -z "$REPLY" ]]; then
-      # Some launchers expose a controlling TTY but route the actual response
-      # through stdin. An empty TTY read must therefore fall back as well.
-      REPLY=""
-      if ! read -r REPLY; then
-        echo "No interactive terminal input available. Update cancelled; nothing was changed."
-        exit 1
+  if [ "${ASTER_AUTO_PRESERVE_LOCAL:-0}" = "1" ]; then
+    # Explicit bootstrap mode: user has chosen to update and preserve local files.
+    echo "ASTER_AUTO_PRESERVE_LOCAL=1: automatically preserving local files."
+    REPLY="y"
+  else
+    echo "Continue updating while preserving these local files? (Y/N)"
+    REPLY=""
+    # Prefer the controlling TTY for Companion launchers. If it cannot be read,
+    # or returns an empty response, fall back to stdin (used by Termux widgets
+    # and automated invocations).
+    if [[ -r /dev/tty && -w /dev/tty ]]; then
+      if ! read -r REPLY </dev/tty 2>/dev/null || [[ -z "$REPLY" ]]; then
+        REPLY=""
+        if ! read -r REPLY; then
+          echo "No interactive terminal input available. Update cancelled; nothing was changed."
+          exit 1
+        fi
       fi
+    elif ! read -r REPLY; then
+      echo "No interactive terminal input available. Update cancelled; nothing was changed."
+      exit 1
     fi
-  elif ! read -r REPLY; then
-    echo "No interactive terminal input available. Update cancelled; nothing was changed."
-    exit 1
   fi
   # Termux/Android terminals and some launcher bridges can deliver CRLF or
   # surrounding whitespace. Normalize before validating the affirmative reply.
