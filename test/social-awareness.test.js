@@ -18,6 +18,10 @@ test('presence awareness stores only bounded status and activity metadata in mem
   assert.equal(result.members[0].activities[0].name, 'Game');
   assert.equal('state' in result.members[0].activities[0], false);
   assert.match(result.privacy, /in memory only/);
+  assert.equal(awareness.removeMember(GUILD, USER), true);
+  assert.equal(awareness.getGuildAwareness(GUILD).presenceCount, 0);
+  assert.equal(awareness.removeMember(GUILD, USER), false);
+  awareness.recordPresence(GUILD, { userId: USER, status: 'online' });
   now += 6000;
   assert.equal(awareness.getGuildAwareness(GUILD).presenceCount, 0);
 });
