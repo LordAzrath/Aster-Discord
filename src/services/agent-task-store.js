@@ -375,6 +375,16 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
     return resume(task.id, { approved: true });
   }
 
+  function rejectApproval(id, approvalId) {
+    ensureOpen();
+    const task = find(id);
+    if (!task || task.status !== 'waiting-approval' || !(task.approvalIds || []).includes(String(approvalId || ''))) return null;
+    return transition(task.id, 'paused', {
+      resultSummary: 'A linked owner approval was rejected. The task is paused and no further steps will run.',
+      approvalIds: []
+    });
+  }
+
   function retryStep(id, stepId, { approved = false, maxAttempts = 3 } = {}) {
     ensureOpen();
     const task = find(id);
@@ -408,7 +418,7 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
   function close() { if (closed) return; persist(); closed = true; }
 
   load();
-  return Object.freeze({ createTask, updateTaskDetails, addTaskComment, addTaskReference, assignOwner, handover, snooze, transition, checkpoint, resume, resolveApproval, retryStep, getTask, listTasks, getStatus, close });
+  return Object.freeze({ createTask, updateTaskDetails, addTaskComment, addTaskReference, assignOwner, handover, snooze, transition, checkpoint, resume, resolveApproval, rejectApproval, retryStep, getTask, listTasks, getStatus, close });
 }
 
 module.exports = { createAgentTaskStore, MAX_TASKS, MAX_STEPS };
