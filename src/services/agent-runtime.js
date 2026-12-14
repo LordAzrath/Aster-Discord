@@ -4,18 +4,18 @@ const { createTaskTemplates } = require('./task-templates');
 
 function collectPendingApprovalReferences(value, output = new Map(), depth = 0) {
   if (depth > 8 || value == null) return output;
-  if (typeof value === 'string') {
-    const raw = value.trim();
-    if (raw.startsWith('{') || raw.startsWith('[')) {
-      try { collectPendingApprovalReferences(JSON.parse(raw), output, depth + 1); } catch {}
-    }
-    return output;
-  }
+  if (typeof value === 'string') return output;
   if (Array.isArray(value)) {
     for (const item of value.slice(0, 100)) collectPendingApprovalReferences(item, output, depth + 1);
     return output;
   }
   if (typeof value !== 'object') return output;
+  if (value.type === 'text' && typeof value.text === 'string') {
+    const raw = value.text.trim();
+    if (raw.startsWith('{') || raw.startsWith('[')) {
+      try { collectPendingApprovalReferences(JSON.parse(raw), output, depth + 1); } catch {}
+    }
+  }
   const action = value.action && typeof value.action === 'object' ? value.action : value;
   const status = String(action.status || value.status || '').toLowerCase();
   const required = value.approvalRequired === true || action.approvalRequired === true ||
@@ -25,7 +25,7 @@ function collectPendingApprovalReferences(value, output = new Map(), depth = 0) 
   if (required && /^[0-9a-f-]{36}$/i.test(id)) {
     output.set(id, { id, title: String(action.title || value.title || 'Owner approval').slice(0, 120) });
   }
-  for (const child of Object.values(value)) collectPendingApprovalReferences(child, output, depth + 1);
+  for (const child of Object.values(value)) if (child && typeof child === 'object') collectPendingApprovalReferences(child, output, depth + 1);
   return output;
 }
 
