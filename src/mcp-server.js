@@ -188,6 +188,9 @@ async function main() {
   registerRead('aster_health', 'Read Aster API and Gateway health.', z.object({}), () => '/api/v1/health');
   registerRead('aster_get_status', 'Read Aster runtime status without private message content.', z.object({}), () => '/api/v1/status');
   registerRead('aster_discord_status', 'Read Discord Gateway connection status.', z.object({}), () => '/api/v1/discord/status');
+  registerRead('aster_get_social_awareness', 'Inspect the in-memory, partial presence/activity cache and short-lived typing signals for an allowlisted server. Presence requires the optional privileged Discord Presence Intent; typing signals expire after ten seconds and contain no message text.', z.object({ guildId: id, limit: z.number().int().min(1).max(500).optional() }), (a) => '/api/v1/guilds/' + a.guildId + '/social-awareness?limit=' + (a.limit || 100));
+  registerRead('aster_list_server_invites', 'List up to 100 invites in an allowlisted server. Requires Manage Server permission. Invite metadata only; no invite is created or revoked.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/invites');
+  registerRead('aster_list_server_webhooks', 'List up to 100 webhook metadata records in an allowlisted server. Requires Manage Webhooks permission. Webhook tokens are never returned.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/webhooks');
   registerRead('aster_list_guilds', 'List only servers explicitly allowlisted in Aster.', z.object({}), () => '/api/v1/guilds');
   registerRead('aster_get_guild', 'Read metadata for one allowlisted Discord server.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId);
   registerRead('aster_list_channels', 'List channels visible to Aster in one allowlisted server.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/channels');
