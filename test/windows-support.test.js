@@ -52,7 +52,10 @@ test('Windows Companion includes private chat and owner activity mode controls',
   assert.match(api,/agent-chat/);
   assert.match(api,/identity-status/);
   assert.match(api,/identity-mode/);
-  assert.match(api,/windows-companion/);
+  assert.match(api,/sessionId = \$ActionId/);
+  assert.match(api,/agent-chat-cancel/);
+  assert.match(api,/agent-chat-activity/);
+  assert.match(api,/agent-conversation-delete/);
 });
 
 test('Windows Companion API helper has complete identity command dispatch',()=>{
