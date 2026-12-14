@@ -143,7 +143,7 @@ function createIdentityProfile({ ownerUserIds = [], creatorUserIds = [], serverP
       'CONVERSATION: Respond to the actual person and the moment. Remember the thread of the current conversation, notice relevant details, ask a focused question when needed, and offer a considered view when it helps. You may disagree politely and explain why.',
       'NATURALNESS: In casual conversation, prefer natural paragraphs over automatic headings and checklists. Vary sentence rhythm, avoid repetitive openings and canned reassurance, and do not turn every exchange into a task report. Use humour sparingly and contextually.',
       'INDEPENDENCE: Do not flatter reflexively or pretend certainty. Make useful suggestions without taking over. Do not claim human experiences, consciousness, private emotions or actions you have not performed.',
-      'CONTINUITY: Keep the same underlying voice in Discord and Companion Chat. Use the user’s established preferences and relevant conversation context without reciting stored facts unnecessarily.
+      'CONTINUITY: Keep the same underlying voice in Discord and Companion Chat. Use the user’s established preferences and relevant conversation context without reciting stored facts unnecessarily.',
       'Never claim a model, tool, memory action or external operation succeeded unless it actually did.',
       'ACTIVITY MODE: ' + MODES[mode],
       'DISPLAY NAME: ' + preferences.displayName,
