@@ -1041,3 +1041,54 @@ test('API capabilities advertise the expanded owner-approved moderation surface'
     assert.ok(capabilities.ownerApproval.includes(action), 'missing capability ' + action);
   }
 });
+
+
+test('Companion can inspect live chat activity and stop an active model request', async t => {
+  let startedResolve;
+  const started = new Promise(resolve => { startedResolve = resolve; });
+  const h = await setup(t, {
+    agentRuntimeOverride: {
+      getStatus: () => ({ chatReady: true }),
+      respond: input => new Promise(resolve => {
+        input.onProgress({ state: 'using-tool', summary: 'Using MCP tool test_lookup', tools: ['test_lookup'] });
+        startedResolve();
+        input.signal.addEventListener('abort', () => resolve({ status: 'cancelled', reason: 'Stopped by the user.' }), { once: true });
+      })
+    }
+  });
+  const call = (url, method, body) => fetch(h.base + url, {
+    method, headers: { ...h.companion, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  });
+  const chatPromise = call('/api/v1/agent/chat', 'POST', { message: 'Check this', sessionId: 'stop-test', messageId: 'stop-message' });
+  await started;
+  const activity = await call('/api/v1/agent/chat/activity?sessionId=stop-test&messageId=stop-message', 'GET');
+  assert.equal(activity.status, 200);
+  const activityBody = await activity.json();
+  assert.equal(activityBody.active, true);
+  assert.deepEqual(activityBody.tools, ['test_lookup']);
+  const stopped = await call('/api/v1/agent/chat/cancel', 'POST', { sessionId: 'stop-test', messageId: 'stop-message' });
+  assert.equal(stopped.status, 200);
+  assert.equal((await stopped.json()).cancelled, true);
+  const chat = await chatPromise;
+  assert.equal(chat.status, 200);
+  assert.equal((await chat.json()).status, 'cancelled');
+  const saved = h.agentConversationStore.get({ userId: MEMBER_ID, guildId: null, channelId: 'stop-test' });
+  assert.equal(saved[0].deliveryStatus, 'interrupted');
+});
+
+test('Owner Companion can permanently delete a saved conversation', async t => {
+  const h = await setup(t);
+  const scope = { userId: MEMBER_ID, guildId: null, channelId: 'delete-test' };
+  h.agentConversationStore.append({ ...scope, role: 'user', content: 'Delete this transcript', messageId: 'delete-message' });
+  const deleted = await fetch(h.base + '/api/v1/agent/conversations/delete-test', {
+    method: 'DELETE',
+    headers: { ...h.companion, 'Content-Type': 'application/json' },
+    body: '{}'
+  });
+  assert.equal(deleted.status, 200);
+  assert.equal((await deleted.json()).deleted, true);
+  const missing = await fetch(h.base + '/api/v1/agent/conversations/delete-test', { headers: h.companion });
+  assert.equal(missing.status, 404);
+});
+
