@@ -100,7 +100,7 @@ test('Windows Companion mirrors Android navigation and has persistent appearance
   assert.match(ui,/companion-settings\.json/);
   assert.match(ui,/ApplySelectedTheme/);assert.match(ui,/SavePreferences/);
   assert.ok(project.includes('<Version>1.3.5.0</Version>'));
-  assert.ok(readme.includes('Coordinated source version: **1.3.4.4**'));
+  assert.ok(readme.includes('Source release: **1.3.5.0**'));
   assert.match(doc,/Aster on Windows — 1\.3\.5\.0/);
 });
 
