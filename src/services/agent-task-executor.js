@@ -12,13 +12,23 @@ function createAgentTaskExecutor({ taskStore, agentRuntime, ownerUserId, interva
   let inFlight = false;
   let closed = false;
   let lastError = null;
+  let lastBlockedReason = null;
   let lastRunAt = null;
   let completedSteps = 0;
 
   async function tick() {
     if (closed || inFlight) return { skipped: true };
     const runtime = agentRuntime.getStatus?.();
-    if (!runtime?.chatReady) return { skipped: true, reason: runtime?.chatUnavailableReason || 'AI is not ready.' };
+    if (!runtime?.chatReady) {
+      const reason = String(runtime?.chatUnavailableReason || 'AI is not ready.').slice(0, 240);
+      const queued = taskStore.listTasks({ status: 'queued', limit: 1 })[0];
+      if (queued && reason !== lastBlockedReason) {
+        lastBlockedReason = reason;
+        onEvent({ type: 'blocked', task: queued, reason });
+      }
+      return { skipped: true, reason };
+    }
+    lastBlockedReason = null;
     inFlight = true;
     lastRunAt = new Date().toISOString();
     try {
