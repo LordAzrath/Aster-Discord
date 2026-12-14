@@ -229,6 +229,7 @@ test('Termux updater reads Y/N from its controlling terminal when launched by th
   assert.match(updater, /git pull --ff-only origin main/);
   assert.match(updater, /pre-update-.*BASHPID/);
   assert.match(updater, /REPLY=\"\$\{REPLY,,\}\"/);
+  assert.match(updater, /tr -d '\\\\r'/);
   assert.match(updater, /y\|yes\)/);
   assert.match(updater, /tar -tzf/);
   assert.match(updater, /Verified local \.env\/data\/Memory paths remain present/);
@@ -336,7 +337,7 @@ test('Update asks before proceeding and preserves local files while applying the
       PATH: fakeBin + path.delimiter + process.env.PATH
     };
     const accepted = spawnSync('bash', [updater], {
-      cwd: project, input: 'Y\n', encoding: 'utf8', env
+      cwd: project, input: '  Y \r\n', encoding: 'utf8', env
     });
     assert.equal(accepted.status, 0, accepted.stderr || accepted.stdout);
     assert.match(accepted.stdout, /Continue updating while preserving these local files\? \(Y\/N\)/);
