@@ -367,7 +367,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
             ].join('\n\n')
           : 'ASTER MCP — LIVE CATALOGUE UNAVAILABLE FOR THIS MESSAGE. No tools were discovered. Do not claim to have inspected live Discord, Memory or Historian, and do not invent results.';
         const passiveInstructions = passiveActivity
-          ? 'AUTONOMOUS PASSIVE ACTIVITY: You may initiate a useful conversation or contribute an unsolicited message only in an allowlisted server/channel where Aster has permission. Inspect the context first and choose a genuinely useful, non-repetitive reason to speak. Never spam, impersonate a human, mass-mention or send sensitive/private content. If there is no useful reason to act, return exactly [[NO_ACTION]]. Verify every action.'
+          ? 'AUTONOMOUS PASSIVE ACTIVITY: Independently inspect recent events and relevant context. When useful, perform routine Discord actions through the available tools if the normal live allowlist, target and permission checks permit them; do not limit yourself to Companion messages. If an action requires owner authority, submit its normal approval proposal and clearly tell the owner what is waiting. Never bypass approvals or other controls. You may also initiate a useful, non-repetitive Companion update. Never spam, impersonate a human, mass-mention or expose sensitive/private content. If there is no useful reason to act, return exactly [[NO_ACTION]]. Verify every action.'
           : '';
         const messages = [
           {
