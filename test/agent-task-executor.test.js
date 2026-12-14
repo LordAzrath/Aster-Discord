@@ -41,15 +41,19 @@ test('background executor runs queued task steps in dependency order and checkpo
 test('executor leaves queued work untouched while AI is unavailable', async t => {
   const store = fixture(t);
   const task = store.createTask({ title: 'Wait for AI', steps: ['Run a check'] });
+  const events = [];
   const executor = createAgentTaskExecutor({
     taskStore: store,
     agentRuntime: { getStatus: () => ({ chatReady: false, chatUnavailableReason: 'AI disabled.' }), respond: async () => { throw new Error('must not run'); } },
-    ownerUserId: '12345678901234567'
+    ownerUserId: '12345678901234567',
+    onEvent: event => events.push(event)
   });
   try {
     const result = await executor.tick();
     assert.equal(result.reason, 'AI disabled.');
+    await executor.tick();
     assert.equal(store.getTask(task.id).status, 'queued');
+    assert.equal(events.filter(event => event.type === 'blocked').length, 1);
   } finally { executor.close(); }
 });
 
