@@ -224,6 +224,7 @@ test('notification documentation describes Companion polling rather than the ret
 
 test('Termux updater reads Y/N from its controlling terminal when launched by the Companion', () => {
   assert.ok(updater.includes('read -r REPLY </dev/tty'));
+  assert.ok(updater.includes('|| [[ -z "$REPLY" ]]'), 'empty controlling-TTY reads must fall back to stdin');
   assert.match(updater, /Update cancelled; nothing was changed/);
   assert.match(updater, /git stash push --include-untracked/);
   assert.match(updater, /git pull --ff-only origin main/);
