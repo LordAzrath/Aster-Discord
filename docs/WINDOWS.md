@@ -43,7 +43,7 @@ PowerShell can run .\Aster.ps1 <command> or .\windows\aster.ps1 <command>. The d
 
 ## Windows Companion interface (1.3.5.0)
 
-The Work tab mirrors Android task management, checkpoint details, resume controls and Discord delivery outbox operations. The Code tab supports file listing, view/edit, create/edit/delete/run proposals, and runtime availability reporting. All changes and runs remain owner-approved. Settings include native Windows notification testing and Windows notification preferences.
+The Chat tab mirrors Android's saved multi-session history, new/rename/fork controls, per-session drafts and model-readiness checks. The Work tab mirrors Android task management, checkpoint details, resume controls and Discord delivery outbox operations. The Code tab supports file listing, view/edit, create/edit/delete/run proposals, and runtime availability reporting. All changes and runs remain owner-approved. Settings include native Windows notification testing and Windows notification preferences.
 
 Keyboard shortcuts: **Ctrl+1** Dashboard, **Ctrl+2** Memory Workspace, **Ctrl+3** Status, **Ctrl+4** Logs, **Ctrl+5** pending approvals, **Ctrl+6** Work and **Ctrl+7** Code. Start Menu shortcuts can open Work and Code directly.
 
