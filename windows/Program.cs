@@ -25,6 +25,10 @@ internal sealed class CompanionForm : Form
     private readonly ComboBox chatSessionSelect=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=250,Margin=new Padding(5)};
     private readonly Label chatStatusLabel=new(){AutoSize=true,Text="AI status not checked",Margin=new Padding(8)};
     private bool chatReady;
+    private bool chatSending;
+    private string activeChatMessageId="";
+    private readonly Label chatActivityLabel=new(){AutoSize=true,Text="Idle",Margin=new Padding(8)};
+    private readonly Button chatStopButton=new(){Text="■ Stop",AutoSize=true,Enabled=false,Margin=new Padding(5)};
     private readonly List<(string Id,string Title,string Preview)> chatSessionRecords=new();
     private string currentChatSessionId="windows-companion";
     private bool loadingChatSessions;
@@ -219,10 +223,12 @@ internal sealed class CompanionForm : Form
         header.Controls.Add(new Label { Text = "Private Aster chat", AutoSize = true, Font = new Font("Segoe UI Semibold",11), Margin = new Padding(5,10,10,5) });
         header.Controls.Add(chatSessionSelect);
         header.Controls.Add(chatStatusLabel);
+        header.Controls.Add(chatActivityLabel);
         AddButton(header,"Check AI",RefreshChatStatus);
         AddButton(header,"Refresh chats",async()=>await RefreshChatSessions());
         AddButton(header,"New chat",NewChatSession);
         AddButton(header,"Rename",RenameChatSession);
+        AddButton(header,"Delete chat",DeleteChatSession);
         AddButton(header,"Continue in new chat",ForkChatSession);
         chatSessionSelect.SelectedIndexChanged += async (_,_) => {
             if(loadingChatSessions)return;
@@ -240,6 +246,8 @@ internal sealed class CompanionForm : Form
         var composer = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Padding = new Padding(0,8,0,0) };
         chatInput.Width = 540;
         composer.Controls.Add(chatInput);
+        chatStopButton.Click += async (_,_) => await StopChat();
+        composer.Controls.Add(chatStopButton);
         activityMode.Items.Clear();
         activityMode.Items.AddRange(new object[]{"balanced","focused","creative","quiet"});
         activityMode.SelectedItem = "balanced";
