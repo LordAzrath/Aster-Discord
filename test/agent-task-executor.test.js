@@ -131,3 +131,26 @@ test('rejecting one linked approval pauses the task and prevents sibling approva
     assert.ok(events.some(event => event.type === 'approval-rejected'));
   } finally { executor.close(); }
 });
+
+
+test('executor fails visibly instead of leaving an unlinked approval task pending forever', async t => {
+  const store = fixture(t);
+  const task = store.createTask({ title: 'Unlinked approval', steps: ['Request a restricted action'] });
+  const events = [];
+  const executor = createAgentTaskExecutor({
+    taskStore: store,
+    agentRuntime: {
+      getStatus: () => ({ chatReady: true }),
+      respond: async () => ({ status: 'complete', text: 'This action is awaiting owner approval.' })
+    },
+    ownerUserId: '12345678901234567',
+    onEvent: event => events.push(event)
+  });
+  try {
+    const result = await executor.tick();
+    assert.equal(result.failed, true);
+    assert.equal(store.getTask(task.id).status, 'failed');
+    assert.equal(store.getTask(task.id).errorCode, 'TASK_APPROVAL_UNLINKED');
+    assert.ok(events.some(event => event.type === 'failed'));
+  } finally { executor.close(); }
+});
