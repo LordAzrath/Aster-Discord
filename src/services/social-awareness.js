@@ -17,11 +17,11 @@ function createSocialAwareness({ now = () => Date.now(), ttlMs = 60 * 60 * 1000,
   function recordPresence(guildId, presence) {
     const guild = String(guildId || ''), userId = String(presence?.userId || presence?.user?.id || '');
     if (!SNOWFLAKE.test(guild) || !SNOWFLAKE.test(userId)) return false;
-    const activities = (presence.activities || []).slice(0, 5).map(activity => ({
+    const activities = (presence?.activities || []).slice(0, 5).map(activity => ({
       name: String(activity?.name || '').slice(0, 100),
       type: Number.isInteger(activity?.type) ? activity.type : null
     })).filter(item => item.name);
-    const value = { guildId: guild, userId, status: ['online', 'idle', 'dnd', 'offline'].includes(presence.status) ? presence.status : 'unknown', activities };
+    const value = { guildId: guild, userId, status: ['online', 'idle', 'dnd', 'offline'].includes(presence?.status) ? presence.status : 'unknown', activities };
     const key = guild + ':' + userId;
     const previous = presences.get(key);
     if (previous && JSON.stringify({ status: previous.status, activities: previous.activities }) === JSON.stringify({ status: value.status, activities: value.activities })) return false;
