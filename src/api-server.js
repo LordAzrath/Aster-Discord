@@ -420,8 +420,7 @@ function startApiServer({
     return input;
   }
 
-  async function executeAutonomously(proposal) {
-    const data = proposal?.data || {};
+  async function executeAutonomously(proposal, data = {}) {
     let confirmation = '';
     if (proposal?.type === 'delete_own_message') confirmation = 'DELETE ' + data.messageId;
     else if (proposal?.type === 'structure_change' && data.operation === 'delete_channel_permission') confirmation = 'DELETE delete_channel_permission ' + data.channelId + ' ' + data.targetId;
@@ -1495,7 +1494,7 @@ function startApiServer({
       if (req.method === 'POST' && url.pathname === '/api/v1/actions/access-control') {
         const body = await readBody(req);
         const proposal = broker.propose({ client: clientName, type: 'access_control_change', input: body.input || {}, idempotencyKey: req.headers['idempotency-key'] || '' });
-        const execution = await executeAutonomously(proposal);
+        const execution = await executeAutonomously(proposal, body.input || {});
         return send(res, 200, { action: proposal, execution, approvalRequired: false });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/actions/structure') {
