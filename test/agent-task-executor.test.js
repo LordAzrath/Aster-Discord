@@ -71,3 +71,32 @@ test('executor pauses for owner approval and resumes without replaying the propo
     assert.deepEqual(await executor.tick(), { completed: true, taskId: task.id });
   } finally { executor.close(); }
 });
+
+
+test('linked owner approval automatically resumes and completes a waiting autonomous task', async t => {
+  const store = fixture(t);
+  const task = store.createTask({ title: 'Complete after approval', steps: ['Request and complete a restricted action'] });
+  const approvalId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const events = [];
+  let calls = 0;
+  const runtime = {
+    getStatus: () => ({ chatReady: true }),
+    respond: async () => {
+      calls++;
+      return calls === 1
+        ? { status: 'complete', text: 'The action was submitted for approval.', pendingApprovals: [{ id: approvalId, title: 'Restricted action' }] }
+        : { status: 'complete', text: 'The approved action is now verified as complete.' };
+    }
+  };
+  const executor = createAgentTaskExecutor({ taskStore: store, agentRuntime: runtime, ownerUserId: '12345678901234567', onEvent: event => events.push(event) });
+  try {
+    const waiting = await executor.tick();
+    assert.equal(waiting.waitingApproval, true);
+    assert.deepEqual(store.getTask(task.id).approvalIds, [approvalId]);
+    assert.ok(events.some(event => event.type === 'waiting-approval'));
+    assert.deepEqual(await executor.resolveApproval(approvalId), [task.id]);
+    assert.equal(store.getTask(task.id).status, 'completed');
+    assert.equal(calls, 2);
+    assert.ok(events.some(event => event.type === 'approval-resolved'));
+  } finally { executor.close(); }
+});
