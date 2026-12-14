@@ -1,5 +1,12 @@
 # Aster release history
 
+## 1.3.6.3 — Termux updater confirmation fix
+
+- Normalize terminal replies before interpreting the Y/N confirmation, including carriage returns and surrounding whitespace, so an affirmative response is not mistaken for cancellation.
+- Give each pre-update backup archive a unique process-specific filename.
+- Keep local untracked files protected while applying the update.
+
+
 ## 1.3.6.2 — social awareness, server inspection and personality
 
 See the [1.3.6.2 release notes](docs/ASTER-1.3.6.2.md).

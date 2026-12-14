@@ -39,7 +39,7 @@ umask 077
 # future updater changes accidentally cleaning or replacing local state.
 BACKUP_DIR="$STATE_DIR/backups"
 mkdir -p "$BACKUP_DIR"
-BACKUP_ARCHIVE="$BACKUP_DIR/pre-update-$(date +%Y%m%d-%H%M%S)-$.tar.gz"
+BACKUP_ARCHIVE="$BACKUP_DIR/pre-update-$(date +%Y%m%d-%H%M%S)-${BASHPID}.tar.gz"
 PRESERVE_PATHS=()
 for preserve_path in .env data Memory; do
   if [ -e "$preserve_path" ]; then PRESERVE_PATHS+=("$preserve_path"); fi
@@ -130,7 +130,10 @@ if [ "${#TRACKED_PATHS[@]}" -gt 0 ] || [ "${#UNTRACKED_PATHS[@]}" -gt 0 ]; then
   if [[ -r /dev/tty && -w /dev/tty ]]; then
     # A readable /dev/tty node may still be unavailable to a non-interactive
     # test/launcher. Fall back to stdin if opening the controlling TTY fails.
-    if ! read -r REPLY </dev/tty 2>/dev/null; then
+    if ! read -r REPLY </dev/tty 2>/dev/null || [[ -z "$REPLY" ]]; then
+      # Some launchers expose a controlling TTY but route the actual response
+      # through stdin. An empty TTY read must therefore fall back as well.
+      REPLY=""
       if ! read -r REPLY; then
         echo "No interactive terminal input available. Update cancelled; nothing was changed."
         exit 1
@@ -140,8 +143,12 @@ if [ "${#TRACKED_PATHS[@]}" -gt 0 ] || [ "${#UNTRACKED_PATHS[@]}" -gt 0 ]; then
     echo "No interactive terminal input available. Update cancelled; nothing was changed."
     exit 1
   fi
+  # Termux/Android terminals and some launcher bridges can deliver CRLF or
+  # surrounding whitespace. Normalize before validating the affirmative reply.
+  REPLY="$(printf '%s' "$REPLY" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+  REPLY="${REPLY,,}"
   case "$REPLY" in
-    [Yy]|[Yy][Ee][Ss]) ;;
+    y|yes) ;;
     *) echo "Update cancelled. Your local files were not changed."; exit 0 ;;
   esac
 
