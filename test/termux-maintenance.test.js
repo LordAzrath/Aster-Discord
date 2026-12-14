@@ -400,10 +400,10 @@ test('Aster 1.3.4.4 aligns Android and Windows Companion release metadata', () =
   const packageInfo = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const gradle = fs.readFileSync(path.join(root, 'android-floating/app/build.gradle.kts'), 'utf8');
   const windows = fs.readFileSync(path.join(root, 'windows/Companion.csproj'), 'utf8');
-  assert.equal(packageInfo.version, '1.3.5.0');
-  assert.match(gradle, /versionCode = 77/);
-  assert.match(gradle, /versionName = "1.3.5.0"/);
-  assert.ok(windows.includes('<Version>1.3.5.0</Version>'));
+  assert.equal(packageInfo.version, '1.3.6.0');
+  assert.match(gradle, /versionCode = 78/);
+  assert.match(gradle, /versionName = "1.3.6.0"/);
+  assert.ok(windows.includes('<Version>1.3.6.0</Version>'));
 });
 
 
