@@ -1,7 +1,7 @@
 # Aster 1.3.3.4: chat waits up to 10 minutes, messages up to 48,000 characters, and passive tasks are serialized.
 param(
   [Parameter(Position=0)]
-  [ValidateSet("actions","approve","reject","agent-status","agent-chat","identity-status","identity-mode","server-profile-get","server-profile","server-profile-clear","memory-status","memory-verify","memory-optimize")]
+  [ValidateSet("actions","approve","reject","agent-status","agent-chat","identity-status","identity-mode","server-profile-get","server-profile","server-profile-clear","memory-status","memory-verify","memory-optimize","tasks","task-create","task-resume","code-files","code-read","code-propose","deliveries")]
   [string]$Command = "actions",
 
   [Parameter(Position=1)]
@@ -146,6 +146,65 @@ switch ($Command) {
   "memory-optimize" {
     $result = Invoke-AsterApi "POST" "/memory/optimize" @{}
     ConvertTo-Json -InputObject $result -Depth 12 -Compress
+  }
+
+  "tasks" {
+    $result = Invoke-AsterApi "GET" "/agent/tasks?limit=50&includeSnoozed=true"
+    ConvertTo-Json -InputObject $result -Depth 16 -Compress
+  }
+
+  "task-create" {
+    if ([string]::IsNullOrWhiteSpace($ActionId) -or $ActionId.Length -gt 180) { throw "Task title is required (maximum 180 characters)." }
+    if ([string]::IsNullOrWhiteSpace($Confirmation) -or $Confirmation.Length -gt 4000) { throw "Task goal is required (maximum 4,000 characters)." }
+    $result = Invoke-AsterApi "POST" "/agent/tasks" @{
+      title = $ActionId
+      goal = $Confirmation
+      steps = @(@{ title = $ActionId })
+      source = "windows-companion"
+    }
+    ConvertTo-Json -InputObject $result -Depth 16 -Compress
+  }
+
+  "task-resume" {
+    if ($ActionId -notmatch '^[A-Za-z0-9_-]{1,80}
+    if ($ActionId -notmatch '^\d{17,20}$') {
+      throw "A valid server ID is required."
+    }
+    $result = Invoke-AsterApi "POST" "/identity/server-profile/clear" @{ guildId = $ActionId }
+    ConvertTo-Json -InputObject $result -Depth 12 -Compress
+  }
+}
+) { throw "Invalid task identifier." }
+    $result = Invoke-AsterApi "POST" ("/agent/tasks/" + $ActionId + "/resume") @{ approved = $true }
+    ConvertTo-Json -InputObject $result -Depth 16 -Compress
+  }
+
+  "code-files" {
+    $result = Invoke-AsterApi "GET" "/code/files"
+    ConvertTo-Json -InputObject $result -Depth 16 -Compress
+  }
+
+  "code-read" {
+    if ([string]::IsNullOrWhiteSpace($ActionId) -or $ActionId.Length -gt 240) { throw "A valid Code file name is required." }
+    $encoded = [uri]::EscapeDataString($ActionId)
+    $result = Invoke-AsterApi "GET" ("/code/files/" + $encoded)
+    ConvertTo-Json -InputObject $result -Depth 16 -Compress
+  }
+
+  "code-propose" {
+    if ($ActionId -notin @("create","edit","delete","run")) { throw "Unsupported Code operation." }
+    if ([string]::IsNullOrWhiteSpace($Confirmation) -or !(Test-Path -LiteralPath $Confirmation -PathType Leaf)) { throw "The temporary Code proposal payload is missing." }
+    $payload = Get-Content -LiteralPath $Confirmation -Raw | ConvertFrom-Json
+    if (!$payload.name) { throw "A Code file name is required." }
+    $body = @{ operation = $ActionId; name = [string]$payload.name }
+    if ($payload.PSObject.Properties.Name -contains "content") { $body.content = [string]$payload.content }
+    $result = Invoke-AsterApi "POST" "/code/proposals" $body
+    ConvertTo-Json -InputObject $result -Depth 16 -Compress
+  }
+
+  "deliveries" {
+    $result = Invoke-AsterApi "GET" "/discord/deliveries?limit=100"
+    ConvertTo-Json -InputObject $result -Depth 16 -Compress
   }
 
   "server-profile-clear" {
