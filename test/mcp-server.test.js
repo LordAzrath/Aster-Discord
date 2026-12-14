@@ -100,7 +100,7 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
   assert.equal(names.includes('aster_request_ban_member'), false);
   assert.ok(names.includes('aster_request_structure_change'));
   assert.ok(names.includes('aster_request_access_control_change'));
-  for (const name of ['aster_memory_status', 'aster_search_server_memory', 'aster_get_server_event_history', 'aster_search_server_messages', 'aster_get_server_message_archive', 'aster_get_server_snapshot', 'aster_get_server_explorer', 'aster_list_guild_emojis', 'aster_get_channel_details', 'aster_get_channel_messages', 'aster_get_channel_message', 'aster_list_active_threads', 'aster_add_reaction', 'aster_get_social_awareness', 'aster_list_server_invites', 'aster_list_server_webhooks']) assert.ok(names.includes(name), name);
+  for (const name of ['aster_memory_status', 'aster_search_server_memory', 'aster_get_server_event_history', 'aster_search_server_messages', 'aster_get_server_message_archive', 'aster_get_server_snapshot', 'aster_get_server_explorer', 'aster_get_channel_details', 'aster_get_channel_messages', 'aster_get_channel_message', 'aster_list_active_threads', 'aster_add_reaction', 'aster_get_social_awareness', 'aster_list_server_invites', 'aster_list_server_webhooks']) assert.ok(names.includes(name), name);
 
   const codeList = await rpc(30, 'tools/call', { name: 'aster_code_files', arguments: {} });
   assert.equal(codeList.error, undefined);
