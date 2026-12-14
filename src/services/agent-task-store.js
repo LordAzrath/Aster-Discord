@@ -60,7 +60,7 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
     let changed = false;
     for (const task of tasks) {
       if (!Number.isInteger(task.priority) || task.priority < 1 || task.priority > 5) { task.priority = 3; changed = true; }
-      for (const [key, fallback] of Object.entries({ labels: [], category: 'general', deadlineAt: null, milestones: [], references: [], comments: [], snoozedUntil: null, owner: { type: 'aster', id: null, label: 'Aster' }, handoverHistory: [] })) if (task[key] === undefined) { task[key] = fallback && typeof fallback === 'object' ? JSON.parse(JSON.stringify(fallback)) : fallback; changed = true; }
+      for (const [key, fallback] of Object.entries({ labels: [], category: 'general', deadlineAt: null, milestones: [], references: [], comments: [], snoozedUntil: null, approvalIds: [], owner: { type: 'aster', id: null, label: 'Aster' }, handoverHistory: [] })) if (task[key] === undefined) { task[key] = fallback && typeof fallback === 'object' ? JSON.parse(JSON.stringify(fallback)) : fallback; changed = true; }
       for (const step of task.steps || []) if (!Array.isArray(step.dependsOn)) { step.dependsOn = []; changed = true; }
       if (task.status === 'running') {
         task.status = 'interrupted';
@@ -285,7 +285,7 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
     return snapshot(task);
   }
 
-  function transition(id, status, { resultSummary = null, errorCode = null } = {}) {
+  function transition(id, status, { resultSummary = null, errorCode = null, approvalIds = undefined } = {}) {
     ensureOpen();
     const task = find(id);
     if (!task) throw new Error('Task not found.');
@@ -305,6 +305,10 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
     task.updatedAt = now().toISOString();
     if (resultSummary !== null) task.resultSummary = text(resultSummary, 2000);
     if (errorCode !== null) task.errorCode = /^[A-Z0-9_-]{2,40}$/i.test(String(errorCode)) ? String(errorCode) : 'task-failed';
+    if (approvalIds !== undefined) {
+      if (!Array.isArray(approvalIds) || approvalIds.length > 20 || approvalIds.some(id => !/^[0-9a-f-]{36}$/i.test(String(id)))) throw new Error('Task approval references are invalid.');
+      task.approvalIds = [...new Set(approvalIds.map(String))];
+    }
     persist();
     return snapshot(task);
   }
@@ -351,10 +355,24 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
       }
     }
     task.status = 'queued';
+    task.approvalIds = [];
     task.recovery = { status: wasWaitingApproval ? 'owner-approved-approval-resume' : 'owner-approved-resume', approvedAt: now().toISOString() };
     task.updatedAt = now().toISOString();
     persist();
     return snapshot(task);
+  }
+
+  function resolveApproval(id, approvalId) {
+    ensureOpen();
+    const task = find(id);
+    if (!task || task.status !== 'waiting-approval') return null;
+    const target = String(approvalId || '');
+    if (!(task.approvalIds || []).includes(target)) return null;
+    task.approvalIds = task.approvalIds.filter(value => value !== target);
+    task.updatedAt = now().toISOString();
+    persist();
+    if (task.approvalIds.length) return snapshot(task);
+    return resume(task.id, { approved: true });
   }
 
   function retryStep(id, stepId, { approved = false, maxAttempts = 3 } = {}) {
@@ -390,7 +408,7 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
   function close() { if (closed) return; persist(); closed = true; }
 
   load();
-  return Object.freeze({ createTask, updateTaskDetails, addTaskComment, addTaskReference, assignOwner, handover, snooze, transition, checkpoint, resume, retryStep, getTask, listTasks, getStatus, close });
+  return Object.freeze({ createTask, updateTaskDetails, addTaskComment, addTaskReference, assignOwner, handover, snooze, transition, checkpoint, resume, resolveApproval, retryStep, getTask, listTasks, getStatus, close });
 }
 
 module.exports = { createAgentTaskStore, MAX_TASKS, MAX_STEPS };
