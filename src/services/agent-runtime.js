@@ -17,11 +17,11 @@ function collectPendingApprovalReferences(value, output = new Map(), depth = 0) 
   }
   if (typeof value !== 'object') return output;
   const action = value.action && typeof value.action === 'object' ? value.action : value;
-  const status = String(action.status || '').toLowerCase();
+  const status = String(action.status || value.status || '').toLowerCase();
   const required = value.approvalRequired === true || action.approvalRequired === true ||
     status === 'pending-approval' || status === 'waiting-approval' ||
     (status === 'pending' && (value.approvalRequired === true || action.approvalRequired === true));
-  const id = String(action.id || value.actionId || '').trim();
+  const id = String(action.id || value.actionId || value.id || '').trim();
   if (required && /^[0-9a-f-]{36}$/i.test(id)) {
     output.set(id, { id, title: String(action.title || value.title || 'Owner approval').slice(0, 120) });
   }
