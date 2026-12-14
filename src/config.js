@@ -43,8 +43,8 @@ function loadConfig() {
   if (!/^\d{17,20}$/.test(applicationId)) throw new Error('DISCORD_APPLICATION_ID must be a Discord snowflake.');
 
   const saved = loadAccessFile();
-  const authorisedUserIds = saved.authorisedUserIds || parseCsv(process.env.ALLOWED_USER_IDS);
-  const allowedGuildIds = saved.allowedGuildIds || parseCsv(process.env.ALLOWED_GUILD_IDS);
+  const authorisedUserIds = [];
+  const allowedGuildIds = [];
   const ownerUserIds = parseCsv(process.env.OWNER_USER_IDS);
   if (ownerUserIds.length === 0 && authorisedUserIds.length > 0) ownerUserIds.push(authorisedUserIds[0]);
 
