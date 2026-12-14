@@ -25,6 +25,25 @@ try {
   $userPath = [Environment]::GetEnvironmentVariable("Path","User")
   $entries = @($userPath -split ";" | Where-Object { $_ })
   if ($InstallDirectory -notin $entries) { [Environment]::SetEnvironmentVariable("Path", (($entries + $InstallDirectory) -join ";"), "User") }
+  # Install the shared command registry as native Windows command shims.
+  $registryPath = Join-Path $InstallDirectory "scripts\aster-command-map.json"
+  if (Test-Path $registryPath) {
+    $registry = Get-Content -LiteralPath $registryPath -Raw | ConvertFrom-Json
+    $names = @{}
+    foreach ($entry in $registry.commands) {
+      $canonical = [string]$entry.command
+      foreach ($alias in @($canonical) + @($entry.synonyms)) {
+        $fileName = ($alias -replace '[^A-Za-z0-9]', '')
+        if (![string]::IsNullOrWhiteSpace($fileName)) { $names[$fileName] = $canonical }
+      }
+    }
+    foreach ($name in $names.Keys) {
+      $canonical = $names[$name]
+      $shim = "@echo off" + "`r`n" + "call `"%~dp0Aster.cmd`" $canonical %*" + "`r`n" + "exit /b %ERRORLEVEL%" + "`r`n"
+      Set-Content -LiteralPath (Join-Path $InstallDirectory ($name + ".cmd")) -Value $shim -Encoding ASCII
+      Set-Content -LiteralPath (Join-Path $InstallDirectory ("Aster" + $name + ".cmd")) -Value $shim -Encoding ASCII
+    }
+  }
   $shell = New-Object -ComObject WScript.Shell
   $startMenu = Join-Path ([Environment]::GetFolderPath("Programs")) "Aster"
   New-Item -ItemType Directory -Force -Path $startMenu | Out-Null
@@ -42,7 +61,24 @@ try {
     $shortcut.Save()
   }
   Write-Host "Aster $($release.tag_name) installed to $InstallDirectory" -ForegroundColor Green
+  $commandsFolder = Join-Path $startMenu "Commands"
+  New-Item -ItemType Directory -Force -Path $commandsFolder | Out-Null
+  foreach ($entry in @(
+    @{Name="Open";Command="open"},@{Name="Update";Command="update"},@{Name="Update App";Command="update-app"},
+    @{Name="Run";Command="run"},@{Name="Start";Command="start"},@{Name="Stop";Command="stop"},
+    @{Name="Restart";Command="restart"},@{Name="Status";Command="status"},@{Name="Logs";Command="logs"},
+    @{Name="Dashboard";Command="dashboard"},@{Name="Diagnose";Command="diagnose"},@{Name="Check";Command="check"},
+    @{Name="Backup";Command="backup"},@{Name="Shortcuts";Command="shortcuts"}
+  )) {
+    $link = $shell.CreateShortcut((Join-Path $commandsFolder ($entry.Name + ".lnk")))
+    $link.TargetPath = Join-Path $InstallDirectory "Aster.cmd"
+    $link.Arguments = $entry.Command
+    $link.WorkingDirectory = $InstallDirectory
+    $link.Description = "Aster " + $entry.Name
+    $link.Save()
+  }
   Write-Host "Open a new terminal, then run: Aster.cmd setup"
+  Write-Host "Aster command shims and Start Menu shortcuts are installed for the shared command registry."
   Write-Host "Launch from Start Menu: Aster Companion"
 } finally {
   Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
