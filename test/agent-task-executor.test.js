@@ -77,6 +77,7 @@ test('linked owner approval automatically resumes and completes a waiting autono
   const store = fixture(t);
   const task = store.createTask({ title: 'Complete after approval', steps: ['Request and complete a restricted action'] });
   const approvalId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const secondApprovalId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   const events = [];
   let calls = 0;
   const runtime = {
@@ -84,7 +85,7 @@ test('linked owner approval automatically resumes and completes a waiting autono
     respond: async () => {
       calls++;
       return calls === 1
-        ? { status: 'complete', text: 'The action was submitted for approval.', pendingApprovals: [{ id: approvalId, title: 'Restricted action' }] }
+        ? { status: 'complete', text: 'The action was submitted for approval.', pendingApprovals: [{ id: approvalId, title: 'Restricted action' }, { id: secondApprovalId, title: 'Second restricted action' }] }
         : { status: 'complete', text: 'The approved action is now verified as complete.' };
     }
   };
@@ -92,9 +93,11 @@ test('linked owner approval automatically resumes and completes a waiting autono
   try {
     const waiting = await executor.tick();
     assert.equal(waiting.waitingApproval, true);
-    assert.deepEqual(store.getTask(task.id).approvalIds, [approvalId]);
+    assert.deepEqual(store.getTask(task.id).approvalIds, [approvalId, secondApprovalId]);
     assert.ok(events.some(event => event.type === 'waiting-approval'));
-    assert.deepEqual(await executor.resolveApproval(approvalId), [task.id]);
+    assert.deepEqual(await executor.resolveApproval(approvalId), []);
+    assert.equal(store.getTask(task.id).status, 'waiting-approval');
+    assert.deepEqual(await executor.resolveApproval(secondApprovalId), [task.id]);
     assert.equal(store.getTask(task.id).status, 'completed');
     assert.equal(calls, 2);
     assert.ok(events.some(event => event.type === 'approval-resolved'));
