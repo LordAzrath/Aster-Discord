@@ -46,7 +46,8 @@ internal sealed class CompanionForm : Form
     private readonly TextBox codeEditor = new() { Multiline = true, ScrollBars = ScrollBars.Both, WordWrap = false, Width = 920, Height = 300, Font = new Font("Consolas", 10) };
     private readonly TextBox taskTitle = new() { Width = 420, PlaceholderText = "Task title" };
     private readonly TextBox taskGoal = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, Width = 920, Height = 90, PlaceholderText = "Describe the work Aster should do…" };
-    private readonly List<(string Id,string Label)> taskRecords = new();
+    private readonly List<(string Id,string Label,string Details)> taskRecords = new();
+    private readonly TextBox taskDetails = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Width = 920, Height = 120 };
     private readonly List<(string Name,string Label,bool CanRun,string RunDisabledReason)> codeRecords = new();
     private readonly ListBox deliveryItems = new() { Width = 920, Height = 150, IntegralHeight = false };
     private readonly List<(string Id,string Label,string Status,string Mode)> deliveryRecords = new();
@@ -302,6 +303,8 @@ internal sealed class CompanionForm : Form
         flow.Controls.Add(new Label { Text = "WORK CENTRE  ·  Tasks, approvals and Discord delivery", AutoSize = true, Font = new Font("Segoe UI Semibold", 14), Margin = new Padding(8,8,8,12) });
         flow.Controls.Add(new Label { Text = "Tasks run through Aster’s background executor. High-impact Discord and Code actions still require explicit owner approval.", AutoSize = true, MaximumSize = new Size(960,0), Margin = new Padding(8,4,8,10) });
         flow.Controls.Add(taskItems);
+        taskItems.SelectedIndexChanged += (_,_) => { var i=taskItems.SelectedIndex; if(i>=0&&i<taskRecords.Count) taskDetails.Text=taskRecords[i].Details; };
+        flow.Controls.Add(taskDetails);
         var taskButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Width = 940 };
         AddButton(taskButtons,"Refresh tasks",RefreshTasks);
         AddButton(taskButtons,"Resume selected",ResumeSelectedTask);
@@ -385,7 +388,12 @@ internal sealed class CompanionForm : Form
     {
         var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"tasks");
         if(result.Code!=0){Append("Tasks unavailable: "+result.Error);return;}
-        try{using var json=JsonDocument.Parse(result.Output);var list=json.RootElement.TryGetProperty("tasks",out var items)?items:default;taskItems.Items.Clear();taskRecords.Clear();if(list.ValueKind!=JsonValueKind.Array){Append("Aster returned no task list.");return;}foreach(var item in list.EnumerateArray()){string Get(string key)=>item.TryGetProperty(key,out var v)&&v.ValueKind!=JsonValueKind.Null?v.ToString():"";var id=Get("id");var title=Get("title");if(string.IsNullOrWhiteSpace(title))title=Get("name");var state=Get("status");var label=(string.IsNullOrWhiteSpace(title)?"Untitled task":title)+"  ·  "+(string.IsNullOrWhiteSpace(state)?"UNKNOWN":state.ToUpperInvariant());taskRecords.Add((id,label));taskItems.Items.Add(label);}Append("Loaded "+taskRecords.Count+" Aster task(s).");}catch(Exception ex){Append("Could not read tasks: "+ex.Message);}
+        try{using var json=JsonDocument.Parse(result.Output);var list=json.RootElement.TryGetProperty("tasks",out var items)?items:default;taskItems.Items.Clear();taskRecords.Clear();if(list.ValueKind!=JsonValueKind.Array){Append("Aster returned no task list.");return;}foreach(var item in list.EnumerateArray()){string Get(string key)=>item.TryGetProperty(key,out var v)&&v.ValueKind!=JsonValueKind.Null?v.ToString():"";var id=Get("id");var title=Get("title");if(string.IsNullOrWhiteSpace(title))title=Get("name");var state=Get("status");var label=(string.IsNullOrWhiteSpace(title)?"Untitled task":title)+"  ·  "+(string.IsNullOrWhiteSpace(state)?"UNKNOWN":state.ToUpperInvariant());
+                var detailLines=new List<string>{"Status: "+state,"Goal: "+Get("goal")};
+                if(item.TryGetProperty("steps",out var steps)&&steps.ValueKind==JsonValueKind.Array){foreach(var step in steps.EnumerateArray()){var stepTitle=step.TryGetProperty("title",out var st)?st.ToString():"Step";var stepState=step.TryGetProperty("status",out var ss)?ss.ToString():"pending";detailLines.Add("• "+stepTitle+" — "+stepState);}}
+                var summary=Get("resultSummary");if(summary.Length>0)detailLines.Add("Result: "+summary);
+                detailLines.Add("Updated: "+Get("updatedAt"));
+                taskRecords.Add((id,label,string.Join(Environment.NewLine,detailLines)));taskItems.Items.Add(label);}Append("Loaded "+taskRecords.Count+" Aster task(s).");}catch(Exception ex){Append("Could not read tasks: "+ex.Message);}
     }
 
     private async Task CreateTask()
