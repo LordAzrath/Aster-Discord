@@ -12,6 +12,8 @@ import android.graphics.drawable.RippleDrawable
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.text.Editable
 import android.text.InputFilter
@@ -646,6 +648,8 @@ class CompanionUi(
         var sending = false
         var composerInput: EditText? = null
         var sendButton: Button? = null
+        var stopButton: Button? = null
+        var currentMessageId: String? = null
 
         val chatHeader = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -662,6 +666,8 @@ class CompanionUi(
         statusRow.addView(statusDot)
         statusRow.addView(statusText.apply { setPadding(dp(5), 0, 0, 0) })
         titleBlock.addView(statusRow)
+        val activityText = label("Idle", 9f, muted, false)
+        titleBlock.addView(activityText.apply { setPadding(dp(5), dp(2), 0, 0) })
         chatHeader.addView(titleBlock)
 
         fun setChatAvailability(ready: Boolean, reason: String = "") {
@@ -672,6 +678,8 @@ class CompanionUi(
             statusText.setTextColor(if (ready) success else error)
             composerInput?.isEnabled = chatConnected() && !sending
             sendButton?.isEnabled = ready && !sending
+            stopButton?.isEnabled = sending
+            stopButton?.visibility = if (sending) View.VISIBLE else View.GONE
         }
         fun refreshChatStatus() {
             if (!chatConnected()) {
@@ -813,7 +821,7 @@ class CompanionUi(
                                         row.setOnLongClickListener {
                                             val currentTitle = item.optString("title", "New conversation")
                                             AlertDialog.Builder(activity).setTitle(currentTitle.take(70))
-                                                .setItems(arrayOf("Rename conversation", "Continue in a new chat")) { _, choice ->
+                                                .setItems(arrayOf("Rename conversation", "Continue in a new chat", "Delete conversation")) { _, choice ->
                                                     if (choice == 0) {
                                                         val titleInput = EditText(activity).apply {
                                                             setSingleLine(true); setText(currentTitle); setSelection(text.length)
@@ -833,6 +841,23 @@ class CompanionUi(
                                                             if (failure != null) CompanionFeedback.showError(activity, failure)
                                                             else { prefs.edit().putString("chat_session_id", newId).commit(); dialogHolder?.dismiss(); refreshVisiblePage() }
                                                         }
+                                                    } else if (choice == 2) {
+                                                        AlertDialog.Builder(activity).setTitle("Delete conversation?")
+                                                            .setMessage("Permanently delete this conversation and its saved transcript? This cannot be undone.")
+                                                            .setNegativeButton("Cancel", null)
+                                                            .setPositiveButton("Delete") { _, _ ->
+                                                                deleteChatSession(id) { _, failure ->
+                                                                    if (failure != null) CompanionFeedback.showError(activity, failure)
+                                                                    else {
+                                                                        items.remove(item)
+                                                                        if (id == sessionId) {
+                                                                            prefs.edit().putString("chat_session_id", "companion-" + java.util.UUID.randomUUID().toString().replace("-", "")).apply()
+                                                                            dialogHolder?.dismiss()
+                                                                            refreshVisiblePage()
+                                                                        } else renderConversations(search.text.toString())
+                                                                    }
+                                                                }
+                                                            }.show()
                                                     }
                                                 }.show()
                                             true
