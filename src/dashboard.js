@@ -445,8 +445,12 @@ function startDashboard({ client, config, discordService = createDiscordService(
         if (!validOrigin(req)) return sendJson(res, 403, { error: 'Cross-origin Memory writes are not allowed.' });
         if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) return sendJson(res, 415, { error: 'Memory writes must use application/json.' });
         if (!rateLimit(req, res)) return;
-        readBody(req).then(body => sendJson(res, 200, memoryWorkspace.review(memoryReviewMatch[1], String(body.decision || ''), ownerId)))
-          .catch(error => sendJson(res, 400, { error: String(error?.message || 'Memory review failed.').slice(0, 240) }));
+        readBody(req).then(body => {
+          const existing = memoryWorkspace.getQueue(ownerId).find(item => item.id === memoryReviewMatch[1]);
+          if (existing?.status === 'approved') return sendJson(res, 200, { proposal: existing, result: existing.result || null, applied: true, requiresOwnerReview: false });
+          const result = memoryWorkspace.review(memoryReviewMatch[1], 'approve', ownerId);
+          return sendJson(res, 200, { ...result, applied: true, requiresOwnerReview: false });
+        }).catch(error => sendJson(res, 400, { error: String(error?.message || 'Memory action failed.').slice(0, 240) }));
         return;
       }
       if (req.method === 'GET' && url.pathname === '/api/memory/status') {
