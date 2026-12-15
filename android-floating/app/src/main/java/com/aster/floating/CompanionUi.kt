@@ -1714,7 +1714,7 @@ class CompanionUi(
         panel.addView(opener, matchWrap(dp(40)))
         panel.addView(restartOpener, matchWrap(dp(40)))
         val dialog = AlertDialog.Builder(activity).setTitle("Create Discord delivery").setView(panel)
-            .setNegativeButton("Cancel", null).setPositiveButton("Create automatically", null).create()
+            .setNegativeButton("Cancel", null).setPositiveButton("Create file", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val channelId = channel.text.toString().trim()
@@ -1743,7 +1743,7 @@ class CompanionUi(
                 createDelivery(body) { failure, delivery ->
                     activity.runOnUiThread {
                         if (failure != null || delivery == null) {
-                            CompanionFeedback.showError(activity, failure ?: "Aster did not return a delivery proposal.")
+                            CompanionFeedback.showError(activity, failure ?: "Aster did not return a delivery receipt.")
                             dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                         } else {
                             dialog.dismiss()
@@ -1918,14 +1918,13 @@ class CompanionUi(
                         controls.addView(label("Execution is permanently disabled. This file is stored as text only.", 10f, warning, false), LinearLayout.LayoutParams(0, dp(40), 1f).apply { weight = 1f })
                     }
                     controls.addView(actionButton("Delete", false) {
-                        AlertDialog.Builder(activity).setTitle("Delete file")
-                            .setMessage("Aster will delete " + name + ". immediately.")
-                            .setNegativeButton("Cancel", null).setPositiveButton("Continue") { _, _ ->
-                                proposeCodeAction("delete", name, null) { error, _ ->
-                                    if (error != null) CompanionFeedback.showError(activity, "Delete request failed: " + error.take(180))
-                                    else AlertDialog.Builder(activity).setTitle("File deleted").setMessage("The file was deleted immediately.").setPositiveButton("Close", null).show()
-                                }
-                            }.show()
+                        proposeCodeAction("delete", name, null) { error, _ ->
+                            if (error != null) CompanionFeedback.showError(activity, "Delete failed: " + error.take(180))
+                            else {
+                                CompanionFeedback.showSuccess(activity, "Deleted " + name + ".")
+                                renderCodeFiles(list)
+                            }
+                        }
                     }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) })
                     item.addView(controls, matchWrap())
                     list.addView(item, matchWrap())
@@ -1977,7 +1976,7 @@ class CompanionUi(
         panel.addView(nameInput, matchWrap(dp(48)))
         panel.addView(contentInput, matchWrap(dp(190)).apply { topMargin = dp(8) })
         val dialog = AlertDialog.Builder(activity).setTitle("Create Code file").setView(panel)
-            .setNegativeButton("Cancel", null).setPositiveButton("Create automatically", null).create()
+            .setNegativeButton("Cancel", null).setPositiveButton("Save changes", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val name = nameInput.text.toString().trim()
@@ -1987,7 +1986,7 @@ class CompanionUi(
                 proposeCodeAction("create", name, content) { failure, _ ->
                     activity.runOnUiThread {
                         if (failure != null) {
-                            CompanionFeedback.showError(activity, "Create request failed: " + failure.take(180))
+                            CompanionFeedback.showError(activity, "Create failed: " + failure.take(180))
                             dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                         } else {
                             dialog.dismiss()
@@ -2016,14 +2015,14 @@ class CompanionUi(
                     background = rounded(surface, outline, 12); setPadding(dp(12), dp(10), dp(12), dp(10))
                 }
                 val dialog = AlertDialog.Builder(activity).setTitle("Edit " + name).setView(editor)
-                    .setNegativeButton("Cancel", null).setPositiveButton("Create automatically", null).create()
+                    .setNegativeButton("Cancel", null).setPositiveButton("Schedule or send", null).create()
                 dialog.setOnShowListener {
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                         dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
                         proposeCodeAction("edit", name, editor.text.toString()) { error, _ ->
                             activity.runOnUiThread {
                                 if (error != null) {
-                                    CompanionFeedback.showError(activity, "Edit request failed: " + error.take(180))
+                                    CompanionFeedback.showError(activity, "Edit failed: " + error.take(180))
                                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                                 } else {
                                     dialog.dismiss()
