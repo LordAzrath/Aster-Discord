@@ -40,8 +40,8 @@ function createAutonomyPolicy({ ownerUserIds = [], creatorUserIds = [], hasConse
     if (OWNER_APPROVAL_ACTIONS.has(key)) {
       const consented = Boolean(hasConsent(key, scope, 'owner'));
       return {
-        allowed: isOwner, requiresApproval: false,
-        authority: 'owner', reason: isOwner ? 'Owner authority verified; supported action executes autonomously.' : 'Configured owner authority is required for this high-impact action.'
+        allowed: isOwner || consented, requiresApproval: false,
+        authority: 'owner', reason: isOwner ? 'Owner authority verified; supported action executes autonomously.' : consented ? 'Stored owner consent verified; supported action executes autonomously.' : 'Configured owner authority or an exact stored consent is required for this high-impact action.'
       };
     }
     if (AUTONOMOUS_ACTIONS.has(key)) {
