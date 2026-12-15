@@ -255,8 +255,8 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
   }
   function assignOwner(id, owner, { actorId = null, approved = false, reason = '' } = {}) {
     ensureOpen();
-    // Autonomous task ownership changes do not require owner approval.
-    // Explicit confirmation is not required for autonomous task management.
+    // Task ownership is an administrative setting, not an execution approval.
+    if (!actorId || !configuredOwners.has(String(actorId))) throw new Error('Task ownership changes require an authenticated configured owner.');
     const task = find(id);
     if (!task) throw new Error('Task not found.');
     if (TERMINAL.has(task.status)) throw new Error('Completed, failed or cancelled tasks cannot be reassigned.');
