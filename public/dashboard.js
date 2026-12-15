@@ -231,7 +231,7 @@ if($('identityMode')){
       <button class="btn" id="ckAddPreset" type="button">Save preset</button><div id="ckPresets" class="activity" style="margin-top:8px"></div>
       <h3>Apply a preset manually</h3>
       <div class="field"><label for="ckApplyPreset">Preset</label><select id="ckApplyPreset"><option value="">Choose a preset…</option></select></div>
-      <div class="field"><label for="ckApplyChannel">Allowlisted channel</label><select id="ckApplyChannel"><option value="">Choose a channel…</option></select></div>
+      <div class="field"><label for="ckApplyChannel">Joined-server channel</label><select id="ckApplyChannel"><option value="">Choose a channel…</option></select></div>
       <div class="field"><label for="ckApplyMessage">Message ID</label><input id="ckApplyMessage" inputmode="numeric" placeholder="17–20 digit message ID"></div>
       <button class="btn secondary" id="ckApplyPresetButton" type="button">Apply to selected message</button>
       <p class="muted" id="ckPresetStatus" role="status"></p>
