@@ -40,7 +40,7 @@ internal sealed class CompanionForm : Form
     private readonly NotifyIcon trayIcon=new(){Icon=SystemIcons.Application,Text="Aster Companion",Visible=true};
     private readonly System.Windows.Forms.Timer pollTimer=new(){Interval=60_000};
     private readonly CheckBox keepInTray=new(){Text="Keep running in tray when window closes",AutoSize=true,Checked=false,ForeColor=Color.Gainsboro,BackColor=Color.Transparent,Margin=new Padding(8,12,8,4)};
-    private readonly CheckBox notifyNewActions=new(){Text="Notify about new proposals",AutoSize=true,Checked=true,ForeColor=Color.Gainsboro,BackColor=Color.Transparent,Margin=new Padding(8,12,8,4)};
+    private readonly CheckBox notifyNewActions=new(){Text="Legacy proposal notifications (disabled)",AutoSize=true,Checked=false,Enabled=false,ForeColor=Color.Gainsboro,BackColor=Color.Transparent,Margin=new Padding(8,12,8,4)};
     private bool actionsConnected;
     private bool isRefreshing;
     private bool exiting;
@@ -393,7 +393,6 @@ internal sealed class CompanionForm : Form
         keepInTray.Checked = bool.TryParse(Preference("keepInTray","false"),out var tray) && tray;
         notifyNewActions.Checked = !bool.TryParse(Preference("notifyNewActions","true"),out var notify) || notify;
         flow.Controls.Add(keepInTray);
-        flow.Controls.Add(notifyNewActions);
         AddButton(flow,"Send test notification",()=>{
             trayIcon.ShowBalloonTip(3500,"Aster Companion","Windows notification delivery is working.",ToolTipIcon.Info);
             Append("Test notification sent to the Windows notification area.");return Task.CompletedTask;
@@ -403,7 +402,7 @@ internal sealed class CompanionForm : Form
         AddButton(flow,"Preview theme",()=>{ApplySelectedTheme();Append("Theme preview applied. Save settings to keep it.");return Task.CompletedTask;});
         AddButton(flow,"Restore defaults",()=>{
             themeSelect.SelectedItem="Minimal";modeSelect.SelectedItem="Ash Dark";densitySelect.SelectedItem="Comfortable";defaultTabSelect.SelectedItem="Home";
-            keepInTray.Checked=false;notifyNewActions.Checked=true;SavePreferences();return Task.CompletedTask;
+            keepInTray.Checked=false;notifyNewActions.Checked=false;SavePreferences();return Task.CompletedTask;
         });
         AddButton(flow,"Check Companion version",()=>{Append("Aster Windows Companion " + (typeof(Program).Assembly.GetName().Version?.ToString() ?? "unknown"));return Task.CompletedTask;});
     }
@@ -453,7 +452,7 @@ internal sealed class CompanionForm : Form
         
         
         var payload=new Dictionary<string,string>{{"name",name}};if(operation=="create"||operation=="edit")payload["content"]=codeEditor.Text;var temp=Path.Combine(Path.GetTempPath(),"aster-code-"+Guid.NewGuid().ToString("N")+".json");
-        try{await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(payload));var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"code-propose",operation,temp);if(result.Code!=0){Append("Code "+operation+" proposal failed: "+result.Error);return;}Append("Code file "+operation+" applied immediately. Code execution remains disabled.");await RefreshCodeFiles();}finally{try{File.Delete(temp);}catch{}}
+        try{await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(payload));var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"code-propose",operation,temp);if(result.Code!=0){Append("Code "+operation+" failed: "+result.Error);return;}Append("Code file "+operation+" applied immediately. Code execution remains disabled.");await RefreshCodeFiles();}finally{try{File.Delete(temp);}catch{}}
     }
 
     private async Task RefreshDeliveries()
@@ -482,7 +481,7 @@ internal sealed class CompanionForm : Form
         var mode=deliveryRestartOpener.Checked?"restart-opener":deliveryOpener.Checked?"opener":scheduled.Length>0?"scheduled":"immediate";
         var payload=new Dictionary<string,string>{{"channelId",channel},{"mode",mode}};if(message.Length>0)payload["content"]=message;if(file.Length>0)payload["fileName"]=file;if(scheduled.Length>0)payload["scheduledAt"]=scheduled;
         var temp=Path.Combine(Path.GetTempPath(),"aster-delivery-"+Guid.NewGuid().ToString("N")+".json");
-        try{await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(payload));var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"delivery-propose","",temp);if(result.Code!=0){Append("Delivery proposal failed: "+result.Error);return;}deliveryMessage.Clear();deliveryFile.Clear();Append("Delivery created and processed autonomously. Check its status and receipt in the outbox.");await RefreshDeliveries();}
+        try{await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(payload));var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"delivery-propose","",temp);if(result.Code!=0){Append("Delivery failed: "+result.Error);return;}deliveryMessage.Clear();deliveryFile.Clear();Append("Delivery created and processed autonomously. Check its status and receipt in the outbox.");await RefreshDeliveries();}
         finally{try{File.Delete(temp);}catch{}}
     }
 
