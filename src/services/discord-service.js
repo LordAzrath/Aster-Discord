@@ -13,7 +13,7 @@ function createDiscordService({ client, config } = {}) {
   async function joinedGuild(guildId) {
     const id = String(guildId || '');
     if (!/^\d{17,20}$/.test(id)) throw new Error('A valid Discord server ID is required.');
-    if (client.guilds.cache && !client.guilds.cache.has(id)) throw new Error('Aster has not joined this server.');
+    if (client.guilds.cache && !client.guilds.cache.has(id)) { const error = new Error('Aster has not joined this server.'); error.status = 404; throw error; }
     return client.guilds.fetch(id);
   }
 
