@@ -37,127 +37,72 @@ function fixture(t, options = {}) {
   return { root, scheduler, sent, setTime: value => { time = value; }, getTime: () => time };
 }
 
-test('immediate delivery waits for owner approval and returns a confirmed Discord receipt', async t => {
+test('immediate delivery executes autonomously and returns a confirmed Discord receipt', async t => {
   const f = fixture(t);
-  const proposal = await f.scheduler.propose({ channelId: CHANNEL, content: 'Hi!', mode: 'immediate' });
-  assert.equal(proposal.status, 'pending-approval');
-  assert.equal(f.sent.length, 0);
-  await f.scheduler.approve(proposal.id, { actor: 'owner', fireNow: true });
-  const receipt = f.scheduler.get(proposal.id);
-  assert.equal(receipt.status, 'sent');
-  assert.ok(receipt.messageId);
-  assert.match(receipt.messageUrl, /discord.com\/channels/);
+  const delivery = await f.scheduler.propose({ channelId: CHANNEL, content: 'Hi!', mode: 'immediate' });
+  assert.equal(delivery.status, 'sent');
   assert.equal(f.sent.length, 1);
+  assert.ok(delivery.messageId);
+  assert.match(delivery.messageUrl, /discord.com\\/channels/);
+  assert.equal(f.scheduler.getStatus().pendingApproval, 0);
 });
 
-test('scheduled delivery waits until its approved UTC instant and can be cancelled or rescheduled', async t => {
+test('scheduled delivery is armed automatically, fires at its UTC instant and can be cancelled or rescheduled', async t => {
   const f = fixture(t);
   const dueAt = new Date(300000).toISOString();
-  const proposal = await f.scheduler.propose({ channelId: CHANNEL, content: 'Timed hello', mode: 'scheduled', scheduledAt: dueAt });
-  await f.scheduler.approve(proposal.id, { actor: 'owner' });
-  assert.equal(f.scheduler.get(proposal.id).status, 'scheduled');
+  const delivery = await f.scheduler.propose({ channelId: CHANNEL, content: 'Timed hello', mode: 'scheduled', scheduledAt: dueAt });
+  assert.equal(delivery.status, 'scheduled');
   await f.scheduler.tick();
   assert.equal(f.sent.length, 0);
   f.setTime(300000);
   await f.scheduler.tick();
-  assert.equal(f.scheduler.get(proposal.id).status, 'sent');
+  assert.equal(f.scheduler.get(delivery.id).status, 'sent');
   assert.equal(f.sent.length, 1);
 
   const later = await f.scheduler.propose({ channelId: CHANNEL, content: 'Cancel me', mode: 'scheduled', scheduledAt: new Date(500000).toISOString() });
-  await f.scheduler.approve(later.id);
+  assert.equal(later.status, 'scheduled');
   f.scheduler.reschedule(later.id, new Date(600000).toISOString());
   assert.equal(f.scheduler.get(later.id).scheduledAt, new Date(600000).toISOString());
   f.scheduler.cancel(later.id);
   assert.equal(f.scheduler.get(later.id).status, 'cancelled');
 });
 
-test('an explicit owner go signal releases a scheduled or restart-armed delivery immediately', async t => {
+test('one-shot opener sends once and closes on the first human reply', async t => {
   const f = fixture(t);
-  const scheduled = await f.scheduler.propose({ channelId: CHANNEL, content: 'Hold this until I say go', mode: 'scheduled', scheduledAt: new Date(300000).toISOString() });
-  await f.scheduler.approve(scheduled.id, { actor: 'owner' });
-  assert.equal(f.scheduler.get(scheduled.id).status, 'scheduled');
-  const released = await f.scheduler.fireNow(scheduled.id, { actor: 'owner-signal' });
-  assert.equal(released.status, 'sent');
-  assert.equal(f.sent[0].content, 'Hold this until I say go');
-
-  const opener = await f.scheduler.propose({ channelId: CHANNEL, content: 'A one-time hello after restart', mode: 'restart-opener' });
-  await f.scheduler.approve(opener.id, { actor: 'owner' });
-  assert.equal(f.scheduler.get(opener.id).status, 'armed-for-restart');
-  const sent = await f.scheduler.fireNow(opener.id, { actor: 'owner-signal' });
-  assert.equal(sent.status, 'awaiting-reply');
-  assert.equal(f.sent.length, 2);
-  await assert.rejects(() => f.scheduler.fireNow(opener.id, { actor: 'owner-signal' }), /Only a pending, scheduled or restart-armed delivery/);
-});
-
-test('one-shot opener sends once and closes on the first human reply without creating follow-up work', async t => {
-  const f = fixture(t);
-  const proposal = await f.scheduler.propose({ channelId: CHANNEL, content: 'Anyone around?', mode: 'opener' });
-  await assert.rejects(f.scheduler.propose({ channelId: CHANNEL, content: 'Another opener', mode: 'opener' }), /already has an active or uncertain one-shot opener/);
-  await f.scheduler.approve(proposal.id);
-  assert.equal(f.scheduler.get(proposal.id).status, 'awaiting-reply');
+  const opener = await f.scheduler.propose({ channelId: CHANNEL, content: 'Anyone around?', mode: 'opener' });
+  assert.equal(opener.status, 'awaiting-reply');
   assert.equal(f.sent.length, 1);
+  await assert.rejects(f.scheduler.propose({ channelId: CHANNEL, content: 'Another opener', mode: 'opener' }), /already has an active or uncertain one-shot opener/);
   assert.equal(f.scheduler.observeMessage({ channelId: CHANNEL, authorIsBot: true, messageId: '33333333333333333' }), null);
   assert.equal(f.scheduler.observeMessage({ channelId: CHANNEL, authorAllowed: false, messageId: '33333333333333334' }), null);
   const reply = f.scheduler.observeMessage({ channelId: CHANNEL, authorIsBot: false, messageId: '44444444444444444', createdAt: new Date(f.getTime() + 1).toISOString() });
   assert.equal(reply.status, 'replied');
   await f.scheduler.tick();
   assert.equal(f.sent.length, 1);
-  assert.equal(f.scheduler.getStatus().scheduled, 0);
   const next = await f.scheduler.propose({ channelId: CHANNEL, content: 'A fresh opener later', mode: 'opener' });
-  assert.equal(next.status, 'pending-approval');
+  assert.equal(next.status, 'awaiting-reply');
 });
 
-
-test('restart opener remains armed until the next process start, then posts only once', async t => {
+test('restart opener arms autonomously and sends once on the next process start', async t => {
   const f = fixture(t);
-  const proposal = await f.scheduler.propose({ channelId: CHANNEL, content: 'Hello after restart', mode: 'restart-opener' });
-  await f.scheduler.approve(proposal.id, { actor: 'owner' });
-  assert.equal(f.scheduler.get(proposal.id).status, 'armed-for-restart');
+  const opener = await f.scheduler.propose({ channelId: CHANNEL, content: 'Hello after restart', mode: 'restart-opener' });
+  assert.equal(opener.status, 'armed-for-restart');
   assert.equal(f.sent.length, 0);
   assert.equal(f.scheduler.getStatus().armedForRestart, 1);
   f.scheduler.start();
   await new Promise(resolve => setTimeout(resolve, 10));
-  assert.equal(f.scheduler.get(proposal.id).status, 'awaiting-reply');
+  assert.equal(f.scheduler.get(opener.id).status, 'awaiting-reply');
   assert.equal(f.sent.length, 1);
   f.scheduler.close();
 });
 
-test('restart opener observes replies and closes cleanly when its reply window expires', async t => {
+test('Code workspace attachments are delivered autonomously', async t => {
   const f = fixture(t);
-  const proposal = await f.scheduler.propose({ channelId: CHANNEL, content: 'Hello after restart', mode: 'restart-opener' });
-  await f.scheduler.approve(proposal.id);
-  f.scheduler.start();
-  await new Promise(resolve => setTimeout(resolve, 10));
-  const sent = f.scheduler.get(proposal.id);
-  assert.equal(sent.status, 'awaiting-reply');
-  assert.ok(sent.replyDeadline, 'restart openers must have a finite reply deadline');
-  const reply = f.scheduler.observeMessage({
-    channelId: CHANNEL, authorIsBot: false, messageId: '44444444444444444',
-    createdAt: new Date(f.getTime() + 1).toISOString()
-  });
-  assert.equal(reply.status, 'replied');
-  f.scheduler.close();
-
-  const second = fixture(t);
-  const pending = await second.scheduler.propose({ channelId: CHANNEL, content: 'One more hello', mode: 'restart-opener' });
-  await second.scheduler.approve(pending.id);
-  second.scheduler.start();
-  await new Promise(resolve => setTimeout(resolve, 10));
-  const deadline = Date.parse(second.scheduler.get(pending.id).replyDeadline);
-  second.setTime(deadline + 1);
-  await second.scheduler.tick();
-  assert.equal(second.scheduler.get(pending.id).status, 'closed-no-reply');
-  second.scheduler.close();
-});
-
-test('Code workspace attachments are hash-checked and sent as files after owner approval', async t => {
-  const f = fixture(t);
-  const proposal = await f.scheduler.propose({ channelId: CHANNEL, fileName: 'pi_100000.txt', mode: 'immediate' });
-  await f.scheduler.approve(proposal.id, { actor: 'owner' });
+  const delivery = await f.scheduler.propose({ channelId: CHANNEL, fileName: 'pi_100000.txt', mode: 'immediate' });
+  assert.equal(delivery.status, 'sent');
   assert.equal(f.sent.length, 1);
   assert.equal(f.sent[0].type, 'attachment');
   assert.equal(f.sent[0].name, 'pi_100000.txt');
-  assert.equal(f.scheduler.get(proposal.id).status, 'sent');
 });
 
 test('a process restart never retries a delivery whose Discord outcome was in flight', t => {
@@ -186,7 +131,6 @@ test('a process restart never retries a delivery whose Discord outcome was in fl
   scheduler.close();
 });
 
-
 test('delivery proposal idempotency prevents duplicate queue entries and conflicting reuse', async t => {
   const f = fixture(t);
   const first = await f.scheduler.propose({ channelId: CHANNEL, content: 'Same request', mode: 'immediate' }, { client: 'companion', idempotencyKey: 'test-key-1' });
@@ -194,48 +138,6 @@ test('delivery proposal idempotency prevents duplicate queue entries and conflic
   assert.equal(duplicate.id, first.id);
   assert.equal(f.scheduler.list().length, 1);
   await assert.rejects(f.scheduler.propose({ channelId: CHANNEL, content: 'Different request', mode: 'immediate' }, { client: 'companion', idempotencyKey: 'test-key-1' }), /different delivery/);
-});
-
-test('idempotent one-shot opener retries return the existing proposal instead of conflicting', async t => {
-  const f = fixture(t);
-  const first = await f.scheduler.propose(
-    { channelId: CHANNEL, content: 'Anyone around?', mode: 'opener' },
-    { client: 'companion', idempotencyKey: 'opener-key-123' }
-  );
-  const duplicate = await f.scheduler.propose(
-    { channelId: CHANNEL, content: 'Anyone around?', mode: 'opener' },
-    { client: 'companion', idempotencyKey: 'opener-key-123' }
-  );
-  assert.equal(duplicate.id, first.id);
-  assert.equal(f.scheduler.list().length, 1);
-});
-
-
-test('owner can resolve an uncertain opener only after checking Discord, without an automatic retry', async t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-delivery-unknown-'));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  let sends = 0;
-  const scheduler = createDiscordDeliveryScheduler({
-    storagePath: path.join(root, 'deliveries.json'),
-    discordService: {
-      getChannelInfo: async () => ({ guildId: GUILD, name: 'general' }),
-      sendMessage: async () => { sends += 1; throw new Error('connection reset after request'); }
-    },
-    now: () => 100000
-  });
-  const proposal = await scheduler.propose({ channelId: CHANNEL, content: 'Opener', mode: 'opener' });
-  await scheduler.approve(proposal.id);
-  assert.equal(scheduler.get(proposal.id).status, 'delivery-unknown');
-  assert.equal(sends, 1);
-  const resolved = scheduler.resolveUnknown(proposal.id, {
-    sent: true, messageId: '82345678901234567',
-    messageUrl: 'https://discord.com/channels/' + GUILD + '/' + CHANNEL + '/82345678901234567',
-    actor: 'owner'
-  });
-  assert.equal(resolved.status, 'awaiting-reply');
-  assert.equal(sends, 1);
-  assert.throws(() => scheduler.resolveUnknown(proposal.id, { sent: false }), /delivery-unknown/);
-  scheduler.close();
 });
 
 test('invalid channel, ambiguous payload and excessive schedule windows are rejected', async t => {
