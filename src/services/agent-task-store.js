@@ -249,8 +249,7 @@ function createAgentTaskStore({ root, now = () => new Date(), ownerUserIds = [],
     if (!['aster', 'owner', 'user'].includes(type)) throw new Error('Task owner type must be Aster, owner or an authorised user.');
     if (type === 'aster') return { type, id: null, label: 'Aster' };
     const id = String(input.id || '');
-    // Task ownership is not restricted to an allowlisted user.
-    // Task ownership is unrestricted within Aster's local task store.
+    if (!allowedActors.has(id)) throw new Error('Task ownership can only be assigned to a configured task delegate.');
     return { type, id, label: text(input.label || (configuredOwners.has(id) ? 'Owner' : 'Authorised user'), 80) };
   }
   function assignOwner(id, owner, { actorId = null, approved = false, reason = '' } = {}) {
