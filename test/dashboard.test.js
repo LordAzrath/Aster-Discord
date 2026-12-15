@@ -19,10 +19,10 @@ const { createConvenienceKit } = require('../src/services/convenience-kit');
 function makeHarness() {
   const sent = [];
   const deleted = [];
-  const target = { id: 'target-message', author: { id: 'bot-id' }, delete: async () => deleted.push(true) };
+  const target = { id: '32345678901234567', author: { id: 'bot-id' }, delete: async () => deleted.push(true) };
   const channel = {
-    id: 'channel-allowed',
-    guildId: 'guild-allowed',
+    id: '22345678901234567',
+    guildId: '12345678901234567',
     isThread: () => false,
     isTextBased: () => true,
     isSendable: () => true,
@@ -43,12 +43,12 @@ function makeHarness() {
       return { id: 'sent-' + sent.length };
     }
   };
-  const blockedChannel = { ...channel, id: 'channel-blocked', guildId: 'guild-blocked' };
+  const blockedChannel = { ...channel, id: '22345678901234568', guildId: '12345678901234568' };
   const role = { id: 'role-1', name: 'Test role', hexColor: '#123456', position: 1, hoist: false, mentionable: false, managed: false, permissions: { bitfield: { toString: () => '1' }, toArray: () => ['ViewChannel'] } };
   const testUser = { id: '12345678901234567', username: 'testuser', globalName: 'Test User', tag: 'testuser#0001', bot: false, system: false, createdAt: new Date('2020-01-01T00:00:00Z'), displayAvatarURL: () => 'https://cdn.example/avatar.png', bannerURL: () => null, flags: { toArray: () => [] } };
   const member = { user: testUser, nickname: 'Tester Nick', displayName: 'Tester Nick', joinedAt: new Date('2024-01-01T00:00:00Z'), premiumSince: null, roles: { cache: new Map([['role-1', role]]) }, permissions: { toArray: () => ['ViewChannel'] }, communicationDisabledUntil: null, displayAvatarURL: () => 'https://cdn.example/member.png' };
   const guild = {
-    id: 'guild-allowed', name: 'Allowed Test Server', description: 'Test server description',
+    id: '12345678901234567', name: 'Allowed Test Server', description: 'Test server description',
     iconURL: () => 'https://cdn.example/server.png', bannerURL: () => null, splashURL: () => null,
     ownerId: '12345678901234567', memberCount: 3, preferredLocale: 'en-GB', verificationLevel: 1, explicitContentFilter: 1, mfaLevel: 0, premiumTier: 1, premiumSubscriptionCount: 2, vanityURLCode: null,
     fetchOwner: async () => ({ user: testUser }),
@@ -65,7 +65,7 @@ function makeHarness() {
     user: { tag: 'Aster#0001', id: 'bot-id' },
     ws: { ping: 42 }
   };
-  const config = { allowedGuildIds: ['guild-allowed'], authorisedUserIds: ['12345678901234567'], ownerUserIds: ['12345678901234567'], aiProvider: 'mock' };
+  const config = { allowedGuildIds: ['12345678901234567'], authorisedUserIds: ['12345678901234567'], ownerUserIds: ['12345678901234567'], aiProvider: 'mock' };
   const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-dashboard-test-'));
   const logDir = path.join(testDir, 'logs');
   fs.mkdirSync(logDir, { recursive: true });
@@ -79,7 +79,7 @@ function makeHarness() {
   const identityProfile = createIdentityProfile({ ownerUserIds, creatorUserIds: ownerUserIds, storage: memoryStore });
   const memoryWorkspace = createMemoryWorkspace({ memoryStore, ownerUserIds, allowedGuildIds: config.allowedGuildIds });
   const convenienceKit = createConvenienceKit({ ownerUserIds, storage: memoryStore });
-  const approvalBroker = { getAudit: () => [{ id: 'audit-1', type: 'send_message', status: 'completed', targetId: 'channel-allowed', at: '2026-12-10T00:00:00.000Z' }] };
+  const approvalBroker = { getAudit: () => [{ id: 'audit-1', type: 'send_message', status: 'completed', targetId: '22345678901234567', at: '2026-12-10T00:00:00.000Z' }] };
   const eventEngine = createEventEngine();
   eventEngine.publish({ id: 'event-test-1', source: 'runtime', category: 'error', severity: 'error', title: 'Test error', body: 'A safe diagnostic event.' });
   const dashboard = startDashboard({
@@ -233,7 +233,7 @@ test('dashboard state exposes all joined guild channels', async (t) => {
   assert.equal(state.status, 'online');
   assert.equal(state.latency, 42);
   assert.equal(state.channels.length, 1);
-  assert.equal(state.channels[0].guildId, 'guild-allowed');
+  assert.equal(state.channels[0].guildId, '12345678901234567');
   assert.equal(state.activity[0].alert, true);
 });
 
@@ -242,14 +242,14 @@ test('dashboard sends only to joined channels and suppresses mentions', async (t
   const blocked = await fetch(base + '/api/send', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base },
-    body: JSON.stringify({ channelId: 'channel-blocked', content: 'nope' })
+    body: JSON.stringify({ channelId: '22345678901234568', content: 'nope' })
   });
   assert.equal(blocked.status, 403);
 
   const allowed = await fetch(base + '/api/send', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base },
-    body: JSON.stringify({ channelId: 'channel-allowed', content: '@everyone hello' })
+    body: JSON.stringify({ channelId: '22345678901234567', content: '@everyone hello' })
   });
   assert.equal(allowed.status, 200);
   assert.deepEqual(sent[0].allowedMentions, { parse: [] });
@@ -260,10 +260,10 @@ test('dashboard replies to the selected message without pinging its author', asy
   const response = await fetch(base + '/api/reply', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base },
-    body: JSON.stringify({ channelId: 'channel-allowed', messageId: 'target-message', content: 'A reply' })
+    body: JSON.stringify({ channelId: '22345678901234567', messageId: '32345678901234567', content: 'A reply' })
   });
   assert.equal(response.status, 200);
-  assert.deepEqual(sent[0].reply, { messageReference: 'target-message' });
+  assert.deepEqual(sent[0].reply, { messageReference: '32345678901234567' });
   assert.deepEqual(sent[0].allowedMentions, { parse: [], repliedUser: false });
 });
 
@@ -272,7 +272,7 @@ test('dashboard rejects a cross-origin message action', async (t) => {
   const response = await fetch(base + '/api/send', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: 'http://attacker.invalid' },
-    body: JSON.stringify({ channelId: 'channel-allowed', content: 'nope' })
+    body: JSON.stringify({ channelId: '22345678901234567', content: 'nope' })
   });
   assert.equal(response.status, 403);
 });
@@ -325,29 +325,29 @@ test('diagnostics export contains operational metrics but no private content or 
 
 test('server explorer returns metadata for joined servers, roles and channel permissions', async (t) => {
   const { base, token } = await setup(t);
-  const response = await fetch(base + '/api/server?guildId=guild-allowed', { headers: { Authorization: 'Bearer ' + token } });
+  const response = await fetch(base + '/api/server?guildId=12345678901234567', { headers: { Authorization: 'Bearer ' + token } });
   assert.equal(response.status, 200);
   const server = await response.json();
   assert.equal(server.description, 'Test server description');
   assert.equal(server.roles[0].name, 'Test role');
-  assert.equal(server.channels[0].id, 'channel-allowed');
+  assert.equal(server.channels[0].id, '22345678901234567');
   assert.ok(server.channels[0].permissions.includes('ViewChannel'));
 });
 
 test('member lookup accepts numeric Discord snowflakes and rejects malformed IDs', async (t) => {
   const { base, token } = await setup(t);
-  const valid = await fetch(base + '/api/member?guildId=guild-allowed&userId=12345678901234567', { headers: { Authorization: 'Bearer ' + token } });
+  const valid = await fetch(base + '/api/member?guildId=12345678901234567&userId=12345678901234567', { headers: { Authorization: 'Bearer ' + token } });
   assert.equal(valid.status, 200);
   const member = await valid.json();
   assert.equal(member.username, 'testuser');
   assert.equal(member.nickname, 'Tester Nick');
   assert.equal(member.id, '12345678901234567');
-  const invalid = await fetch(base + '/api/member?guildId=guild-allowed&userId=not-a-snowflake', { headers: { Authorization: 'Bearer ' + token } });
+  const invalid = await fetch(base + '/api/member?guildId=12345678901234567&userId=not-a-snowflake', { headers: { Authorization: 'Bearer ' + token } });
   assert.equal(invalid.status, 400);
 });
 test('dashboard can browse recent messages from a joined channel', async (t) => {
   const { base, token } = await setup(t);
-  const response = await fetch(base + '/api/messages?channelId=channel-allowed', {
+  const response = await fetch(base + '/api/messages?channelId=22345678901234567', {
     headers: { Authorization: 'Bearer ' + token }
   });
   assert.equal(response.status, 200);
@@ -455,7 +455,7 @@ test('dashboard can delete only an Aster-authored message through the shared ser
   const response = await fetch(base + '/api/message/delete', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base },
-    body: JSON.stringify({ channelId: 'channel-allowed', messageId: 'target-message' })
+    body: JSON.stringify({ channelId: '22345678901234567', messageId: '32345678901234567' })
   });
   assert.equal(response.status, 200);
   assert.deepEqual(deleted, [true]);
