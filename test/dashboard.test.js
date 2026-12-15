@@ -529,7 +529,7 @@ test('Memory Workspace API browses, edits, archives and restores owner records',
   assert.equal((await activeList.json()).records[0].id, record.id);
 });
 
-test('Memory Workspace review proposals require owner-authorised same-origin requests', async (t) => {
+test('Memory Workspace proposals apply immediately and legacy review calls are idempotent', async (t) => {
   const { base, token } = await setup(t);
   const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base };
   const proposalResponse = await fetch(base + '/api/memory/proposals', {
@@ -539,15 +539,17 @@ test('Memory Workspace review proposals require owner-authorised same-origin req
   const proposal = (await proposalResponse.json()).proposal;
   const queue = await fetch(base + '/api/memory/review', { headers });
   assert.equal((await queue.json()).proposals[0].id, proposal.id);
+  assert.equal(proposal.status, 'approved');
   const reviewed = await fetch(base + '/api/memory/review/' + proposal.id, {
     method: 'POST', headers, body: JSON.stringify({ decision: 'approve' })
   });
   assert.equal(reviewed.status, 200);
   assert.equal((await reviewed.json()).proposal.status, 'approved');
+  assert.equal((await reviewed.json()).applied, true);
 });
 
 
-test('Memory Workspace surfaces duplicate conflicts and queues reviewed merges', async (t) => {
+test('Memory Workspace surfaces duplicate conflicts and merges autonomously', async (t) => {
   const { base, token } = await setup(t);
   const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base };
   const created = [];
@@ -566,6 +568,7 @@ test('Memory Workspace surfaces duplicate conflicts and queues reviewed merges',
     body: JSON.stringify({ action: 'merge', recordId: candidates[0].sourceId, payload: { targetId: candidates[0].targetId } })
   });
   const proposal = (await proposalResponse.json()).proposal;
+  assert.equal(proposal.status, 'approved');
   const approved = await fetch(base + '/api/memory/review/' + proposal.id, {
     method: 'POST', headers, body: JSON.stringify({ decision: 'approve' })
   });
