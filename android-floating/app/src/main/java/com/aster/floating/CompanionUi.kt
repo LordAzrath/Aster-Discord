@@ -382,7 +382,7 @@ class CompanionUi(
             2 -> "OPERATIONS AND HISTORY"
             3 -> "COMMANDS AND UTILITIES"
             4 -> "ANDROID AND TERMUX"
-            5 -> "TASKS AND OWNER APPROVALS"
+            5 -> "TASKS AND AUTONOMOUS ACTIONS"
             6 -> "OWNER-APPROVED FILE WORKSPACE"
             else -> "COMPANION PREFERENCES"
         }
@@ -446,12 +446,12 @@ class CompanionUi(
                 "termux" -> addTermuxCard(content)
                 "tasks" -> {
                     addTasksCard(content)
-                    if (cards.contains("approvals")) addApprovalsCard(content)
+                    if (cards.contains("approvals")) addAutonomyCard(content)
                 }
                 "updates" -> addUpdateCard(content)
             }
         }
-        if (cards.contains("approvals") && !cards.contains("tasks")) addApprovalsCard(content)
+        if (cards.contains("approvals") && !cards.contains("tasks")) addAutonomyCard(content)
         val customisation = card(content, "Personalise Home", "Choose the cards, quick actions and sizing you want.")
         val firstRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         firstRow.addView(actionButton("Edit cards", false) { showHomeCustomiser() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
@@ -609,15 +609,15 @@ class CompanionUi(
         renderTasks(list)
     }
 
-    private fun addApprovalsCard(parent: LinearLayout) {
-        val panel = card(parent, "Approvals", "Owner decisions waiting for you.")
+    private fun addAutonomyCard(parent: LinearLayout) {
+        val panel = card(parent, "Autonomy", "Owner decisions waiting for you.")
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         panel.addView(list, matchWrap())
-        panel.addView(smallAction("↻", "Refresh approvals") { renderApprovals(list) }.apply {
+        panel.addView(smallAction("↻", "Refresh approvals") { renderAutonomy(list) }.apply {
             layoutParams = LinearLayout.LayoutParams(-1, dp(38))
         })
         parent.addView(panel, matchWrap())
-        renderApprovals(list)
+        renderAutonomy(list)
     }
 
     private fun addUpdateCard(parent: LinearLayout) {
@@ -1661,7 +1661,7 @@ class CompanionUi(
     private fun tasksPage(): View {
         val (scroll, content) = scrollPage()
         val tasks = card(content, "Agent Tasks", "Persistent work assigned to Aster, with checkpoints, notes and status history.")
-        tasks.addView(label("Aster works through queued steps in the background. High-impact Discord actions still wait for owner approval.", 12f, muted, false))
+        tasks.addView(label("Aster works through queued steps in the background. Supported Discord actions execute autonomously after live Discord permission and role-hierarchy checks.", 12f, muted, false))
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         tasks.addView(list, matchWrap())
         tasks.addView(actionButton("＋  Create task", true) { showCreateTaskDialog(list) }, matchWrap(dp(46)))
@@ -1670,15 +1670,15 @@ class CompanionUi(
         })
         content.addView(tasks, matchWrap())
         renderTasks(list)
-        addApprovalsCard(content)
+        addAutonomyCard(content)
         addDeliveriesCard(content)
         return scroll
     }
 
 
     private fun addDeliveriesCard(parent: LinearLayout) {
-        val panel = card(parent, "Discord Delivery Outbox", "Owner-approved messages and Code file attachments, with confirmed receipts and safe one-shot openers.")
-        panel.addView(label("Scheduled messages are held until approval. A one-shot opener posts once, then waits for a human reply without creating a follow-up queue. Uncertain sends are never retried automatically.", 11f, muted, false))
+        val panel = card(parent, "Discord Delivery Outbox", "Autonomous messages and Code file attachments, with confirmed receipts and safe one-shot openers.")
+        panel.addView(label("Scheduled messages are armed automatically. A one-shot opener posts once, then waits for a human reply without creating a follow-up queue. Uncertain sends are never retried automatically.", 11f, muted, false))
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         panel.addView(list, matchWrap())
         panel.addView(actionButton("＋  Create delivery", true) { showCreateDeliveryDialog(list) }, matchWrap(dp(44)))
@@ -1716,7 +1716,7 @@ class CompanionUi(
         panel.addView(opener, matchWrap(dp(40)))
         panel.addView(restartOpener, matchWrap(dp(40)))
         val dialog = AlertDialog.Builder(activity).setTitle("Create Discord delivery").setView(panel)
-            .setNegativeButton("Cancel", null).setPositiveButton("Request approval", null).create()
+            .setNegativeButton("Cancel", null).setPositiveButton("Create automatically", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val channelId = channel.text.toString().trim()
@@ -1749,8 +1749,8 @@ class CompanionUi(
                             dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                         } else {
                             dialog.dismiss()
-                            AlertDialog.Builder(activity).setTitle("Owner approval required")
-                                .setMessage("The delivery is saved in the outbox and has not been sent. Approve it below when ready.")
+                            AlertDialog.Builder(activity).setTitle("Created automatically")
+                                .setMessage("The delivery was created and processed automatically. Check its status and receipt in the outbox.")
                                 .setPositiveButton("View outbox") { _, _ -> renderDeliveries(list) }.setNegativeButton("Close", null).show()
                             renderDeliveries(list)
                         }
@@ -1882,8 +1882,8 @@ class CompanionUi(
     private fun codePage(): View {
         val (scroll, content) = scrollPage()
         val workspace = card(content, "Aster Code Workspace", "Files created for Aster are kept in a dedicated private folder.")
-        workspace.addView(label("Aster can draft JSON, text, JavaScript, Python and other supported files. Creating, editing, deleting and running files always creates an owner approval in Work. Files never provide general shell access.", 12f, muted, false))
-        workspace.addView(label("JavaScript runs only on Node 25+ with network and filesystem restrictions, a short timeout and bounded output. Python runs only when Aster verifies bubblewrap network isolation and OS resource limits; otherwise execution remains disabled. Python output files are imported as separate owner-approved proposals before they can be attached to Discord.", 11f, warning, false))
+        workspace.addView(label("Aster can draft JSON, text, JavaScript, Python and other supported files. Creating, editing and deleting files happens immediately without approval prompts. Code execution is permanently disabled locally and remotely; files never provide general shell access.", 12f, muted, false))
+        workspace.addView(label("JavaScript and Python files are stored as text only and are never executed. Files stay in the private Code workspace and may be attached to Discord after owner-authorized delivery.", 11f, warning, false))
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         workspace.addView(list, matchWrap())
         workspace.addView(actionButton("＋  Create file", true) { showCreateCodeFileDialog(list) }, matchWrap(dp(46)))
@@ -1932,7 +1932,7 @@ class CompanionUi(
                             proposeCodeAction("run", name, null) { error, action ->
                                 if (error != null) CompanionFeedback.showError(activity, "Run request failed: " + error.take(180))
                                 else AlertDialog.Builder(activity).setTitle("Run request submitted")
-                                    .setMessage("Aster has queued this exact file for owner approval. Review it in Work before execution.")
+                                    .setMessage("This file is stored in the private workspace. Code execution is permanently disabled.")
                                     .setNegativeButton("Close", null).setPositiveButton("Open Work") { _, _ -> showTab(5) }.show()
                             }
                         }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) })
@@ -1940,12 +1940,12 @@ class CompanionUi(
                         controls.addView(label(file.optString("runDisabledReason", "Execution is not available on this runtime."), 10f, warning, false), LinearLayout.LayoutParams(0, dp(40), 1f).apply { weight = 1f })
                     }
                     controls.addView(actionButton("Delete", false) {
-                        AlertDialog.Builder(activity).setTitle("Request file deletion")
-                            .setMessage("Aster will queue deletion of " + name + ". The file remains until you approve the request in Work.")
+                        AlertDialog.Builder(activity).setTitle("Delete file")
+                            .setMessage("Aster will delete " + name + ". immediately.")
                             .setNegativeButton("Cancel", null).setPositiveButton("Continue") { _, _ ->
                                 proposeCodeAction("delete", name, null) { error, _ ->
                                     if (error != null) CompanionFeedback.showError(activity, "Delete request failed: " + error.take(180))
-                                    else AlertDialog.Builder(activity).setTitle("Approval required").setMessage("Deletion is waiting in Work.").setPositiveButton("Open Work") { _, _ -> showTab(5) }.setNegativeButton("Close", null).show()
+                                    else AlertDialog.Builder(activity).setTitle("Approval required").setMessage("Deletion completed.").setPositiveButton("Open Work") { _, _ -> showTab(5) }.setNegativeButton("Close", null).show()
                                 }
                             }.show()
                     }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) })
@@ -1999,7 +1999,7 @@ class CompanionUi(
         panel.addView(nameInput, matchWrap(dp(48)))
         panel.addView(contentInput, matchWrap(dp(190)).apply { topMargin = dp(8) })
         val dialog = AlertDialog.Builder(activity).setTitle("Create Code file").setView(panel)
-            .setNegativeButton("Cancel", null).setPositiveButton("Request approval", null).create()
+            .setNegativeButton("Cancel", null).setPositiveButton("Create automatically", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val name = nameInput.text.toString().trim()
@@ -2037,7 +2037,7 @@ class CompanionUi(
                     background = rounded(surface, outline, 12); setPadding(dp(12), dp(10), dp(12), dp(10))
                 }
                 val dialog = AlertDialog.Builder(activity).setTitle("Edit " + name).setView(editor)
-                    .setNegativeButton("Cancel", null).setPositiveButton("Request approval", null).create()
+                    .setNegativeButton("Cancel", null).setPositiveButton("Create automatically", null).create()
                 dialog.setOnShowListener {
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                         dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
@@ -2048,7 +2048,7 @@ class CompanionUi(
                                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                                 } else {
                                     dialog.dismiss()
-                                    AlertDialog.Builder(activity).setTitle("Approval required").setMessage("Your replacement for " + name + " is waiting in Work. The saved file has not changed yet.")
+                                    AlertDialog.Builder(activity).setTitle("Approval required").setMessage("Your updated file " + name + "has been saved immediately.")
                                         .setNegativeButton("Close", null).setPositiveButton("Open Work") { _, _ -> showTab(5) }.show()
                                 }
                             }
@@ -2152,8 +2152,8 @@ class CompanionUi(
                     }
                     task.optString("resultSummary").takeIf { it.isNotBlank() }?.let { item.addView(label(it, 10f, muted, false)) }
                     if (state == "WAITING APPROVAL") {
-                        item.addView(label("Review and approve the related request in Approvals first. Resume only after it has been approved.", 10f, warning, false))
-                        item.addView(actionButton("Resume after approval", true) {
+                        item.addView(label("This is a legacy task state. Resume only if its last action is safe to retry.", 10f, warning, false))
+                        item.addView(actionButton("Resume task", true) {
                             resumeAgentTask(task.optString("id")) { failure, _ ->
                                 activity.runOnUiThread {
                                     if (failure != null) CompanionFeedback.showError(activity, "Task could not resume: " + failure.take(180))
@@ -2180,21 +2180,21 @@ class CompanionUi(
 
     private fun approvalsPage(): View {
         val (scroll, content) = scrollPage()
-        val approvals = card(content, "Owner Approval Centre", "High-impact actions wait here until you approve or reject them.")
-        approvals.addView(label("Pending requests are shown below with their exact previews. Every approval is single-use and rechecks permissions before execution.", 12f, muted, false))
+        val approvals = card(content, "Autonomous action policy", "Supported actions execute without approval prompts; privileged Discord actions require configured owner authority.")
+        approvals.addView(label("Aster checks live Discord permissions, role hierarchy, target validity and rate limits before supported actions. Code execution and wider phone access remain disabled.", 12f, muted, false))
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         approvals.addView(list, matchWrap())
-        approvals.addView(smallAction("↻", "Refresh approvals") { renderApprovals(list) }.apply {
+        approvals.addView(smallAction("↻", "Refresh approvals") { renderAutonomy(list) }.apply {
             layoutParams = LinearLayout.LayoutParams(-1, dp(42))
         })
         content.addView(approvals, matchWrap())
-        renderApprovals(list)
+        renderAutonomy(list)
         return scroll
     }
 
-    private fun renderApprovals(list: LinearLayout) {
+    private fun renderAutonomy(list: LinearLayout) {
         list.removeAllViews()
-        list.addView(label("Loading pending approvals…", 11f, muted, false), matchWrap())
+        list.addView(label("No approval queue is used for supported actions.", 11f, muted, false), matchWrap())
         loadPendingActions { failure, actionsList ->
             activity.runOnUiThread {
                 list.removeAllViews()
@@ -2204,7 +2204,7 @@ class CompanionUi(
                     return@runOnUiThread
                 }
                 if (actionsList == null || actionsList.length() == 0) {
-                    list.addView(label("Nothing is waiting for approval.", 12f, muted, false), matchWrap())
+                    list.addView(label("No approval prompts are required for supported actions.", 12f, muted, false), matchWrap())
                     return@runOnUiThread
                 }
                 for (index in 0 until actionsList.length()) {
@@ -2335,10 +2335,10 @@ class CompanionUi(
             "notifications" to "Notifications",
             "termux" to "Termux Status",
             "tasks" to "Tasks",
-            "approvals" to "Approvals",
+            "approvals" to "Autonomy",
             "updates" to "Update Actions"
         )
-        val defaults = listOf("status", "quick", "activity", "notifications", "termux", "tasks", "approvals", "updates")
+        val defaults = listOf("status", "quick", "activity", "notifications", "termux", "tasks", "updates")
         val selected = homeCards().toMutableSet()
         val ordered = homeCardOrder().toMutableList()
         val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -2386,7 +2386,7 @@ class CompanionUi(
             .setNegativeButton("Cancel", null)
             .setNeutralButton("Restore defaults") { _, _ ->
                 prefs.edit()
-                    .putStringSet("home_cards", setOf("status", "quick", "activity", "notifications", "termux", "tasks", "approvals"))
+                    .putStringSet("home_cards", setOf("status", "quick", "activity", "notifications", "termux", "tasks"))
                     .putString("home_card_order", JSONArray(defaults).toString())
                     .apply()
                 showTab(0)
@@ -2404,7 +2404,7 @@ class CompanionUi(
     }
 
     private fun homeCardOrder(): List<String> {
-        val defaults = listOf("status", "quick", "activity", "notifications", "termux", "tasks", "approvals", "updates")
+        val defaults = listOf("status", "quick", "activity", "notifications", "termux", "tasks", "updates")
         val saved = try {
             val array = JSONArray(prefs.getString("home_card_order", "[]") ?: "[]")
             (0 until array.length()).map { array.optString(it) }.filter { it in defaults }
@@ -2413,8 +2413,8 @@ class CompanionUi(
     }
 
     private fun homeCards(): Set<String> =
-        (prefs.getStringSet("home_cards", setOf("status", "quick", "activity", "notifications", "termux", "tasks", "approvals"))?.toSet()
-            ?: setOf("status", "quick", "activity", "notifications", "termux", "tasks", "approvals")) + "status"
+        (prefs.getStringSet("home_cards", setOf("status", "quick", "activity", "notifications", "termux", "tasks"))?.toSet()
+            ?: setOf("status", "quick", "activity", "notifications", "termux", "tasks")) + "status"
 
     private fun showQuickActionCustomiser() {
         val options = linkedMapOf(
@@ -2472,7 +2472,7 @@ class CompanionUi(
     }
 
     private fun showCardSizeEditor() {
-        val cards = arrayOf("Aster Status", "Quick Actions", "Recent Activity", "Notifications", "Termux", "Tasks", "Approvals", "Updates")
+        val cards = arrayOf("Aster Status", "Quick Actions", "Recent Activity", "Notifications", "Termux", "Tasks", "Autonomy", "Updates")
         AlertDialog.Builder(activity).setTitle("Choose a card")
             .setItems(cards) { _, index ->
                 val key = "home_card_size_" + cards[index].lowercase().replace(Regex("[^a-z0-9]+"), "_")
