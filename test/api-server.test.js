@@ -768,7 +768,7 @@ test('member and server allowlist changes are permanently retired', async t => {
   assert.deepEqual(h.accessControlStore.get().authorisedUserIds, []);
   const stillOwner = await fetch(h.base + '/api/v1/access-control', { headers: h.companion });
   assert.equal(stillOwner.status, 200);
-  assert.deepEqual((await stillOwner.json()).accessControl.authorisedUserIds, []);
+  assert.deepEqual((await stillOwner.json()).authorisedUserIds, []);
 });
 
 test('MCP can read protected Core instructions and directly manage ordinary owner Memory without review', async (t) => {
