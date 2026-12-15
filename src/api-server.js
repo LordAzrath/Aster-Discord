@@ -697,6 +697,7 @@ function startApiServer({
         if (guildId && (!/^\d{17,20}$/.test(guildId) || !client.guilds.cache.has(guildId))) {
           return send(res, 404, { error: 'Guild is not available to Aster.' });
         }
+        if (!agentRuntime || !agentConversationStore) return send(res, 503, { status: 'unavailable', error: 'The local agent runtime is unavailable.' });
         const sessionId = String(body.sessionId || 'companion');
         const channelId = String(body.channelId || sessionId);
         if (!/^[A-Za-z0-9_-]{1,80}$/.test(sessionId) || !/^[A-Za-z0-9_-]{1,80}$/.test(channelId)) {
@@ -1082,6 +1083,7 @@ function startApiServer({
         return send(res, 404, { error: 'Unknown runtime journal route.' });
       }
       if (url.pathname.startsWith('/api/v1/discord/deliveries')) {
+        if (!ownerMemoryClient) return send(res, 403, { error: 'Discord delivery controls require the configured owner identity.' });
         if (!deliveryScheduler) return send(res, 503, { error: 'Discord delivery scheduler is unavailable.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/discord/deliveries') {
           return send(res, 200, { deliveries: deliveryScheduler.list({ limit: Number(url.searchParams.get('limit') || 100) }) });
@@ -1558,7 +1560,7 @@ function startApiServer({
           input: await attachTargetName({ ...body, messageId: messageMatch[1] }),
           idempotencyKey: req.headers['idempotency-key']
         });
-        const execution = await executeAutonomously(proposal, body.input || {});
+        const execution = await executeAutonomously(proposal, { ...body, messageId: messageMatch[1] });
         return send(res, 200, { action: proposal, execution, approvalRequired: false });
       }
 
