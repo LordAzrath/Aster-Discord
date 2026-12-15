@@ -211,7 +211,7 @@ async function reconcileGuildOnStartup(guild) {
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Aster connected as ${readyClient.user.tag}`);
   eventEngine.publish({ source: 'gateway', category: 'connection', severity: 'success', title: 'Aster is online', body: 'Aster has connected to Discord and is ready.', notify: true, dedupeKey: 'gateway-ready:' + Math.floor(Date.now() / 30000) });
-  for (const guildId of config.allowedGuildIds) {
+  for (const guildId of client.guilds.cache.keys()) {
     try {
       const guild = await client.guilds.fetch(guildId);
       try {
@@ -232,14 +232,14 @@ client.once(Events.ClientReady, async (readyClient) => {
         inaccessibleChannels: result.inaccessibleChannels
       }, { guildId, source: 'startup-reconciliation' });
     } catch (error) {
-      console.warn('Could not reconcile allowlisted server ' + guildId + ': ' + error.message);
+      console.warn('Could not reconcile joined server ' + guildId + ': ' + error.message);
       try { memoryStore.appendEvent('startup.reconciliation-failed', { error: String(error.message || error).slice(0, 300) }, { guildId, source: 'startup-reconciliation' }); } catch {}
     }
   }
   const aiStatus = agentRuntime.getStatus();
   console.log('AI provider mode: ' + config.aiProvider + ' (' + (aiStatus.modelCallsEnabled ? 'enabled' : 'disabled') + '; cost ceiling £0).');
   if (config.authorisedUserIds.length === 0) {
-    console.warn('No authorised users configured. Commands will be denied until ALLOWED_USER_IDS is set.');
+    console.warn('Member allowlists are retired. Aster is available to all members in every server it has joined.');
   }
 });
 
@@ -299,7 +299,7 @@ client.on(Events.MessageReactionAdd, async (reaction, user) => {
     if (user.bot) return;
     if (reaction.partial) await reaction.fetch();
     const message = reaction.message;
-    if (!message.guild || !config.allowedGuildIds.includes(message.guild.id)) return;
+    if (!message.guild || !client.guilds.cache.has(message.guild.id)) return;
     memoryStore.appendEvent('message.reaction-added', { messageId: message.id, channelId: message.channel.id, userId: user.id, emoji: { id: reaction.emoji.id || null, name: reaction.emoji.name || null, animated: Boolean(reaction.emoji.animated) } }, { guildId: message.guild.id });
     const emoji = reaction.emoji.id ? '<:' + reaction.emoji.name + ':' + reaction.emoji.id + '>' : reaction.emoji.name;
     console.log('Reaction added: ' + user.username + ' reacted ' + emoji + ' to message ' + message.id + ' in #' + (message.channel.name || 'channel'));
@@ -313,7 +313,7 @@ client.on(Events.MessageReactionRemove, async (reaction, user) => {
     if (user.bot) return;
     if (reaction.partial) await reaction.fetch();
     const message = reaction.message;
-    if (!message.guild || !config.allowedGuildIds.includes(message.guild.id)) return;
+    if (!message.guild || !client.guilds.cache.has(message.guild.id)) return;
     memoryStore.appendEvent('message.reaction-removed', { messageId: message.id, channelId: message.channel.id, userId: user.id, emoji: { id: reaction.emoji.id || null, name: reaction.emoji.name || null, animated: Boolean(reaction.emoji.animated) } }, { guildId: message.guild.id });
     const emoji = reaction.emoji.id ? '<:' + reaction.emoji.name + ':' + reaction.emoji.id + '>' : reaction.emoji.name;
     activity.push({ id: message.id + ':reaction-remove:' + user.id, channelId: message.channel.id, channelName: message.channel.name || 'channel', guildName: message.guild.name, author: user.username, content: 'Removed reaction ' + emoji + ' from a message', time: new Date().toLocaleString(), alert: false, eventType: 'reaction-remove' });
@@ -322,9 +322,9 @@ client.on(Events.MessageReactionRemove, async (reaction, user) => {
 });
 
 
-// Persistent server history. Captures are restricted to configured allowlisted guilds.
+// Persistent server history. Captures are restricted to servers Aster has joined.
 function archiveGuildEvent(type, guild, payload, source = 'gateway') {
-  if (!guild?.id || !config.allowedGuildIds.includes(String(guild.id))) return;
+  if (!guild?.id || !client.guilds.cache.has(String(guild.id))) return;
   try {
     memoryStore.appendEvent(type, payload, { guildId: guild.id, source });
     void runPassiveActivity({
@@ -337,13 +337,13 @@ function archiveGuildEvent(type, guild, payload, source = 'gateway') {
 }
 client.on(Events.PresenceUpdate, (_before, presence) => {
   const guildId = String(presence?.guild?.id || '');
-  if (!config.discordPresenceIntent || !config.allowedGuildIds.includes(guildId)) return;
+  if (!config.discordPresenceIntent || !client.guilds.cache.has(guildId)) return;
   socialAwareness.recordPresence(guildId, presence);
 });
 client.on(Events.TypingStart, typing => {
   const guildId = String(typing?.guild?.id || typing?.channel?.guildId || '');
   const userId = String(typing?.user?.id || '');
-  if (!config.allowedGuildIds.includes(guildId) || !userId || typing.user?.bot) return;
+  if (!client.guilds.cache.has(guildId) || !userId || typing.user?.bot) return;
   socialAwareness.recordTyping(guildId, typing.channel?.id, userId);
 });
 
@@ -356,7 +356,7 @@ client.on(Events.MessageUpdate, async (_oldMessage, newMessage) => {
 });
 client.on(Events.MessageDelete, (message) => {
   const guildId = message.guildId || message.guild?.id;
-  if (!guildId || !config.allowedGuildIds.includes(String(guildId))) return;
+  if (!guildId || !client.guilds.cache.has(String(guildId))) return;
   try {
     if (!message.partial && message.content) memoryStore.captureMessage(message, 'delete-observed');
     memoryStore.captureDeletion({ guildId, channelId: message.channelId || message.channel?.id, messageId: message.id });
@@ -364,7 +364,7 @@ client.on(Events.MessageDelete, (message) => {
 });
 client.on(Events.MessageBulkDelete, (messages, channel) => {
   const guildId = channel?.guild?.id;
-  if (!guildId || !config.allowedGuildIds.includes(String(guildId))) return;
+  if (!guildId || !client.guilds.cache.has(String(guildId))) return;
   for (const message of messages.values()) {
     try {
       if (!message.partial && message.content) memoryStore.captureMessage(message, 'delete-observed');
@@ -409,21 +409,21 @@ client.on(Events.AutoModerationActionExecution, execution => archiveGuildEvent('
 
 client.on(Events.ChannelPinsUpdate, (channel, time) => archiveGuildEvent('channel.pins-updated', channel.guild, { channelId: channel.id, channelName: channel.name, lastPinTimestamp: time?.toISOString?.() || null }));
 client.on(Events.MessageReactionRemoveAll, (message, reactions) => {
-  if (!message.guild || !config.allowedGuildIds.includes(message.guild.id)) return;
+  if (!message.guild || !client.guilds.cache.has(message.guild.id)) return;
   memoryStore.appendEvent('message.reactions-cleared', { messageId: message.id, channelId: message.channelId, emojiCount: reactions?.size || 0 }, { guildId: message.guild.id });
 });
 client.on(Events.MessageReactionRemoveEmoji, reaction => {
   const message = reaction.message;
-  if (!message.guild || !config.allowedGuildIds.includes(message.guild.id)) return;
+  if (!message.guild || !client.guilds.cache.has(message.guild.id)) return;
   memoryStore.appendEvent('message.reaction-emoji-cleared', { messageId: message.id, channelId: message.channelId, emoji: { id: reaction.emoji.id || null, name: reaction.emoji.name || null } }, { guildId: message.guild.id });
 });
 client.on(Events.MessagePollVoteAdd, (pollAnswer, user) => {
   const message = pollAnswer.poll?.message;
-  if (message?.guild && config.allowedGuildIds.includes(message.guild.id)) memoryStore.appendEvent('message.poll-vote-added', { messageId: message.id, channelId: message.channelId, userId: String(user?.id || user || ''), answerId: pollAnswer.id }, { guildId: message.guild.id });
+  if (message?.guild && client.guilds.cache.has(message.guild.id)) memoryStore.appendEvent('message.poll-vote-added', { messageId: message.id, channelId: message.channelId, userId: String(user?.id || user || ''), answerId: pollAnswer.id }, { guildId: message.guild.id });
 });
 client.on(Events.MessagePollVoteRemove, (pollAnswer, user) => {
   const message = pollAnswer.poll?.message;
-  if (message?.guild && config.allowedGuildIds.includes(message.guild.id)) memoryStore.appendEvent('message.poll-vote-removed', { messageId: message.id, channelId: message.channelId, userId: String(user?.id || user || ''), answerId: pollAnswer.id }, { guildId: message.guild.id });
+  if (message?.guild && client.guilds.cache.has(message.guild.id)) memoryStore.appendEvent('message.poll-vote-removed', { messageId: message.id, channelId: message.channelId, userId: String(user?.id || user || ''), answerId: pollAnswer.id }, { guildId: message.guild.id });
 });
 client.on(Events.GuildScheduledEventUserAdd, (event, user) => archiveGuildEvent('scheduled-event.user-added', event.guild, { eventId: event.id, userId: user.id }));
 client.on(Events.GuildScheduledEventUserRemove, (event, user) => archiveGuildEvent('scheduled-event.user-removed', event.guild, { eventId: event.id, userId: user.id }));
@@ -572,11 +572,11 @@ client.on(Events.MessageCreate, async (message) => {
   } catch (error) { console.warn('Could not analyse explicit Memory cue:', String(error?.message || error).slice(0, 180)); }
   const isDirectMessage = !message.guild;
   let openerReply = null;
-  if (message.guild && config.allowedGuildIds.includes(message.guild.id)) {
-    try { openerReply = deliveryScheduler.observeMessage({ channelId: message.channel.id, authorIsBot: Boolean(message.author?.bot), authorAllowed: config.authorisedUserIds.includes(String(message.author?.id || '')), messageId: message.id, createdAt: message.createdAt?.toISOString?.() || null }); }
+  if (message.guild && client.guilds.cache.has(message.guild.id)) {
+    try { openerReply = deliveryScheduler.observeMessage({ channelId: message.channel.id, authorIsBot: Boolean(message.author?.bot), authorAllowed: true, messageId: message.id, createdAt: message.createdAt?.toISOString?.() || null }); }
     catch (error) { console.warn('Could not update Discord delivery reply state:', String(error?.message || error).slice(0, 160)); }
   }
-  if (message.guild && config.allowedGuildIds.includes(message.guild.id)) {
+  if (message.guild && client.guilds.cache.has(message.guild.id)) {
     try { memoryStore.captureMessage(message, 'create'); }
     catch (error) { console.warn('Could not archive message:', error.message); }
   }
@@ -586,7 +586,7 @@ client.on(Events.MessageCreate, async (message) => {
     authorisedUserIds: config.authorisedUserIds, allowedGuildIds: config.allowedGuildIds,
     isReplyToAster: Boolean(openerReply)
   };
-  if (message.guild && config.allowedGuildIds.includes(message.guild.id) && !message.author.bot) {
+  if (message.guild && client.guilds.cache.has(message.guild.id) && !message.author.bot) {
     try {
       const matches = capabilityWorkspace.matchEvent({
         source: 'discord', category: 'message', guildId: message.guild.id, channelId: message.channel.id,
@@ -648,7 +648,7 @@ client.on(Events.MessageCreate, async (message) => {
 
   if (!alert) {
     eventEngine.filtered(decision.reason);
-    if (message.guild && config.allowedGuildIds.includes(message.guild.id) && !message.author.bot) void runPassiveActivity(message);
+    if (message.guild && client.guilds.cache.has(message.guild.id) && !message.author.bot) void runPassiveActivity(message);
     return;
   }
 
@@ -879,7 +879,7 @@ function startTerminalConsole() {
         else console.log(JSON.stringify(await discordService.getChannelInfo({ channelId: args[0] }), null, 2));
       } else if (command === 'member') {
         if (args.length !== 2) console.log('Usage: member <guildId> <userId>');
-        else if (!config.allowedGuildIds.includes(args[0])) console.log('That server is not allowlisted.');
+        else if (!client.guilds.cache.has(args[0])) console.log('Aster has not joined that server.');
         else {
           const guild = await client.guilds.fetch(args[0]);
           const member = await guild.members.fetch(args[1]);
@@ -914,16 +914,16 @@ function startTerminalConsole() {
           const guilds = [...client.guilds.cache.values()];
           if (guilds.length === 0) console.log('Aster has not joined any servers.');
           for (const guild of guilds) {
-            const allowed = config.allowedGuildIds.includes(guild.id);
+            const allowed = client.guilds.cache.has(guild.id);
             console.log(`${guild.name} | ID: ${guild.id} | ${allowed ? 'allowed' : 'not allowlisted'}`);
           }
         }
       } else if (command === 'channels' || command === 'c') {
-        const guildId = args[0] || (config.allowedGuildIds.length === 1 ? config.allowedGuildIds[0] : null);
+        const guildId = args[0] || (client.guilds.cache.size === 1 ? [...client.guilds.cache.keys()][0] : null);
         if (!guildId) {
           console.log('Usage: channels <server_id> (or configure one allowed server)');
-        } else if (!config.allowedGuildIds.includes(guildId)) {
-          console.log('That server is not in ALLOWED_GUILD_IDS.');
+        } else if (!client.guilds.cache.has(guildId)) {
+          console.log('That server is not a server Aster has joined.');
         } else {
           const guild = await client.guilds.fetch(guildId);
           const channels = await guild.channels.fetch();
@@ -1004,7 +1004,7 @@ client.on(Events.Warn, (warning) => {
 client.on(Events.ShardDisconnect, (closeEvent, shardId) => {
   const code = closeEvent?.code || 'unknown';
   console.warn('Discord Gateway disconnected. Shard:', shardId, 'Code:', code);
-  for (const guildId of config.allowedGuildIds) {
+  for (const guildId of client.guilds.cache.keys()) {
     try { memoryStore.appendEvent('gateway.disconnected', { shardId, code }, { guildId, source: 'gateway' }); } catch {}
   }
   eventEngine.publish({ source: 'gateway', category: 'connection', severity: 'warning', title: 'Discord disconnected', body: 'Aster lost its Discord Gateway connection (shard ' + shardId + ', code ' + code + '). Reconnection will be attempted automatically.', dedupeKey: 'gateway-disconnect:' + shardId + ':' + code });
@@ -1015,7 +1015,7 @@ client.on(Events.ShardReconnecting, (shardId) => {
 });
 
 client.on(Events.ShardResume, (shardId, replayedEvents) => {
-  for (const guildId of config.allowedGuildIds) {
+  for (const guildId of client.guilds.cache.keys()) {
     try { memoryStore.appendEvent('gateway.resumed', { shardId, replayedEvents }, { guildId, source: 'gateway' }); } catch {}
   }
   eventEngine.publish({ source: 'gateway', category: 'connection', severity: 'success', title: 'Discord connection restored', body: 'Aster reconnected to Discord (shard ' + shardId + '). Replayed events: ' + replayedEvents + '.', dedupeKey: 'gateway-resumed:' + shardId + ':' + Math.floor(Date.now() / 30000), notify: false });
@@ -1052,7 +1052,7 @@ async function shutdownAster(signal, exitCode = 0) {
   if (passiveActivityTimer) clearTimeout(passiveActivityTimer);
   passiveActivityTimer = null;
   try { dashboard.close(); } catch (error) { console.error('Dashboard shutdown failed:', error.message); process.exitCode = 1; }
-  for (const guildId of config.allowedGuildIds) {
+  for (const guildId of client.guilds.cache.keys()) {
     try { memoryStore.appendEvent('gateway.process-stopped', { signal, processId: process.pid }, { guildId, source: 'gateway' }); } catch {}
   }
   try { apiServer.close(); } catch (error) { console.error('API shutdown failed:', error.message); process.exitCode = 1; }
