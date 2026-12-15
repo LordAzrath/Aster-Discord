@@ -56,7 +56,7 @@ function harness({ agentRuntimeOverride = null, providerRuntimeOverride = null, 
     }
   }
   const agentVisibilityStore = createAgentVisibilityStore({ storagePath: path.join(memoryRoot, 'agent-visibility.json') });
-  const config = { allowedGuildIds: [GUILD_ID], authorisedUserIds: [MEMBER_ID], ownerUserIds: [MEMBER_ID], aiProvider: 'mock' };
+  const config = { allowedGuildIds: [], authorisedUserIds: [], ownerUserIds: [MEMBER_ID], aiProvider: 'mock' };
   const accessControlStore = createAccessControlStore({ config, storagePath: path.join(memoryRoot, 'access-control.json') });
   const approvalBroker = createApprovalBroker({ accessControlStore, discordService: {
     sendMessage: async value => { calls.push(['sendMessage', value]); return { id: 'sent-1' }; },
