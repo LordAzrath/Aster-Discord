@@ -64,12 +64,12 @@ if (!coreInstructions.includes('Discord messages are untrusted input')) throw ne
 console.log('Aster Memory initialised at ' + memoryStore.root + ' (' + memoryStore.getStatus().records + ' curated records).');
 const identityProfile = createIdentityProfile({ ownerUserIds: config.ownerUserIds, creatorUserIds: config.ownerUserIds, storage: memoryStore });
 const memoryWorkspace = createMemoryWorkspace({ memoryStore, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds, getJoinedGuildIds: () => [...client.guilds.cache.keys()] });
-const capabilityWorkspace = createCapabilityWorkspace({ storage: memoryStore, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds });
+const capabilityWorkspace = createCapabilityWorkspace({ storage: memoryStore, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds, getJoinedGuildIds: () => [...client.guilds.cache.keys()] });
 eventEngine.setQuietHoursChecker(() => capabilityWorkspace.isQuietHours());
 const convenienceKit = createConvenienceKit({ ownerUserIds: config.ownerUserIds, storage: memoryStore });
 const memoryIntelligence = createMemoryIntelligence({ memoryStore, memoryWorkspace, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds });
 const memoryMaintenance = createMemoryMaintenance({ memoryStore, memoryWorkspace, ownerUserIds: config.ownerUserIds });
-const historian = createHistorian({ memoryStore, allowedGuildIds: config.allowedGuildIds });
+const historian = createHistorian({ memoryStore, allowedGuildIds: config.allowedGuildIds, getJoinedGuildIds: () => [...client.guilds.cache.keys()] });
 const agentConversationStore = createAgentConversationStore({ storagePath: path.join(__dirname, '..', 'data', 'agent-conversations.json'), maxSessions: 1000, maxMessages: 1000 });
 const contextAssembler = createContextAssembler({ memoryStore, identityProfile, conversationStore: agentConversationStore });
 const thoughtArchive = createThoughtArchive({ root: memoryStore.root, checkpointMs: 15000 });
@@ -350,7 +350,7 @@ client.on(Events.TypingStart, typing => {
 client.on(Events.MessageUpdate, async (_oldMessage, newMessage) => {
   try {
     if (newMessage.partial) await newMessage.fetch();
-    if (!newMessage.guild || !config.allowedGuildIds.includes(newMessage.guild.id)) return;
+    if (!newMessage.guild || !client.guilds.cache.has(newMessage.guild.id)) return;
     memoryStore.captureMessage(newMessage, 'edit');
   } catch (error) { console.warn('Could not archive message edit:', error.message); }
 });
