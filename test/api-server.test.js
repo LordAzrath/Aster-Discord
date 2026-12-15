@@ -67,6 +67,13 @@ function harness({ agentRuntimeOverride = null, providerRuntimeOverride = null, 
     addReaction: async value => { calls.push(['addReaction', value]); return { messageId: value.messageId }; },
     timeoutMember: async value => { calls.push(['timeoutMember', value]); return { memberId: value.memberId }; },
     banMember: async value => { calls.push(['banMember', value]); return { memberId: value.memberId }; },
+    kickMember: async value => { calls.push(['kickMember', value]); return { memberId: value.memberId }; },
+    purgeMessages: async value => { calls.push(['purgeMessages', value]); return { deleted: value.messageIds.length }; },
+    manageThread: async value => { calls.push(['manageThread', value]); return { channelId: value.channelId }; },
+    manageAutoModerationRule: async value => { calls.push(['manageAutoModerationRule', value]); return { ruleId: value.ruleId || 'rule-1' }; },
+    pruneMembers: async value => { calls.push(['pruneMembers', value]); return { pruned: 1 }; },
+    unbanMember: async value => { calls.push(['unbanMember', value]); return { userId: value.userId }; },
+    clearMemberTimeout: async value => { calls.push(['clearMemberTimeout', value]); return { memberId: value.memberId }; },
     executeStructuralAction: async value => { calls.push(['executeStructuralAction', value]); return { channelId: 'created-channel' }; }
   }, storagePath: path.join(memoryRoot, 'approval-state.json') });
   memoryStore.createRecord({ id: 'server-welcome', scope: 'server', guildId: GUILD_ID, title: 'Welcome', body: 'Welcome to the community server.' }, MEMBER_ID);
@@ -162,14 +169,14 @@ async function setup(t, options = {}) {
 
 
 
-test('Discord delivery outbox is owner-only and requires proposal then approval', async t => {
+test('Discord delivery outbox executes owner-originated deliveries without approval prompts', async t => {
   const calls = [];
-  const item = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', status: 'pending-approval', channelId: CHANNEL_ID, mode: 'immediate' };
+  const item = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', status: 'sent', channelId: CHANNEL_ID, mode: 'immediate', messageId: MESSAGE_ID, messageUrl: 'https://discord.com/channels/' + GUILD_ID + '/' + CHANNEL_ID + '/' + MESSAGE_ID };
   const deliverySchedulerOverride = {
     propose: async (input, context) => { calls.push(['propose', input, context]); return item; },
     list: () => [item],
     get: id => id === item.id ? item : null,
-    approve: async (id, options) => { calls.push(['approve', id, options]); return { ...item, status: 'sent', messageId: MESSAGE_ID, messageUrl: 'https://discord.com/channels/' + GUILD_ID + '/' + CHANNEL_ID + '/' + MESSAGE_ID }; },
+    approve: async () => { throw new Error('New deliveries must not require approval.'); },
     cancel: (id, options) => { calls.push(['cancel', id, options]); return { ...item, status: 'cancelled' }; },
     reschedule: (id, scheduledAt, options) => { calls.push(['reschedule', id, scheduledAt, options]); return { ...item, status: 'scheduled', scheduledAt }; },
     resolveUnknown: (id, options) => { calls.push(['resolve', id, options]); return { ...item, status: options.sent ? 'sent' : 'failed' }; },
@@ -182,20 +189,16 @@ test('Discord delivery outbox is owner-only and requires proposal then approval'
   });
   const denied = await call('/api/v1/discord/deliveries', 'POST', h.rest, { channelId: CHANNEL_ID, content: 'Hi!' });
   assert.equal(denied.status, 403);
-  const proposal = await call('/api/v1/discord/deliveries', 'POST', h.companion, { channelId: CHANNEL_ID, content: 'Hi!' });
-  assert.equal(proposal.status, 202);
-  assert.equal(calls[0][0], 'propose');
-  const listed = await call('/api/v1/discord/deliveries', 'GET', h.companion);
+  const sent = await call('/api/v1/discord/deliveries', 'POST', h.mcp, { channelId: CHANNEL_ID, content: 'Hi!' });
+  assert.equal(sent.status, 200);
+  const body = await sent.json();
+  assert.equal(body.approvalRequired, false);
+  assert.equal(body.executed, true);
+  assert.equal(body.delivery.status, 'sent');
+  assert.equal(calls.length, 1);
+  const listed = await call('/api/v1/discord/deliveries', 'GET', h.mcp);
   assert.equal(listed.status, 200);
   assert.equal((await listed.json()).deliveries[0].id, item.id);
-  const approved = await call('/api/v1/discord/deliveries/' + item.id + '/approve', 'POST', h.companion, { fireNow: true });
-  assert.equal(approved.status, 200);
-  assert.equal((await approved.json()).delivery.status, 'sent');
-  assert.deepEqual(calls[1], ['approve', item.id, { actor: MEMBER_ID, fireNow: true }]);
-  const resolved = await call('/api/v1/discord/deliveries/' + item.id + '/resolve', 'POST', h.companion, { sent: true });
-  assert.equal(resolved.status, 200);
-  assert.equal((await resolved.json()).delivery.status, 'sent');
-  assert.deepEqual(calls[2], ['resolve', item.id, { sent: true, messageId: null, messageUrl: null, actor: MEMBER_ID }]);
 });
 
 test('owner Companion can create durable tasks at the collection endpoint', async (t) => {
@@ -300,7 +303,7 @@ test('Agent chat rejects non-Companion credentials and non-allowlisted guilds', 
   assert.equal(outOfScope.status, 404);
 });
 
-test('Memory REST routes expose only allowlisted server-scoped archive data', async (t) => {
+test('Memory REST routes expose only data from servers Aster has joined', async (t) => {
   const h = await setup(t);
   const status = await fetch(h.base + '/api/v1/memory/status', { headers: h.mcp });
   assert.equal(status.status, 200);
@@ -344,7 +347,7 @@ test('API serves OpenAPI and interactive docs without exposing credentials', asy
   assert.equal((await fetch(base + '/docs/swagger-ui-bundle.js')).status, 200);
 });
 
-test('guild and channel reads are restricted to configured allowlists', async (t) => {
+test('guild and channel reads include every server Aster has joined', async (t) => {
   const { base, mcp } = await setup(t);
   const guilds = await fetch(base + '/api/v1/guilds', { headers: mcp });
   assert.deepEqual((await guilds.json()).guilds.map((item) => item.id), [GUILD_ID]);
@@ -354,7 +357,7 @@ test('guild and channel reads are restricted to configured allowlists', async (t
 });
 
 
-test('Server Explorer exposes only allowlisted server metadata, visible channels, roles, emojis and stickers', async (t) => {
+test('Server Explorer exposes metadata only for servers Aster has joined', async (t) => {
   const { base, mcp } = await setup(t);
   const response = await fetch(base + '/api/v1/guilds/' + GUILD_ID + '/explorer', { headers: mcp });
   assert.equal(response.status, 200);
@@ -419,84 +422,58 @@ test('activity summaries omit message bodies', async (t) => {
   assert.equal(body.includes('private body'), false);
 });
 
-test('MCP can propose a write but only Companion can approve it', async (t) => {
+test('MCP message writes execute immediately without an approval queue', async t => {
   const { base, mcp, companion, calls } = await setup(t);
-  const proposed = await fetch(base + '/api/v1/actions/messages', {
+  const sent = await fetch(base + '/api/v1/actions/messages', {
     method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ channelId: CHANNEL_ID, content: 'Approved message' })
+    body: JSON.stringify({ channelId: CHANNEL_ID, content: 'Autonomous message' })
   });
-  assert.equal(proposed.status, 202);
-  const action = (await proposed.json()).action;
-  assert.equal(calls.length, 0);
-  const deniedPending = await fetch(base + '/api/v1/actions/pending', { headers: mcp });
-  assert.equal(deniedPending.status, 403);
-  const pending = await fetch(base + '/api/v1/actions/pending', { headers: companion });
-  assert.equal((await pending.json()).actions[0].id, action.id);
-  const denied = await fetch(base + '/api/v1/actions/' + action.id + '/approve', {
-    method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' }, body: '{}'
-  });
-  assert.equal(denied.status, 403);
-  const approved = await fetch(base + '/api/v1/actions/' + action.id + '/approve', {
-    method: 'POST', headers: { ...companion, 'Content-Type': 'application/json' }, body: '{}'
-  });
-  assert.equal(approved.status, 200);
+  assert.equal(sent.status, 200);
+  const result = await sent.json();
+  assert.equal(result.approvalRequired, false);
+  assert.equal(result.execution.status, 'completed');
   assert.equal(calls.length, 1);
-  assert.equal(calls[0][1].content, 'Approved message');
-});
-
-
-test('Windows Companion has an independent credential that can review and approve proposals', async (t) => {
-  const { base, mcp, companion, windowsCompanion, calls } = await setup(t);
-  const proposed = await fetch(base + '/api/v1/actions/messages', {
-    method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ channelId: CHANNEL_ID, content: 'Windows approved message' })
-  });
-  assert.equal(proposed.status, 202);
-  const action = (await proposed.json()).action;
-  assert.equal((await fetch(base + '/api/v1/actions/pending', { headers: windowsCompanion })).status, 200);
-  assert.equal((await fetch(base + '/api/v1/actions/pending', { headers: mcp })).status, 403);
-  const approved = await fetch(base + '/api/v1/actions/' + action.id + '/approve', {
-    method: 'POST', headers: { ...windowsCompanion, 'Content-Type': 'application/json' }, body: '{}'
-  });
-  assert.equal(approved.status, 200);
-  assert.equal(calls[0][1].content, 'Windows approved message');
+  assert.equal(calls[0][1].content, 'Autonomous message');
   assert.equal((await fetch(base + '/api/v1/actions/pending', { headers: companion })).status, 200);
+  assert.equal((await (await fetch(base + '/api/v1/actions/pending', { headers: companion })).json()).actions.length, 0);
 });
 
-test('delete proposals require a second confirmation at approval time', async (t) => {
-  const { base, mcp, companion, calls } = await setup(t);
-  const proposal = await fetch(base + '/api/v1/actions/messages/' + MESSAGE_ID, {
+test('Windows Companion can inspect the legacy action queue but new actions do not wait for approval', async t => {
+  const { base, mcp, windowsCompanion, calls } = await setup(t);
+  const sent = await fetch(base + '/api/v1/actions/messages', {
+    method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ channelId: CHANNEL_ID, content: 'Windows parity message' })
+  });
+  assert.equal(sent.status, 200);
+  assert.equal(calls.length, 1);
+  const pending = await fetch(base + '/api/v1/actions/pending', { headers: windowsCompanion });
+  assert.equal(pending.status, 200);
+  assert.equal((await pending.json()).actions.length, 0);
+});
+
+test('deleting Aster-authored messages executes with an internal safety confirmation', async t => {
+  const { base, mcp, calls } = await setup(t);
+  const deleted = await fetch(base + '/api/v1/actions/messages/' + MESSAGE_ID, {
     method: 'DELETE', headers: { ...mcp, 'Content-Type': 'application/json' },
     body: JSON.stringify({ channelId: CHANNEL_ID })
   });
-  const id = (await proposal.json()).action.id;
-  const denied = await fetch(base + '/api/v1/actions/' + id + '/approve', {
-    method: 'POST', headers: { ...companion, 'Content-Type': 'application/json' }, body: '{}'
-  });
-  assert.equal(denied.status, 400);
-  assert.equal(calls.length, 0);
-  const approved = await fetch(base + '/api/v1/actions/' + id + '/approve', {
-    method: 'POST', headers: { ...companion, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ confirmation: 'DELETE ' + MESSAGE_ID })
-  });
-  assert.equal(approved.status, 200);
+  assert.equal(deleted.status, 200);
+  const result = await deleted.json();
+  assert.equal(result.approvalRequired, false);
+  assert.equal(result.execution.status, 'completed');
+  assert.equal(calls.length, 1);
   assert.equal(calls[0][0], 'deleteOwnMessage');
+  assert.equal(calls[0][1].messageId, MESSAGE_ID);
 });
 
-
-test('REST can propose a rich embed and Companion approval executes the validated payload', async (t) => {
-  const { base, mcp, companion, calls } = await setup(t);
-  const proposal = await fetch(base + '/api/v1/actions/messages', {
+test('rich embed messages execute autonomously after payload validation', async t => {
+  const { base, mcp, calls } = await setup(t);
+  const sent = await fetch(base + '/api/v1/actions/messages', {
     method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
     body: JSON.stringify({ channelId: CHANNEL_ID, embeds: [{ title: 'Aster', description: 'Status update', image: { url: 'https://cdn.example/image.png' } }] })
   });
-  assert.equal(proposal.status, 202);
-  const id = (await proposal.json()).action.id;
-  assert.equal(calls.length, 0);
-  const approval = await fetch(base + '/api/v1/actions/' + id + '/approve', {
-    method: 'POST', headers: { ...companion, 'Content-Type': 'application/json' }, body: '{}'
-  });
-  assert.equal(approval.status, 200);
+  assert.equal(sent.status, 200);
+  assert.equal(calls.length, 1);
   assert.equal(calls[0][1].payload.embeds[0].title, 'Aster');
   const unsafe = await fetch(base + '/api/v1/actions/messages', {
     method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
@@ -505,19 +482,14 @@ test('REST can propose a rich embed and Companion approval executes the validate
   assert.equal(unsafe.status, 400);
 });
 
-test('REST reaction proposals require Companion approval', async (t) => {
-  const { base, mcp, companion, calls } = await setup(t);
-  const proposal = await fetch(base + '/api/v1/actions/reactions', {
+test('reaction actions execute autonomously when the message and channel are valid', async t => {
+  const { base, mcp, calls } = await setup(t);
+  const reaction = await fetch(base + '/api/v1/actions/reactions', {
     method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
     body: JSON.stringify({ channelId: CHANNEL_ID, messageId: MESSAGE_ID, emoji: '👍' })
   });
-  assert.equal(proposal.status, 202);
-  const id = (await proposal.json()).action.id;
-  assert.equal(calls.length, 0);
-  const approval = await fetch(base + '/api/v1/actions/' + id + '/approve', {
-    method: 'POST', headers: { ...companion, 'Content-Type': 'application/json' }, body: '{}'
-  });
-  assert.equal(approval.status, 200);
+  assert.equal(reaction.status, 200);
+  assert.equal(calls.length, 1);
   assert.equal(calls[0][0], 'addReaction');
   assert.equal(calls[0][1].emoji, '👍');
 });
@@ -545,21 +517,23 @@ test('action audit exposes metadata without proposal message bodies', async (t) 
   assert.equal(body.includes('Do not put this in the audit.'), false);
 });
 
-test('REST and MCP use separate proposal credentials while Companion alone can approve', async (t) => {
-  const { base, rest, calls } = await setup(t);
+test('REST and MCP credentials execute permitted actions without Companion approval', async t => {
+  const { base, rest, mcp, calls } = await setup(t);
   const health = await fetch(base + '/api/v1/health', { headers: rest });
   assert.equal(health.status, 200);
-  const proposal = await fetch(base + '/api/v1/actions/messages', {
+  const restWrite = await fetch(base + '/api/v1/actions/messages', {
     method: 'POST', headers: { ...rest, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ channelId: CHANNEL_ID, content: 'REST proposal' })
+    body: JSON.stringify({ channelId: CHANNEL_ID, content: 'REST autonomous message' })
   });
-  assert.equal(proposal.status, 202);
-  const actionId = (await proposal.json()).action.id;
-  const denied = await fetch(base + '/api/v1/actions/' + actionId + '/approve', {
-    method: 'POST', headers: { ...rest, 'Content-Type': 'application/json' }, body: '{}'
+  assert.equal(restWrite.status, 200);
+  const mcpWrite = await fetch(base + '/api/v1/actions/messages', {
+    method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ channelId: CHANNEL_ID, content: 'MCP autonomous message' })
   });
-  assert.equal(denied.status, 403);
-  assert.equal(calls.length, 0);
+  assert.equal(mcpWrite.status, 200);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0][1].content, 'REST autonomous message');
+  assert.equal(calls[1][1].content, 'MCP autonomous message');
 });
 
 test('API exposes allowlisted roles, individual member profile fields and channel permissions', async (t) => {
