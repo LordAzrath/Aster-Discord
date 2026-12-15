@@ -156,8 +156,8 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
       handler: args => { assertJoinedGuild(args.guildId); return { guildId: args.guildId, events: memoryStore.getEventHistory({ guildId: args.guildId, type: args.type, before: args.before, limit: args.limit || 50 }) }; }
     });
     if (historian) {
-      register({ name: 'memory.timeline', category: 'historian', risk: 'read-only', description: 'Read merged time-ordered message revisions and server events from one allowlisted guild.', schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' }, channelId: { type: 'snowflake' }, after: { type: 'string', maxLength: 40 }, before: { type: 'string', maxLength: 40 }, direction: { type: 'string', enum: ['asc', 'desc'] }, limit: { type: 'integer', minimum: 1, maximum: 200 } } }, handler: args => historian.timeline(args) });
-      register({ name: 'memory.coverage', category: 'historian', risk: 'read-only', description: 'Read actual Historian capture counts and documented capture limitations for one allowlisted guild.', schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' } } }, handler: args => historian.coverage(args) });
+      register({ name: 'memory.timeline', category: 'historian', risk: 'read-only', description: 'Read merged time-ordered message revisions and server events from one allowlisted guild.', schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' }, channelId: { type: 'snowflake' }, after: { type: 'string', maxLength: 40 }, before: { type: 'string', maxLength: 40 }, direction: { type: 'string', enum: ['asc', 'desc'] }, limit: { type: 'integer', minimum: 1, maximum: 200 } } }, handler: args => { assertJoinedGuild(args.guildId); return historian.timeline(args); } });
+      register({ name: 'memory.coverage', category: 'historian', risk: 'read-only', description: 'Read actual Historian capture counts and documented capture limitations for one allowlisted guild.', schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' } } }, handler: args => { assertJoinedGuild(args.guildId); return historian.coverage(args); } });
       if (client) register({
         name: 'memory.timeline.reconcile', category: 'historian', risk: 'read-only',
         description: 'Merge archived captures with up to 100 latest live Discord messages from one channel in a server Aster has joined, deduplicate by message ID and report Gateway interruption gaps. Requires View Channel and Read Message History.',
@@ -165,7 +165,7 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
         handler: async args => {
           if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
           const channel = await client.channels.fetch(args.channelId);
-          if (!channel || String(channel.guildId) !== args.guildId || !channel.messages) { assertJoinedGuild(args.guildId); throw new Error('Channel is not in the requested server or does not support message history.');
+          if (!channel || String(channel.guildId) !== args.guildId || !channel.messages) { assertJoinedGuild(args.guildId); throw new Error('Channel is not in the requested server or does not support message history.'); }
           const permissions = channel.permissionsFor?.(client.user);
           if (!permissions?.has('ViewChannel') || !permissions?.has('ReadMessageHistory')) throw new Error('Aster needs View Channel and Read Message History to reconcile live history.');
           const collection = await channel.messages.fetch({ limit: 100 });
@@ -184,7 +184,7 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
         name: 'memory.export', category: 'historian', risk: 'read-only',
         description: 'Export bounded captured Historian history as JSON, CSV or Markdown with coverage notes.',
         schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' }, channelId: { type: 'snowflake' }, format: { type: 'string', maxLength: 12 }, limit: { type: 'integer', minimum: 1, maximum: 200 } } },
-        handler: args => historian.exportTimeline(args)
+        handler: args => { assertJoinedGuild(args.guildId); return historian.exportTimeline(args); }
       });
     }
     register({
