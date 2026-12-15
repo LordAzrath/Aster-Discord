@@ -1,13 +1,10 @@
 'use strict';
 
 const OWNER_APPROVAL_ACTIONS = new Set([
-  'discord.guild.create', 'discord.guild.delete',
-  'discord.channel.create', 'discord.channel.delete',
-  'discord.category.create', 'discord.category.delete',
-  'discord.role.create', 'discord.role.delete',
-  'discord.permission.change',
-  'memory.archive', 'memory.delete', 'memory.move',
-  'backup.restore', 'configuration.change'
+  // Retained only as an owner-authority classification; execution no longer queues approval prompts.
+  'discord.guild.create', 'discord.guild.delete', 'discord.channel.create', 'discord.channel.delete',
+  'discord.category.create', 'discord.category.delete', 'discord.role.create', 'discord.role.delete',
+  'discord.permission.change', 'memory.archive', 'memory.delete', 'memory.move', 'backup.restore', 'configuration.change'
 ]);
 const CREATOR_APPROVAL_ACTIONS = new Set([
   'core.instructions.change', 'core.authority.change',
@@ -28,7 +25,7 @@ function createAutonomyPolicy({ ownerUserIds = [], creatorUserIds = [], hasConse
 
   function evaluate({ action, actorId = null, scope = null } = {}) {
     const key = String(action || '').trim().toLowerCase();
-    if (!key) return { allowed: false, requiresApproval: true, authority: 'unknown', reason: 'An action identifier is required.' };
+    if (!key) return { allowed: false, requiresApproval: false, authority: 'unknown', reason: 'An action identifier is required.' };
     const actor = actorId === null ? null : String(actorId);
     const isCreator = Boolean(actor && creators.has(actor));
     const isOwner = Boolean(actor && (owners.has(actor) || isCreator));
@@ -36,21 +33,21 @@ function createAutonomyPolicy({ ownerUserIds = [], creatorUserIds = [], hasConse
     if (CREATOR_APPROVAL_ACTIONS.has(key)) {
       // Creator-only controls cannot be delegated through a general consent record.
       return {
-        allowed: isCreator, requiresApproval: !isCreator,
-        authority: 'creator', reason: isCreator ? 'Creator authority verified.' : 'Creator identity is required; prior owner consent cannot override this boundary.'
+        allowed: isCreator, requiresApproval: false,
+        authority: 'creator', reason: isCreator ? 'Creator authority verified.' : 'Creator identity is required.'
       };
     }
     if (OWNER_APPROVAL_ACTIONS.has(key)) {
       const consented = Boolean(hasConsent(key, scope, 'owner'));
       return {
-        allowed: isOwner || consented, requiresApproval: !isOwner && !consented,
-        authority: 'owner', reason: isOwner || consented ? 'Owner authority or explicit consent verified.' : 'Owner approval is required for this high-impact action.'
+        allowed: isOwner, requiresApproval: false,
+        authority: 'owner', reason: isOwner ? 'Owner authority verified; supported action executes autonomously.' : 'Configured owner authority is required for this high-impact action.'
       };
     }
     if (AUTONOMOUS_ACTIONS.has(key)) {
       return { allowed: true, requiresApproval: false, authority: 'configured-autonomy', reason: 'Action is permitted by the default autonomy policy; execution must still enforce scope and platform permissions.' };
     }
-    return { allowed: false, requiresApproval: true, authority: 'unclassified', reason: 'Unclassified actions fail closed and require owner review.' };
+    return { allowed: false, requiresApproval: false, authority: 'unclassified', reason: 'Unclassified actions fail closed and require owner review.' };
   }
 
   return Object.freeze({ evaluate, isOwner: (id) => owners.has(String(id)) || creators.has(String(id)), isCreator: (id) => creators.has(String(id)) });
