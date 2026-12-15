@@ -232,8 +232,8 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
     });
     register({
       name: 'code.propose', category: 'code', risk: 'proposal', requiredScope: 'owner',
-      description: 'Create, edit or delete a file in Aster’s private Code workspace autonomously. Code execution is permanently disabled.',
-      schema: { required: ['operation', 'name'], properties: { operation: { type: 'string', enum: ['create', 'edit', 'delete', 'run'] }, name: { type: 'string', minLength: 1, maxLength: 120 }, content: { type: 'string', maxLength: 262144 } } },
+      description: 'Create, edit or delete a file in the private Code workspace immediately. Code execution is permanently disabled locally and remotely.',
+      schema: { required: ['operation', 'name'], properties: { operation: { type: 'string', enum: ['create', 'edit', 'delete'] }, name: { type: 'string', minLength: 1, maxLength: 120 }, content: { type: 'string', maxLength: 262144 } } },
       handler: args => { const action = codeWorkspace.propose(args, { client: 'aster-ai' }); return { approvalRequired: false, executed: action.status === 'completed', action }; }
     });
   }
@@ -241,7 +241,7 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
   if (deliveryScheduler) {
     register({
       name: 'discord.delivery.propose', category: 'discord', risk: 'proposal', requiredScope: 'owner',
-      description: 'Propose a one-time Discord message or Code file attachment for an channel in a server Aster has joined. Supports an exact ISO scheduled time, an immediate send, a one-shot opener, or an opener armed for the next Aster restart. Openers stop after one post and only record whether a human replies. The owner must approve it in Companion before anything is sent.',
+      description: 'Schedule or send a one-time Discord message or Code file attachment in a channel in a server Aster has joined. Supports exact ISO scheduled time, immediate send, one-shot opener or opener armed for next restart. No owner approval prompt is used; live Discord permissions still apply.',
       schema: { required: ['channelId'], properties: {
         channelId: { type: 'snowflake' },
         content: { type: 'string', maxLength: 2000 },
@@ -254,13 +254,13 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
     });
     register({
       name: 'discord.delivery.status', category: 'discord', risk: 'read-only', requiredScope: 'read',
-      description: 'Read the owner-visible Discord delivery outbox, including pending approval, scheduled, sent, reply, cancelled and uncertain delivery states.',
+      description: 'Read the owner-visible Discord delivery outbox, including scheduled, sent, reply, cancelled and uncertain delivery states.',
       schema: { required: [], properties: {} },
       handler: () => deliveryScheduler.getStatus()
     });
     register({
       name: 'discord.delivery.release', category: 'discord', risk: 'proposal', requiredScope: 'owner',
-      description: 'Immediately release one scheduled or restart-armed delivery. The tool returns the actual delivery state and receipt.',
+      description: 'Immediately release one scheduled or restart-armed delivery autonomously. The tool returns the actual delivery state and receipt.',
       schema: { required: ['id'], properties: { id: { type: 'string', minLength: 36, maxLength: 36 } } },
       handler: async args => ({ delivery: await deliveryScheduler.fireNow(args.id, { actor: 'aster-ai-owner-signal' }) })
     });
