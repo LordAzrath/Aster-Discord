@@ -1460,7 +1460,7 @@ function startApiServer({
         const body = await readBody(req);
         const type = String(body.type || '');
         const input = body.input && typeof body.input === 'object' && !Array.isArray(body.input) ? body.input : {};
-        const channelGuildId = input.channelId ? client.channels.cache.get(String(input.channelId))?.guildId : null;
+        const channelGuildId = input.channelId ? client.channels.cache?.get(String(input.channelId))?.guildId : null;
         const targetGuildId = String(input.guildId || channelGuildId || '');
         if (targetGuildId && !client.guilds.cache.has(targetGuildId)) return send(res, 404, { error: 'Aster has not joined this server.' });
         let result;
