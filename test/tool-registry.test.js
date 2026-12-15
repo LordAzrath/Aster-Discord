@@ -84,7 +84,7 @@ test('Code tools are owner-only and apply file edits immediately without executi
   const pending = await registry.execute('code.pending', {}, { scope: 'owner', userId: '12345678901234567' });
   assert.equal(pending.result.requests.length, 0);
   assert.equal(codeWorkspace.readFile('draft.txt').content, 'draft');
-  await assert.rejects(() => codeWorkspace.propose({ operation: 'run', name: 'draft.txt' }), /Code execution is permanently disabled/);
+  assert.throws(() => codeWorkspace.propose({ operation: 'run', name: 'draft.txt' }), /Code execution is permanently disabled/);
 });
 
 
@@ -93,7 +93,7 @@ test('delivery tools require owner scope and execute autonomous scheduling', asy
   const deliveryScheduler = {
     propose: async (input, context) => { calls.push([input, context]); return { id: 'delivery-1', status: 'scheduled' }; },
     fireNow: async (id, context) => { calls.push(['fireNow', id, context]); return { id, status: 'sent' }; },
-    getStatus: () => ({ pendingApproval: 1, scheduled: 0 })
+    getStatus: () => ({ pendingApproval: 0, scheduled: 1 })
   };
   const registry = createToolRegistry({ deliveryScheduler });
   await assert.rejects(() => registry.execute('discord.delivery.propose', { channelId: GUILD, content: 'Hi!', mode: 'immediate', idempotencyKey: 'go-key' }, { scope: 'read' }), /required tool scope/);
