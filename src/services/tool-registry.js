@@ -105,13 +105,13 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
   if (memoryStore) {
     register({
       name: 'memory.search', category: 'memory', risk: 'read-only',
-      description: 'Search curated Memory records in one allowlisted server. Results are ranked and include provenance metadata.',
+      description: 'Search curated Memory records in one server Aster has joined. Results are ranked and include provenance metadata.',
       schema: { required: ['guildId', 'query'], properties: { guildId: { type: 'snowflake' }, query: { type: 'string', minLength: 1, maxLength: 200 }, type: { type: 'string', maxLength: 60 }, tags: { type: 'string-array', maxItems: 10 }, limit: { type: 'integer', minimum: 1, maximum: 50 } } },
       handler: (args) => ({ guildId: args.guildId, results: memoryStore.search(args.query, { scope: 'server', guildId: args.guildId, type: args.type, tags: args.tags, limit: args.limit || 20 }) })
     });
     register({
       name: 'memory.get', category: 'memory', risk: 'read-only',
-      description: 'Retrieve one curated Memory record only when it belongs to the supplied allowlisted server.',
+      description: 'Retrieve one curated Memory record only when it belongs to the supplied server Aster has joined.',
       schema: { required: ['guildId', 'id'], properties: { guildId: { type: 'snowflake' }, id: { type: 'string', minLength: 1, maxLength: 128, pattern: /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/ } } },
       handler: (args) => {
         const record = memoryStore.getRecord(args.id, { guildId: args.guildId });
@@ -133,7 +133,7 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
     });
     register({
       name: 'memory.history', category: 'memory', risk: 'read-only',
-      description: 'Read bounded revision history for one curated record in the requested allowlisted server.',
+      description: 'Read bounded revision history for one curated record in the requested server Aster has joined.',
       schema: { required: ['guildId', 'id'], properties: { guildId: { type: 'snowflake' }, id: { type: 'string', minLength: 1, maxLength: 128, pattern: /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/ }, limit: { type: 'integer', minimum: 1, maximum: 50 } } },
       handler: args => {
         const record = memoryStore.getRecord(args.id, { guildId: args.guildId });
@@ -152,12 +152,12 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
       register({ name: 'memory.coverage', category: 'historian', risk: 'read-only', description: 'Read actual Historian capture counts and documented capture limitations for one allowlisted guild.', schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' } } }, handler: args => historian.coverage(args) });
       if (client) register({
         name: 'memory.timeline.reconcile', category: 'historian', risk: 'read-only',
-        description: 'Merge archived captures with up to 100 latest live Discord messages from one allowlisted channel, deduplicate by message ID and report Gateway interruption gaps. Requires View Channel and Read Message History.',
+        description: 'Merge archived captures with up to 100 latest live Discord messages from one channel in a server Aster has joined, deduplicate by message ID and report Gateway interruption gaps. Requires View Channel and Read Message History.',
         schema: { required: ['guildId', 'channelId'], properties: { guildId: { type: 'snowflake' }, channelId: { type: 'snowflake' }, after: { type: 'string', maxLength: 40 }, before: { type: 'string', maxLength: 40 }, limit: { type: 'integer', minimum: 1, maximum: 200 } } },
         handler: async args => {
           if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
           const channel = await client.channels.fetch(args.channelId);
-          if (!channel || String(channel.guildId) !== args.guildId || !guilds.has(args.guildId) || !channel.messages) throw new Error('Channel is not in the requested allowlisted server or does not support message history.');
+          if (!channel || String(channel.guildId) !== args.guildId || !channel.messages) throw new Error('Channel is not in the requested server Aster has joined or does not support message history.');
           const permissions = channel.permissionsFor?.(client.user);
           if (!permissions?.has('ViewChannel') || !permissions?.has('ReadMessageHistory')) throw new Error('Aster needs View Channel and Read Message History to reconcile live history.');
           const collection = await channel.messages.fetch({ limit: 100 });
@@ -232,7 +232,7 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
   if (deliveryScheduler) {
     register({
       name: 'discord.delivery.propose', category: 'discord', risk: 'proposal', requiredScope: 'read',
-      description: 'Propose a one-time Discord message or Code file attachment for an allowlisted channel. Supports an exact ISO scheduled time, an immediate send, a one-shot opener, or an opener armed for the next Aster restart. Openers stop after one post and only record whether a human replies. The owner must approve it in Companion before anything is sent.',
+      description: 'Propose a one-time Discord message or Code file attachment for an channel in a server Aster has joined. Supports an exact ISO scheduled time, an immediate send, a one-shot opener, or an opener armed for the next Aster restart. Openers stop after one post and only record whether a human replies. The owner must approve it in Companion before anything is sent.',
       schema: { required: ['channelId'], properties: {
         channelId: { type: 'snowflake' },
         content: { type: 'string', maxLength: 2000 },
@@ -266,12 +266,12 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
 
   if (client) register({
     name: 'discord.messages.search_live', category: 'historian', risk: 'read-only',
-    description: 'Search the latest 100 live messages in one channel in an allowlisted server. This complements archived message search but is not a complete server-wide Discord search.',
+    description: 'Search the latest 100 live messages in one channel in an server Aster has joined. This complements archived message search but is not a complete server-wide Discord search.',
     schema: { required: ['guildId', 'channelId', 'query'], properties: { guildId: { type: 'snowflake' }, channelId: { type: 'snowflake' }, query: { type: 'string', minLength: 1, maxLength: 200 }, limit: { type: 'integer', minimum: 1, maximum: 100 } } },
     handler: async args => {
       if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
       const channel = await client.channels.fetch(args.channelId);
-      if (!channel || String(channel.guildId) !== args.guildId || !guilds.has(args.guildId) || !channel.messages) throw new Error('Channel is not in the requested allowlisted server or does not support message history.');
+      if (!channel || String(channel.guildId) !== args.guildId || !channel.messages) throw new Error('Channel is not in the requested server Aster has joined or does not support message history.');
       const permissions = channel.permissionsFor?.(client.user);
       if (!permissions?.has('ViewChannel') || !permissions?.has('ReadMessageHistory')) throw new Error('Aster needs View Channel and Read Message History to search live messages.');
       const collection = await channel.messages.fetch({ limit: 100 });
