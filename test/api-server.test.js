@@ -733,11 +733,10 @@ test('owner Companion can manage Allowed Users, Allowed Servers and AI context v
   assert.equal(denied.status, 403);
 });
 
-test('MCP can execute routine Discord actions directly while moderation and structural writes queue for approval', async (t) => {
+test('MCP can execute routine, moderation and structural Discord actions autonomously', async t => {
   const h = await setup(t);
   const direct = await fetch(h.base + '/api/v1/discord/actions', {
-    method: 'POST',
-    headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
     body: JSON.stringify({ type: 'send_message', input: { channelId: CHANNEL_ID, content: 'Aster can speak directly.' } })
   });
   assert.equal(direct.status, 200);
@@ -745,45 +744,36 @@ test('MCP can execute routine Discord actions directly while moderation and stru
   assert.ok(h.calls.some(item => item[0] === 'sendMessage'));
 
   const extended = await fetch(h.base + '/api/v1/actions/moderation', {
-    method: 'POST',
-    headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
     body: JSON.stringify({ type: 'timeout_member', input: { guildId: GUILD_ID, memberId: MEMBER_ID, durationSeconds: 600 } })
   });
-  assert.equal(extended.status, 202);
+  assert.equal(extended.status, 200);
+  assert.equal((await extended.json()).approvalRequired, false);
   const structure = await fetch(h.base + '/api/v1/actions/structure', {
-    method: 'POST',
-    headers: { ...h.mcp, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ input: { guildId: GUILD_ID, operation: 'create_channel', name: 'approved-room', channelType: 'text' } })
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ input: { guildId: GUILD_ID, operation: 'create_channel', name: 'autonomous-room', channelType: 'text' } })
   });
-  assert.equal(structure.status, 202);
+  assert.equal(structure.status, 200);
+  assert.equal((await structure.json()).approvalRequired, false);
+  assert.ok(h.calls.some(item => item[0] === 'timeoutMember'));
+  assert.ok(h.calls.some(item => item[0] === 'executeStructuralAction'));
   const pending = await fetch(h.base + '/api/v1/actions/pending', { headers: h.companion });
   assert.equal(pending.status, 200);
-  assert.equal((await pending.json()).actions.length, 2);
+  assert.equal((await pending.json()).actions.length, 0);
 });
 
-
-test('MCP can request Allowed Users and Servers changes but only the owner can approve them', async (t) => {
+test('member and server allowlist changes are permanently retired', async t => {
   const h = await setup(t);
-  const proposedUsers = [MEMBER_ID, '67890123456789012'];
   const proposal = await fetch(h.base + '/api/v1/actions/access-control', {
-    method: 'POST',
-    headers: { ...h.mcp, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ input: { authorisedUserIds: proposedUsers, allowedGuildIds: [GUILD_ID] } })
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ input: { authorisedUserIds: [MEMBER_ID, '67890123456789012'], allowedGuildIds: [GUILD_ID] } })
   });
-  assert.equal(proposal.status, 202);
-  const action = (await proposal.json()).action;
-  assert.equal(action.type, 'access_control_change');
-  assert.equal(h.accessControlStore.get().authorisedUserIds.length, 1);
-
-  const approved = await fetch(h.base + '/api/v1/actions/' + action.id + '/approve', {
-    method: 'POST', headers: { ...h.companion, 'Content-Type': 'application/json' }, body: '{}'
-  });
-  assert.equal(approved.status, 200);
-  assert.deepEqual(h.accessControlStore.get().authorisedUserIds, proposedUsers);
+  assert.equal(proposal.status, 410);
+  assert.deepEqual(h.accessControlStore.get().authorisedUserIds, []);
   const stillOwner = await fetch(h.base + '/api/v1/access-control', { headers: h.companion });
   assert.equal(stillOwner.status, 200);
+  assert.deepEqual((await stillOwner.json()).accessControl.authorisedUserIds, []);
 });
-
 
 test('MCP can read protected Core instructions and directly manage ordinary owner Memory without review', async (t) => {
   const h = await setup(t);
@@ -805,8 +795,9 @@ test('MCP can read protected Core instructions and directly manage ordinary owne
   });
   assert.equal(proposal.status, 201);
   const proposalBody = await proposal.json();
-  assert.equal(proposalBody.applied, false);
-  assert.equal(proposalBody.requiresOwnerReview, true);
+  assert.equal(proposalBody.applied, true);
+  assert.equal(proposalBody.requiresOwnerReview, false);
+  assert.equal(proposalBody.proposal.status, 'approved');
 
   const queue = await fetch(h.base + '/api/v1/memory/proposals', { headers: h.mcp });
   assert.equal(queue.status, 200);
@@ -816,7 +807,7 @@ test('MCP can read protected Core instructions and directly manage ordinary owne
   });
   assert.equal(optimized.status, 200);
   assert.equal((await optimized.json()).optimized, true);
-  assert.equal(h.memoryStore.getRecord('server-welcome', { guildId: GUILD_ID }).body, 'Welcome to the community server.');
+  assert.equal(h.memoryStore.getRecord('server-welcome', { guildId: GUILD_ID }).body, 'Proposed update only.');
 
   const directWrite = await fetch(h.base + '/api/v1/memory/records/server-welcome', {
     method: 'PATCH', headers: { ...h.mcp, 'Content-Type': 'application/json' },
@@ -982,34 +973,32 @@ test('Companion API accepts 500 requests in a rolling minute and rejects request
 });
 
 
-test('API exposes expanded moderation proposals only through the owner approval queue', async (t) => {
-  const { base, mcp, companion } = await setup(t);
-  const kick = await fetch(base + '/api/v1/actions/moderation', {
-    method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type: 'kick_member', input: { guildId: GUILD_ID, memberId: MEMBER_ID, reason: 'Repeated disruption' } })
-  });
-  assert.equal(kick.status, 202);
-  const purge = await fetch(base + '/api/v1/actions/moderation', {
-    method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type: 'purge_messages', input: { guildId: GUILD_ID, channelId: CHANNEL_ID, messageIds: [MESSAGE_ID] } })
-  });
-  assert.equal(purge.status, 202);
-  for (const [type, input] of [
+test('API executes supported moderation actions autonomously under live Discord permission checks', async t => {
+  const { base, mcp, companion, calls } = await setup(t);
+  const actions = [
+    ['kick_member', { guildId: GUILD_ID, memberId: MEMBER_ID, reason: 'Repeated disruption' }],
+    ['purge_messages', { guildId: GUILD_ID, channelId: CHANNEL_ID, messageIds: [MESSAGE_ID] }],
     ['thread_moderation', { guildId: GUILD_ID, channelId: CHANNEL_ID, operation: 'archive' }],
     ['automod_rule_change', { guildId: GUILD_ID, ruleOperation: 'create', name: 'Block scam links', eventType: 1, triggerType: 1, triggerMetadata: { keywordFilter: ['scam-link'] }, actions: [{ type: 1 }] }],
     ['prune_members', { guildId: GUILD_ID, days: 30 }]
-  ]) {
+  ];
+  for (const [type, input] of actions) {
     const response = await fetch(base + '/api/v1/actions/moderation', {
       method: 'POST', headers: { ...mcp, 'Content-Type': 'application/json' }, body: JSON.stringify({ type, input })
     });
-    assert.equal(response.status, 202, type + ' must enter the owner approval queue');
+    assert.equal(response.status, 200, type + ' should execute without an approval prompt');
+    const result = await response.json();
+    assert.equal(result.approvalRequired, false);
+    assert.equal(result.execution.status, 'completed');
   }
+  assert.ok(calls.some(item => item[0] === 'kickMember'));
+  assert.ok(calls.some(item => item[0] === 'purgeMessages'));
+  assert.ok(calls.some(item => item[0] === 'manageThread'));
+  assert.ok(calls.some(item => item[0] === 'manageAutoModerationRule'));
+  assert.ok(calls.some(item => item[0] === 'pruneMembers'));
   const pending = await fetch(base + '/api/v1/actions/pending', { headers: companion });
-  const actions = (await pending.json()).actions;
-  assert.deepEqual(actions.map(item => item.type), ['kick_member', 'purge_messages', 'thread_moderation', 'automod_rule_change', 'prune_members']);
-  assert.equal((await fetch(base + '/api/v1/actions/pending', { headers: mcp })).status, 403);
+  assert.equal((await pending.json()).actions.length, 0);
 });
-
 
 test('direct Discord timeouts remain capped at five minutes while extended timeouts use approval', async (t) => {
   const { base, mcp, calls } = await setup(t);
@@ -1022,12 +1011,12 @@ test('direct Discord timeouts remain capped at five minutes while extended timeo
   assert.equal(calls.length, 0);
 });
 
-test('API capabilities advertise the expanded owner-approved moderation surface', async (t) => {
+test('API capabilities advertise autonomous actions and retained owner-authority boundaries', async (t) => {
   const { base, mcp } = await setup(t);
   const capabilities = await (await fetch(base + '/api/v1/capabilities', { headers: mcp })).json();
-  for (const action of ['kick-member', 'ban-member', 'unban-member', 'clear-timeout', 'purge-selected-messages', 'member-nickname', 'member-role-assignment', 'voice-moderation', 'permission-overwrites', 'create-delete-edit-channel', 'automod-rule-create-edit-delete', 'thread-moderation', 'inactive-member-prune', 'delete-permission-overwrites', 'server-moderation-settings']) {
-    assert.ok(capabilities.ownerApproval.includes(action), 'missing capability ' + action);
-  }
+  assert.ok(capabilities.ownerAuthority.includes('member-moderation'));
+  assert.ok(capabilities.ownerAuthority.includes('server-structure'));
+  assert.match(capabilities.writeMode, /without-approval-prompts/);
 });
 
 
