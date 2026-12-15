@@ -1447,7 +1447,7 @@ function startApiServer({
       const guildMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})(?:\/(channels))?$/);
       if (req.method === 'GET' && guildMatch) {
         const guildId = guildMatch[1];
-        
+        if (!client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Guild not found or Aster has not joined it.' });
         if (guildMatch[2] === 'channels') {
           const channels = await guildChannels(guildId);
           return send(res, 200, { guildId, channels: channels || [] });
@@ -1460,6 +1460,9 @@ function startApiServer({
         const body = await readBody(req);
         const type = String(body.type || '');
         const input = body.input && typeof body.input === 'object' && !Array.isArray(body.input) ? body.input : {};
+        const channelGuildId = input.channelId ? client.channels.cache.get(String(input.channelId))?.guildId : null;
+        const targetGuildId = String(input.guildId || channelGuildId || '');
+        if (targetGuildId && !client.guilds.cache.has(targetGuildId)) return send(res, 404, { error: 'Aster has not joined this server.' });
         let result;
         if (type === 'send_message') result = await discordService.sendMessage({ ...input, payload: { content: input.content, embeds: input.embeds } });
         else if (type === 'reply_to_message') result = await discordService.sendMessage({ ...input, payload: { content: input.content, embeds: input.embeds }, replyToMessageId: input.messageId });
@@ -1484,7 +1487,7 @@ function startApiServer({
           durationSeconds: result?.durationSeconds || null,
           timeoutUntil: result?.timeoutUntil || null
         };
-        eventEngine?.publish?.({ source: 'agent', category: 'diagnostic', severity: 'info', title: 'Aster completed a Discord action', body: type.replaceAll('_', ' ') + ' completed in an server Aster has joined.', notify: false, dedupeKey: 'agent-write:' + type + ':' + String(safeResult.messageId || safeResult.id || Date.now()) });
+        eventEngine?.publish?.({ source: 'agent', category: 'diagnostic', severity: 'info', title: 'Aster completed a Discord action', body: type.replaceAll('_', ' ') + ' completed in a server Aster has joined.', notify: false, dedupeKey: 'agent-write:' + type + ':' + String(safeResult.messageId || safeResult.id || Date.now()) });
         return send(res, 200, { executed: true, type, result: safeResult });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/actions/access-control') {
@@ -1492,6 +1495,8 @@ function startApiServer({
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/actions/structure') {
         const body = await readBody(req);
+        const guildId = String(body.input?.guildId || '');
+        if (!client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Aster has not joined this server.' });
         const proposal = broker.propose({ client: clientName, type: 'structure_change', input: body.input || {}, idempotencyKey: req.headers['idempotency-key'] || '' });
         const execution = await executeAutonomously(proposal, body.input || {});
         return send(res, 200, { action: proposal, execution, approvalRequired: false });
@@ -1499,6 +1504,8 @@ function startApiServer({
       if (req.method === 'POST' && url.pathname === '/api/v1/actions/moderation') {
         const body = await readBody(req);
         const type = String(body.type || '');
+        const guildId = String(body.input?.guildId || '');
+        if (!client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Aster has not joined this server.' });
         if (!['timeout_member', 'ban_member', 'kick_member', 'unban_member', 'clear_timeout_member', 'purge_messages', 'set_member_nickname', 'member_role_change', 'voice_member_action', 'thread_moderation', 'automod_rule_change', 'prune_members'].includes(type)) return send(res, 400, { error: 'Unsupported moderation proposal.' });
         const proposal = broker.propose({ client: clientName, type, input: body.input || {}, idempotencyKey: req.headers['idempotency-key'] || '' });
         const execution = await executeAutonomously(proposal, body.input || {});
