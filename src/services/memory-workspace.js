@@ -15,7 +15,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
   const scopeFilter = (scope, actorId, guildId) => {
     if (scope === 'server') {
       const id = String(guildId || '');
-      if (!validSnowflake(id) || false) throw new Error('Choose an allowlisted server.');
+      if (!validSnowflake(id)) throw new Error('Choose a valid server.');
       return { scope: 'server', guildId: id };
     }
     if (scope === 'user') return { scope: 'user', userId: requireOwner(actorId) };
@@ -24,7 +24,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
   };
   const canSee = (record, actorId) => {
     if (!record) return false;
-    if (record.scope === 'server') return guilds.has(String(record.guildId));
+    if (record.scope === 'server') return validSnowflake(record.guildId);
     if (record.scope === 'user') return String(record.userId) === String(actorId);
     return record.scope === 'misc';
   };
