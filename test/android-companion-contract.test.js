@@ -214,7 +214,7 @@ test('Android Companion uses native themed button states and approval-free auton
   assert.match(ui, /No approval queue is used for supported actions/);
   assert.match(ui, /loadPendingActions/);
   assert.match(ui, /loadAgentTasks/);
-  assert.match(ui, /renderApprovals/);
+  assert.match(ui, /renderAutonomy/);
   assert.match(ui, /renderTasks/);
   assert.doesNotMatch(ui, /Review & Approve|Resume after approval/);
   assert.doesNotMatch(ui, /Open the Aster dashboard to view and manage existing tasks/);
