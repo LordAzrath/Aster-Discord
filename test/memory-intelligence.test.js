@@ -9,7 +9,7 @@ function message({authorId=OWNER,content='Aster, remember that I prefer concise 
 test('explicit owner memory cue saves immediately without a review queue',t=>{
  const {workspace,intelligence}=fixture(t);const result=intelligence.observeMessage(message());assert.equal(result.status,'saved');
  const proposal=workspace.getQueue(OWNER)[0];assert.equal(proposal.status,'approved');assert.equal(proposal.payload.scope,'server');assert.equal(proposal.payload.source,'explicit-owner-discord-memory-cue');
- assert.match(proposal.payload.body,/Message ID: 32345678901234567/);assert.equal(workspace.list({scope:'server',guildId:GUILD},OWNER).total,1);assert.equal(result.recordId,proposal.result.id);
+ assert.match(proposal.payload.body,/Message ID: 32345678901234567/);assert.equal(workspace.list({scope:'server',guildId:GUILD},OWNER).total,1);assert.equal(result.recordId,workspace.list({scope:'server',guildId:GUILD},OWNER).records[0].id);
 });
 test('private DM cues save to owner scope and ordinary messages are ignored',t=>{
  const {workspace,intelligence}=fixture(t);assert.equal(intelligence.observeMessage(message({guildId:null,type:1,id:'42345678901234567'} )).status,'saved');
