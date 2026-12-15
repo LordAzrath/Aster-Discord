@@ -789,12 +789,9 @@ function startApiServer({
       if (url.pathname === '/api/v1/access-control') {
         if (!ownerCompanion) return send(res, 403, { error: 'Access-control settings require the authenticated configured owner in Aster Companion.' });
         if (!accessControlStore) return send(res, 503, { error: 'Access-control settings are unavailable.' });
-        if (req.method === 'GET') return send(res, 200, accessControlStore.get());
-        if (req.method === 'PUT') {
-          const body = await readBody(req);
-          return send(res, 200, accessControlStore.update(body));
-        }
-        return send(res, 405, { error: 'Use GET or PUT for access-control settings.' });
+        if (req.method === 'GET') return send(res, 200, { authorisedUserIds: [], allowedGuildIds: [], retired: true });
+        if (req.method === 'PUT') return send(res, 410, { error: 'Member and server allowlists have been retired.' });
+        return send(res, 405, { error: 'Use GET for retired access-control status.' });
       }
       if (url.pathname === '/api/v1/agent/visibility') {
         if (!ownerCompanion) return send(res, 403, { error: 'AI visibility settings require the authenticated configured owner in Aster Companion.' });
