@@ -416,7 +416,7 @@ function startApiServer({
       throw new Error('This channel is not in an server Aster has joined.');
     }
     const guild = client.guilds.cache.get(channel.guildId);
-    input.targetName = (guild?.name || 'Allowlisted server') + ' / #' + (channel.name || channel.id);
+    input.targetName = (guild?.name || 'Joined server') + ' / #' + (channel.name || channel.id);
     return input;
   }
 
@@ -611,7 +611,7 @@ function startApiServer({
           conversations: agentConversationStore?.getStatus?.() || { available: false },
           passiveThinking: idleThoughtScheduler?.getStatus?.() || { enabled: false, running: false, generatorAvailable: false },
           autonomousContinuation: autonomousConversationRunner.getStatus(),
-          passiveActivity: { enabled: Boolean(client.isReady?.() && runtime.chatReady && config.aiExternalProcessingEnabled), monitoredServers: client.guilds?.cache?.size || 0, decisionIntervalMinutes: { minimum: 3, maximum: 30 }, scheduling: 'model-selected', companionFollowUps: true, autonomousDiscordMessages: true, triggers: ['allowlisted-server-activity', 'authorised-direct-messages', 'mentions', 'aster-prefix', 'replies-to-aster'] }
+          passiveActivity: { enabled: Boolean(client.isReady?.() && runtime.chatReady && config.aiExternalProcessingEnabled), monitoredServers: client.guilds?.cache?.size || 0, decisionIntervalMinutes: { minimum: 3, maximum: 30 }, scheduling: 'model-selected', companionFollowUps: true, autonomousDiscordMessages: true, triggers: ['joined-server-activity', 'direct-messages-from-any-member', 'mentions', 'aster-prefix', 'replies-to-aster'] }
         });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/agent/provider-test') {
@@ -923,7 +923,7 @@ function startApiServer({
           if (req.method === 'POST') {
             const body = await readBody(req), guildId = String(body.guildId || '');
             const snapshotData = await guildExplorer(guildId);
-            if (!snapshotData) return send(res, 404, { error: 'Guild is not allowlisted or unavailable.' });
+            if (!snapshotData) return send(res, 404, { error: 'Aster has not joined the server or it is unavailable.' });
             return send(res, 201, { snapshot: capabilityWorkspace.saveConfigSnapshot(guildId, { ...snapshotData, reason: body.reason || 'manual-snapshot' }, identityOwnerId) });
           }
         }
@@ -1580,7 +1580,7 @@ function startApiServer({
               : /no longer pending|expired/.test(message) ? 409
                 : /exceeds 16 KB/.test(message) ? 413
                   : /needs View Channel|cannot view|permission/.test(message) ? 403
-                    : /allowlisted|not found|unavailable|Unknown Member/.test(message) ? 404
+                    : /Aster has not joined|not found|unavailable|Unknown Member/.test(message) ? 404
                       : error?.name === 'TypeError' ? 502 : 400;
       return send(res, statusCode, {
         error: upstreamStatus === 429 ? 'Discord rate limit reached. Retry shortly.' : message,
