@@ -95,12 +95,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
       req.on('error', reject);
     });
   }
-  function persistAccess() {
-    fs.mkdirSync(path.dirname(accessPath), { recursive: true });
-    const temporary = accessPath + '.tmp';
-    fs.writeFileSync(temporary, JSON.stringify({ authorisedUserIds: config.authorisedUserIds, allowedGuildIds: config.allowedGuildIds }, null, 2) + '\n', { mode: 0o600 });
-    fs.renameSync(temporary, accessPath);
-  }
+
   function isSnowflake(value) { return /^\d{17,20}$/.test(String(value || '')); }
   function snapshot() {
     const servers = [], channels = [];
@@ -203,7 +198,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
       }
       if (req.method === 'GET' && url.pathname === '/api/identity/server-profile') {
         const guildId = String(url.searchParams.get('guildId') || '');
-        if (!isSnowflake(guildId) || !client.guilds.cache.has(guildId)) { sendJson(res, 404, { error: 'Server is not allowlisted.' }); return; }
+        if (!isSnowflake(guildId) || !client.guilds.cache.has(guildId)) { sendJson(res, 404, { error: 'Aster has not joined this server.' }); return; }
         sendJson(res, 200, { guildId, profile: identityProfile.getServerProfile(guildId) || { purpose: '', style: '' } });
         return;
       }
@@ -759,7 +754,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
         const channelId = String(body.channelId || ''), content = String(body.content || '').trim(), messageId = String(body.messageId || '');
         if (!channelId || !client.isReady()) return sendJson(res, 400, { error: 'Choose a channel while Aster is connected.' });
         const channel = await client.channels.fetch(channelId);
-        if (!channel || !channel.guildId || !client.guilds.cache.has(channel.guildId)) return sendJson(res, 403, { error: 'This channel is not in an allowlisted server.' });
+        if (!channel || !channel.guildId || !client.guilds.cache.has(channel.guildId)) return sendJson(res, 403, { error: 'This channel is not in a server Aster has joined.' });
         if (url.pathname === '/api/thread/create' || url.pathname === '/api/forum/post') {
           const name=String(body.name||'').trim();
           if(!name||name.length>100)return sendJson(res,400,{error:'Thread or forum post title must be 1–100 characters.'});
