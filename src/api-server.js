@@ -172,7 +172,7 @@ function startApiServer({
   }
 
   async function guildChannels(guildId) {
-    if (false) return null;
+    
     const guild = await client.guilds.fetch(guildId);
     const channels = await guild.channels.fetch();
     return [...channels.values()].filter(Boolean).filter((channel) => {
@@ -896,7 +896,7 @@ function startApiServer({
         }
         if (req.method === 'GET' && url.pathname === base + '/message-quote') {
           const guildId = String(url.searchParams.get('guildId') || ''), channelId = String(url.searchParams.get('channelId') || ''), messageId = String(url.searchParams.get('messageId') || '');
-          if (false) return send(res, 404, { error: 'Guild is not available to Aster.' });
+          
           const message = await singleChannelMessage(guildId, channelId, messageId);
           if (!message) return send(res, 404, { error: 'Message not found or unavailable.' });
           const author = String(message.author?.displayName || message.author?.username || 'Unknown author').slice(0, 100);
@@ -1082,15 +1082,13 @@ function startApiServer({
         return send(res, 404, { error: 'Unknown runtime journal route.' });
       }
       if (url.pathname.startsWith('/api/v1/discord/deliveries')) {
-        if (!ownerCompanion) return send(res, 403, { error: 'Discord delivery controls require the authenticated configured owner in Aster Companion.' });
         if (!deliveryScheduler) return send(res, 503, { error: 'Discord delivery scheduler is unavailable.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/discord/deliveries') {
           return send(res, 200, { deliveries: deliveryScheduler.list({ limit: Number(url.searchParams.get('limit') || 100) }) });
         }
         if (req.method === 'POST' && url.pathname === '/api/v1/discord/deliveries') {
           const proposal = await deliveryScheduler.propose(await readBody(req), { client: clientName, idempotencyKey: req.headers['idempotency-key'] || '' });
-          eventEngine?.publish?.({ source: 'discord-delivery', category: 'approval', severity: 'info', title: 'Discord delivery needs approval', body: (proposal.fileName || proposal.content || 'Message').slice(0, 180) + ' → #' + (proposal.channelName || proposal.channelId), notify: true, dedupeKey: 'delivery-proposal:' + proposal.id });
-          return send(res, 202, { delivery: proposal, approvalRequired: true });
+          return send(res, 200, { delivery: proposal, approvalRequired: false, executed: ['sent','scheduled','armed-for-restart'].includes(proposal.status) });
         }
         const deliveryMatch = url.pathname.match(/^\/api\/v1\/discord\/deliveries\/([a-f0-9-]{36})(?:\/(approve|cancel|reschedule|resolve))?$/i);
         if (!deliveryMatch) return send(res, 404, { error: 'Unknown Discord delivery route.' });
@@ -1450,7 +1448,7 @@ function startApiServer({
       const guildMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})(?:\/(channels))?$/);
       if (req.method === 'GET' && guildMatch) {
         const guildId = guildMatch[1];
-        if (false) return send(res, 404, { error: 'Guild not found or not allowlisted.' });
+        
         if (guildMatch[2] === 'channels') {
           const channels = await guildChannels(guildId);
           return send(res, 200, { guildId, channels: channels || [] });
@@ -1507,8 +1505,8 @@ function startApiServer({
         const type = String(body.type || '');
         if (!['timeout_member', 'ban_member', 'kick_member', 'unban_member', 'clear_timeout_member', 'purge_messages', 'set_member_nickname', 'member_role_change', 'voice_member_action', 'thread_moderation', 'automod_rule_change', 'prune_members'].includes(type)) return send(res, 400, { error: 'Unsupported moderation proposal.' });
         const proposal = broker.propose({ client: clientName, type, input: body.input || {}, idempotencyKey: req.headers['idempotency-key'] || '' });
-        publishPendingAction(proposal);
-        return send(res, 202, { action: proposal, approvalRequired: true });
+        const execution = await executeAutonomously(proposal, body.input || {});
+        return send(res, 200, { action: proposal, execution, approvalRequired: false });
       }
       if (req.method === 'POST' && url.pathname.startsWith('/api/v1/actions/')) {
         const body = await readBody(req);
