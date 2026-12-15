@@ -1,11 +1,12 @@
 'use strict';
 const validId = value => /^\d{17,20}$/.test(String(value || ''));
-function createHistorian({ memoryStore, allowedGuildIds = [] } = {}) {
+function createHistorian({ memoryStore, allowedGuildIds = [], getJoinedGuildIds = null } = {}) {
   if (!memoryStore) throw new TypeError('A Memory store is required.');
   const guilds = new Set(allowedGuildIds.map(String));
+  const isJoinedGuild = id => typeof getJoinedGuildIds === 'function' ? new Set(getJoinedGuildIds().map(String)).has(String(id)) : guilds.has(String(id));
   function requireGuild(guildId) {
     const id = String(guildId || '');
-    if (!validId(id) || !guilds.has(id)) throw new Error('Historian access requires an allowlisted server.');
+    if (!validId(id) || !isJoinedGuild(id)) throw new Error('Historian access requires a server Aster has joined.');
     return id;
   }
   function parseBound(value, name) {
