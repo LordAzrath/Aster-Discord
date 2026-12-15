@@ -57,7 +57,7 @@ test('custom event rules are owner-defined, cooldown-limited and never execute a
   assert.equal(workspace.matchEvent(input).length, 0);
   assert.equal(workspace.listEventRuleHistory(OWNER)[0].ruleId, rule.id);
   assert.throws(() => workspace.createEventRule({ name: 'Unsafe', conditions: { arbitraryCode: 'run' } }, OWNER), /unsupported fields/);
-  assert.throws(() => workspace.createEventRule({ name: 'Other guild', conditions: { guildId: '42345678901234567' } }, OWNER), /allowlisted server/);
+  assert.throws(() => workspace.createEventRule({ name: 'Other guild', conditions: { guildId: '42345678901234567' } }, OWNER), /server Aster has joined/);
 });
 
 test('scheduled Discord actions remain drafts until separately approved and are never executed here', t => {
@@ -79,7 +79,7 @@ test('member notes, server resources and event bookmarks are allowlist-scoped', 
   assert.equal(workspace.listResources(GUILD, OWNER)[0].id, resource.id);
   const bookmark = workspace.bookmarkEvent(GUILD, 'scheduled-event-1', 'Important event', OWNER);
   assert.equal(workspace.listEventBookmarks(GUILD, OWNER)[0].id, bookmark.id);
-  assert.throws(() => workspace.addMemberNote('42345678901234567', OTHER, 'No access', OWNER), /allowlisted server/);
+  assert.throws(() => workspace.addMemberNote('42345678901234567', OTHER, 'No access', OWNER), /server Aster has joined/);
   assert.throws(() => workspace.addResource({ guildId: GUILD, title: 'Bad', url: 'file:///secret' }, OWNER), /http\(s\) URL/);
 });
 
@@ -137,6 +137,6 @@ test('Discord message bookmarks store references and private annotations without
   const annotated = workspace.annotateMessageBookmark(GUILD, bookmark.messageId, 'Context from the owner.', OWNER);
   assert.equal(annotated.annotations.length, 1);
   assert.equal(workspace.listMessageBookmarks(GUILD, OWNER)[0].messageId, bookmark.messageId);
-  assert.throws(() => workspace.bookmarkMessage('42345678901234567', '42345678901234567', '52345678901234567', '', OWNER), /allowlisted server/);
+  assert.throws(() => workspace.bookmarkMessage('42345678901234567', '42345678901234567', '52345678901234567', '', OWNER), /server Aster has joined/);
   assert.throws(() => workspace.annotateMessageBookmark(GUILD, '62345678901234567', 'No bookmark', OWNER), /Bookmark the message before annotating it/);
 });
