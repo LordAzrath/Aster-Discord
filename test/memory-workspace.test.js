@@ -72,7 +72,7 @@ test('Memory changes apply autonomously, remain owner-scoped and record an execu
 test('Memory review queue rejects cross-scope proposals and unsafe targets', (t) => {
   const { workspace } = fixture(t);
   assert.throws(() => workspace.propose({ action: 'create', payload: { scope: 'server', guildId: GUILD_B, title: 'No', body: 'No' } }, OWNER), /server Aster has joined/);
-  assert.throws(() => workspace.propose({ action: 'archive', recordId: 'unknown' }, OWNER), /authorised scope/);
+  assert.throws(() => workspace.propose({ action: 'archive', recordId: 'unknown' }, OWNER), /not found/);
 });
 
 
@@ -202,7 +202,7 @@ test('Memory collections preserve scope boundaries and persist in SQLite', t => 
   workspace.updateCollection(collection.id, 'add', a.id, OWNER);
   assert.throws(() => workspace.updateCollection(collection.id, 'add', b.id, OWNER), /same privacy scope/);
   assert.equal(workspace.listCollections({ scope: 'server', guildId: GUILD_A }, OWNER)[0].recordIds[0], a.id);
-  assert.throws(() => workspace.createCollection({ scope: 'server', guildId: GUILD_B, name: 'Not allowed' }, OWNER), /allowlisted server/);
+  assert.throws(() => workspace.createCollection({ scope: 'server', guildId: GUILD_B, name: 'Not allowed' }, OWNER), /server Aster has joined/);
   const restarted = createMemoryWorkspace({ memoryStore: store, ownerUserIds: [OWNER], allowedGuildIds: [GUILD_A] });
   assert.equal(restarted.listCollections({ scope: 'server', guildId: GUILD_A }, OWNER)[0].recordIds[0], a.id);
 });
