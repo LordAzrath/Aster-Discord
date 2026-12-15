@@ -164,8 +164,9 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
         schema: { required: ['guildId', 'channelId'], properties: { guildId: { type: 'snowflake' }, channelId: { type: 'snowflake' }, after: { type: 'string', maxLength: 40 }, before: { type: 'string', maxLength: 40 }, limit: { type: 'integer', minimum: 1, maximum: 200 } } },
         handler: async args => {
           if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
+          assertJoinedGuild(args.guildId);
           const channel = await client.channels.fetch(args.channelId);
-          if (!channel || String(channel.guildId) !== args.guildId || !channel.messages) { assertJoinedGuild(args.guildId); throw new Error('Channel is not in the requested server or does not support message history.'); }
+          if (!channel || String(channel.guildId) !== args.guildId || !channel.messages) throw new Error('Channel is not in the requested server or does not support message history.');
           const permissions = channel.permissionsFor?.(client.user);
           if (!permissions?.has('ViewChannel') || !permissions?.has('ReadMessageHistory')) throw new Error('Aster needs View Channel and Read Message History to reconcile live history.');
           const collection = await channel.messages.fetch({ limit: 100 });
