@@ -156,8 +156,8 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
       handler: args => { assertJoinedGuild(args.guildId); return { guildId: args.guildId, events: memoryStore.getEventHistory({ guildId: args.guildId, type: args.type, before: args.before, limit: args.limit || 50 }) }; }
     });
     if (historian) {
-      register({ name: 'memory.timeline', category: 'historian', risk: 'read-only', description: 'Read merged time-ordered message revisions and server events from one allowlisted guild.', schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' }, channelId: { type: 'snowflake' }, after: { type: 'string', maxLength: 40 }, before: { type: 'string', maxLength: 40 }, direction: { type: 'string', enum: ['asc', 'desc'] }, limit: { type: 'integer', minimum: 1, maximum: 200 } } }, handler: args => { assertJoinedGuild(args.guildId); return historian.timeline(args); } });
-      register({ name: 'memory.coverage', category: 'historian', risk: 'read-only', description: 'Read actual Historian capture counts and documented capture limitations for one allowlisted guild.', schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' } } }, handler: args => { assertJoinedGuild(args.guildId); return historian.coverage(args); } });
+      register({ name: 'memory.timeline', category: 'historian', risk: 'read-only', description: 'Read merged time-ordered message revisions and server events from one server Aster has joined.', schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' }, channelId: { type: 'snowflake' }, after: { type: 'string', maxLength: 40 }, before: { type: 'string', maxLength: 40 }, direction: { type: 'string', enum: ['asc', 'desc'] }, limit: { type: 'integer', minimum: 1, maximum: 200 } } }, handler: args => { assertJoinedGuild(args.guildId); return historian.timeline(args); } });
+      register({ name: 'memory.coverage', category: 'historian', risk: 'read-only', description: 'Read actual Historian capture counts and documented capture limitations for one server Aster has joined.', schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' } } }, handler: args => { assertJoinedGuild(args.guildId); return historian.coverage(args); } });
       if (client) register({
         name: 'memory.timeline.reconcile', category: 'historian', risk: 'read-only',
         description: 'Merge archived captures with up to 100 latest live Discord messages from one channel in a server Aster has joined, deduplicate by message ID and report Gateway interruption gaps. Requires View Channel and Read Message History.',
@@ -192,19 +192,20 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
       name: 'memory.messages.search', category: 'historian', risk: 'read-only',
       description: 'Search archived message content in one server, optionally within one channel.',
       schema: { required: ['guildId', 'query'], properties: { guildId: { type: 'snowflake' }, channelId: { type: 'snowflake' }, query: { type: 'string', minLength: 1, maxLength: 200 }, limit: { type: 'integer', minimum: 1, maximum: 50 } } },
-      handler: args => ({ guildId: args.guildId, results: memoryStore.searchMessages({ guildId: args.guildId, channelId: args.channelId, query: args.query, limit: args.limit || 20 }) })
+      handler: args => { assertJoinedGuild(args.guildId); return { guildId: args.guildId, results: memoryStore.searchMessages({ guildId: args.guildId, channelId: args.channelId, query: args.query, limit: args.limit || 20 }) }; }
     });
     register({
       name: 'memory.messages.list', category: 'historian', risk: 'read-only',
       description: 'Read bounded archived messages from one server or channel, or retrieve one message by ID.',
       schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' }, channelId: { type: 'snowflake' }, messageId: { type: 'snowflake' }, limit: { type: 'integer', minimum: 1, maximum: 100 } } },
-      handler: args => ({ guildId: args.guildId, messages: memoryStore.getMessageHistory({ guildId: args.guildId, channelId: args.channelId, messageId: args.messageId, limit: args.limit || 50 }) })
+      handler: args => { assertJoinedGuild(args.guildId); return { guildId: args.guildId, messages: memoryStore.getMessageHistory({ guildId: args.guildId, channelId: args.channelId, messageId: args.messageId, limit: args.limit || 50 }) }; }
     });
     register({
       name: 'memory.snapshot', category: 'historian', risk: 'read-only',
       description: 'Read the latest captured structural snapshot for one server.',
       schema: { required: ['guildId'], properties: { guildId: { type: 'snowflake' } } },
       handler: args => {
+        assertJoinedGuild(args.guildId);
         const snapshot = memoryStore.getSnapshot(args.guildId);
         if (!snapshot) throw new Error('No server snapshot is available.');
         return { guildId: args.guildId, snapshot };
