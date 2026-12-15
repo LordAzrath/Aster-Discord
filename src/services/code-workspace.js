@@ -215,7 +215,8 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     if (!saved || saved.schemaVersion !== 1 || !Array.isArray(saved.pending) || !Array.isArray(saved.audit)) throw new Error('Code approval state has an unsupported schema.');
     audit = saved.audit.filter(item => item && typeof item === 'object').slice(-200);
     for (const item of saved.pending) if (item?.status === 'executing') audit.push({ id: item.id, type: 'code_workspace', operation: item.operation, name: item.targetName, status: 'interrupted-on-restart', at: new Date(now()).toISOString() });
-    pending = saved.pending.filter(item => item && /^[a-f0-9-]{36}$/i.test(String(item.id || '')) && item.status === 'pending' && Number(item.expiresAtMs) > now()).slice(-MAX_PENDING);
+    pending = [];
+    for (const item of saved.pending) if (item && item.status === 'pending') audit.push({ id: item.id, type: item.type || 'code_workspace', operation: item.operation || 'unknown', name: item.targetName || null, status: 'disabled-on-upgrade', at: new Date(now()).toISOString() });
     persist();
   }
 
@@ -247,7 +248,8 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
   function validateAction(input) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('A code action object is required.');
     const operation = String(input.operation || '');
-    if (!['create', 'edit', 'delete', 'run'].includes(operation)) throw new Error('Unsupported Code action.');
+    if (operation === 'run') throw new Error('Code execution is permanently disabled by Aster autonomy policy.');
+    if (!['create', 'edit', 'delete'].includes(operation)) throw new Error('Unsupported Code action.');
     const name = safeName(input.name);
     const content = input.content === undefined ? '' : String(input.content);
     if (Buffer.byteLength(content, 'utf8') > MAX_FILE_BYTES) throw new Error('Code files are limited to 256 KiB.');
@@ -426,62 +428,8 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     return { name, exitCode: Number.isInteger(result.status) ? result.status : -1, timedOut: result.error?.code === 'ETIMEDOUT' || result.signal === killSignal, stdout, stderr, outputTruncated: Buffer.byteLength(stdout + stderr, 'utf8') >= OUTPUT_LIMIT };
   }
 
-  async function approve(id, { actor = 'owner-companion', confirmation = '' } = {}) {
-    const item = pending.find(entry => entry.id === String(id));
-    if (!item || item.status !== 'pending' || item.expiresAtMs <= now()) throw new Error('This Code request is no longer pending or has expired.');
-    // Revalidate against current disk state immediately before the approved operation.
-    const action = validateAction(item.data);
-    if (action.operation === 'delete' && confirmation !== 'DELETE FILE ' + action.name) throw new Error('File deletion requires the exact secondary confirmation: DELETE FILE ' + action.name);
-    item.status = 'executing';
-    persist();
-    try {
-      let result;
-      if (action.operation === 'create' || action.operation === 'edit') {
-        const contentHash = crypto.createHash('sha256').update(action.content, 'utf8').digest('hex');
-        if (!item.fileHash || contentHash !== item.fileHash) throw new Error('The proposed file content changed after the owner approval request was submitted.');
-        const target = targetFor(action.name);
-        const temp = target + '.' + crypto.randomBytes(6).toString('hex') + '.tmp';
-        const fd = fs.openSync(temp, 'wx', 0o600);
-        try { fs.writeFileSync(fd, action.content, 'utf8'); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-        try { fs.renameSync(temp, target); if (process.platform !== 'win32') fs.chmodSync(target, 0o600); }
-        catch (error) { try { fs.unlinkSync(temp); } catch {} throw error; }
-        result = { name: action.name, size: Buffer.byteLength(action.content, 'utf8') };
-      } else if (action.operation === 'delete') {
-        fs.unlinkSync(targetFor(action.name));
-        result = { name: action.name, deleted: true };
-      } else {
-        const currentHash = crypto.createHash('sha256').update(fs.readFileSync(targetFor(action.name))).digest('hex');
-        if (!item.fileHash || currentHash !== item.fileHash) throw new Error('The file changed after the run request was submitted. Review it and submit a new run request.');
-        const snapshotRoot = createExecutionSnapshot(item.workspaceHash);
-        try { result = await runFile(action.name, snapshotRoot); }
-        finally { try { fs.rmSync(snapshotRoot, { recursive: true, force: true }); } catch {} }
-        if (Array.isArray(result.artifacts)) {
-          const generated = result.artifacts;
-          const proposals = [];
-          const skipped = [];
-          if (result.exitCode === 0 && !result.timedOut) {
-            for (const artifact of generated) {
-              try {
-                const proposal = propose({ operation: 'create', name: artifact.name, content: artifact.content }, { client: 'python-output:' + item.id });
-                proposals.push({ id: proposal.id, name: artifact.name, size: artifact.size, fileHash: artifact.fileHash, status: 'pending-owner-approval' });
-              } catch (error) {
-                skipped.push({ name: artifact.name, reason: cleanText(error.message, 180) });
-              }
-            }
-          }
-          result.artifacts = proposals;
-          result.artifactCount = proposals.length;
-          result.artifactWarnings = skipped;
-        }
-      }
-      item.status = 'completed';
-      record({ id: item.id, actor: cleanText(actor, 80), type: item.type, operation: item.operation, name: item.targetName, status: 'completed' });
-      return { id: item.id, status: item.status, result };
-    } catch (error) {
-      item.status = 'failed';
-      record({ id: item.id, actor: cleanText(actor, 80), type: item.type, operation: item.operation, name: item.targetName, status: 'failed', error: cleanText(error.message, 240) });
-      throw error;
-    }
+  async function approve() {
+    throw new Error('Code approvals are disabled. Create, edit and delete operations execute directly; code execution is permanently disabled.');
   }
 
   function reject(id, { actor = 'owner-companion' } = {}) {
