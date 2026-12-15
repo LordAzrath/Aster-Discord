@@ -550,7 +550,7 @@ function startApiServer({
         if (req.method === 'GET') return send(res, 200, { proposals: memoryWorkspace.getQueue(identityOwnerId) });
         if (req.method === 'POST') {
           const proposal = memoryWorkspace.propose(await readBody(req), identityOwnerId);
-          return send(res, 201, { proposal, requiresOwnerReview: true, applied: false });
+          return send(res, 201, { proposal, requiresOwnerReview: false, applied: true });
         }
         return send(res, 405, { error: 'Use GET or POST for Memory proposals.' });
       }
