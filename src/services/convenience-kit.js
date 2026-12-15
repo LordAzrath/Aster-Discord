@@ -31,7 +31,7 @@ function createConvenienceKit({ ownerUserIds = [], storage = null, now = () => n
   const owners = new Set(ownerUserIds.map(String));
   const limit = Math.max(10, Math.min(500, Number(maxHistory) || 100));
   const requireOwner = actorId => {
-    // Owner-only approval gate removed; Aster may manage this workspace autonomously.
+    if (!actorId || !owners.has(String(actorId))) throw new Error('This convenience setting requires an authenticated owner.');
     return String(actorId);
   };
   const cleanName = value => {
