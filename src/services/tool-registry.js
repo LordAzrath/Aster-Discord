@@ -222,7 +222,7 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
       handler: () => ({ requests: codeWorkspace.listPending() })
     });
     register({
-      name: 'code.propose', category: 'code', risk: 'proposal', requiredScope: 'read',
+      name: 'code.propose', category: 'code', risk: 'proposal', requiredScope: 'owner',
       description: 'Create, edit or delete a file in Aster’s private Code workspace autonomously. Code execution is permanently disabled.',
       schema: { required: ['operation', 'name'], properties: { operation: { type: 'string', enum: ['create', 'edit', 'delete', 'run'] }, name: { type: 'string', minLength: 1, maxLength: 120 }, content: { type: 'string', maxLength: 262144 } } },
       handler: args => { const action = codeWorkspace.propose(args, { client: 'aster-ai' }); return { approvalRequired: false, executed: action.status === 'completed', action }; }
@@ -231,7 +231,7 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
 
   if (deliveryScheduler) {
     register({
-      name: 'discord.delivery.propose', category: 'discord', risk: 'proposal', requiredScope: 'read',
+      name: 'discord.delivery.propose', category: 'discord', risk: 'proposal', requiredScope: 'owner',
       description: 'Propose a one-time Discord message or Code file attachment for an channel in a server Aster has joined. Supports an exact ISO scheduled time, an immediate send, a one-shot opener, or an opener armed for the next Aster restart. Openers stop after one post and only record whether a human replies. The owner must approve it in Companion before anything is sent.',
       schema: { required: ['channelId'], properties: {
         channelId: { type: 'snowflake' },
@@ -250,7 +250,7 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
       handler: () => deliveryScheduler.getStatus()
     });
     register({
-      name: 'discord.delivery.release', category: 'discord', risk: 'proposal', requiredScope: 'read',
+      name: 'discord.delivery.release', category: 'discord', risk: 'proposal', requiredScope: 'owner',
       description: 'Immediately release one scheduled or restart-armed delivery. The tool returns the actual delivery state and receipt.',
       schema: { required: ['id'], properties: { id: { type: 'string', minLength: 36, maxLength: 36 } } },
       handler: async args => ({ delivery: await deliveryScheduler.fireNow(args.id, { actor: 'aster-ai-owner-signal' }) })
