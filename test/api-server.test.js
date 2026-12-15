@@ -703,28 +703,23 @@ test('Companion can list and reopen persistent direct-chat sessions while MCP cr
 });
 
 
-test('owner Companion can manage Allowed Users, Allowed Servers and AI context visibility', async (t) => {
+test('owner Companion sees retired allowlists and can still manage AI context visibility', async (t) => {
   const h = await setup(t);
   const current = await fetch(h.base + '/api/v1/access-control', { headers: h.companion });
   assert.equal(current.status, 200);
+  const currentBody = await current.json();
+  assert.equal(currentBody.retired, true);
+  assert.deepEqual(currentBody.authorisedUserIds, []);
+  assert.deepEqual(currentBody.allowedGuildIds, []);
+
   const saved = await fetch(h.base + '/api/v1/access-control', {
-    method: 'PUT',
-    headers: { ...h.companion, 'Content-Type': 'application/json' },
+    method: 'PUT', headers: { ...h.companion, 'Content-Type': 'application/json' },
     body: JSON.stringify({ authorisedUserIds: [MEMBER_ID, '67890123456789012'], allowedGuildIds: [GUILD_ID] })
   });
-  assert.equal(saved.status, 200);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(h.memoryRoot, 'access-control.json'), 'utf8')).authorisedUserIds, [MEMBER_ID, '67890123456789012']);
-
-  const lockout = await fetch(h.base + '/api/v1/access-control', {
-    method: 'PUT',
-    headers: { ...h.companion, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ authorisedUserIds: ['67890123456789012'], allowedGuildIds: [GUILD_ID] })
-  });
-  assert.equal(lockout.status, 400);
+  assert.equal(saved.status, 410);
 
   const hidden = await fetch(h.base + '/api/v1/agent/visibility', {
-    method: 'POST',
-    headers: { ...h.companion, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { ...h.companion, 'Content-Type': 'application/json' },
     body: JSON.stringify({ action: 'hide', section: 'all' })
   });
   assert.equal(hidden.status, 200);
@@ -732,6 +727,7 @@ test('owner Companion can manage Allowed Users, Allowed Servers and AI context v
   const denied = await fetch(h.base + '/api/v1/access-control', { headers: h.mcp });
   assert.equal(denied.status, 403);
 });
+
 
 test('MCP can execute routine, moderation and structural Discord actions autonomously', async t => {
   const h = await setup(t);
