@@ -1441,7 +1441,7 @@ function startApiServer({
           writes: ['direct-message-send', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message', 'timeout-up-to-5-minutes'],
           ownerAuthority: ['member-moderation', 'server-structure', 'role-and-permission-administration'],
           writeMode: 'supported-discord-actions-memory-changes-and-code-file-edits-execute-autonomously-without-approval-prompts; privileged-discord-actions-require-configured-owner-authority-and-live-discord-permissions; code-execution-and-wider-phone-access-disabled',
-          deferred: ['create-delete-discord-guilds (not supported by Discord bots)', 'bulk-member-listing', 'arbitrary-shell', 'general-filesystem-access', 'python-execution-when-host-sandbox-probe-fails']
+          deferred: ['create-delete-discord-guilds (not supported by Discord bots)', 'bulk-member-listing', 'arbitrary-shell', 'general-filesystem-access', 'all-code-execution-local-and-remote-disabled']
         });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/actions/pending') return send(res, 200, { actions: [...broker.listPending(), ...(ownerCompanion ? (codeWorkspace?.listPending?.() || []) : [])].sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || ''))) });
