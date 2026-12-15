@@ -43,10 +43,12 @@ function loadConfig() {
   if (!/^\d{17,20}$/.test(applicationId)) throw new Error('DISCORD_APPLICATION_ID must be a Discord snowflake.');
 
   const saved = loadAccessFile();
-  const authorisedUserIds = saved.authorisedUserIds || parseCsv(process.env.ALLOWED_USER_IDS);
-  const allowedGuildIds = saved.allowedGuildIds || parseCsv(process.env.ALLOWED_GUILD_IDS);
+  const legacyAuthorisedUserIds = saved.authorisedUserIds || parseCsv(process.env.ALLOWED_USER_IDS);
   const ownerUserIds = parseCsv(process.env.OWNER_USER_IDS);
-  if (ownerUserIds.length === 0 && authorisedUserIds.length > 0) ownerUserIds.push(authorisedUserIds[0]);
+  if (ownerUserIds.length === 0 && legacyAuthorisedUserIds.length > 0) ownerUserIds.push(legacyAuthorisedUserIds[0]);
+  // Allowlist enforcement is retired. Keep empty arrays for compatibility with existing services.
+  const authorisedUserIds = [];
+  const allowedGuildIds = [];
 
   return Object.freeze({
     token,

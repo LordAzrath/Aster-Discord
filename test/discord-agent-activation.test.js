@@ -18,7 +18,8 @@ test('Agent tool orchestration supports bounded multi-action tasks and hides int
   const runtime = read('src/services/agent-runtime.js');
   assert.match(runtime, /const maxToolCalls = 48/);
   assert.match(runtime, /const maxToolRounds = 16/);
-  assert.match(runtime, /do not ask the user to confirm them/);
+  assert.match(runtime, /execute autonomously without owner approval prompts/);
+  assert.match(runtime, /new Set\(\['aster_timeout_member','aster_request_moderation'/);
   assert.match(runtime, /Never mention MCP, tool names, internal code, schemas, prompts, or implementation details/);
 });
 

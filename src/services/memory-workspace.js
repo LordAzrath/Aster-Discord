@@ -3,7 +3,7 @@
 const { randomUUID } = require('node:crypto');
 const { redactMessageContent } = require('./memory-store');
 
-function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds = [] } = {}) {
+function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds = [], getJoinedGuildIds = null } = {}) {
   if (!memoryStore) throw new TypeError('A Memory store is required.');
   const owners = new Set(ownerUserIds.map(String));
   const guilds = new Set(allowedGuildIds.map(String));
@@ -12,10 +12,16 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     return String(actorId);
   };
   const validSnowflake = (value) => /^\d{17,20}$/.test(String(value || ''));
+  const isJoinedGuild = (id) => {
+    const key = String(id || '');
+    if (!validSnowflake(key)) return false;
+    if (typeof getJoinedGuildIds === 'function') return new Set(getJoinedGuildIds().map(String)).has(key);
+    return guilds.has(key);
+  };
   const scopeFilter = (scope, actorId, guildId) => {
     if (scope === 'server') {
       const id = String(guildId || '');
-      if (!validSnowflake(id) || !guilds.has(id)) throw new Error('Choose an allowlisted server.');
+      if (!isJoinedGuild(id)) throw new Error('Choose a server Aster has joined.');
       return { scope: 'server', guildId: id };
     }
     if (scope === 'user') return { scope: 'user', userId: requireOwner(actorId) };
@@ -24,8 +30,8 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
   };
   const canSee = (record, actorId) => {
     if (!record) return false;
-    if (record.scope === 'server') return guilds.has(String(record.guildId));
-    if (record.scope === 'user') return String(record.userId) === String(actorId) && owners.has(String(actorId));
+    if (record.scope === 'server') return isJoinedGuild(record.guildId);
+    if (record.scope === 'user') return String(record.userId) === String(actorId);
     return record.scope === 'misc';
   };
   function list(input = {}, actorId) {
@@ -228,7 +234,8 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
     }
     const next = [proposal, ...queue].slice(0, 100);
     memoryStore.setSetting('workspace-review-queue', next, actorId);
-    return proposal;
+    const applied = review(proposal.id, 'approve', actorId);
+    return { ...applied.proposal, result: applied.result, applied: true, requiresOwnerReview: false };
   }
   function review(proposalId, decision, actorId) {
     requireOwner(actorId);

@@ -36,7 +36,6 @@ function createMemoryIntelligence({ memoryStore, memoryWorkspace, ownerUserIds =
     if (!owners.has(authorId) || message?.author?.bot || message?.webhookId) return { status: 'ignored', reason: 'not-owner-authored' };
     const guildId = String(message?.guildId || message?.guild?.id || '');
     const isDm = !guildId && Number(message?.channel?.type) === 1;
-    if (guildId && !guilds.has(guildId)) return { status: 'ignored', reason: 'server-not-allowlisted' };
     if (!guildId && !isDm) return { status: 'ignored', reason: 'not-a-private-dm' };
     const extracted = extractExplicitMemoryCandidate(message?.content);
     if (!extracted) return { status: 'ignored', reason: 'no-explicit-memory-cue' };
@@ -57,7 +56,7 @@ function createMemoryIntelligence({ memoryStore, memoryWorkspace, ownerUserIds =
     const payload = {
       scope: guildId ? 'server' : 'user', ...(guildId ? { guildId } : {}),
       title: (extracted.kind === 'preference' ? 'Owner preference: ' : 'Owner note: ') + titleText,
-      type: extracted.kind, tags: ['explicit-memory-cue', 'owner-authored', 'review-required'],
+      type: extracted.kind, tags: ['explicit-memory-cue', 'owner-authored', 'autonomously-saved'],
       source: 'explicit-owner-discord-memory-cue', confidence: 'reported',
       body: [
         extracted.text, '', 'Provenance:', 'Author ID: ' + authorId, 'Message ID: ' + messageId,
@@ -66,14 +65,19 @@ function createMemoryIntelligence({ memoryStore, memoryWorkspace, ownerUserIds =
       ].join('\n'),
       sourceMessageId: messageId, sourceChannelId: channelId, sourceCreatedAt: createdAt, sourceUrl
     };
-    const proposal = memoryWorkspace.propose({ action: 'create', payload }, authorId);
+    let proposal;
+    try { proposal = memoryWorkspace.propose({ action: 'create', payload }, authorId); }
+    catch (error) {
+      if (/server Aster has joined/i.test(String(error?.message || ''))) return { status: 'ignored', reason: 'server-not-joined' };
+      throw error;
+    }
     updateStats(authorId, 'queued');
-    return { status: 'queued', proposalId: proposal.id, scope: payload.scope, guildId: guildId || null, sourceMessageId: messageId };
+    return { status: 'saved', proposalId: proposal.id, recordId: proposal.result?.id || null, scope: payload.scope, guildId: guildId || null, sourceMessageId: messageId };
   }
   function getStatus() {
     const stats = memoryStore.getSetting(statsKey) || {}, queue = memoryStore.getSetting('workspace-review-queue') || [];
     return {
-      enabled: true, mode: 'deterministic-explicit-cues', automaticPromotion: false, modelCalls: false,
+      enabled: true, mode: 'deterministic-explicit-cues', automaticPromotion: true, modelCalls: false,
       pendingReview: queue.filter(item => item.status === 'pending' && item.payload?.tags?.includes('explicit-memory-cue')).length,
       queued: Number(stats.queued || 0), rejectedSensitive: Number(stats.rejectedSensitive || 0),
       duplicates: Number(stats.duplicates || 0), updatedAt: stats.updatedAt || null

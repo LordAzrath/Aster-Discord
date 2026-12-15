@@ -13,7 +13,7 @@ test('Historian timeline merges message revisions and structural events in time 
  assert.equal(result.entries[3].content,null);assert.equal(result.sampled,false);
 });
 test('Historian enforces guild scope and validates time bounds',t=>{
- const {historian}=fixture(t);assert.throws(()=>historian.timeline({guildId:OTHER}),/allowlisted server/);assert.throws(()=>historian.coverage({guildId:OTHER}),/allowlisted server/);
+ const {historian}=fixture(t);assert.throws(()=>historian.timeline({guildId:OTHER}),/server Aster has joined/);assert.throws(()=>historian.coverage({guildId:OTHER}),/server Aster has joined/);
  assert.throws(()=>historian.timeline({guildId:GUILD,after:'not-a-date'}),/valid ISO/);assert.throws(()=>historian.timeline({guildId:GUILD,after:'2026-12-11T00:00:00Z',before:'2026-12-10T00:00:00Z'}),/after must not be later/);
 });
 test('Historian coverage reports actual capture totals and limitations',t=>{

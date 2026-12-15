@@ -13,7 +13,7 @@ const { validateAction } = require('./services/approval-broker');
 function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, getNotificationHealth = null, notificationSettingsPath = null, companionTokenPath = null, accessFilePath = null, logDirectory = null, memoryStore = null, memoryWorkspace: providedMemoryWorkspace = null, agentRuntime = null, agentConversationStore = null, identityProfile = null, convenienceKit = null, approvalBroker = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('ASTER_DASHBOARD_PORT must be an integer from 0 to 65535.');
   const token = crypto.randomBytes(32).toString('hex');
-  const memoryWorkspace = providedMemoryWorkspace || (memoryStore ? createMemoryWorkspace({ memoryStore, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds }) : null);
+  const memoryWorkspace = providedMemoryWorkspace || (memoryStore ? createMemoryWorkspace({ memoryStore, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds, getJoinedGuildIds: () => [...client.guilds.cache.keys()] }) : null);
   const root = path.join(__dirname, '..');
   const htmlPath = path.join(root, 'public', 'dashboard.html');
   const manifestPath = path.join(root, 'public', 'manifest.webmanifest');
@@ -95,17 +95,12 @@ function startDashboard({ client, config, discordService = createDiscordService(
       req.on('error', reject);
     });
   }
-  function persistAccess() {
-    fs.mkdirSync(path.dirname(accessPath), { recursive: true });
-    const temporary = accessPath + '.tmp';
-    fs.writeFileSync(temporary, JSON.stringify({ authorisedUserIds: config.authorisedUserIds, allowedGuildIds: config.allowedGuildIds }, null, 2) + '\n', { mode: 0o600 });
-    fs.renameSync(temporary, accessPath);
-  }
+
   function isSnowflake(value) { return /^\d{17,20}$/.test(String(value || '')); }
   function snapshot() {
     const servers = [], channels = [];
     for (const guild of client.guilds.cache.values()) {
-      const allowed = config.allowedGuildIds.includes(guild.id);
+      const allowed = client.guilds.cache.has(guild.id);
       servers.push({ id: guild.id, name: guild.name, allowed });
       if (!allowed) continue;
       for (const channel of guild.channels.cache.values()) {
@@ -122,8 +117,8 @@ function startDashboard({ client, config, discordService = createDiscordService(
       status: client.isReady() ? 'online' : 'offline', username: client.user?.tag || null, userId: client.user?.id || null,
       latency: client.isReady() ? client.ws.ping : null, provider: config.aiProvider, aiEnabled: Boolean(agentRuntime?.getStatus?.().modelCallsEnabled), memoryEnabled: Boolean(memoryStore),
       uptimeSeconds: client.isReady() ? Math.floor(process.uptime()) : null, nodeVersion: process.version, platform: process.platform,
-      servers, channels, activity: getActivity(), eventHealth: eventEngine?.getHealth?.() || null, authorisedUsers: config.authorisedUserIds.slice(),
-      ownerUserIds: config.ownerUserIds.slice(), allowedGuildIds: config.allowedGuildIds.slice()
+      servers, channels, activity: getActivity(), eventHealth: eventEngine?.getHealth?.() || null, authorisedUsers: config.ownerUserIds.slice(),
+      ownerUserIds: config.ownerUserIds.slice(), allowedGuildIds: []
     };
   }
 
@@ -193,7 +188,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
 
     if (url.pathname.startsWith('/api/identity/')) {
       const ownerId = String(config.ownerUserIds?.[0] || '');
-      if (!identityProfile || !isSnowflake(ownerId) || !config.authorisedUserIds.includes(ownerId)) {
+      if (!identityProfile || !isSnowflake(ownerId) || !config.ownerUserIds.includes(ownerId)) {
         sendJson(res, 403, { error: 'Owner-authorised identity controls are unavailable.' });
         return;
       }
@@ -203,7 +198,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
       }
       if (req.method === 'GET' && url.pathname === '/api/identity/server-profile') {
         const guildId = String(url.searchParams.get('guildId') || '');
-        if (!isSnowflake(guildId) || !config.allowedGuildIds.includes(guildId)) { sendJson(res, 404, { error: 'Server is not allowlisted.' }); return; }
+        if (!isSnowflake(guildId) || !client.guilds.cache.has(guildId)) { sendJson(res, 404, { error: 'Aster has not joined this server.' }); return; }
         sendJson(res, 200, { guildId, profile: identityProfile.getServerProfile(guildId) || { purpose: '', style: '' } });
         return;
       }
@@ -216,7 +211,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
             return sendJson(res, 200, { updated: true, identity: identityProfile.setMode(String(body.mode || ''), { actorId: ownerId }) });
           }
           const guildId = String(body.guildId || '');
-          if (!isSnowflake(guildId) || !config.allowedGuildIds.includes(guildId)) return sendJson(res, 404, { error: 'Server is not allowlisted.' });
+          if (!isSnowflake(guildId) || !client.guilds.cache.has(guildId)) return sendJson(res, 404, { error: 'Aster has not joined this server.' });
           if (url.pathname === '/api/identity/server-profile') return sendJson(res, 200, identityProfile.setServerProfile(guildId, body.profile, { actorId: ownerId }));
           if (url.pathname === '/api/identity/server-profile/clear') return sendJson(res, 200, identityProfile.clearServerProfile(guildId, { actorId: ownerId }));
           return sendJson(res, 404, { error: 'Unknown identity endpoint.' });
@@ -229,13 +224,13 @@ function startDashboard({ client, config, discordService = createDiscordService(
 
     if (req.method === 'GET' && url.pathname === '/api/actions/audit') {
       const ownerId = String(config.ownerUserIds?.[0] || '');
-      if (!approvalBroker || !isSnowflake(ownerId) || !config.authorisedUserIds.includes(ownerId)) return sendJson(res, 403, { error: 'Action history requires an authorised owner.' });
+      if (!approvalBroker || !isSnowflake(ownerId) || !config.ownerUserIds.includes(ownerId)) return sendJson(res, 403, { error: 'Action history requires an authorised owner.' });
       return sendJson(res, 200, { entries: approvalBroker.getAudit().slice(-50).reverse() });
     }
 
     if (url.pathname.startsWith('/api/convenience/')) {
       const ownerId = String(config.ownerUserIds?.[0] || '');
-      if (!convenienceKit || !isSnowflake(ownerId) || !config.authorisedUserIds.includes(ownerId)) {
+      if (!convenienceKit || !isSnowflake(ownerId) || !config.ownerUserIds.includes(ownerId)) {
         sendJson(res, 403, { error: 'Owner-authorised convenience controls are unavailable.' });
         return;
       }
@@ -326,7 +321,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
     }
     if (req.method === 'POST' && url.pathname === '/api/actions/preview') {
       const ownerId = String(config.ownerUserIds?.[0] || '');
-      if (!isSnowflake(ownerId) || !config.authorisedUserIds.includes(ownerId)) { sendJson(res, 403, { error: 'Action preview requires an authorised owner.' }); return; }
+      if (!isSnowflake(ownerId) || !config.ownerUserIds.includes(ownerId)) { sendJson(res, 403, { error: 'Action preview requires an authorised owner.' }); return; }
       if (!validOrigin(req)) { sendJson(res, 403, { error: 'Cross-origin action previews are not allowed.' }); return; }
       if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) { sendJson(res, 415, { error: 'Action previews must use application/json.' }); return; }
       if (!rateLimit(req, res)) return;
@@ -340,7 +335,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
 
     if (url.pathname.startsWith('/api/memory/')) {
       const ownerId = String(config.ownerUserIds?.[0] || '');
-      if (!memoryStore || !isSnowflake(ownerId) || !config.authorisedUserIds.includes(ownerId)) {
+      if (!memoryStore || !isSnowflake(ownerId) || !config.ownerUserIds.includes(ownerId)) {
         sendJson(res, 403, { error: 'Owner-authorised Memory controls are unavailable.' });
         return;
       }
@@ -445,8 +440,12 @@ function startDashboard({ client, config, discordService = createDiscordService(
         if (!validOrigin(req)) return sendJson(res, 403, { error: 'Cross-origin Memory writes are not allowed.' });
         if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) return sendJson(res, 415, { error: 'Memory writes must use application/json.' });
         if (!rateLimit(req, res)) return;
-        readBody(req).then(body => sendJson(res, 200, memoryWorkspace.review(memoryReviewMatch[1], String(body.decision || ''), ownerId)))
-          .catch(error => sendJson(res, 400, { error: String(error?.message || 'Memory review failed.').slice(0, 240) }));
+        readBody(req).then(body => {
+          const existing = memoryWorkspace.getQueue(ownerId).find(item => item.id === memoryReviewMatch[1]);
+          if (existing?.status === 'approved') return sendJson(res, 200, { proposal: existing, result: existing.result || null, applied: true, requiresOwnerReview: false });
+          const result = memoryWorkspace.review(memoryReviewMatch[1], 'approve', ownerId);
+          return sendJson(res, 200, { ...result, applied: true, requiresOwnerReview: false });
+        }).catch(error => sendJson(res, 400, { error: String(error?.message || 'Memory action failed.').slice(0, 240) }));
         return;
       }
       if (req.method === 'GET' && url.pathname === '/api/memory/status') {
@@ -473,7 +472,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
 
     if (url.pathname.startsWith('/api/agent/')) {
       const ownerId = String(config.ownerUserIds?.[0] || '');
-      if (!isSnowflake(ownerId) || !config.authorisedUserIds.includes(ownerId)) {
+      if (!isSnowflake(ownerId) || !config.ownerUserIds.includes(ownerId)) {
         sendJson(res, 403, { error: 'A configured, authorised Aster owner is required for private agent chat.' });
         return;
       }
@@ -624,7 +623,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
     if (req.method === 'GET' && url.pathname === '/api/server') {
       (async () => {
         const guildId = url.searchParams.get('guildId') || '';
-        if (!config.allowedGuildIds.includes(guildId) || !client.isReady()) return sendJson(res, 403, { error: 'That server is not allowlisted or Aster is offline.' });
+        if (!client.guilds.cache.has(guildId) || !client.isReady()) return sendJson(res, 403, { error: 'Aster has not joined that server or is offline.' });
         const guild = await client.guilds.fetch(guildId);
         await guild.roles.fetch();
         await guild.channels.fetch();
@@ -642,7 +641,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
     if (req.method === 'GET' && url.pathname === '/api/member') {
       (async () => {
         const guildId=url.searchParams.get('guildId')||'', userId=url.searchParams.get('userId')||'';
-        if(!config.allowedGuildIds.includes(guildId)||!/^[0-9]{17,20}$/.test(userId)) return sendJson(res,400,{error:'Choose an allowlisted server and a valid Discord user ID.'});
+        if(!client.guilds.cache.has(guildId)||!/^[0-9]{17,20}$/.test(userId)) return sendJson(res,400,{error:'Choose a server Aster has joined and enter a valid Discord user ID.'});
         const guild=await client.guilds.fetch(guildId);
         const member=await guild.members.fetch(userId);
         const user=member.user;
@@ -654,7 +653,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
       (async () => {
         const parentId=url.searchParams.get('channelId')||'';
         const parent=await client.channels.fetch(parentId);
-        if(!parent||!parent.guildId||!config.allowedGuildIds.includes(parent.guildId)||!parent.threads) return sendJson(res,403,{error:'Choose an accessible forum or text-channel parent in an allowlisted server.'});
+        if(!parent||!parent.guildId||!client.guilds.cache.has(parent.guildId)||!parent.threads) return sendJson(res,403,{error:'Choose an accessible forum or text-channel parent in a server Aster has joined.'});
         const permissions=parent.permissionsFor(client.user);
         if(!permissions?.has(PermissionFlagsBits.ViewChannel)||!permissions?.has(PermissionFlagsBits.ReadMessageHistory)) return sendJson(res,403,{error:'Aster needs View Channel and Read Message History permissions.'});
         const active=await parent.threads.fetchActive();
@@ -668,7 +667,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
         const channelId = url.searchParams.get('channelId') || '';
         if (!channelId || !client.isReady()) return sendJson(res, 400, { error: 'Choose a channel while Aster is connected.' });
         const channel = await client.channels.fetch(channelId);
-        if (!channel || !channel.guildId || !config.allowedGuildIds.includes(channel.guildId) || !channel.isTextBased?.() || !channel.messages) return sendJson(res, 403, { error: 'This channel is not available for browsing.' });
+        if (!channel || !channel.guildId || !client.guilds.cache.has(channel.guildId) || !channel.isTextBased?.() || !channel.messages) return sendJson(res, 403, { error: 'This channel is not available for browsing.' });
         const permissions = channel.permissionsFor(client.user);
         if (!permissions?.has(PermissionFlagsBits.ViewChannel) || !permissions?.has(PermissionFlagsBits.ReadMessageHistory)) return sendJson(res, 403, { error: 'Aster needs View Channel and Read Message History permissions.' });
         const requestedLimit = Number(url.searchParams.get('limit')) || 100;
@@ -738,28 +737,12 @@ function startDashboard({ client, config, discordService = createDiscordService(
       if (!rateLimit(req, res)) return;
       if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) { sendJson(res, 415, { error: 'Requests must use application/json.' }); return; }
       readBody(req).then(async (body) => {
-        if (url.pathname === '/api/admin/access') {
-          const ownerId = String(body.ownerId || ''), action = String(body.action || ''), id = String(body.id || '');
-          if (!isSnowflake(ownerId) || !config.ownerUserIds.includes(ownerId)) return sendJson(res, 403, { error: 'Only a configured Aster owner can change access.' });
-          if (!isSnowflake(id)) return sendJson(res, 400, { error: 'Enter a valid Discord ID (17–20 digits).' });
-          if (action === 'add-user') {
-            if (!config.authorisedUserIds.includes(id)) config.authorisedUserIds.push(id);
-          } else if (action === 'remove-user') {
-            if (config.ownerUserIds.includes(id)) return sendJson(res, 403, { error: 'Owner accounts cannot be removed here.' });
-            config.authorisedUserIds.splice(0, config.authorisedUserIds.length, ...config.authorisedUserIds.filter((item) => item !== id));
-          } else if (action === 'allow-server') {
-            if (!client.guilds.cache.has(id)) return sendJson(res, 404, { error: 'Aster has not joined that server.' });
-            if (!config.allowedGuildIds.includes(id)) config.allowedGuildIds.push(id);
-          } else if (action === 'block-server') {
-            config.allowedGuildIds.splice(0, config.allowedGuildIds.length, ...config.allowedGuildIds.filter((item) => item !== id));
-          } else return sendJson(res, 400, { error: 'Unknown access-control action.' });
-          persistAccess();
-          return sendJson(res, 200, { ok: true, authorisedUsers: config.authorisedUserIds, allowedGuildIds: config.allowedGuildIds });
-        }
+        if (url.pathname === '/api/admin/access') return sendJson(res, 410, { error: 'Member and server allowlists have been retired.' });
+
         if (url.pathname === '/api/thread/manage') {
           const threadId=String(body.threadId||''), action=String(body.action||''), name=String(body.name||'').trim();
           const thread=await client.channels.fetch(threadId);
-          if(!thread?.isThread?.()||!thread.guildId||!config.allowedGuildIds.includes(thread.guildId)) return sendJson(res,403,{error:'That thread is unavailable or not in an allowlisted server.'});
+          if(!thread?.isThread?.()||!thread.guildId||!client.guilds.cache.has(thread.guildId)) return sendJson(res,403,{error:'That thread is unavailable or not in a server Aster has joined.'});
           const perms=thread.permissionsFor(client.user);
           if(action==='rename'){if(!perms?.has(PermissionFlagsBits.ManageThreads)||!name||name.length>100)return sendJson(res,403,{error:'Manage Threads permission and a name of 1–100 characters are required.'});await thread.setName(name);}
           else if(action==='archive'){if(!perms?.has(PermissionFlagsBits.ManageThreads))return sendJson(res,403,{error:'Aster needs Manage Threads permission.'});await thread.setArchived(true);}
@@ -771,7 +754,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
         const channelId = String(body.channelId || ''), content = String(body.content || '').trim(), messageId = String(body.messageId || '');
         if (!channelId || !client.isReady()) return sendJson(res, 400, { error: 'Choose a channel while Aster is connected.' });
         const channel = await client.channels.fetch(channelId);
-        if (!channel || !channel.guildId || !config.allowedGuildIds.includes(channel.guildId)) return sendJson(res, 403, { error: 'This channel is not in an allowlisted server.' });
+        if (!channel || !channel.guildId || !client.guilds.cache.has(channel.guildId)) return sendJson(res, 403, { error: 'This channel is not in a server Aster has joined.' });
         if (url.pathname === '/api/thread/create' || url.pathname === '/api/forum/post') {
           const name=String(body.name||'').trim();
           if(!name||name.length>100)return sendJson(res,400,{error:'Thread or forum post title must be 1–100 characters.'});

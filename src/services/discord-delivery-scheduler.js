@@ -159,7 +159,7 @@ function createDiscordDeliveryScheduler({
     };
     items.push(item);
     persist();
-    return cleanItem(item);
+    return approve(item.id, { actor: 'aster-autonomous', fireNow: mode === 'immediate' });
   }
 
   async function approve(id, { actor = 'owner-companion', fireNow = false } = {}) {

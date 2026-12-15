@@ -30,7 +30,7 @@ test('Memory Workspace browses, searches and paginates within explicit scope', (
   assert.equal(page.records.length, 1);
   assert.equal(page.hasMore, true);
   assert.equal(workspace.list({ scope: 'server', guildId: GUILD_A }, OWNER).records[0].id, 'guild-a');
-  assert.throws(() => workspace.list({ scope: 'server', guildId: GUILD_B }, OWNER), /allowlisted server/);
+  assert.throws(() => workspace.list({ scope: 'server', guildId: GUILD_B }, OWNER), /server Aster has joined/);
   assert.equal(workspace.get('guild-b', OWNER), null);
 });
 
@@ -58,25 +58,25 @@ test('Memory Workspace archives and restores records without losing their scope'
   assert.equal(workspace.list({ scope: 'server', guildId: GUILD_A }, OWNER).records[0].id, record.id);
 });
 
-test('Memory review queue is owner-only, bounded and applies approved proposals', (t) => {
+test('Memory changes apply autonomously, remain owner-scoped and record an execution receipt', (t) => {
   const { workspace } = fixture(t);
   const proposal = workspace.propose({ action: 'create', payload: { scope: 'misc', title: 'Reviewed note', body: 'Approved content.' } }, OWNER);
-  assert.equal(workspace.getQueue(OWNER)[0].status, 'pending');
-  const result = workspace.review(proposal.id, 'approve', OWNER);
-  assert.equal(result.proposal.status, 'approved');
-  assert.equal(result.result.title, 'Reviewed note');
-  assert.equal(workspace.get(result.result.id, OWNER).body, 'Approved content.');
+  assert.equal(proposal.status, 'approved');
+  assert.equal(proposal.applied, true);
+  assert.equal(proposal.result.title, 'Reviewed note');
+  assert.equal(workspace.get(proposal.result.id, OWNER).body, 'Approved content.');
+  assert.equal(workspace.getQueue(OWNER)[0].status, 'approved');
   assert.throws(() => workspace.getQueue('99999999999999999'), /authenticated Aster owner/);
 });
 
 test('Memory review queue rejects cross-scope proposals and unsafe targets', (t) => {
   const { workspace } = fixture(t);
-  assert.throws(() => workspace.propose({ action: 'create', payload: { scope: 'server', guildId: GUILD_B, title: 'No', body: 'No' } }, OWNER), /allowlisted server/);
-  assert.throws(() => workspace.propose({ action: 'archive', recordId: 'unknown' }, OWNER), /authorised scope/);
+  assert.throws(() => workspace.propose({ action: 'create', payload: { scope: 'server', guildId: GUILD_B, title: 'No', body: 'No' } }, OWNER), /server Aster has joined/);
+  assert.throws(() => workspace.propose({ action: 'archive', recordId: 'unknown' }, OWNER), /outside your authorised scope/);
 });
 
 
-test('duplicate detection flags same-title conflicts and merge requires review while preserving both records', (t) => {
+test('duplicate detection flags same-title conflicts and merges autonomously while preserving history', (t) => {
   const { workspace, store } = fixture(t);
   const older = workspace.create({ scope: 'misc', title: 'Community rules', body: 'Original rules.', tags: ['rules'] }, OWNER);
   const newer = workspace.create({ scope: 'misc', title: 'Community rules', body: 'Revised rules.', tags: ['updated'] }, OWNER);
@@ -88,8 +88,8 @@ test('duplicate detection flags same-title conflicts and merge requires review w
     recordId: candidates[0].sourceId,
     payload: { targetId: candidates[0].targetId }
   }, OWNER);
-  const reviewed = workspace.review(proposal.id, 'approve', OWNER);
-  assert.equal(reviewed.proposal.status, 'approved');
+  assert.equal(proposal.status, 'approved');
+  const reviewed = proposal;
   const target = workspace.get(candidates[0].targetId, OWNER);
   assert.match(target.body, /Revised rules\.|Original rules\./);
   const archived = workspace.list({ scope: 'misc', status: 'archived' }, OWNER);
@@ -98,40 +98,40 @@ test('duplicate detection flags same-title conflicts and merge requires review w
   assert.equal(older.id === newer.id, false);
 });
 
-test('Memory Workspace exposes every durable mutation through owner-review proposals', (t) => {
+test('Memory Workspace applies every durable mutation autonomously within owner and scope boundaries', (t) => {
   const { workspace } = fixture(t);
   const first = workspace.create({ scope: 'misc', title: 'Project notes', body: 'Original note.' }, OWNER);
   const second = workspace.create({ scope: 'misc', title: 'Related notes', body: 'Related note.' }, OWNER);
 
   const copyProposal = workspace.propose({ action: 'copy', recordId: first.id, payload: { title: 'Copied project notes' } }, OWNER);
-  const copied = workspace.review(copyProposal.id, 'approve', OWNER).result;
+  const copied = copyProposal.result;
   assert.equal(copied.copiedFrom, first.id);
 
   const linkProposal = workspace.propose({ action: 'link', recordId: first.id, payload: { relatedIds: [second.id] } }, OWNER);
-  workspace.review(linkProposal.id, 'approve', OWNER);
+  assert.equal(linkProposal.status, 'approved');
   assert.equal(workspace.get(first.id, OWNER).related[0].id, second.id);
 
   const metadataProposal = workspace.propose({ action: 'metadata', recordId: first.id, payload: { bookmarked: true, category: 'Project' } }, OWNER);
-  workspace.review(metadataProposal.id, 'approve', OWNER);
+  assert.equal(metadataProposal.status, 'approved');
   assert.equal(workspace.getMetadata(first.id, OWNER).bookmarked, true);
   assert.equal(workspace.getMetadata(first.id, OWNER).category, 'Project');
 
   const annotationProposal = workspace.propose({ action: 'annotate', recordId: first.id, payload: { note: 'Owner reviewed this note.' } }, OWNER);
-  workspace.review(annotationProposal.id, 'approve', OWNER);
+  assert.equal(annotationProposal.status, 'approved');
   assert.equal(workspace.getMetadata(first.id, OWNER).annotations[0].text, 'Owner reviewed this note.');
 
   const collectionProposal = workspace.propose({ action: 'create_collection', payload: { scope: 'misc', name: 'Project archive' } }, OWNER);
-  const collection = workspace.review(collectionProposal.id, 'approve', OWNER).result;
+  const collection = collectionProposal.result;
   const membershipProposal = workspace.propose({
     action: 'update_collection',
     payload: { collectionId: collection.id, action: 'add', recordId: first.id }
   }, OWNER);
-  workspace.review(membershipProposal.id, 'approve', OWNER);
+  assert.equal(membershipProposal.status, 'approved');
   assert.ok(workspace.listCollections({ scope: 'misc' }, OWNER).find(item => item.id === collection.id).recordIds.includes(first.id));
 
   workspace.archive(second.id, OWNER);
   const restoreProposal = workspace.propose({ action: 'restore', recordId: second.id, payload: {} }, OWNER);
-  workspace.review(restoreProposal.id, 'approve', OWNER);
+  assert.equal(restoreProposal.status, 'approved');
   assert.ok(workspace.get(second.id, OWNER));
 });
 
@@ -202,7 +202,7 @@ test('Memory collections preserve scope boundaries and persist in SQLite', t => 
   workspace.updateCollection(collection.id, 'add', a.id, OWNER);
   assert.throws(() => workspace.updateCollection(collection.id, 'add', b.id, OWNER), /same privacy scope/);
   assert.equal(workspace.listCollections({ scope: 'server', guildId: GUILD_A }, OWNER)[0].recordIds[0], a.id);
-  assert.throws(() => workspace.createCollection({ scope: 'server', guildId: GUILD_B, name: 'Not allowed' }, OWNER), /allowlisted server/);
+  assert.throws(() => workspace.createCollection({ scope: 'server', guildId: GUILD_B, name: 'Not allowed' }, OWNER), /server Aster has joined/);
   const restarted = createMemoryWorkspace({ memoryStore: store, ownerUserIds: [OWNER], allowedGuildIds: [GUILD_A] });
   assert.equal(restarted.listCollections({ scope: 'server', guildId: GUILD_A }, OWNER)[0].recordIds[0], a.id);
 });

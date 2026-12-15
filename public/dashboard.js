@@ -14,7 +14,7 @@ const serverOptions='<option value="">Choose a server…</option>'+(state.server
 for(const id of ['serverInspect','memberServer','identityServer']){const el=$(id);if(el&&el.dataset.optionsMarkup!==serverOptions){const old=el.value;el.innerHTML=serverOptions;el.dataset.optionsMarkup=serverOptions;if((state.servers||[]).some(x=>x.id===old&&x.allowed))el.value=old;}}
 const parentOptions='<option value="">Choose a channel…</option>'+(state.channels||[]).filter(c=>[0,5,15].includes(c.type)).map(c=>'<option value="'+esc(c.id)+'">#'+esc(c.name)+' · '+esc(c.guildName)+(c.type===15?' · Forum':'')+'</option>').join('');
 const parent=$('threadParent');if(parent&&parent.dataset.optionsMarkup!==parentOptions){const old=parent.value;parent.innerHTML=parentOptions;parent.dataset.optionsMarkup=parentOptions;if((state.channels||[]).some(c=>c.id===old))parent.value=old;}const online=state.status==='online';$('connection').textContent=online?'● Connected':'○ Offline';$('connection').className='pill '+(online?'online':'');$('botStatus').textContent=online?'Online':'Offline';$('botName').textContent=state.username||'Aster not connected';$('latency').textContent=state.latency==null?'—':state.latency+' ms';$('provider').textContent=state.provider||'Mock';$('uptime').textContent=formatUptime(state.uptimeSeconds);$('alertCount').textContent=latest.filter(x=>x.alert).length;
-setHTML('servers',state.servers.length?state.servers.map(s=>'<div class="server"><span>'+esc(s.name)+'</span><span class="muted">'+(s.allowed?'Allowed':'Blocked')+'</span></div>').join(''):'<div class="empty">No servers found.</div>');
+setHTML('servers',state.servers.length?state.servers.map(s=>'<div class="server"><span>'+esc(s.name)+'</span><span class="muted">'+(s.allowed?'Joined':'Not joined')+'</span></div>').join(''):'<div class="empty">No servers found.</div>');
 const visible=state.channels.filter(c=>(c.name+' '+c.guildName).toLowerCase().includes($('channelSearch').value.toLowerCase()));setHTML('channels',visible.length?visible.map(c=>'<div class="channel"><span>#'+esc(c.name)+' <small>'+esc(c.guildName)+'</small></span><button class="btn secondary" data-use-channel="'+esc(c.id)+'">Select</button></div>').join(''):'<div class="empty">No accessible channels.</div>');
 const select=$('channel'),previous=select.value,query=$('channelSearch').value.toLowerCase();const sendOptions='<option value="">Choose a channel…</option>'+state.channels.filter(c=>c.canSend&&[0,5,10,11,12].includes(c.type)&&(c.name+' '+c.guildName).toLowerCase().includes(query)).map(c=>'<option value="'+esc(c.id)+'">#'+esc(c.name)+' · '+esc(c.guildName)+'</option>').join('');if(select.dataset.optionsMarkup!==sendOptions){select.innerHTML=sendOptions;select.dataset.optionsMarkup=sendOptions;}if(state.channels.some(c=>c.id===previous))select.value=previous;
 const browse=$('browseChannel'),oldBrowse=browse.value;const browseOptions='<option value="">Choose a readable channel…</option>'+state.channels.filter(c=>c.canRead&&[0,5,10,11,12].includes(c.type)).map(c=>'<option value="'+esc(c.id)+'">#'+esc(c.name)+' · '+esc(c.guildName)+'</option>').join('');if(browse.dataset.optionsMarkup!==browseOptions){browse.innerHTML=browseOptions;browse.dataset.optionsMarkup=browseOptions;}if(state.channels.some(c=>c.id===oldBrowse&&c.canRead))browse.value=oldBrowse;
@@ -186,7 +186,7 @@ if($('identityMode')){
   });
   $('identityServer').addEventListener('change',loadIdentityServerProfile);
   $('saveIdentityProfile').addEventListener('click',async()=>{
-    const guildId=$('identityServer').value;if(!guildId){$('identityProfileStatus').textContent='Choose an allowlisted server first.';return;}
+    const guildId=$('identityServer').value;if(!guildId){$('identityProfileStatus').textContent='Choose a server Aster has joined first.';return;}
     const button=$('saveIdentityProfile');button.disabled=true;$('identityProfileStatus').textContent='Saving…';
     try{
       const result=await api('/api/identity/server-profile',{method:'POST',body:JSON.stringify({guildId,profile:{purpose:$('identityPurpose').value,style:$('identityStyle').value}})});
@@ -231,7 +231,7 @@ if($('identityMode')){
       <button class="btn" id="ckAddPreset" type="button">Save preset</button><div id="ckPresets" class="activity" style="margin-top:8px"></div>
       <h3>Apply a preset manually</h3>
       <div class="field"><label for="ckApplyPreset">Preset</label><select id="ckApplyPreset"><option value="">Choose a preset…</option></select></div>
-      <div class="field"><label for="ckApplyChannel">Allowlisted channel</label><select id="ckApplyChannel"><option value="">Choose a channel…</option></select></div>
+      <div class="field"><label for="ckApplyChannel">Joined-server channel</label><select id="ckApplyChannel"><option value="">Choose a channel…</option></select></div>
       <div class="field"><label for="ckApplyMessage">Message ID</label><input id="ckApplyMessage" inputmode="numeric" placeholder="17–20 digit message ID"></div>
       <button class="btn secondary" id="ckApplyPresetButton" type="button">Apply to selected message</button>
       <p class="muted" id="ckPresetStatus" role="status"></p>
@@ -243,7 +243,7 @@ if($('identityMode')){
       <button class="btn secondary" id="ckParseChain" type="button">Parse only</button><div id="ckChainResult" class="muted"></div>
     </details>
     <details><summary>Live action preview</summary>
-      <p class="muted">Checks the current Discord target and permissions without creating a proposal or performing the action. State may change before approval.</p>
+      <p class="muted">Checks the current Discord target and permissions without creating a proposal or performing the action. This preview is read-only; supported actions execute autonomously after live permission checks.</p>
       <div class="field"><label for="ckActionType">Action</label><select id="ckActionType">
         <option value="send_message">Send message</option><option value="reply_to_message">Reply to message</option><option value="create_thread">Create thread</option><option value="create_forum_post">Create forum post</option><option value="edit_own_message">Edit Aster message</option><option value="delete_own_message">Delete Aster message</option><option value="add_reaction">Add reaction</option>
       </select></div>
@@ -346,7 +346,7 @@ if($('identityMode')){
   const labels={
     overview:['Overview','Live activity and server status'],
     discord:['Discord','Browse, inspect and manage Discord spaces'],
-    access:['Access','Owner controls and allowlists'],
+    access:['Access','Owner controls'],
     system:['System','Health, notifications and runtime diagnostics']
   };
   const icons={

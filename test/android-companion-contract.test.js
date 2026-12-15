@@ -121,7 +121,7 @@ test('Android Companion Chat uses the authenticated local agent API instead of a
   assert.match(activity, /600000/);
   assert.match(activity, /checkAgentChatStatus/);
   assert.match(ui, /showCreateTaskDialog/);
-  assert.match(ui, /Resume after approval/);
+  assert.match(ui, /Resume task/);
   assert.match(activity, /\/api\/v1\/agent\/tasks/);
   assert.match(activity, /resumeAgentTask/);
   assert.ok(ui.includes("getPackageInfo(activity.packageName, 0)"));
@@ -158,7 +158,7 @@ test('Android Companion combines Tasks and Approvals in Work and adds the Code w
   assert.match(ui, /proposeCodeAction/);
   assert.match(activity, /api\/v1\/code\/files/);
   assert.match(activity, /api\/v1\/code\/proposals/);
-  assert.match(ui, /Manage Allowed Users and Servers/);
+  assert.doesNotMatch(ui, /Manage Allowed Users and Servers/);
   assert.match(ui, /Manage AI Visibility/);
   assert.match(activity, /\/api\/v1\/access-control/);
   assert.match(activity, /\/api\/v1\/agent\/visibility/);
@@ -198,7 +198,7 @@ test('Android Companion restores the selected tab and does not rebuild chat on e
 });
 
 
-test('Android Companion uses native themed button states, error-only feedback and inline Home tasks/approvals', () => {
+test('Android Companion uses native themed button states and approval-free autonomous Work UI', () => {
   const ui = read('android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt');
   const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
   const feedback = read('android-floating/app/src/main/java/com/aster/floating/CompanionFeedback.kt');
@@ -209,14 +209,14 @@ test('Android Companion uses native themed button states, error-only feedback an
   assert.match(feedback, /Couldn't complete that/);
   assert.match(ui, /RippleDrawable/);
   assert.match(activity, /RippleDrawable/);
-  assert.match(ui, /addApprovalsCard/);
+  assert.doesNotMatch(ui, /addApprovalsCard/);
   assert.match(ui, /Current work and checkpoints, shown directly on Home/);
-  assert.match(ui, /Owner decisions waiting for you/);
+  assert.match(ui, /No approval queue is used for supported actions/);
   assert.match(ui, /loadPendingActions/);
   assert.match(ui, /loadAgentTasks/);
-  assert.match(ui, /renderApprovals/);
+  assert.match(ui, /renderAutonomy/);
   assert.match(ui, /renderTasks/);
-  assert.match(ui, /Review & Approve/);
+  assert.doesNotMatch(ui, /Review & Approve|Resume after approval/);
   assert.doesNotMatch(ui, /Open the Aster dashboard to view and manage existing tasks/);
   assert.match(activity, /Confirm inactive-member prune/);
   assert.match(activity, /DELETE AUTOMOD/);

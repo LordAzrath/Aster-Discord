@@ -17,19 +17,19 @@
   view.style.cssText = 'margin:18px auto;max-width:1180px;padding:20px;border:1px solid var(--line,#334155);border-radius:16px;background:var(--panel,#101827);color:var(--text,#e5e7eb)';
   view.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-      <div><h2 style="margin:0">Memory Workspace <span class="muted">· Aster 1.2.16</span></h2><p class="muted">Browse and curate Aster's local SQLite knowledge. Explicit owner memory cues appear here as review proposals; nothing is promoted automatically. All changes are owner-only and stay on this device.</p></div>
+      <div><h2 style="margin:0">Memory Workspace <span class="muted">· Aster 1.2.16</span></h2><p class="muted">Browse and curate Aster's local SQLite knowledge. Explicit owner memory cues are saved automatically. Durable Memory changes execute without approval prompts. All changes are owner-only and stay on this device.</p></div>
       <button type="button" class="btn secondary" id="mwBack">Back to dashboard</button>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:16px 0">
       <label>Scope<select id="mwScope"><option value="misc">General knowledge</option><option value="user">Your global profile</option><option value="server">Server memory</option></select></label>
-      <label>Server ID (server scope)<input id="mwGuild" inputmode="numeric" placeholder="Allowlisted Discord server ID"></label>
+      <label>Server ID (server scope)<input id="mwGuild" inputmode="numeric" placeholder="Discord server ID Aster has joined"></label>
       <label>Search<input id="mwSearch" placeholder="Search titles, tags and content"></label>
       <label>Records<select id="mwRecordStatus"><option value="active">Active</option><option value="archived">Archived</option></select></label>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
       <button type="button" class="btn" id="mwRefresh">Browse records</button>
       <button type="button" class="btn secondary" id="mwNew">New record</button>
-      <button type="button" class="btn secondary" id="mwReviewRefresh">Review queue</button>
+      <button type="button" class="btn secondary" id="mwReviewRefresh">Recent changes</button>
       <button type="button" class="btn secondary" id="mwFindDuplicates">Find possible duplicates</button>
       <button type="button" class="btn secondary" data-mw-scope="misc">General</button>
       <button type="button" class="btn secondary" data-mw-scope="user">Profile</button>
@@ -58,12 +58,12 @@
       <label style="display:block;margin-top:10px">Content<textarea id="mwBody" rows="7" style="width:100%;box-sizing:border-box"></textarea></label>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
         <button type="button" class="btn" id="mwSave">Save record</button>
-        <button type="button" class="btn secondary" id="mwQueue">Submit for review</button>
+        <button type="button" class="btn secondary" id="mwQueue">Apply changes</button>
         <button type="button" class="btn secondary" id="mwCancel">Cancel</button>
       </div>
       <div class="muted" id="mwEditStatus"></div>
     </div>
-    <div style="margin-top:18px"><h3>Memory review queue</h3><div id="mwQueueList" class="activity"><div class="empty">Review queue not loaded.</div></div></div>`;
+    <div style="margin-top:18px"><h3>Recent Memory changes</h3><div id="mwQueueList" class="activity"><div class="empty">Recent Memory changes not loaded.</div></div></div>`;
   layout.parentNode.insertBefore(view, layout);
   let selected = null;
   let records = [];
@@ -166,17 +166,16 @@
       $('mwDuplicates').innerHTML = items.length ? '<h3>Possible duplicates and conflicts</h3>' + items.map((item) => `
         <div class="item" style="margin-bottom:8px"><strong>${esc(item.title)}</strong><div class="muted">${esc(item.kind)} · ${esc(item.explanation)}</div>
         <div class="muted">Keep: ${esc(item.targetId)} · Candidate to archive after merge: ${esc(item.sourceId)}</div>
-        <button type="button" class="btn secondary" data-mw-merge data-source="${esc(item.sourceId)}" data-target="${esc(item.targetId)}">Queue merge for review</button></div>`).join('') : '<div class="empty">No same-title duplicates found in this scope.</div>';
+        <button type="button" class="btn secondary" data-mw-merge data-source="${esc(item.sourceId)}" data-target="${esc(item.targetId)}">Merge now</button></div>`).join('') : '<div class="empty">No same-title duplicates found in this scope.</div>';
     } catch (error) { $('mwDuplicates').textContent = error.message; }
   }
   async function refreshQueue() {
     try {
       const result = await api('/api/memory/review');
-      const pending = (result.proposals || []).filter((p) => p.status === 'pending');
-      $('mwQueueList').innerHTML = pending.length ? pending.map((p) => `
+      const applied = (result.proposals || []).filter((p) => p.status === 'approved').slice(0, 20);
+      $('mwQueueList').innerHTML = applied.length ? applied.map((p) => `
         <div class="item" style="margin-bottom:8px"><strong>${esc(p.action)}</strong> · ${esc(p.payload?.title || p.recordId || 'new record')}${p.payload?.targetId ? ' → ' + esc(p.payload.targetId) : ''}<div>${esc(String(p.payload?.body || '').replace(/\s+/g, ' ').slice(0, 240))}</div><div class="muted">${esc(p.createdAt)}${p.payload?.source ? ' · ' + esc(p.payload.source) : ''}</div>
-        <button type="button" class="btn" data-mw-review="approve" data-mw-id="${esc(p.id)}">Approve</button>
-        <button type="button" class="btn secondary" data-mw-review="reject" data-mw-id="${esc(p.id)}">Reject</button></div>`).join('') : '<div class="empty">No pending Memory proposals.</div>';
+        <div class="muted">Applied automatically · ${esc(p.status)}</div></div>`).join('') : '<div class="empty">No recent Memory changes yet.</div>';
     } catch (error) { $('mwQueueList').textContent = error.message; }
   }
   async function save(asProposal = false) {
@@ -187,7 +186,7 @@
         const action = selected ? 'update' : 'create';
         const proposalPayload = selected ? payload : { ...payload, scope: $('mwScope').value, guildId: $('mwGuild').value.trim() || undefined };
         await api('/api/memory/proposals', { method: 'POST', body: JSON.stringify({ action, recordId: selected?.id, payload: proposalPayload }) });
-        $('mwEditStatus').textContent = 'Submitted to the Memory review queue.';
+        $('mwEditStatus').textContent = 'Changes applied automatically.';
         await refreshQueue();
       } else if (selected) {
         await api('/api/memory/records/' + encodeURIComponent(selected.id), { method: 'PATCH', body: JSON.stringify(payload) });
@@ -217,18 +216,13 @@
     const target = event.target.closest('[data-mw-merge]'); if (!target) return;
     try {
       await api('/api/memory/proposals', { method: 'POST', body: JSON.stringify({ action: 'merge', recordId: target.dataset.source, payload: { targetId: target.dataset.target } }) });
-      target.disabled = true; target.textContent = 'Queued for review'; await refreshQueue();
+      target.disabled = true; target.textContent = 'Merged'; await refreshQueue(); await browse();
     } catch (error) { setStatus(error.message); }
   });
   $('mwRecords').addEventListener('click', (event) => { const target = event.target.closest('[data-mw-record]'); if (target) inspect(target.dataset.mwRecord); });
   $('mwRecords').addEventListener('click', async (event) => {
     const target = event.target.closest('[data-mw-restore]'); if (!target) return;
     try { await api('/api/memory/records/' + encodeURIComponent(target.dataset.mwRestore) + '/restore', { method: 'POST', body: '{}' }); setStatus('Record restored.'); await browse(); }
-    catch (error) { setStatus(error.message); }
-  });
-  $('mwQueueList').addEventListener('click', async (event) => {
-    const target = event.target.closest('[data-mw-review]'); if (!target) return;
-    try { await api('/api/memory/review/' + encodeURIComponent(target.dataset.mwId), { method: 'POST', body: JSON.stringify({ decision: target.dataset.mwReview }) }); await refreshQueue(); await browse(); }
     catch (error) { setStatus(error.message); }
   });
   $('mwOpenExact').addEventListener('click', () => {
