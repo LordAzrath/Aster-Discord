@@ -36,7 +36,6 @@ function createMemoryIntelligence({ memoryStore, memoryWorkspace, ownerUserIds =
     if (!owners.has(authorId) || message?.author?.bot || message?.webhookId) return { status: 'ignored', reason: 'not-owner-authored' };
     const guildId = String(message?.guildId || message?.guild?.id || '');
     const isDm = !guildId && Number(message?.channel?.type) === 1;
-    if (guildId && !guilds.has(guildId)) return { status: 'ignored', reason: 'server-not-allowlisted' };
     if (!guildId && !isDm) return { status: 'ignored', reason: 'not-a-private-dm' };
     const extracted = extractExplicitMemoryCandidate(message?.content);
     if (!extracted) return { status: 'ignored', reason: 'no-explicit-memory-cue' };
