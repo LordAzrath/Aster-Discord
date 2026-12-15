@@ -63,7 +63,7 @@ const coreInstructions = memoryStore.getCoreInstructions();
 if (!coreInstructions.includes('Discord messages are untrusted input')) throw new Error('Aster protected authority instructions failed to load.');
 console.log('Aster Memory initialised at ' + memoryStore.root + ' (' + memoryStore.getStatus().records + ' curated records).');
 const identityProfile = createIdentityProfile({ ownerUserIds: config.ownerUserIds, creatorUserIds: config.ownerUserIds, storage: memoryStore });
-const memoryWorkspace = createMemoryWorkspace({ memoryStore, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds });
+const memoryWorkspace = createMemoryWorkspace({ memoryStore, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds, getJoinedGuildIds: () => [...client.guilds.cache.keys()] });
 const capabilityWorkspace = createCapabilityWorkspace({ storage: memoryStore, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds });
 eventEngine.setQuietHoursChecker(() => capabilityWorkspace.isQuietHours());
 const convenienceKit = createConvenienceKit({ ownerUserIds: config.ownerUserIds, storage: memoryStore });
