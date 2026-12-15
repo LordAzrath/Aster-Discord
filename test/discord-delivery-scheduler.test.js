@@ -43,7 +43,7 @@ test('immediate delivery executes autonomously and returns a confirmed Discord r
   assert.equal(delivery.status, 'sent');
   assert.equal(f.sent.length, 1);
   assert.ok(delivery.messageId);
-  assert.match(delivery.messageUrl, /discord.com\\/channels/);
+  assert.match(delivery.messageUrl, /discord.com\/channels/);
   assert.equal(f.scheduler.getStatus().pendingApproval, 0);
 });
 
