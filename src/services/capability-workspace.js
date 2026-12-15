@@ -13,10 +13,11 @@ function date(value, label) {
   if (!Number.isFinite(stamp)) throw new Error(label + ' must be a valid date-time.');
   return new Date(stamp).toISOString();
 }
-function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds = [], now = () => new Date() } = {}) {
+function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds = [], getJoinedGuildIds = null, now = () => new Date() } = {}) {
   if (!storage || typeof storage.getSetting !== 'function' || typeof storage.setSetting !== 'function') throw new TypeError('Capability workspace requires the existing Memory settings adapter.');
   const owners = new Set(ownerUserIds.map(String));
   const guilds = new Set(allowedGuildIds.map(String));
+  const isJoinedGuild = id => typeof getJoinedGuildIds === 'function' ? new Set(getJoinedGuildIds().map(String)).has(String(id)) : guilds.has(String(id));
   const saved = storage.getSetting('capability-workspace-v1');
   const defaults = {
     version: 1, calendar: [], eventRules: [], eventRuleHistory: [], scheduledActions: [],
@@ -41,7 +42,7 @@ function createCapabilityWorkspace({ storage, ownerUserIds = [], allowedGuildIds
   }
   function guildId(value) {
     const id = String(value || '');
-    if (!/^\d{17,20}$/.test(id) || !guilds.has(id)) throw new Error('Choose an allowlisted server.');
+    if (!/^\d{17,20}$/.test(id) || !isJoinedGuild(id)) throw new Error('Choose a server Aster has joined.');
     return id;
   }
   function persist(actorId) {
