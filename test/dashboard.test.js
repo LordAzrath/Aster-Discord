@@ -544,8 +544,9 @@ test('Memory Workspace proposals apply immediately and legacy review calls are i
     method: 'POST', headers, body: JSON.stringify({ decision: 'approve' })
   });
   assert.equal(reviewed.status, 200);
-  assert.equal((await reviewed.json()).proposal.status, 'approved');
-  assert.equal((await reviewed.json()).applied, true);
+  const reviewedBody = await reviewed.json();
+  assert.equal(reviewedBody.proposal.status, 'approved');
+  assert.equal(reviewedBody.applied, true);
 });
 
 
