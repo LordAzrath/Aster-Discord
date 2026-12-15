@@ -177,7 +177,7 @@ if (agentRuntime.getStatus().chatReady && config.aiExternalProcessingEnabled && 
   idleThoughtScheduler.setEnabled(true, { actorId: config.ownerUserIds[0] });
   console.log('Passive thinking enabled: private reflections after 10 minutes idle; maximum one reflection per 30-minute cycle.');
 }
-console.log('Aster Agent runtime initialised: ' + (agentRuntime.getStatus().modelCallsEnabled ? 'live AI enabled' : 'AI disabled') + '; the complete local MCP tool catalogue is available to capable models, with Discord writes routed through Companion approval.');
+console.log('Aster Agent runtime initialised: ' + (agentRuntime.getStatus().modelCallsEnabled ? 'live AI enabled' : 'AI disabled') + '; the complete local MCP tool catalogue is available to capable models, with supported Discord writes executed autonomously under live Discord permissions.');
 
 function isAuthorised(interaction) {
   // Any Discord member can interact with Aster in any server it has joined.
