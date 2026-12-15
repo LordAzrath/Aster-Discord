@@ -63,7 +63,7 @@
       </div>
       <div class="muted" id="mwEditStatus"></div>
     </div>
-    <div style="margin-top:18px"><h3>Recent Memory changes</h3><div id="mwQueueList" class="activity"><div class="empty">Review queue not loaded.</div></div></div>`;
+    <div style="margin-top:18px"><h3>Recent Memory changes</h3><div id="mwQueueList" class="activity"><div class="empty">Recent Memory changes not loaded.</div></div></div>`;
   layout.parentNode.insertBefore(view, layout);
   let selected = null;
   let records = [];
@@ -175,7 +175,7 @@
       const applied = (result.proposals || []).filter((p) => p.status === 'approved').slice(0, 20);
       $('mwQueueList').innerHTML = applied.length ? applied.map((p) => `
         <div class="item" style="margin-bottom:8px"><strong>${esc(p.action)}</strong> · ${esc(p.payload?.title || p.recordId || 'new record')}${p.payload?.targetId ? ' → ' + esc(p.payload.targetId) : ''}<div>${esc(String(p.payload?.body || '').replace(/\s+/g, ' ').slice(0, 240))}</div><div class="muted">${esc(p.createdAt)}${p.payload?.source ? ' · ' + esc(p.payload.source) : ''}</div>
-        <div class="muted">Applied automatically · ${esc(p.status)}</div></div>`).join('') : '<div class="empty">No pending Memory proposals.</div>';
+        <div class="muted">Applied automatically · ${esc(p.status)}</div></div>`).join('') : '<div class="empty">No recent Memory changes yet.</div>';
     } catch (error) { $('mwQueueList').textContent = error.message; }
   }
   async function save(asProposal = false) {
