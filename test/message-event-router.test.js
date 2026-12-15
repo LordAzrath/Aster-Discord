@@ -14,16 +14,16 @@ const base = {
   allowedGuildIds: ['allowed-guild']
 };
 
-test('message router accepts an authorised direct message as an alert', () => {
+test('message router accepts any non-bot direct message as an alert', () => {
   assert.deepEqual(classifyIncomingMessage({ ...base, isDirectMessage: true }), {
-    accepted: true, alert: true, category: 'direct-message', reason: 'authorised-direct-message'
+    accepted: true, alert: true, category: 'direct-message', reason: 'direct-message'
   });
 });
 
-test('message router rejects unauthorised DMs, bot messages and non-allowlisted guilds', () => {
-  assert.equal(classifyIncomingMessage({ ...base, isDirectMessage: true, authorId: 'other' }).reason, 'unauthorised-direct-message');
+test('message router rejects bot messages but accepts members across joined servers', () => {
+  assert.equal(classifyIncomingMessage({ ...base, isDirectMessage: true, authorId: 'other' }).accepted, true);
   assert.equal(classifyIncomingMessage({ ...base, authorIsBot: true }).reason, 'bot-message');
-  assert.equal(classifyIncomingMessage({ ...base, guildId: 'blocked-guild' }).reason, 'server-not-allowlisted');
+  assert.deepEqual(classifyIncomingMessage({ ...base, guildId: 'other-guild' }), { accepted: true, alert: false, category: 'message', reason: 'message-not-addressed-to-aster' });
   assert.equal(classifyIncomingMessage({ ...base, ready: false }).reason, 'gateway-not-ready');
 });
 
