@@ -278,7 +278,7 @@ function createCodeWorkspace({ root, approvalsPath = null, now = () => Date.now(
     try { fs.renameSync(temp, target); if (process.platform !== 'win32') fs.chmodSync(target, 0o600); }
     catch (error) { try { fs.unlinkSync(temp); } catch {} throw error; }
     record({ type: 'code_workspace', operation: action.operation, name: action.name, status: 'completed', client, size: Buffer.byteLength(action.content, 'utf8') });
-    return { id: crypto.randomUUID(), client, type: 'code_workspace', title: action.operation === 'create' ? 'Create code file' : 'Edit code file', targetName: action.name, operation: action.operation, status: 'completed', preview: action.operation + 'd ' + action.name + '.', createdAt: new Date(now()).toISOString(), expiresAt: null };
+    return { id: crypto.randomUUID(), client, type: 'code_workspace', title: action.operation === 'create' ? 'Create code file' : 'Edit code file', targetName: action.name, operation: action.operation, status: 'completed', preview: ({ create: 'Created ', edit: 'Edited ', delete: 'Deleted ' })[action.operation] + action.name + '.', createdAt: new Date(now()).toISOString(), expiresAt: null };
 
     if (pending.filter(item => item.status === 'pending').length >= MAX_PENDING) throw new Error('The Code approval queue is full.');
     const createdAtMs = now();
