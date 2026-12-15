@@ -166,9 +166,9 @@ async function main() {
   });
   registerRead('aster_code_files', 'List files in the private Aster Code workspace, or read one file when name is supplied. This workspace is restricted to the configured owner.', z.object({ name: z.string().min(1).max(120).optional() }), (a) => a.name ? '/api/v1/code/files/' + encodeURIComponent(a.name) : '/api/v1/code/files');
   server.registerTool('aster_code_propose', {
-    description: 'Propose creating, editing, deleting or running one file in Aster’s private Code workspace. This never changes or runs a file immediately: it creates a durable request that only the configured owner can approve in Companion → Work. Read the saved file before requesting execution; run requests are bound to the exact SHA-256 source hash. Python files can be stored and edited but cannot run until an OS-level sandbox is available. JavaScript execution requires Node.js 25+ network-denying permission controls.',
+    description: 'Create, edit or delete a file in the private Code workspace immediately. Code files are never executed locally or remotely. Files stay inside Aster’s dedicated workspace and may be attached to Discord messages after owner-authorized delivery.',
     inputSchema: z.object({
-      operation: z.enum(['create','edit','delete','run']),
+      operation: z.enum(['create','edit','delete']),
       name: z.string().min(1).max(120),
       content: z.string().max(262144).optional()
     }),
