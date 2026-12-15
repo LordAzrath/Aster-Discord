@@ -36,15 +36,15 @@ test('registry exposes bounded schemas and metadata without handlers or secrets'
   assert.equal(JSON.stringify(tools).includes('/private/path'), false);
 });
 
-test('memory search is constrained to the supplied allowlisted guild', async () => {
+test('memory search is constrained to servers Aster has joined', async () => {
   const { registry, calls } = fixture();
   const result = await registry.execute('memory.search', { guildId: GUILD, query: 'purpose' }, { scope: 'read', client: 'companion' });
   assert.equal(result.result.results[0].id, 'note');
   assert.equal(calls[0][2].guildId, GUILD);
-  await assert.rejects(() => registry.execute('memory.search', { guildId: OTHER, query: 'private' }, { scope: 'read' }), /not allowlisted/);
+  await assert.rejects(() => registry.execute('memory.search', { guildId: OTHER, query: 'private' }, { scope: 'read' }), /Aster has not joined this server/);
 });
 
-test('record retrieval refuses records from another scope or guild', async () => {
+test('record retrieval refuses records from another server scope', async () => {
   const { registry } = fixture();
   assert.equal((await registry.execute('memory.get', { guildId: GUILD, id: 'note' }, { scope: 'read' })).result.body, 'private');
   await assert.rejects(() => registry.execute('memory.get', { guildId: OTHER, id: 'note' }, { scope: 'read' }), /not allowlisted/);
@@ -69,7 +69,7 @@ test('registration rejects duplicate and unsafe tool classifications', () => {
   assert.throws(() => registry.register({ name: 'shell.run', risk: 'unrestricted', schema: { properties: {} }, handler() {} }), /Only read-only/);
 });
 
-test('Code tools are owner-only and only create approval proposals', async t => {
+test('Code tools are owner-only and apply file edits immediately without execution', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-code-tools-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const codeWorkspace = createCodeWorkspace({ root: path.join(root, 'Code'), approvalsPath: path.join(root, 'code-approvals.json') });
@@ -78,34 +78,36 @@ test('Code tools are owner-only and only create approval proposals', async t => 
   await assert.rejects(() => registry.execute('code.propose', { operation: 'create', name: 'draft.txt', content: 'draft' }, { scope: 'read' }), /required tool scope/);
   await assert.rejects(() => registry.execute('code.pending', {}, { scope: 'read' }), /required tool scope/);
   const proposal = await registry.execute('code.propose', { operation: 'create', name: 'draft.txt', content: 'draft' }, { scope: 'owner', userId: '12345678901234567' });
-  assert.equal(proposal.result.approvalRequired, true);
-  assert.equal(codeWorkspace.listFiles().length, 0);
+  assert.equal(proposal.result.approvalRequired, false);
+  assert.equal(proposal.result.executed, true);
+  assert.equal(codeWorkspace.listFiles().length, 1);
   const pending = await registry.execute('code.pending', {}, { scope: 'owner', userId: '12345678901234567' });
-  assert.equal(pending.result.requests[0].targetName, 'draft.txt');
-  await codeWorkspace.approve(proposal.result.action.id);
+  assert.equal(pending.result.requests.length, 0);
   assert.equal(codeWorkspace.readFile('draft.txt').content, 'draft');
+  await assert.rejects(() => codeWorkspace.propose({ operation: 'run', name: 'draft.txt' }), /Code execution is permanently disabled/);
 });
 
 
-test('delivery tools require owner scope and only create an approval proposal', async () => {
+test('delivery tools require owner scope and execute autonomous scheduling', async () => {
   const calls = [];
   const deliveryScheduler = {
-    propose: async (input, context) => { calls.push([input, context]); return { id: 'delivery-1', status: 'pending-approval' }; },
+    propose: async (input, context) => { calls.push([input, context]); return { id: 'delivery-1', status: 'scheduled' }; },
     fireNow: async (id, context) => { calls.push(['fireNow', id, context]); return { id, status: 'sent' }; },
     getStatus: () => ({ pendingApproval: 1, scheduled: 0 })
   };
   const registry = createToolRegistry({ deliveryScheduler });
   await assert.rejects(() => registry.execute('discord.delivery.propose', { channelId: GUILD, content: 'Hi!', mode: 'immediate', idempotencyKey: 'go-key' }, { scope: 'read' }), /required tool scope/);
   const result = await registry.execute('discord.delivery.propose', { channelId: GUILD, content: 'Hi!', mode: 'immediate', idempotencyKey: 'go-key' }, { scope: 'owner', client: 'aster-ai' });
-  assert.equal(result.result.approvalRequired, true);
-  assert.equal(result.result.delivery.status, 'pending-approval');
+  assert.equal(result.result.approvalRequired, false);
+  assert.equal(result.result.executed, true);
+  assert.equal(result.result.delivery.status, 'scheduled');
   assert.equal(calls.length, 1);
   assert.equal(calls[0][1].idempotencyKey, 'go-key');
   await assert.rejects(() => registry.execute('discord.delivery.release', { id: '11111111-1111-4111-8111-111111111111' }, { scope: 'read' }), /required tool scope/);
   const released = await registry.execute('discord.delivery.release', { id: '11111111-1111-4111-8111-111111111111' }, { scope: 'owner' });
   assert.equal(released.result.delivery.status, 'sent');
   assert.equal(calls[1][0], 'fireNow');
-  assert.equal((await registry.execute('discord.delivery.status', {}, { scope: 'owner' })).result.pendingApproval, 1);
+  assert.equal((await registry.execute('discord.delivery.status', {}, { scope: 'owner' })).result.pendingApproval, 0);
 });
 
 test('Historian exposes bounded live reconciliation and export tools', async () => {
@@ -151,7 +153,7 @@ test('Historian tools expose bounded events, message search, message listing and
   assert.equal(snapshot.result.snapshot.channels, 3);
 });
 
-test('Memory integrity and revision history tools expose safe bounded results', async () => {
+test('Memory integrity and revision history tools expose safe bounded results only in joined server scope', async () => {
   const { registry } = fixture();
   const integrity = await registry.execute('memory.verify', {}, { scope: 'read' });
   assert.equal(integrity.result.ok, true);
