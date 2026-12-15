@@ -35,13 +35,14 @@ function fixture({ allowed = true, canSend = true, canReact = true, canAttach = 
   const client = {
     user: { id: 'aster-user' },
     isReady: () => true,
-    channels: { fetch: async () => channel }
+    channels: { fetch: async () => channel },
+    guilds: { cache: new Map(allowed ? [[channel.guildId, { id: channel.guildId }]] : []), fetch: async id => ({ id }) }
   };
   const config = { allowedGuildIds: allowed ? [channel.guildId] : ['33333333333333333'] };
   return { service: createDiscordService({ client, config }), sent, reactions, edits, deleted, channel };
 }
 
-test('shared Discord service sends only to allowlisted channels and suppresses mentions', async () => {
+test('shared Discord service sends to channels in servers it has joined and suppresses mentions', async () => {
   const f = fixture();
   const result = await f.service.sendMessage({ channelId: f.channel.id, content: '@everyone hello' });
   assert.equal(result.id, '55555555555555555');
@@ -70,11 +71,11 @@ test('shared Discord service rejects unsafe or oversized attachment names and pa
   assert.equal(f.sent.length, 0);
 });
 
-test('shared Discord service blocks channels outside the server allowlist', async () => {
+test('shared Discord service blocks channels in servers it has not joined', async () => {
   const f = fixture({ allowed: false });
   await assert.rejects(
     f.service.sendMessage({ channelId: f.channel.id, content: 'blocked' }),
-    /allowlisted server/
+    /Aster has not joined this server/
   );
   assert.equal(f.sent.length, 0);
 });
@@ -134,7 +135,7 @@ test('shared Discord service creates threads only with the required effective pe
   await assert.rejects(denied.service.createThread({ channelId: denied.channel.id, name: 'Denied', content: 'Starter' }), /Create Public Threads/);
 });
 
-test('shared Discord service creates Forum posts only in allowlisted Forum channels', async () => {
+test('shared Discord service creates Forum posts only in joined Forum channels', async () => {
   const f = fixture();
   f.channel.type = ChannelType.GuildForum;
   const created = [];
@@ -188,7 +189,7 @@ test('role hierarchy preview checks allowlist, Manage Roles and bot position wit
   const result = await f.service.previewRoleHierarchy({ guildId: f.channel.guildId, roleId: role.id });
   assert.equal(result.canManage, true);
   assert.equal(result.roleName, 'Member');
-  await assert.rejects(f.service.previewRoleHierarchy({ guildId: '44444444444444444', roleId: role.id }), /not allowlisted/);
+  await assert.rejects(f.service.previewRoleHierarchy({ guildId: '44444444444444444', roleId: role.id }), /Aster has not joined this server/);
 });
 
 
@@ -301,8 +302,8 @@ test('Discord moderation service covers kicks, unbans, timeout removal, exact pu
   assert.equal(calls[11][1].rateLimitPerUser, 30);
 });
 
-test('Discord moderation service rejects unallowlisted guilds and protected role hierarchy', async () => {
-  const client = { user: { id: 'aster-user' }, isReady: () => true, guilds: { fetch: async () => { throw new Error('must not fetch'); } } };
+test('Discord moderation service rejects guilds Aster has not joined and protected role hierarchy', async () => {
+  const client = { user: { id: 'aster-user' }, isReady: () => true, guilds: { cache: new Map(), fetch: async () => { throw new Error('must not fetch'); } } };
   const service = createDiscordService({ client, config: { allowedGuildIds: [] } });
   await assert.rejects(service.kickMember({ guildId: '33333333333333333', memberId: '44444444444444444' }), /not allowlisted/);
 });
@@ -393,7 +394,7 @@ test('Discord structural actions reorder channels and roles with live permission
   await assert.rejects(service.executeStructuralAction({ guildId, operation: 'edit_role', roleId, position: 20 }), /to or above its highest role/);
 });
 
-test('Discord service rejects AutoMod rules and thread moderation outside the server allowlist', async () => {
+test('Discord service rejects AutoMod rules and thread moderation in servers Aster has not joined', async () => {
   const service = createDiscordService({
     client: { user: { id: 'aster-user' }, isReady: () => true, guilds: { fetch: async () => { throw new Error('must not fetch'); } } },
     config: { allowedGuildIds: [] }
