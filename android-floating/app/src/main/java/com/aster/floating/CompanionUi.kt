@@ -446,12 +446,10 @@ class CompanionUi(
                 "termux" -> addTermuxCard(content)
                 "tasks" -> {
                     addTasksCard(content)
-                    if (cards.contains("approvals")) addAutonomyCard(content)
                 }
                 "updates" -> addUpdateCard(content)
             }
         }
-        if (cards.contains("approvals") && !cards.contains("tasks")) addAutonomyCard(content)
         val customisation = card(content, "Personalise Home", "Choose the cards, quick actions and sizing you want.")
         val firstRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         firstRow.addView(actionButton("Edit cards", false) { showHomeCustomiser() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
@@ -1422,7 +1420,7 @@ class CompanionUi(
         content.addView(tools, matchWrap())
         val entries = listOf(
             "Commands" to listOf(Triple("Run Aster", "start", "Start the bot service"), Triple("Stop Aster", "stop", "Stop the bot service"), Triple("Restart Aster", "restart", "Restart the bot service"), Triple("Status", "status", "Check actual service state"), Triple("Update project", "update", "Pull updates and install dependencies"), Triple("Update Companion", "app-update", "Build and install the Android app"), Triple("Health check", "health", "Run health diagnostics"), Triple("Diagnose", "doctor", "Inspect common setup issues"), Triple("Logs", "logs", "View recent service logs"), Triple("Maintenance", "maintenance", "Run safe maintenance")),
-            "Discord and approvals" to listOf(Triple("Pending actions", "pending", "Open the owner approval centre"), Triple("Local dashboard", "dashboard", "Open Discord dashboard"), Triple("Convenience controls", "convenience", "Open aliases, favourites and reaction presets"), Triple("Discord utilities", "discord-utils", "Open timestamp, mention and message-link tools")),
+            "Autonomous actions" to listOf(Triple("Action status", "pending", "View autonomous action policy"), Triple("Local dashboard", "dashboard", "Open Discord dashboard"), Triple("Convenience controls", "convenience", "Open aliases, favourites and reaction presets"), Triple("Discord utilities", "discord-utils", "Open timestamp, mention and message-link tools")),
             "Memory and tasks" to listOf(Triple("Memory Reader", "memory-reader", "Browse Memory folders and inspect the SQLite database"), Triple("Memory workspace", "memory", "Open the existing Memory workspace"), Triple("Task workspace", "tasks", "Open the native Tasks tab")),
             "AI context visibility" to listOf(Triple("Hide All", "hide-all", "Hide Memory, history and conversation context; protected instructions and tool definitions stay present"), Triple("Show All", "show-all", "Restore all hidden reference context"), Triple("Hide Memory", "hide-memory", "Hide Memory records; protected instructions and tool definitions stay present"), Triple("Show Memory", "show-memory", "Restore Memory records"), Triple("Hide History", "hide-history", "Hide archived message and event history"), Triple("Show History", "show-history", "Restore archived message and event history"), Triple("Hide Conversation", "hide-conversation", "Hide the active chat transcript"), Triple("Show Conversation", "show-conversation", "Restore the active chat transcript")),
             "Shortcuts and setup" to listOf(Triple("Install shortcuts", "shortcuts", "Refresh Termux and widget shortcuts"), Triple("Companion setup", "setup", "Reconnect Termux integration")),
@@ -2166,7 +2164,7 @@ class CompanionUi(
         approvals.addView(label("Aster checks live Discord permissions, role hierarchy, target validity and rate limits before supported actions. Code execution and wider phone access remain disabled.", 12f, muted, false))
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         approvals.addView(list, matchWrap())
-        approvals.addView(smallAction("↻", "Refresh approvals") { renderAutonomy(list) }.apply {
+        approvals.addView(smallAction("↻", "Refresh policy") { renderAutonomy(list) }.apply {
             layoutParams = LinearLayout.LayoutParams(-1, dp(42))
         })
         content.addView(approvals, matchWrap())
