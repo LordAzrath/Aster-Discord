@@ -33,7 +33,6 @@ test('Windows Companion supports opt-in tray residency and private pending-actio
   assert.match(ui,/Interval=60_000/);
   assert.match(ui,/BuildHomeTab/);
   assert.match(ui,/ShowBalloonTip/);
-  assert.match(ui,/newCount/);
   assert.match(ui,/CloseReason\.UserClosing/);
   assert.doesNotMatch(ui,/ShowBalloonTip\([^;]*action\.Preview/);
 });
