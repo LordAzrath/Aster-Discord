@@ -1080,7 +1080,7 @@ function startApiServer({
         return send(res, 404, { error: 'Unknown runtime journal route.' });
       }
       if (url.pathname.startsWith('/api/v1/discord/deliveries')) {
-        if (!ownerMemoryClient) return send(res, 403, { error: 'Discord delivery controls require the configured owner identity.' });
+        if (!ownerCompanion && !ownerMemoryClient) return send(res, 403, { error: 'Discord delivery controls require the configured owner identity.' });
         if (!deliveryScheduler) return send(res, 503, { error: 'Discord delivery scheduler is unavailable.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/discord/deliveries') {
           return send(res, 200, { deliveries: deliveryScheduler.list({ limit: Number(url.searchParams.get('limit') || 100) }) });
