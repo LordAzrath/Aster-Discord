@@ -514,7 +514,7 @@ function startApiServer({
       const ownerCompanion = identityCompanion && identityOwnerReady;
       const ownerMemoryClient = ownerCompanion || (clientName === 'mcp' && identityOwnerReady);
       if (req.method === 'GET' && url.pathname === '/api/v1/memory/core-instructions') {
-        // Aster's local workspace identity is not restricted to an owner allowlist.
+        if (!ownerMemoryClient) return send(res, 403, { error: 'Protected Core instructions require the configured owner identity.' });
         if (!memoryStore) return send(res, 503, { error: 'Protected Memory instructions are unavailable.' });
         return send(res, 200, {
           protected: true, editable: false,
@@ -523,7 +523,7 @@ function startApiServer({
         });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/memory/manage') {
-        // Memory management is autonomous for authenticated local Aster clients.
+        if (clientName !== 'mcp' || !ownerMemoryClient) return send(res, 403, { error: 'Direct Memory management requires the authenticated configured owner identity.' });
         if (!memoryWorkspace) return send(res, 503, { error: 'Memory Workspace is unavailable.' });
         const body = await readBody(req);
         const action = String(body.action || '');
@@ -545,7 +545,7 @@ function startApiServer({
         return send(res, 400, { error: 'Supported direct Memory actions are create, update, delete/archive and restore.' });
       }
       if (url.pathname === '/api/v1/memory/proposals') {
-        // Memory management is autonomous for authenticated local Aster clients.
+        if (!ownerMemoryClient) return send(res, 403, { error: 'Memory proposals require the configured owner identity.' });
         if (!memoryWorkspace) return send(res, 503, { error: 'Memory Workspace is unavailable.' });
         if (req.method === 'GET') return send(res, 200, { proposals: memoryWorkspace.getQueue(identityOwnerId) });
         if (req.method === 'POST') {
@@ -556,7 +556,7 @@ function startApiServer({
       }
       if (url.pathname.startsWith('/api/v1/identity/')) {
         if (!identityProfile) return send(res, 503, { error: 'Identity controls are unavailable.' });
-        // Identity controls are autonomous within the authenticated local Aster API.
+        if (!identityCompanion || !identityOwnerReady) return send(res, 403, { error: 'Identity controls require the authenticated configured owner in Aster Companion.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/identity/status') {
           return send(res, 200, { identity: identityProfile.getStatus() });
         }
@@ -615,20 +615,20 @@ function startApiServer({
         });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/agent/provider-test') {
-        // Provider diagnostics are available to authenticated local Aster clients.
+        if (!ownerCompanion) return send(res, 403, { error: 'OpenRouter connection tests require the authenticated configured owner in Aster Companion.' });
         if (!providerRuntime || typeof providerRuntime.testConnection !== 'function') return send(res, 503, { connected: false, error: 'Provider diagnostics are unavailable.' });
         const result = await providerRuntime.testConnection();
         return send(res, result.connected ? 200 : 502, result);
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/agent/chat/activity') {
-        // Local Aster clients may inspect task activity.
+        if (!ownerCompanion) return send(res, 403, { error: 'Chat activity requires the configured owner in Aster Companion.' });
         const sessionId=String(url.searchParams.get('sessionId')||''),messageId=String(url.searchParams.get('messageId')||'');
         if(!/^[A-Za-z0-9_-]{1,80}$/.test(sessionId)||!/^[A-Za-z0-9_-]{1,80}$/.test(messageId))return send(res,400,{error:'A valid sessionId and messageId are required.'});
         const entry=inFlightAgentChats.get(identityOwnerId+':'+sessionId+':'+messageId);
         return send(res,200,entry?{active:true,...entry.activity}:{active:false,state:'complete',summary:'No active request.'});
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/agent/chat/cancel') {
-        // Local Aster clients may cancel their own active chat requests.
+        if (!ownerCompanion) return send(res, 403, { error: 'Chat cancellation requires the configured owner in Aster Companion.' });
         const body=await readBody(req),sessionId=String(body.sessionId||''),messageId=String(body.messageId||'');
         if(!/^[A-Za-z0-9_-]{1,80}$/.test(sessionId)||!/^[A-Za-z0-9_-]{1,80}$/.test(messageId))return send(res,400,{error:'A valid sessionId and messageId are required.'});
         const entry=inFlightAgentChats.get(identityOwnerId+':'+sessionId+':'+messageId);
@@ -684,7 +684,7 @@ function startApiServer({
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/agent/chat') {
         if (!agentRuntime || !agentConversationStore) return send(res, 503, { status: 'unavailable', error: 'The local agent runtime is unavailable.' });
-        // Agent chat is available to authenticated local Aster clients.
+        if (!ownerCompanion) return send(res, 403, { error: 'Agent chat is available only to the authenticated Aster Companion owner.' });
         const ownerId = String(config.ownerUserIds?.[0] || '');
         if (!/^\d{17,20}$/.test(ownerId) || !config.ownerUserIds?.includes(ownerId)) {
           return send(res, 403, { error: 'A configured, authorised Aster owner is required for Companion chat.' });
@@ -1179,7 +1179,7 @@ function startApiServer({
         const body = await readBody(req);
         const name = String(body.name || '');
         if (!body.input || typeof body.input !== 'object' || Array.isArray(body.input)) return send(res, 400, { error: 'input must be a JSON object.' });
-        const result = await toolRegistry.execute(name, body.input, { scope: ownerCompanion ? 'owner' : 'read', client: clientName });
+        const result = await toolRegistry.execute(name, body.input, { scope: ownerMemoryClient ? 'owner' : 'read', client: clientName });
         const reference = body.saveReference === true && ownerCompanion && capabilityWorkspace
           ? capabilityWorkspace.saveToolResult({ tool: name, summary: String(JSON.stringify(result.result ?? result) || 'Tool completed.').slice(0, 500), guildId: body.input.guildId || null, source: 'tool-execution:' + clientName }, identityOwnerId)
           : null;
