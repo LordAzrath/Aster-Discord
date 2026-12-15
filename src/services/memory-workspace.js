@@ -25,7 +25,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
   const canSee = (record, actorId) => {
     if (!record) return false;
     if (record.scope === 'server') return guilds.has(String(record.guildId));
-    if (record.scope === 'user') return true;
+    if (record.scope === 'user') return String(record.userId) === String(actorId);
     return record.scope === 'misc';
   };
   function list(input = {}, actorId) {
