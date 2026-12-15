@@ -72,7 +72,7 @@ test('Memory changes apply autonomously, remain owner-scoped and record an execu
 test('Memory review queue rejects cross-scope proposals and unsafe targets', (t) => {
   const { workspace } = fixture(t);
   assert.throws(() => workspace.propose({ action: 'create', payload: { scope: 'server', guildId: GUILD_B, title: 'No', body: 'No' } }, OWNER), /server Aster has joined/);
-  assert.throws(() => workspace.propose({ action: 'archive', recordId: 'unknown' }, OWNER), /not found/);
+  assert.throws(() => workspace.propose({ action: 'archive', recordId: 'unknown' }, OWNER), /outside your authorised scope/);
 });
 
 
