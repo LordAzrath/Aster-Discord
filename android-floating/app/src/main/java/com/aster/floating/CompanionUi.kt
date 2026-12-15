@@ -613,7 +613,7 @@ class CompanionUi(
         val panel = card(parent, "Autonomy", "Owner decisions waiting for you.")
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         panel.addView(list, matchWrap())
-        panel.addView(smallAction("↻", "Refresh approvals") { renderAutonomy(list) }.apply {
+        panel.addView(smallAction("↻", "Refresh policy") { renderAutonomy(list) }.apply {
             layoutParams = LinearLayout.LayoutParams(-1, dp(38))
         })
         parent.addView(panel, matchWrap())
@@ -1749,8 +1749,8 @@ class CompanionUi(
                             dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                         } else {
                             dialog.dismiss()
-                            AlertDialog.Builder(activity).setTitle("Created automatically")
-                                .setMessage("The delivery was created and processed automatically. Check its status and receipt in the outbox.")
+                            AlertDialog.Builder(activity).setTitle("Delivery processed")
+                                .setMessage("Status: " + delivery.optString("status", "created") + ". Check the outbox for its receipt or scheduled time.")
                                 .setPositiveButton("View outbox") { _, _ -> renderDeliveries(list) }.setNegativeButton("Close", null).show()
                             renderDeliveries(list)
                         }
@@ -1844,18 +1844,7 @@ class CompanionUi(
                             }
                         }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) })
                     }
-                    if (state == "pending-approval") {
-                        controls.addView(actionButton(if (mode == "restart-opener") "Arm next restart" else "Approve", true) {
-                            approveDelivery(id, false) { error, _ ->
-                                activity.runOnUiThread { if (error != null) CompanionFeedback.showError(activity, error) else renderDeliveries(list) }
-                            }
-                        }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) })
-                        controls.addView(actionButton("Send now", false) {
-                            approveDelivery(id, true) { error, _ ->
-                                activity.runOnUiThread { if (error != null) CompanionFeedback.showError(activity, error) else renderDeliveries(list) }
-                            }
-                        }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) })
-                    } else if (state == "scheduled" || state == "armed-for-restart") {
+                    if (state == "scheduled" || state == "armed-for-restart") {
                         controls.addView(actionButton("Send now", true) {
                             approveDelivery(id, true) { error, _ ->
                                 activity.runOnUiThread { if (error != null) CompanionFeedback.showError(activity, error) else renderDeliveries(list) }
@@ -1927,17 +1916,8 @@ class CompanionUi(
                     row.addView(actionButton("Edit", false) { editCodeFile(name, list) }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
                     item.addView(row, matchWrap())
                     val controls = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                    if (ext in setOf(".JS", ".MJS", ".CJS", ".PY") && file.optBoolean("canRun")) {
-                        controls.addView(actionButton("Run", true) {
-                            proposeCodeAction("run", name, null) { error, action ->
-                                if (error != null) CompanionFeedback.showError(activity, "Run request failed: " + error.take(180))
-                                else AlertDialog.Builder(activity).setTitle("Run request submitted")
-                                    .setMessage("This file is stored in the private workspace. Code execution is permanently disabled.")
-                                    .setNegativeButton("Close", null).setPositiveButton("Open Work") { _, _ -> showTab(5) }.show()
-                            }
-                        }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) })
-                    } else if (ext in setOf(".JS", ".MJS", ".CJS", ".PY")) {
-                        controls.addView(label(file.optString("runDisabledReason", "Execution is not available on this runtime."), 10f, warning, false), LinearLayout.LayoutParams(0, dp(40), 1f).apply { weight = 1f })
+                    if (ext in setOf(".JS", ".MJS", ".CJS", ".PY")) {
+                        controls.addView(label("Execution is permanently disabled. This file is stored as text only.", 10f, warning, false), LinearLayout.LayoutParams(0, dp(40), 1f).apply { weight = 1f })
                     }
                     controls.addView(actionButton("Delete", false) {
                         AlertDialog.Builder(activity).setTitle("Delete file")
@@ -1945,7 +1925,7 @@ class CompanionUi(
                             .setNegativeButton("Cancel", null).setPositiveButton("Continue") { _, _ ->
                                 proposeCodeAction("delete", name, null) { error, _ ->
                                     if (error != null) CompanionFeedback.showError(activity, "Delete request failed: " + error.take(180))
-                                    else AlertDialog.Builder(activity).setTitle("Approval required").setMessage("Deletion completed.").setPositiveButton("Open Work") { _, _ -> showTab(5) }.setNegativeButton("Close", null).show()
+                                    else AlertDialog.Builder(activity).setTitle("File deleted").setMessage("The file was deleted immediately.").setPositiveButton("Close", null).show()
                                 }
                             }.show()
                     }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) })
@@ -2013,9 +1993,10 @@ class CompanionUi(
                             dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                         } else {
                             dialog.dismiss()
-                            AlertDialog.Builder(activity).setTitle("Approval required")
-                                .setMessage("Aster has drafted " + name + ". It will be created only after you approve the request in Work.")
-                                .setNegativeButton("Close", null).setPositiveButton("Open Work") { _, _ -> showTab(5) }.show()
+                            AlertDialog.Builder(activity).setTitle("File created")
+                                .setMessage(name + " was created in the private Code workspace. Code execution is disabled.")
+                                .setPositiveButton("Close", null).show()
+                            renderCodeFiles(list)
                         }
                     }
                 }
@@ -2048,8 +2029,9 @@ class CompanionUi(
                                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
                                 } else {
                                     dialog.dismiss()
-                                    AlertDialog.Builder(activity).setTitle("Approval required").setMessage("Your updated file " + name + "has been saved immediately.")
-                                        .setNegativeButton("Close", null).setPositiveButton("Open Work") { _, _ -> showTab(5) }.show()
+                                    AlertDialog.Builder(activity).setTitle("File updated").setMessage(name + " was saved immediately.")
+                                        .setPositiveButton("Close", null).show()
+                                    renderCodeFiles(list)
                                 }
                             }
                         }
@@ -2194,37 +2176,7 @@ class CompanionUi(
 
     private fun renderAutonomy(list: LinearLayout) {
         list.removeAllViews()
-        list.addView(label("No approval queue is used for supported actions.", 11f, muted, false), matchWrap())
-        loadPendingActions { failure, actionsList ->
-            activity.runOnUiThread {
-                list.removeAllViews()
-                if (failure != null) {
-                    list.addView(label(failure, 12f, warning, false), matchWrap())
-                    list.addView(actionButton("Connect Companion API", false) { actions["connectApi"]?.invoke() }, matchWrap(dp(44)))
-                    return@runOnUiThread
-                }
-                if (actionsList == null || actionsList.length() == 0) {
-                    list.addView(label("No approval prompts are required for supported actions.", 12f, muted, false), matchWrap())
-                    return@runOnUiThread
-                }
-                for (index in 0 until actionsList.length()) {
-                    val action = actionsList.optJSONObject(index) ?: continue
-                    val title = action.optString("title", action.optString("type", "Discord action"))
-                    val target = action.optString("targetName", action.optString("targetId", "Unknown target"))
-                    val item = card(list, title, target + "  ·  Requested by " + action.optString("client", "local client"))
-                    item.addView(label(action.optString("preview", "No preview was supplied."), 10f, muted, false))
-                    item.addView(label("Expires " + action.optString("expiresAt", "soon"), 9f, warning, false))
-                    val controls = LinearLayout(activity).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER_VERTICAL
-                    }
-                    controls.addView(actionButton("Review & Approve", true) { reviewApproval(action) }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
-                    controls.addView(actionButton("Reject", false) { rejectApproval(action) }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(5) })
-                    item.addView(controls)
-                    list.addView(item, matchWrap())
-                }
-            }
-        }
+        list.addView(label("No approval queue is used for supported actions. Aster executes permitted actions autonomously and rechecks Discord permissions, role hierarchy, target validity and rate limits. Code execution and wider phone access remain disabled.", 12f, muted, false), matchWrap())
     }
 
     private fun settingsPage(): View {
