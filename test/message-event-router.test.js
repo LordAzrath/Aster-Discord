@@ -16,7 +16,7 @@ const base = {
 
 test('message router accepts any non-bot direct message as an alert', () => {
   assert.deepEqual(classifyIncomingMessage({ ...base, isDirectMessage: true }), {
-    accepted: true, alert: true, category: 'direct-message', reason: 'direct-message'
+    accepted: true, alert: true, category: 'direct-message', reason: 'authorised-direct-message'
   });
 });
 
