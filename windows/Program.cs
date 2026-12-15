@@ -112,7 +112,7 @@ internal sealed class CompanionForm : Form
 
         var trayMenu = new ContextMenuStrip();
         trayMenu.Items.Add("Open Aster Companion",null,(_,_)=>ShowFromTray());
-        trayMenu.Items.Add("Refresh pending actions",null,async(_,_)=>await RefreshActions());
+        trayMenu.Items.Add("Autonomous action policy",null,async(_,_)=>await RefreshActions());
         trayMenu.Items.Add(new ToolStripSeparator());
         trayMenu.Items.Add("Exit Aster Companion",null,(_,_)=>ExitFromTray());
         trayIcon.ContextMenuStrip = trayMenu;
@@ -212,7 +212,7 @@ internal sealed class CompanionForm : Form
         AddButton(flow,"Open",()=>{OpenPath(root);return Task.CompletedTask;});
         AddButton(flow,"Open Aster folder",()=>{OpenPath(root);return Task.CompletedTask;});
         AddButton(flow,"Open logs folder",()=>{OpenPath(Path.Combine(root,"logs"));return Task.CompletedTask;});
-        AddButton(flow,"Pending actions",async()=>await RefreshActions());
+        AddButton(flow,"Action policy",async()=>{navigation.SelectedTab=navigation.TabPages["Activity"];await RefreshActions();});
         AddButton(flow,"Work",()=>{navigation.SelectedTab=navigation.TabPages["Work"];return Task.CompletedTask;});
         AddButton(flow,"Code",()=>{navigation.SelectedTab=navigation.TabPages["Code"];return Task.CompletedTask;});
     }
@@ -275,37 +275,11 @@ internal sealed class CompanionForm : Form
 
     private void BuildActivityTab()
     {
-        var page = new TabPage("Activity");
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(12) };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var actionsBar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true };
-        AddButton(actionsBar,"Connect / Refresh actions",async()=>await RefreshActions());
-        AddButton(actionsBar,"Approve selected",()=>ResolveSelected(true));
-        AddButton(actionsBar,"Reject selected",()=>ResolveSelected(false));
-        actions.Columns.Clear();
-        actions.Columns.Add("Type",110);
-        actions.Columns.Add("Proposal",180);
-        actions.Columns.Add("Target",150);
-        actions.Columns.Add("Preview",500);
-        actions.Dock = DockStyle.Fill;
-        var logHeading = new Label { Text = "Companion operation output", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold",10) };
-        output.Dock = DockStyle.None;
-        layout.Controls.Add(actionsBar,0,0);
-        layout.Controls.Add(actions,0,1);
-        var logPanel = new Panel { Dock = DockStyle.Fill };
-        logPanel.Controls.Add(output);
-        logPanel.Controls.Add(logHeading);
-        logHeading.Height = 28;
-        logHeading.BringToFront();
-        output.Top = 28;
-        output.Height = Math.Max(100,logPanel.Height-28);
-        output.Anchor = AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
-        logPanel.Resize += (_,_) => { output.Width = logPanel.ClientSize.Width; output.Height = Math.Max(100,logPanel.Height-28); };
-        layout.Controls.Add(logPanel,0,2);
-        page.Controls.Add(layout);
-        navigation.TabPages.Add(page);
+        var flow = NewFlowPage("Activity");
+        flow.Controls.Add(new Label { Text = "AUTONOMOUS ACTION POLICY", AutoSize = true, Font = new Font("Segoe UI Semibold", 14), Margin = new Padding(8,8,8,12) });
+        flow.Controls.Add(new Label { Text = "Supported actions execute without approval prompts. Aster checks live Discord permissions, role hierarchy, target validity and rate limits. Privileged moderation and server-structure changes require the configured owner. Code execution and wider phone access are disabled.", AutoSize = true, MaximumSize = new Size(960,0), Margin = new Padding(8,4,8,10) });
+        flow.Controls.Add(new Label { Text = "Legacy approval requests are not used by the autonomous action system. New messages, moderation, server changes, Memory updates, Code file edits and delivery scheduling execute directly within these boundaries.", AutoSize = true, MaximumSize = new Size(960,0), Margin = new Padding(8,4,8,10) });
+        flow.Controls.Add(output);
     }
 
     private void BuildToolsTab()
@@ -350,8 +324,8 @@ internal sealed class CompanionForm : Form
     private void BuildWorkTab()
     {
         var flow = NewFlowPage("Work");
-        flow.Controls.Add(new Label { Text = "WORK CENTRE  ·  Tasks, approvals and Discord delivery", AutoSize = true, Font = new Font("Segoe UI Semibold", 14), Margin = new Padding(8,8,8,12) });
-        flow.Controls.Add(new Label { Text = "Tasks run through Aster’s background executor. High-impact Discord and Code actions still require explicit owner approval.", AutoSize = true, MaximumSize = new Size(960,0), Margin = new Padding(8,4,8,10) });
+        flow.Controls.Add(new Label { Text = "WORK CENTRE  ·  Tasks and autonomous Discord delivery", AutoSize = true, Font = new Font("Segoe UI Semibold", 14), Margin = new Padding(8,8,8,12) });
+        flow.Controls.Add(new Label { Text = "Tasks run through Aster’s background executor. Supported Discord actions execute autonomously; privileged actions require configured owner authority and live Discord permissions.", AutoSize = true, MaximumSize = new Size(960,0), Margin = new Padding(8,4,8,10) });
         flow.Controls.Add(taskItems);
         taskItems.SelectedIndexChanged += (_,_) => { var i=taskItems.SelectedIndex; if(i>=0&&i<taskRecords.Count) taskDetails.Text=taskRecords[i].Details; };
         flow.Controls.Add(taskDetails);
@@ -364,11 +338,11 @@ internal sealed class CompanionForm : Form
         AddButton(flow,"Create task",CreateTask);
         var deliveryBar = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Width = 940, Margin = new Padding(5,18,5,5) };
         AddButton(deliveryBar,"Refresh Discord delivery outbox",RefreshDeliveries);
-        AddButton(deliveryBar,"Open approvals",async()=>{navigation.SelectedTab=navigation.TabPages["Activity"];await RefreshActions();});
+        AddButton(deliveryBar,"Action policy",async()=>{navigation.SelectedTab=navigation.TabPages["Activity"];await RefreshActions();});
         flow.Controls.Add(deliveryBar);
         flow.Controls.Add(deliveryItems);
         var deliveryControls = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Width = 940 };
-        AddButton(deliveryControls,"Approve",()=>DeliveryAction("delivery-approve","false"));
+        
         AddButton(deliveryControls,"Send now",()=>DeliveryAction("delivery-approve","true"));
         AddButton(deliveryControls,"Cancel",()=>DeliveryAction("delivery-cancel",""));
         AddButton(deliveryControls,"Reschedule",()=>DeliveryAction("delivery-reschedule",deliverySchedule.Text.Trim()));
@@ -378,7 +352,7 @@ internal sealed class CompanionForm : Form
         flow.Controls.Add(new Label { Text = "Create Discord delivery", AutoSize = true, Font = new Font("Segoe UI Semibold", 12), Margin = new Padding(8,16,8,5) });
         flow.Controls.Add(deliveryChannel); flow.Controls.Add(deliveryMessage); flow.Controls.Add(deliveryFile); flow.Controls.Add(deliverySchedule);
         flow.Controls.Add(deliveryOpener); flow.Controls.Add(deliveryRestartOpener);
-        AddButton(flow,"Propose delivery (approval required)",CreateDelivery);
+        AddButton(flow,"Schedule or send delivery",CreateDelivery);
         AddButton(flow,"Connect / refresh Companion API",async()=>await RefreshActions());
         _ = RefreshTasks();
     }
@@ -387,16 +361,16 @@ internal sealed class CompanionForm : Form
     {
         var flow = NewFlowPage("Code");
         flow.Controls.Add(new Label { Text = "ASTER CODE WORKSPACE", AutoSize = true, Font = new Font("Segoe UI Semibold", 14), Margin = new Padding(8,8,8,10) });
-        flow.Controls.Add(new Label { Text = "Files are stored in Aster’s private Code workspace. Create, edit, delete and run operations are proposals; nothing changes or executes until you approve it in Work.", AutoSize = true, MaximumSize = new Size(960,0), Margin = new Padding(8,4,8,10) });
+        flow.Controls.Add(new Label { Text = "Files are stored in Aster’s private Code workspace. Create, edit and delete operations apply immediately. Code execution is permanently disabled locally and remotely.", AutoSize = true, MaximumSize = new Size(960,0), Margin = new Padding(8,4,8,10) });
         flow.Controls.Add(codeItems);
         var fileButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Width = 940 };
         AddButton(fileButtons,"Refresh files",RefreshCodeFiles); AddButton(fileButtons,"View selected",LoadSelectedCodeFile);
-        AddButton(fileButtons,"Request delete",()=>ProposeCode("delete")); AddButton(fileButtons,"Request run",()=>ProposeCode("run"));
+        AddButton(fileButtons,"Delete selected",()=>ProposeCode("delete"));
         flow.Controls.Add(fileButtons);
         flow.Controls.Add(new Label { Text = "File editor", AutoSize = true, Font = new Font("Segoe UI Semibold", 12), Margin = new Padding(8,16,8,5) });
         flow.Controls.Add(codeName); flow.Controls.Add(codeEditor);
         var editButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Width = 940 };
-        AddButton(editButtons,"Load selected into editor",LoadSelectedCodeFile); AddButton(editButtons,"Request create",()=>ProposeCode("create")); AddButton(editButtons,"Request edit",()=>ProposeCode("edit"));
+        AddButton(editButtons,"Load selected into editor",LoadSelectedCodeFile); AddButton(editButtons,"Create file",()=>ProposeCode("create")); AddButton(editButtons,"Save edits",()=>ProposeCode("edit"));
         flow.Controls.Add(editButtons); _ = RefreshCodeFiles();
     }
     private void BuildSettingsTab()
@@ -456,30 +430,30 @@ internal sealed class CompanionForm : Form
     private async Task ResumeSelectedTask()
     {
         var index=taskItems.SelectedIndex;if(index<0||index>=taskRecords.Count){Append("Select a task first.");return;}var record=taskRecords[index];if(string.IsNullOrWhiteSpace(record.Id)){Append("The selected task has no valid identifier.");return;}
-        if(MessageBox.Show("Resume this Aster task? High-impact actions still require owner approval.","Resume task",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+        if(MessageBox.Show("Resume this Aster task? Code execution and wider phone access remain disabled.","Resume task",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
         var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"task-resume",record.Id);Append(result.Code==0?"Task resume requested: "+result.Output:"Task resume failed: "+result.Error);await RefreshTasks();
     }
 
     private async Task RefreshCodeFiles()
     {
         var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"code-files");if(result.Code!=0){Append("Code workspace unavailable: "+result.Error);return;}
-        try{using var json=JsonDocument.Parse(result.Output);var list=json.RootElement.TryGetProperty("files",out var items)?items:default;codeItems.Items.Clear();codeRecords.Clear();if(list.ValueKind!=JsonValueKind.Array){Append("Aster returned no Code file list.");return;}foreach(var item in list.EnumerateArray()){string Get(string key)=>item.TryGetProperty(key,out var v)&&v.ValueKind!=JsonValueKind.Null?v.ToString():"";var name=Get("name");var label=name+"  ·  "+Get("extension")+"  ·  "+Get("size")+" bytes";var canRun=item.TryGetProperty("canRun",out var runValue)&&runValue.ValueKind==JsonValueKind.True;var disabled=Get("runDisabledReason");codeRecords.Add((name,label,canRun,disabled));codeItems.Items.Add(label);}Append("Loaded "+codeRecords.Count+" Code workspace file(s).");}catch(Exception ex){Append("Could not read Code files: "+ex.Message);}
+        try{using var json=JsonDocument.Parse(result.Output);var list=json.RootElement.TryGetProperty("files",out var items)?items:default;codeItems.Items.Clear();codeRecords.Clear();if(list.ValueKind!=JsonValueKind.Array){Append("Aster returned no Code file list.");return;}foreach(var item in list.EnumerateArray()){string Get(string key)=>item.TryGetProperty(key,out var v)&&v.ValueKind!=JsonValueKind.Null?v.ToString():"";var name=Get("name");var label=name+"  ·  "+Get("extension")+"  ·  "+Get("size")+" bytes";var canRun=false;var disabled=Get("runDisabledReason");codeRecords.Add((name,label,canRun,disabled));codeItems.Items.Add(label);}Append("Loaded "+codeRecords.Count+" Code workspace file(s).");}catch(Exception ex){Append("Could not read Code files: "+ex.Message);}
     }
 
     private async Task LoadSelectedCodeFile()
     {
         var index=codeItems.SelectedIndex;if(index<0||index>=codeRecords.Count){Append("Select a Code file first.");return;}var name=codeRecords[index].Name;
         var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"code-read",name);if(result.Code!=0){Append("Could not read "+name+": "+result.Error);return;}
-        try{using var json=JsonDocument.Parse(result.Output);if(!json.RootElement.TryGetProperty("file",out var file)||!file.TryGetProperty("content",out var content)){Append("Aster returned no file content.");return;}codeName.Text=name;codeEditor.Text=content.GetString()??"";Append("Loaded "+name+" into the editor. Changes remain local until you request approval.");}catch(Exception ex){Append("Could not parse Code file: "+ex.Message);}
+        try{using var json=JsonDocument.Parse(result.Output);if(!json.RootElement.TryGetProperty("file",out var file)||!file.TryGetProperty("content",out var content)){Append("Aster returned no file content.");return;}codeName.Text=name;codeEditor.Text=content.GetString()??"";Append("Loaded "+name+" into the editor. Save edits to apply them immediately.");}catch(Exception ex){Append("Could not parse Code file: "+ex.Message);}
     }
 
     private async Task ProposeCode(string operation)
     {
-        var name=codeName.Text.Trim();if(operation=="delete"||operation=="run"){var index=codeItems.SelectedIndex;if(index<0||index>=codeRecords.Count){Append("Select a Code file first.");return;}name=codeRecords[index].Name;if(operation=="run"&&!codeRecords[index].CanRun){Append("Execution is disabled on this runtime: "+codeRecords[index].RunDisabledReason);return;}}if(string.IsNullOrWhiteSpace(name)){Append("Enter a file name.");return;}
-        if(operation=="delete"&&MessageBox.Show("Request deletion of "+name+"? The file remains until you approve the proposal in Work.","Confirm deletion request",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
-        if(operation=="run"&&MessageBox.Show("Queue this exact file for execution review? It will not run until you approve the request in Work.","Confirm run request",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+        var name=codeName.Text.Trim();if(operation=="run"){Append("Code execution is permanently disabled.");return;}if(operation=="delete"){var index=codeItems.SelectedIndex;if(index<0||index>=codeRecords.Count){Append("Select a Code file first.");return;}name=codeRecords[index].Name;if(operation=="run"&&!codeRecords[index].CanRun){Append("Execution is disabled on this runtime: "+codeRecords[index].RunDisabledReason);return;}}if(string.IsNullOrWhiteSpace(name)){Append("Enter a file name.");return;}
+        
+        
         var payload=new Dictionary<string,string>{{"name",name}};if(operation=="create"||operation=="edit")payload["content"]=codeEditor.Text;var temp=Path.Combine(Path.GetTempPath(),"aster-code-"+Guid.NewGuid().ToString("N")+".json");
-        try{await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(payload));var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"code-propose",operation,temp);if(result.Code!=0){Append("Code "+operation+" proposal failed: "+result.Error);return;}Append("Code "+operation+" proposal submitted. Review and approve it in Work before it takes effect.");await RefreshActions();}finally{try{File.Delete(temp);}catch{}}
+        try{await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(payload));var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"code-propose",operation,temp);if(result.Code!=0){Append("Code "+operation+" proposal failed: "+result.Error);return;}Append("Code file "+operation+" applied immediately. Code execution remains disabled.");await RefreshCodeFiles();}finally{try{File.Delete(temp);}catch{}}
     }
 
     private async Task RefreshDeliveries()
@@ -508,7 +482,7 @@ internal sealed class CompanionForm : Form
         var mode=deliveryRestartOpener.Checked?"restart-opener":deliveryOpener.Checked?"opener":scheduled.Length>0?"scheduled":"immediate";
         var payload=new Dictionary<string,string>{{"channelId",channel},{"mode",mode}};if(message.Length>0)payload["content"]=message;if(file.Length>0)payload["fileName"]=file;if(scheduled.Length>0)payload["scheduledAt"]=scheduled;
         var temp=Path.Combine(Path.GetTempPath(),"aster-delivery-"+Guid.NewGuid().ToString("N")+".json");
-        try{await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(payload));var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"delivery-propose","",temp);if(result.Code!=0){Append("Delivery proposal failed: "+result.Error);return;}deliveryMessage.Clear();deliveryFile.Clear();Append("Delivery proposal created. It has not been sent; owner approval is required.");await RefreshDeliveries();}
+        try{await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(payload));var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),"delivery-propose","",temp);if(result.Code!=0){Append("Delivery proposal failed: "+result.Error);return;}deliveryMessage.Clear();deliveryFile.Clear();Append("Delivery created and processed autonomously. Check its status and receipt in the outbox.");await RefreshDeliveries();}
         finally{try{File.Delete(temp);}catch{}}
     }
 
@@ -516,13 +490,13 @@ internal sealed class CompanionForm : Form
     {
         var index=deliveryItems.SelectedIndex;if(index<0||index>=deliveryRecords.Count){Append("Select a delivery first.");return;}
         var record=deliveryRecords[index];if(string.IsNullOrWhiteSpace(record.Id)){Append("The selected delivery has no valid ID.");return;}
-        if(command=="delivery-approve"&&record.Status!="pending-approval"&&confirmation=="false"){Append("Only a pending-approval delivery can be approved.");return;}
+        if(command=="delivery-approve"&&confirmation=="false"){Append("Approval prompts are retired; new deliveries are already armed automatically.");return;}
         if(command=="delivery-approve"&&record.Status!="pending-approval"&&record.Status!="scheduled"&&record.Status!="armed-for-restart"&&confirmation=="true"){Append("This delivery cannot be sent from its current state.");return;}
         if(command=="delivery-cancel"&&record.Status!="scheduled"&&record.Status!="armed-for-restart"){Append("Only scheduled or restart-armed deliveries can be cancelled.");return;}
         if(command=="delivery-reschedule"&&(record.Status!="scheduled"||string.IsNullOrWhiteSpace(confirmation))){Append("Select a scheduled delivery and enter an ISO-8601 time with timezone.");return;}
         if(command=="delivery-resolve"&&record.Status!="delivery-unknown"){Append("Only an uncertain delivery can be manually resolved.");return;}
         if(command=="delivery-cancel"&&MessageBox.Show("Cancel this pending delivery?","Confirm cancellation",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
-        if(command=="delivery-approve"&&confirmation=="true"&&MessageBox.Show("Send this delivery immediately?","Confirm send",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
+        
         if(command=="delivery-resolve"&&MessageBox.Show("Confirm the delivery outcome as "+(confirmation=="true"?"sent":"not sent")+"? Check Discord first.","Resolve uncertain delivery",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
         var result=await RunPowerShell(Path.Combine(root,"windows","companion-api.ps1"),command,record.Id,confirmation);
         Append(result.Code==0?"Delivery action completed: "+command:"Delivery action failed: "+result.Error);await RefreshDeliveries();
@@ -904,36 +878,12 @@ internal sealed class CompanionForm : Form
 
     private async Task RefreshActions(bool notifyOnNew = false)
     {
-        if(isRefreshing)return;
-        isRefreshing=true;
-        try{
-            var script=Path.Combine(root,"windows","companion-api.ps1");
-            if(!File.Exists(script)){if(!notifyOnNew)Append("Windows Companion API helper is missing.");return;}
-            var result=await RunPowerShell(script,"actions");
-            if(result.Code!=0){if(!notifyOnNew)Append("Actions error: "+result.Error);return;}
-            using var json=JsonDocument.Parse(result.Output);
-            if(!json.RootElement.TryGetProperty("actions",out var list)||list.ValueKind!=JsonValueKind.Array)throw new InvalidDataException("The pending-action response has no actions array.");
-            var incoming=new List<PendingAction>();
-            foreach(var item in list.EnumerateArray()){
-                string Get(string key)=>item.TryGetProperty(key,out var v)&&v.ValueKind!=JsonValueKind.Null?v.ToString():"";
-                incoming.Add(new PendingAction(Get("id"),Get("type"),Get("title"),Get("targetName"),Get("preview"),Get("messageId")));
-            }
-            var newCount=actionsConnected?incoming.Count(x=>!knownActionIds.Contains(x.Id)):0;
-            knownActionIds.Clear();
-            foreach(var item in incoming)knownActionIds.Add(item.Id);
-            pending.Clear();pending.AddRange(incoming);actions.Items.Clear();
-            foreach(var action in pending){
-                var row=new ListViewItem(action.Type);row.SubItems.Add(action.Title);row.SubItems.Add(action.Target);row.SubItems.Add(action.Preview);row.Tag=action;actions.Items.Add(row);
-            }
-            actionsConnected=true;
-            if(!pollTimer.Enabled)pollTimer.Start();
-            if(notifyOnNew&&notifyNewActions.Checked&&newCount>0){
-                trayIcon.ShowBalloonTip(5000,"Aster: new approval request",$"{newCount} new proposal(s) are waiting. Open Aster Companion to review them.",ToolTipIcon.Info);
-            }else if(!notifyOnNew){
-                Append("Loaded "+pending.Count+" pending proposal(s). Background checks run every 60 seconds while the Companion is open or in the tray.");
-            }
-        }catch(Exception ex){if(!notifyOnNew)Append("Could not read pending actions: "+ex.Message);}
-        finally{isRefreshing=false;}
+        pending.Clear();
+        knownActionIds.Clear();
+        actions.Items.Clear();
+        actionsConnected = true;
+        if (!notifyOnNew) Append("No approval queue is used for supported actions. Aster executes permitted actions autonomously.");
+        await Task.CompletedTask;
     }
 
     private async Task ResolveSelected(bool approve)
