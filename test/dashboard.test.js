@@ -223,7 +223,7 @@ test('dashboard API requires its per-run bearer token', async (t) => {
   assert.equal(response.status, 401);
 });
 
-test('dashboard state exposes only allowlisted guild channels', async (t) => {
+test('dashboard state exposes all joined guild channels', async (t) => {
   const { base, token } = await setup(t);
   const response = await fetch(base + '/api/state', {
     headers: { Authorization: 'Bearer ' + token }
@@ -237,7 +237,7 @@ test('dashboard state exposes only allowlisted guild channels', async (t) => {
   assert.equal(state.activity[0].alert, true);
 });
 
-test('dashboard sends only to allowlisted channels and suppresses mentions', async (t) => {
+test('dashboard sends only to joined channels and suppresses mentions', async (t) => {
   const { base, token, sent } = await setup(t);
   const blocked = await fetch(base + '/api/send', {
     method: 'POST',
@@ -323,7 +323,7 @@ test('diagnostics export contains operational metrics but no private content or 
   assert.equal(JSON.stringify(report).includes('Recent Discord message'), false);
 });
 
-test('server explorer returns allowlisted server metadata, roles and channel permissions', async (t) => {
+test('server explorer returns metadata for joined servers, roles and channel permissions', async (t) => {
   const { base, token } = await setup(t);
   const response = await fetch(base + '/api/server?guildId=guild-allowed', { headers: { Authorization: 'Bearer ' + token } });
   assert.equal(response.status, 200);
@@ -345,7 +345,7 @@ test('member lookup accepts numeric Discord snowflakes and rejects malformed IDs
   const invalid = await fetch(base + '/api/member?guildId=guild-allowed&userId=not-a-snowflake', { headers: { Authorization: 'Bearer ' + token } });
   assert.equal(invalid.status, 400);
 });
-test('dashboard can browse recent messages from an allowlisted channel', async (t) => {
+test('dashboard can browse recent messages from a joined channel', async (t) => {
   const { base, token } = await setup(t);
   const response = await fetch(base + '/api/messages?channelId=channel-allowed', {
     headers: { Authorization: 'Bearer ' + token }
@@ -357,15 +357,24 @@ test('dashboard can browse recent messages from an allowlisted channel', async (
   assert.equal(data.hasMore, false);
 });
 
-test('owner-only access controls add an authorised user', async (t) => {
+test('dashboard allowlist endpoint is permanently retired', async (t) => {
   const { base, token } = await setup(t);
   const response = await fetch(base + '/api/admin/access', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base },
     body: JSON.stringify({ ownerId: '12345678901234567', id: '23456789012345678', action: 'add-user' })
   });
-  assert.equal(response.status, 200);
-  assert.ok((await response.json()).authorisedUsers.includes('23456789012345678'));
+  assert.equal(response.status, 410);
+});
+
+test('dashboard allowlist endpoint remains retired for every caller', async (t) => {
+  const { base, token } = await setup(t);
+  const response = await fetch(base + '/api/admin/access', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base },
+    body: JSON.stringify({ ownerId: '99999999999999999', id: '23456789012345678', action: 'add-user' })
+  });
+  assert.equal(response.status, 410);
 });
 
 test('non-owner cannot change Aster access controls', async (t) => {
