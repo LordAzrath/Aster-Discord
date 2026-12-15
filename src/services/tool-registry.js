@@ -39,8 +39,8 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
   const assertJoinedGuild = (guildId) => {
     const id = String(guildId || '');
     if (client?.guilds?.cache) {
-      if (!client.guilds.cache.has(id)) throw new Error('Aster has not joined this server.');
-    } else if (!guilds.has(id)) throw new Error('Aster has not joined this server.');
+      if (!client.guilds.cache.has(id)) { const error = new Error('Aster has not joined this server.'); error.status = 404; throw error; }
+    } else if (!guilds.has(id)) { const error = new Error('Aster has not joined this server.'); error.status = 404; throw error; }
   };
 
   register({ name: 'utility.discord_timestamp', category: 'utility', risk: 'read-only', description: 'Format a date or Unix millisecond timestamp as a Discord timestamp tag.', schema: { required: ['value'], properties: { value: { type: 'string', minLength: 1, maxLength: 40 }, style: { type: 'string', minLength: 1, maxLength: 1, pattern: /^[tTdDfFR]$/ } } }, handler: args => ({ timestamp: formatDiscordTimestamp(args.value, args.style || 'f') }) });
@@ -213,19 +213,19 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
   }
   if (codeWorkspace) {
     register({
-      name: 'code.list', category: 'code', risk: 'read-only', requiredScope: 'read',
+      name: 'code.list', category: 'code', risk: 'read-only', requiredScope: 'owner',
       description: 'List files in Aster’s private Code workspace. This never reads outside that workspace.',
       schema: { required: [], properties: {} },
       handler: () => ({ files: codeWorkspace.listFiles() })
     });
     register({
-      name: 'code.read', category: 'code', risk: 'read-only', requiredScope: 'read',
+      name: 'code.read', category: 'code', risk: 'read-only', requiredScope: 'owner',
       description: 'Read one named file from Aster’s private Code workspace.',
       schema: { required: ['name'], properties: { name: { type: 'string', minLength: 1, maxLength: 120 } } },
       handler: args => codeWorkspace.readFile(args.name)
     });
     register({
-      name: 'code.pending', category: 'code', risk: 'read-only', requiredScope: 'read',
+      name: 'code.pending', category: 'code', risk: 'read-only', requiredScope: 'owner',
       description: 'List Code workspace operations. Code files are created, edited and deleted autonomously; code execution is disabled.',
       schema: { required: [], properties: {} },
       handler: () => ({ requests: codeWorkspace.listPending() })
