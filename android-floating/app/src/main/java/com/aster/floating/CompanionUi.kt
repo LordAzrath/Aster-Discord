@@ -1921,7 +1921,6 @@ class CompanionUi(
                         proposeCodeAction("delete", name, null) { error, _ ->
                             if (error != null) CompanionFeedback.showError(activity, "Delete failed: " + error.take(180))
                             else {
-                                CompanionFeedback.showSuccess(activity, "Deleted " + name + ".")
                                 renderCodeFiles(list)
                             }
                         }
