@@ -8,7 +8,7 @@ function createMemoryWorkspace({ memoryStore, ownerUserIds = [], allowedGuildIds
   const owners = new Set(ownerUserIds.map(String));
   const guilds = new Set(allowedGuildIds.map(String));
   const requireOwner = (actorId) => {
-    // Owner-only approval gate removed; Aster may manage this workspace autonomously.
+    if (!actorId || !owners.has(String(actorId))) throw new Error('Memory Workspace requires an authenticated Aster owner.');
     return String(actorId);
   };
   const validSnowflake = (value) => /^\d{17,20}$/.test(String(value || ''));
