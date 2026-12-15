@@ -305,7 +305,7 @@ test('Discord moderation service covers kicks, unbans, timeout removal, exact pu
 test('Discord moderation service rejects guilds Aster has not joined and protected role hierarchy', async () => {
   const client = { user: { id: 'aster-user' }, isReady: () => true, guilds: { cache: new Map(), fetch: async () => { throw new Error('must not fetch'); } } };
   const service = createDiscordService({ client, config: { allowedGuildIds: [] } });
-  await assert.rejects(service.kickMember({ guildId: '33333333333333333', memberId: '44444444444444444' }), /not allowlisted/);
+  await assert.rejects(service.kickMember({ guildId: '33333333333333333', memberId: '44444444444444444' }), /Aster has not joined this server/);
 });
 
 
@@ -396,9 +396,9 @@ test('Discord structural actions reorder channels and roles with live permission
 
 test('Discord service rejects AutoMod rules and thread moderation in servers Aster has not joined', async () => {
   const service = createDiscordService({
-    client: { user: { id: 'aster-user' }, isReady: () => true, guilds: { fetch: async () => { throw new Error('must not fetch'); } } },
+    client: { user: { id: 'aster-user' }, isReady: () => true, guilds: { cache: new Map(), fetch: async () => { throw new Error('must not fetch'); } } },
     config: { allowedGuildIds: [] }
   });
-  await assert.rejects(service.manageThread({ guildId: '33333333333333333', channelId: '44444444444444444', operation: 'delete' }), /not allowlisted/);
-  await assert.rejects(service.manageAutoModerationRule({ guildId: '33333333333333333', ruleOperation: 'delete', ruleId: '55555555555555555' }), /not allowlisted/);
+  await assert.rejects(service.manageThread({ guildId: '33333333333333333', channelId: '44444444444444444', operation: 'delete' }), /Aster has not joined this server/);
+  await assert.rejects(service.manageAutoModerationRule({ guildId: '33333333333333333', ruleOperation: 'delete', ruleId: '55555555555555555' }), /Aster has not joined this server/);
 });
