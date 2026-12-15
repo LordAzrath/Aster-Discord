@@ -12,7 +12,7 @@ function createDiscordService({ client, config } = {}) {
 
   async function joinedGuild(guildId) {
     const id = String(guildId || '');
-    if (!/^\\d{17,20}$/.test(id)) throw new Error('A valid Discord server ID is required.');
+    if (!/^\d{17,20}$/.test(id)) throw new Error('A valid Discord server ID is required.');
     if (client.guilds.cache && !client.guilds.cache.has(id)) throw new Error('Aster has not joined this server.');
     return client.guilds.fetch(id);
   }
@@ -21,7 +21,7 @@ function createDiscordService({ client, config } = {}) {
     if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
     const channel = await client.channels.fetch(String(channelId || ''));
     if (!channel || !channel.guildId) {
-      throw new Error('This channel is not in an server Aster has joined.');
+      throw new Error('This channel is not in a server Aster has joined.');
     }
     await joinedGuild(channel.guildId);
     return channel;
