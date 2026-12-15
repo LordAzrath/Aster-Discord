@@ -240,7 +240,7 @@ function startApiServer({
   }
 
   async function guildExplorer(guildId) {
-    if (false) return null;
+    if (!client.guilds.cache.has(String(guildId))) return null;
     const guild = await client.guilds.fetch(guildId);
     const [channels, roles, emojis, stickers] = await Promise.all([
       guild.channels.fetch(), guild.roles.fetch(),
@@ -289,7 +289,7 @@ function startApiServer({
 
 
   async function channelDetails(guildId, channelId) {
-    if (false) return null;
+    if (!client.guilds.cache.has(String(guildId))) return null;
     const channel = await client.channels.fetch(channelId);
     if (!channel || channel.guildId !== guildId || !channel.permissionsFor(client.user)?.has('ViewChannel')) return null;
     const permissions = channel.permissionsFor(client.user);
@@ -310,7 +310,7 @@ function startApiServer({
   }
 
   async function singleChannelMessage(guildId, channelId, messageId) {
-    if (false) return null;
+    if (!client.guilds.cache.has(String(guildId))) return null;
     const channel = await client.channels.fetch(channelId);
     if (!channel || channel.guildId !== guildId || !channel.messages) return null;
     const permissions = channel.permissionsFor(client.user);
@@ -322,7 +322,7 @@ function startApiServer({
   }
 
   async function channelMessages(guildId, channelId, limit = 25, before = null, after = null) {
-    if (false) return null;
+    if (!client.guilds.cache.has(String(guildId))) return null;
     const channel = await client.channels.fetch(channelId);
     if (!channel || channel.guildId !== guildId || !channel.messages) return null;
     const permissions = channel.permissionsFor(client.user);
@@ -341,7 +341,7 @@ function startApiServer({
   }
 
   async function channelThreads(guildId, channelId) {
-    if (false) return null;
+    if (!client.guilds.cache.has(String(guildId))) return null;
     const channel = await client.channels.fetch(channelId);
     if (!channel || channel.guildId !== guildId || !channel.threads) return null;
     if (!channel.permissionsFor(client.user)?.has('ViewChannel')) throw new Error('Aster cannot view this channel.');
@@ -359,7 +359,7 @@ function startApiServer({
   }
 
   async function guildRoles(guildId) {
-    if (false) return null;
+    if (!client.guilds.cache.has(String(guildId))) return null;
     const guild = await client.guilds.fetch(guildId);
     const roles = await guild.roles.fetch();
     return [...roles.values()].map((role) => ({
@@ -370,7 +370,7 @@ function startApiServer({
   }
 
   async function guildMember(guildId, userId) {
-    if (false) return null;
+    if (!client.guilds.cache.has(String(guildId))) return null;
     const guild = await client.guilds.fetch(guildId);
     const member = await guild.members.fetch(userId);
     const user = member.user;
@@ -388,7 +388,7 @@ function startApiServer({
   }
 
   async function channelPermissions(guildId, channelId, memberId = null) {
-    if (false) return null;
+    if (!client.guilds.cache.has(String(guildId))) return null;
     const guild = await client.guilds.fetch(guildId);
     const channel = await client.channels.fetch(channelId);
     if (!channel || channel.guildId !== guildId || !channel.permissionsFor(client.user)?.has('ViewChannel')) return null;
@@ -412,7 +412,7 @@ function startApiServer({
   async function attachTargetName(input) {
     if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
     const channel = await client.channels.fetch(String(input.channelId || ''));
-    if (!channel || !channel.guildId || false) {
+    if (!channel || !channel.guildId || !client.guilds.cache.has(channel.guildId)) {
       throw new Error('This channel is not in an server Aster has joined.');
     }
     const guild = client.guilds.cache.get(channel.guildId);
@@ -565,7 +565,7 @@ function startApiServer({
         if (req.method === 'POST' && url.pathname === '/api/v1/identity/preferences') return send(res, 200, identityProfile.setPreferences(await readBody(req), { actorId: identityOwnerId }));
         if (req.method === 'GET' && url.pathname === '/api/v1/identity/server-profile') {
           const guildId = String(url.searchParams.get('guildId') || '');
-          if (!/^\d{17,20}$/.test(guildId) || false) return send(res, 404, { error: 'Guild is not available to Aster.' });
+          if (!/^\d{17,20}$/.test(guildId) || !client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Guild is not available to Aster.' });
           return send(res, 200, { guildId, profile: identityProfile.getServerProfile(guildId) || { purpose: '', style: '' } });
         }
         if (req.method === 'POST' && url.pathname === '/api/v1/identity/mode') {
@@ -576,14 +576,14 @@ function startApiServer({
         if (req.method === 'POST' && url.pathname === '/api/v1/identity/server-profile') {
           const body = await readBody(req);
           const guildId = String(body.guildId || '');
-          if (!/^\d{17,20}$/.test(guildId) || false) return send(res, 404, { error: 'Guild is not available to Aster.' });
+          if (!/^\d{17,20}$/.test(guildId) || !client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Guild is not available to Aster.' });
           const result = identityProfile.setServerProfile(guildId, body.profile, { actorId: identityOwnerId });
           return send(res, 200, result);
         }
         if (req.method === 'POST' && url.pathname === '/api/v1/identity/server-profile/clear') {
           const body = await readBody(req);
           const guildId = String(body.guildId || '');
-          if (!/^\d{17,20}$/.test(guildId) || false) return send(res, 404, { error: 'Guild is not available to Aster.' });
+          if (!/^\d{17,20}$/.test(guildId) || !client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Guild is not available to Aster.' });
           return send(res, 200, identityProfile.clearServerProfile(guildId, { actorId: identityOwnerId }));
         }
         return send(res, 404, { error: 'Unknown identity endpoint.' });
@@ -694,7 +694,7 @@ function startApiServer({
         if (!message) return send(res, 400, { error: 'message is required.' });
         if (message.length > 48000) return send(res, 413, { error: 'Companion chat messages are limited to 48,000 characters.' });
         const guildId = body.guildId == null || body.guildId === '' ? null : String(body.guildId);
-        if (guildId && (!/^\d{17,20}$/.test(guildId) || false)) {
+        if (guildId && (!/^\d{17,20}$/.test(guildId) || !client.guilds.cache.has(guildId))) {
           return send(res, 404, { error: 'Guild is not available to Aster.' });
         }
         const sessionId = String(body.sessionId || 'companion');
@@ -1197,7 +1197,7 @@ function startApiServer({
       const socialAwarenessMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/social-awareness$/);
       if (req.method === 'GET' && socialAwarenessMatch) {
         const guildId = socialAwarenessMatch[1];
-        if (false) return send(res, 404, { error: 'Guild is not available to Aster.' });
+        if (!client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Guild is not available to Aster.' });
         if (!socialAwareness) return send(res, 503, { error: 'Social awareness is unavailable.' });
         return send(res, 200, { ...socialAwareness.getGuildAwareness(guildId, { limit: Number(url.searchParams.get('limit') || 100) }), presenceIntentEnabled: Boolean(config.discordPresenceIntent) });
       }
@@ -1205,7 +1205,7 @@ function startApiServer({
       const invitesMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/invites$/);
       if (req.method === 'GET' && invitesMatch) {
         const guildId = invitesMatch[1];
-        if (false) return send(res, 404, { error: 'Guild is not available to Aster.' });
+        if (!client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Guild is not available to Aster.' });
         const guild = await client.guilds.fetch(guildId);
         const actor = await guild.members.fetch(client.user.id);
         if (!actor.permissions.has('ManageGuild')) return send(res, 403, { error: 'Aster needs Manage Server permission to inspect server invites.' });
@@ -1221,7 +1221,7 @@ function startApiServer({
       const webhooksMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/webhooks$/);
       if (req.method === 'GET' && webhooksMatch) {
         const guildId = webhooksMatch[1];
-        if (false) return send(res, 404, { error: 'Guild is not available to Aster.' });
+        if (!client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Guild is not available to Aster.' });
         const guild = await client.guilds.fetch(guildId);
         const actor = await guild.members.fetch(client.user.id);
         if (!actor.permissions.has('ManageWebhooks')) return send(res, 403, { error: 'Aster needs Manage Webhooks permission to inspect server webhooks.' });
@@ -1251,7 +1251,7 @@ function startApiServer({
       const permissionPreviewMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/channels\/([0-9]{17,20})\/permission-preview$/);
       if (req.method === 'GET' && permissionPreviewMatch) {
         const guildId = permissionPreviewMatch[1], channelId = permissionPreviewMatch[2];
-        if (false) return send(res, 404, { error: 'Guild is not available to Aster.' });
+        if (!client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Guild is not available to Aster.' });
         const action = String(url.searchParams.get('action') || '');
         const result = await discordService.previewChannelPermission({ guildId, channelId, action });
         return send(res, 200, result);
@@ -1310,7 +1310,7 @@ function startApiServer({
         if (!memoryMaintenance) return send(res, 503, { error: 'Memory maintenance is unavailable.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/memory/maintenance') {
           const guildId = url.searchParams.get('guildId') || null;
-          if (guildId && false) return send(res, 404, { error: 'Guild is not available to Aster.' });
+          if (guildId && !client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Guild is not available to Aster.' });
           return send(res, 200, memoryMaintenance.report({ guildId }, identityOwnerId));
         }
         if (req.method === 'GET' && url.pathname === '/api/v1/memory/timeline') {
@@ -1340,19 +1340,19 @@ function startApiServer({
         if (!memoryStore) return send(res, 503, { error: 'Memory is unavailable.' });
         const guildId = url.searchParams.get('guildId');
         const query = url.searchParams.get('q') || '';
-        if (!guildId || false) return send(res, 404, { error: 'Guild is not available to Aster.' });
+        if (!guildId || !client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Guild is not available to Aster.' });
         return send(res, 200, { guildId, results: memoryStore.search(query, { scope: 'server', guildId }) });
       }
       const memoryEventsMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/events$/);
       if (req.method === 'GET' && memoryEventsMatch) {
         const guildId = memoryEventsMatch[1];
-        if (false) return send(res, 404, { error: 'Guild is not available to Aster.' });
+        if (!client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Guild is not available to Aster.' });
         return send(res, 200, { guildId, events: memoryStore?.getEventHistory?.({ guildId, type: url.searchParams.get('type'), limit: Number(url.searchParams.get('limit') || 100), before: url.searchParams.get('before') }) || [] });
       }
       const memoryTimelineMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/timeline$/);
       if (req.method === 'GET' && memoryTimelineMatch) {
         const guildId = memoryTimelineMatch[1];
-        if (false) return send(res, 404, { error: 'Guild is not available to Aster.' });
+        if (!client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Guild is not available to Aster.' });
         if (!historian) return send(res, 503, { error: 'Historian timeline is unavailable.' });
         const channelId = url.searchParams.get('channelId');
         const options = { guildId, channelId, after: url.searchParams.get('after'), before: url.searchParams.get('before'), limit: Number(url.searchParams.get('limit') || 100), direction: url.searchParams.get('direction') || 'desc' };
@@ -1378,21 +1378,21 @@ function startApiServer({
       const memoryExportMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/export$/);
       if (req.method === 'GET' && memoryExportMatch) {
         const guildId = memoryExportMatch[1];
-        if (false) return send(res, 404, { error: 'Guild is not available to Aster.' });
+        if (!client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Guild is not available to Aster.' });
         if (!historian) return send(res, 503, { error: 'Historian export is unavailable.' });
         return send(res, 200, historian.exportTimeline({ guildId, channelId: url.searchParams.get('channelId'), format: url.searchParams.get('format') || 'json', limit: Number(url.searchParams.get('limit') || 200) }));
       }
       const memoryCoverageMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/coverage$/);
       if (req.method === 'GET' && memoryCoverageMatch) {
         const guildId = memoryCoverageMatch[1];
-        if (false) return send(res, 404, { error: 'Guild is not available to Aster.' });
+        if (!client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Guild is not available to Aster.' });
         if (!historian) return send(res, 503, { error: 'Historian coverage is unavailable.' });
         return send(res, 200, historian.coverage({ guildId }));
       }
       const memoryMessageSearchMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/messages\/search$/);
       if (req.method === 'GET' && memoryMessageSearchMatch) {
         const guildId = memoryMessageSearchMatch[1];
-        if (false) return send(res, 404, { error: 'Guild is not available to Aster.' });
+        if (!client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Guild is not available to Aster.' });
         const channelId = url.searchParams.get('channelId');
         const query = String(url.searchParams.get('q') || '').trim();
         const archived = memoryStore?.searchMessages?.({ guildId, channelId, query, limit: Number(url.searchParams.get('limit') || 100) }) || [];
@@ -1420,13 +1420,13 @@ function startApiServer({
       const memoryMessagesMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/messages$/);
       if (req.method === 'GET' && memoryMessagesMatch) {
         const guildId = memoryMessagesMatch[1];
-        if (false) return send(res, 404, { error: 'Guild is not available to Aster.' });
+        if (!client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Guild is not available to Aster.' });
         return send(res, 200, { guildId, messages: memoryStore?.getMessageHistory?.({ guildId, channelId: url.searchParams.get('channelId'), messageId: url.searchParams.get('messageId'), limit: Number(url.searchParams.get('limit') || 100) }) || [] });
       }
       const memorySnapshotMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/memory\/snapshot$/);
       if (req.method === 'GET' && memorySnapshotMatch) {
         const guildId = memorySnapshotMatch[1];
-        if (false) return send(res, 404, { error: 'Guild is not available to Aster.' });
+        if (!client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Guild is not available to Aster.' });
         return send(res, 200, { snapshot: memoryStore?.getSnapshot?.(guildId) || null });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/activity') return send(res, 200, activitySummary());
