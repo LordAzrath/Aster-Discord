@@ -442,7 +442,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
               if (toolName.startsWith('aster_code_') && !owners.has(String(input.userId || ''))) {
                 throw new Error('The Aster Code workspace is restricted to the configured owner.');
               }
-              const ownerAuthorityTools = new Set(['aster_request_moderation','aster_timeout_member','aster_request_structure_change','aster_request_access_control_change','aster_manage_memory','aster_propose_memory_change','aster_optimize_memory']);
+              const ownerAuthorityTools = new Set(['aster_timeout_member','aster_request_moderation','aster_timeout_member','aster_request_structure_change','aster_request_access_control_change','aster_manage_memory','aster_propose_memory_change','aster_optimize_memory']);
               if (ownerAuthorityTools.has(toolName) && !owners.has(String(input.userId || ''))) {
                 throw new Error('This operation requires the configured Aster owner. You can still use Aster for ordinary conversation and non-privileged actions.');
               }
