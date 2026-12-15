@@ -611,7 +611,7 @@ function startApiServer({
           conversations: agentConversationStore?.getStatus?.() || { available: false },
           passiveThinking: idleThoughtScheduler?.getStatus?.() || { enabled: false, running: false, generatorAvailable: false },
           autonomousContinuation: autonomousConversationRunner.getStatus(),
-          passiveActivity: { enabled: Boolean(client.isReady?.() && runtime.chatReady && config.aiExternalProcessingEnabled), monitoredAllowlistedServers: client.guilds?.cache?.size || 0, decisionIntervalMinutes: { minimum: 3, maximum: 30 }, scheduling: 'model-selected', companionFollowUps: true, autonomousDiscordMessages: true, triggers: ['allowlisted-server-activity', 'authorised-direct-messages', 'mentions', 'aster-prefix', 'replies-to-aster'] }
+          passiveActivity: { enabled: Boolean(client.isReady?.() && runtime.chatReady && config.aiExternalProcessingEnabled), monitoredServers: client.guilds?.cache?.size || 0, decisionIntervalMinutes: { minimum: 3, maximum: 30 }, scheduling: 'model-selected', companionFollowUps: true, autonomousDiscordMessages: true, triggers: ['allowlisted-server-activity', 'authorised-direct-messages', 'mentions', 'aster-prefix', 'replies-to-aster'] }
         });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/agent/provider-test') {
@@ -1259,12 +1259,12 @@ function startApiServer({
       const channelDetailMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/channels\/([0-9]{17,20})$/);
       if (req.method === 'GET' && channelDetailMatch) {
         const result = await channelDetails(channelDetailMatch[1], channelDetailMatch[2]);
-        return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested allowlisted guild or is not visible to Aster.' });
+        return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested guild Aster has joined or is not visible to Aster.' });
       }
       const singleMessageMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/channels\/([0-9]{17,20})\/messages\/([0-9]{17,20})$/);
       if (req.method === 'GET' && singleMessageMatch) {
         const result = await singleChannelMessage(singleMessageMatch[1], singleMessageMatch[2], singleMessageMatch[3]);
-        return result ? send(res, 200, result) : send(res, 404, { error: 'Message is not in the requested allowlisted guild/channel.' });
+        return result ? send(res, 200, result) : send(res, 404, { error: 'Message is not in the requested guild Aster has joined/channel.' });
       }
       const messagesMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/channels\/([0-9]{17,20})\/messages$/);
       if (req.method === 'GET' && messagesMatch) {
@@ -1276,12 +1276,12 @@ function startApiServer({
         if (after && !/^[0-9]{17,20}$/.test(after)) return send(res, 400, { error: 'after must be a valid Discord message ID.' });
         if (before && after) return send(res, 400, { error: 'Use before or after, not both.' });
         const result = await channelMessages(messagesMatch[1], messagesMatch[2], limit, before, after);
-        return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested allowlisted guild.' });
+        return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested guild Aster has joined.' });
       }
       const threadsMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/channels\/([0-9]{17,20})\/threads$/);
       if (req.method === 'GET' && threadsMatch) {
         const result = await channelThreads(threadsMatch[1], threadsMatch[2]);
-        return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested allowlisted guild.' });
+        return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested guild Aster has joined.' });
       }
       const rolesMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/roles$/);
       if (req.method === 'GET' && rolesMatch) {
@@ -1303,7 +1303,7 @@ function startApiServer({
         const memberId = url.searchParams.get('memberId');
         if (memberId && !/^[0-9]{17,20}$/.test(memberId)) return send(res, 400, { error: 'memberId must be a valid Discord ID.' });
         const result = await channelPermissions(permissionsMatch[1], permissionsMatch[2], memberId);
-        return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested allowlisted guild.' });
+        return result ? send(res, 200, result) : send(res, 404, { error: 'Channel is not in the requested guild Aster has joined.' });
       }
       if (url.pathname === '/api/v1/memory/maintenance' || url.pathname === '/api/v1/memory/timeline') {
         if (!ownerMemoryClient) return send(res, 403, { error: 'Memory maintenance requires the configured owner identity.' });
@@ -1437,8 +1437,8 @@ function startApiServer({
           toolRegistry: toolRegistry?.list?.().map(item => ({ name: item.name, risk: item.risk, category: item.category })) || [],
           memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
           writes: ['direct-message-send', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message', 'timeout-up-to-5-minutes'],
-          ownerApproval: ['discord-delivery-schedule-and-attachments', 'kick-member', 'ban-member', 'unban-member', 'timeout-over-5-minutes', 'clear-timeout', 'purge-selected-messages', 'member-nickname', 'member-role-assignment', 'voice-moderation', 'automod-rule-create-edit-delete', 'thread-moderation', 'inactive-member-prune', 'create-delete-edit-channel', 'create-delete-edit-role', 'channel-position', 'role-position', 'permission-overwrites', 'delete-permission-overwrites', 'server-moderation-settings', 'allowed-users-and-servers'],
-          writeMode: 'discord-delivery-and-file-attachments-require-owner-approval; routine-actions-execute-after-live-permission-checks; member-moderation-bans-kicks-unbans-purges-role-permission-channel-server-settings-AutoMod-thread-management-and-member-pruning-require-owner-approval', approvalSurface: 'Aster Companion → Work',
+          ownerAuthority: ['member-moderation', 'server-structure', 'role-and-permission-administration'],
+          writeMode: 'supported-discord-actions-memory-changes-and-code-file-edits-execute-autonomously-without-approval-prompts; privileged-discord-actions-require-configured-owner-authority-and-live-discord-permissions; code-execution-and-wider-phone-access-disabled',
           deferred: ['create-delete-discord-guilds (not supported by Discord bots)', 'bulk-member-listing', 'arbitrary-shell', 'general-filesystem-access', 'python-execution-when-host-sandbox-probe-fails']
         });
       }
@@ -1471,7 +1471,7 @@ function startApiServer({
         else if (type === 'create_forum_post') result = await discordService.createForumPost(input);
         else if (type === 'timeout_member') {
           const duration = Number(input.durationSeconds);
-          if (!Number.isInteger(duration) || duration < 1 || duration > 300) return send(res, 400, { error: 'Direct timeouts are limited to 1–300 seconds; longer timeouts require owner approval.' });
+          if (!Number.isInteger(duration) || duration < 1 || duration > 300) return send(res, 400, { error: 'Direct timeouts are limited to 1–300 seconds; longer timeouts require configured owner authority, without an approval prompt.' });
           result = await discordService.timeoutMember(input);
         }
         else return send(res, 400, { error: 'This Discord action is not available for direct execution.' });
