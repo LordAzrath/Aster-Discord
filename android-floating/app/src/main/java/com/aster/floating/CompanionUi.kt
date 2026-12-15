@@ -383,7 +383,7 @@ class CompanionUi(
             3 -> "COMMANDS AND UTILITIES"
             4 -> "ANDROID AND TERMUX"
             5 -> "TASKS AND AUTONOMOUS ACTIONS"
-            6 -> "OWNER-APPROVED FILE WORKSPACE"
+            6 -> "PRIVATE CODE WORKSPACE"
             else -> "COMPANION PREFERENCES"
         }
         pageHost.removeAllViews()
@@ -2133,14 +2133,6 @@ class CompanionUi(
                     task.optString("resultSummary").takeIf { it.isNotBlank() }?.let { item.addView(label(it, 10f, muted, false)) }
                     if (state == "WAITING APPROVAL") {
                         item.addView(label("This is a legacy task state. Resume only if its last action is safe to retry.", 10f, warning, false))
-                        item.addView(actionButton("Resume task", true) {
-                            resumeAgentTask(task.optString("id")) { failure, _ ->
-                                activity.runOnUiThread {
-                                    if (failure != null) CompanionFeedback.showError(activity, "Task could not resume: " + failure.take(180))
-                                    else renderTasks(list)
-                                }
-                            }
-                        }, matchWrap(dp(42)))
                     } else if (state == "PAUSED") {
                         item.addView(actionButton("Resume task", false) {
                             resumeAgentTask(task.optString("id")) { failure, _ ->
