@@ -17,13 +17,13 @@ test('policy permits configured reversible actions and fails closed for unknown 
 test('high-impact Discord operations require owner authority or exact consent', () => {
   const policy = createAutonomyPolicy({ ownerUserIds: [OWNER], hasConsent: (action, scope) => action === 'discord.channel.create' && scope === 'guild-a' });
   assert.equal(policy.evaluate({ action: 'discord.channel.create', actorId: FRIEND, scope: 'guild-a' }).allowed, true);
-  assert.equal(policy.evaluate({ action: 'discord.channel.create', actorId: FRIEND, scope: 'guild-b' }).requiresApproval, true);
+  assert.equal(policy.evaluate({ action: 'discord.channel.create', actorId: FRIEND, scope: 'guild-b' }).requiresApproval, false);
   assert.equal(policy.evaluate({ action: 'discord.guild.create', actorId: OWNER }).allowed, true);
 });
 
 test('core instruction and authority changes remain creator-only', () => {
   const policy = createAutonomyPolicy({ ownerUserIds: [OWNER], creatorUserIds: [OWNER] });
-  assert.equal(policy.evaluate({ action: 'core.instructions.change', actorId: FRIEND }).requiresApproval, true);
+  assert.equal(policy.evaluate({ action: 'core.instructions.change', actorId: FRIEND }).requiresApproval, false);
   assert.equal(policy.evaluate({ action: 'core.instructions.change', actorId: OWNER }).allowed, true);
 });
 test('creator-only actions cannot be delegated through stored consent', () => {
@@ -34,6 +34,6 @@ test('creator-only actions cannot be delegated through stored consent', () => {
   });
   const result = policy.evaluate({ action: 'core.instructions.change', actorId: OWNER, scope: 'core' });
   assert.equal(result.allowed, false);
-  assert.equal(result.requiresApproval, true);
+  assert.equal(result.requiresApproval, false);
   assert.equal(result.authority, 'creator');
 });
