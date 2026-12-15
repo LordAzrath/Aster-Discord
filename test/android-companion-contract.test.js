@@ -158,7 +158,7 @@ test('Android Companion combines Tasks and Approvals in Work and adds the Code w
   assert.match(ui, /proposeCodeAction/);
   assert.match(activity, /api\/v1\/code\/files/);
   assert.match(activity, /api\/v1\/code\/proposals/);
-  assert.match(ui, /Manage Allowed Users and Servers/);
+  assert.doesNotMatch(ui, /Manage Allowed Users and Servers/);
   assert.match(ui, /Manage AI Visibility/);
   assert.match(activity, /\/api\/v1\/access-control/);
   assert.match(activity, /\/api\/v1\/agent\/visibility/);
