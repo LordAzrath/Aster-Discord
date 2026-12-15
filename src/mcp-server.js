@@ -191,7 +191,7 @@ async function main() {
   registerRead('aster_get_social_awareness', 'Inspect the in-memory, partial presence/activity cache and short-lived typing signals for an server Aster has joined. Presence requires the optional privileged Discord Presence Intent; typing signals expire after ten seconds and contain no message text.', z.object({ guildId: id, limit: z.number().int().min(1).max(500).optional() }), (a) => '/api/v1/guilds/' + a.guildId + '/social-awareness?limit=' + (a.limit || 100));
   registerRead('aster_list_server_invites', 'List up to 100 invites in an server Aster has joined. Requires Manage Server permission. Invite metadata only; no invite is created or revoked.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/invites');
   registerRead('aster_list_server_webhooks', 'List up to 100 webhook metadata records in an server Aster has joined. Requires Manage Webhooks permission. Webhook tokens are never returned.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/webhooks');
-  registerRead('aster_list_guilds', 'List only servers explicitly allowlisted in Aster.', z.object({}), () => '/api/v1/guilds');
+  registerRead('aster_list_guilds', 'List all servers Aster has joined.', z.object({}), () => '/api/v1/guilds');
   registerRead('aster_list_channels', 'List channels visible to Aster in one server Aster has joined.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/channels');
   registerRead('aster_get_server_explorer', 'Explore an server Aster has joined in one response: server profile, categories, visible channels, channel permission overwrites, role hierarchy and permissions, custom emojis and stickers.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/explorer');
   registerRead('aster_get_channel_details', 'Get a visible channel profile including type, category, topic, slowmode, voice metadata, effective bot permissions and permission overwrites.', z.object({ guildId: id, channelId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/channels/' + a.channelId);
@@ -202,7 +202,7 @@ async function main() {
   registerRead('aster_get_guild_member', 'Look up one member by ID in an server Aster has joined, including username, nickname and avatar URLs. Bulk member listing is not enabled.', z.object({ guildId: id, userId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/members/' + a.userId);
   registerRead('aster_get_channel_permissions', 'Read channel permission overwrites and effective permissions for Aster or a specified member.', z.object({ guildId: id, channelId: id, memberId: id.optional() }), (a) => '/api/v1/guilds/' + a.guildId + '/channels/' + a.channelId + '/permissions' + (a.memberId ? '?memberId=' + encodeURIComponent(a.memberId) : ''));
   registerRead('aster_activity_summary', 'Read a privacy-limited activity summary without message bodies.', z.object({}), () => '/api/v1/activity');
-  registerRead('aster_capabilities', 'List Aster API/MCP capabilities and write approval rules.', z.object({}), () => '/api/v1/capabilities');
+  registerRead('aster_capabilities', 'List Aster API/MCP capabilities and autonomous write policy.', z.object({}), () => '/api/v1/capabilities');
 
   const registerDirect = (name, description, schema, type) => {
     server.registerTool(name, {
@@ -216,7 +216,7 @@ async function main() {
   };
   registerDirect('aster_send_message', 'Send a message or rich embed to an channel in a server Aster has joined.', z.object({ channelId: id, content: text.optional(), embeds: z.array(embed).min(1).max(5).optional() }), 'send_message');
   server.registerTool('aster_start_conversation', {
-    description: 'Initiate a new conversation in an allowlisted Discord channel by posting an opening message. This sends immediately after live Discord permission checks; use only when the current task calls for Aster to start the conversation.',
+    description: 'Initiate a new conversation in an Discord channel in a server Aster has joined by posting an opening message. This sends immediately after live Discord permission checks; use only when the current task calls for Aster to start the conversation.',
     inputSchema: z.object({ channelId: id, openingMessage: text }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
   }, async (args) => {
@@ -224,14 +224,14 @@ async function main() {
     catch (error) { return failure(error); }
   });
   registerDirect('aster_reply_to_message', 'Reply to a message in an channel in a server Aster has joined.', z.object({ channelId: id, messageId: id, content: text.optional(), embeds: z.array(embed).min(1).max(5).optional() }), 'reply_to_message');
-  registerDirect('aster_create_thread', 'Create a public thread in an allowlisted text channel.', z.object({ channelId: id, name: z.string().min(1).max(100), content: text }), 'create_thread');
-  registerDirect('aster_create_forum_post', 'Create a post in an allowlisted Forum channel.', z.object({ channelId: id, name: z.string().min(1).max(100), content: text }), 'create_forum_post');
+  registerDirect('aster_create_thread', 'Create a public thread in an text channel in a server Aster has joined.', z.object({ channelId: id, name: z.string().min(1).max(100), content: text }), 'create_thread');
+  registerDirect('aster_create_forum_post', 'Create a post in an Forum channel in a server Aster has joined.', z.object({ channelId: id, name: z.string().min(1).max(100), content: text }), 'create_forum_post');
   registerDirect('aster_edit_own_message', 'Edit a message authored by Aster.', z.object({ channelId: id, messageId: id, content: text }), 'edit_own_message');
   registerDirect('aster_delete_own_message', 'Delete a message authored by Aster.', z.object({ channelId: id, messageId: id }), 'delete_own_message');
   registerDirect('aster_add_reaction', 'Add a Unicode or custom emoji reaction to a message.', z.object({ channelId: id, messageId: id, emoji: z.string().min(1).max(100) }), 'add_reaction');
   registerDirect('aster_timeout_member', 'Timeout a member for up to 5 minutes. Longer timeouts require configured owner authority; no approval prompt is used.', z.object({ guildId: id, memberId: id, durationSeconds: z.number().int().min(1).max(300), reason: z.string().max(500).optional() }), 'timeout_member');
   server.registerTool('aster_request_moderation', {
-    description: 'Request an owner-approved moderation action in an allowlisted Discord server. Supports bans, kicks, timeouts, unbans, timeout removal, exact message purges, nickname and member-role changes, voice moderation, AutoMod rule creation/edit/deletion, thread archive/lock/delete and inactive-member pruning. Every request waits for owner approval in Companion → Approvals and rechecks live Discord permissions.',
+    description: 'Execute a supported moderation action autonomously in a server Aster has joined. Supports bans, kicks, timeouts, unbans, timeout removal, exact message purges, nickname and member-role changes, voice moderation, AutoMod rule creation/edit/deletion, thread archive/lock/delete and inactive-member pruning. Privileged actions require the configured owner; Discord permissions and role hierarchy are rechecked before execution. No approval prompt is used.',
     inputSchema: z.object({
       action: z.enum(['kick_member', 'ban_member', 'unban_member', 'clear_timeout_member', 'timeout_member', 'purge_messages', 'set_member_nickname', 'member_role_change', 'voice_member_action', 'thread_moderation', 'automod_rule_change', 'prune_members']),
       guildId: id,
@@ -266,7 +266,7 @@ async function main() {
     } catch (error) { return failure(error); }
   });
   server.registerTool('aster_request_access_control_change', {
-    description: 'Access allowlists have been retired. Aster responds to members in every server it has joined; this tool is retained only for backwards compatibility and no longer changes access policy.',
+    description: 'Access allowlists have been retired. This compatibility tool is disabled and cannot change Aster access policy.',
     inputSchema: z.object({
       authorisedUserIds: z.array(id).max(100),
       allowedGuildIds: z.array(id).max(100)
