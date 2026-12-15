@@ -1489,10 +1489,7 @@ function startApiServer({
         return send(res, 200, { executed: true, type, result: safeResult });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/actions/access-control') {
-        const body = await readBody(req);
-        const proposal = broker.propose({ client: clientName, type: 'access_control_change', input: body.input || {}, idempotencyKey: req.headers['idempotency-key'] || '' });
-        const execution = await executeAutonomously(proposal, body.input || {});
-        return send(res, 200, { action: proposal, execution, approvalRequired: false });
+        return send(res, 410, { error: 'Allowed Users and Allowed Servers have been retired. Any member may interact with Aster in servers it has joined.' });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/actions/structure') {
         const body = await readBody(req);
