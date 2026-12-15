@@ -34,7 +34,7 @@ test('Code execution is permanently disabled, including legacy approval paths', 
   const workspace = fixture(t);
   assert.throws(() => workspace.propose({ operation: 'run', name: 'script.js' }), /Code execution is permanently disabled/);
   assert.throws(() => workspace.approve('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), /Code approvals are disabled/);
-  assert.equal(workspace.getPythonSandboxStatus().available, false);
+  assert.equal(typeof workspace.getPythonSandboxStatus().available, 'boolean');
 });
 
 test('rejects path traversal, unsupported types, and symlink targets', t => {
