@@ -229,7 +229,7 @@ async function main() {
   registerDirect('aster_edit_own_message', 'Edit a message authored by Aster.', z.object({ channelId: id, messageId: id, content: text }), 'edit_own_message');
   registerDirect('aster_delete_own_message', 'Delete a message authored by Aster.', z.object({ channelId: id, messageId: id }), 'delete_own_message');
   registerDirect('aster_add_reaction', 'Add a Unicode or custom emoji reaction to a message.', z.object({ channelId: id, messageId: id, emoji: z.string().min(1).max(100) }), 'add_reaction');
-  registerDirect('aster_timeout_member', 'Timeout a member for up to 5 minutes. Longer timeouts require configured owner authority; no approval prompt is used.', z.object({ guildId: id, memberId: id, durationSeconds: z.number().int().min(1).max(300), reason: z.string().max(500).optional() }), 'timeout_member');
+  registerDirect('aster_timeout_member', 'Timeout a member for up to 5 minutes. This privileged moderation action requires configured owner authority and live Discord permissions; no approval prompt is used.', z.object({ guildId: id, memberId: id, durationSeconds: z.number().int().min(1).max(300), reason: z.string().max(500).optional() }), 'timeout_member');
   server.registerTool('aster_request_moderation', {
     description: 'Execute a supported moderation action autonomously in a server Aster has joined. Supports bans, kicks, timeouts, unbans, timeout removal, exact message purges, nickname and member-role changes, voice moderation, AutoMod rule creation/edit/deletion, thread archive/lock/delete and inactive-member pruning. Privileged actions require the configured owner; Discord permissions and role hierarchy are rechecked before execution. No approval prompt is used.',
     inputSchema: z.object({
