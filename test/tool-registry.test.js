@@ -47,7 +47,7 @@ test('memory search is constrained to servers Aster has joined', async () => {
 test('record retrieval refuses records from another server scope', async () => {
   const { registry } = fixture();
   assert.equal((await registry.execute('memory.get', { guildId: GUILD, id: 'note' }, { scope: 'read' })).result.body, 'private');
-  await assert.rejects(() => registry.execute('memory.get', { guildId: OTHER, id: 'note' }, { scope: 'read' }), /not allowlisted/);
+  await assert.rejects(() => registry.execute('memory.get', { guildId: OTHER, id: 'note' }, { scope: 'read' }), /Aster has not joined this server/);
 });
 
 test('unknown tools and credentials without read scope fail closed', async () => {
@@ -153,14 +153,14 @@ test('Historian tools expose bounded events, message search, message listing and
   assert.equal(snapshot.result.snapshot.channels, 3);
 });
 
-test('Memory integrity and revision history tools expose safe bounded results only in joined server scope', async () => {
+test('Memory integrity and revision history tools expose safe bounded results only for joined servers only in joined server scope', async () => {
   const { registry } = fixture();
   const integrity = await registry.execute('memory.verify', {}, { scope: 'read' });
   assert.equal(integrity.result.ok, true);
   const history = await registry.execute('memory.history', { guildId: GUILD, id: 'note', limit: 5 }, { scope: 'read' });
   assert.equal(history.result.revisions.length, 1);
   assert.equal(history.result.revisions[0].body, 'prior version');
-  await assert.rejects(() => registry.execute('memory.history', { guildId: OTHER, id: 'note' }, { scope: 'read' }), /not allowlisted/);
+  await assert.rejects(() => registry.execute('memory.history', { guildId: OTHER, id: 'note' }, { scope: 'read' }), /Aster has not joined this server/);
 });
 
 test('utility tools format timestamps and mentions without triggering Discord mentions', async () => {
