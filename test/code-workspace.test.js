@@ -30,10 +30,10 @@ test('Code files are created, edited and deleted immediately without approval pr
   assert.equal(workspace.listPending().length, 0);
 });
 
-test('Code execution is permanently disabled, including legacy approval paths', t => {
+test('Code execution is permanently disabled, including legacy approval paths', async t => {
   const workspace = fixture(t);
   assert.throws(() => workspace.propose({ operation: 'run', name: 'script.js' }), /Code execution is permanently disabled/);
-  assert.throws(() => workspace.approve('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), /Code approvals are disabled/);
+  await assert.rejects(workspace.approve('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), /Code approvals are disabled/);
   assert.equal(typeof workspace.getPythonSandboxStatus().available, 'boolean');
 });
 
