@@ -377,14 +377,14 @@ test('dashboard allowlist endpoint remains retired for every caller', async (t) 
   assert.equal(response.status, 410);
 });
 
-test('non-owner cannot change Aster access controls', async (t) => {
+test('retired access controls reject every caller', async (t) => {
   const { base, token } = await setup(t);
   const response = await fetch(base + '/api/admin/access', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: base },
     body: JSON.stringify({ ownerId: '99999999999999999', id: '23456789012345678', action: 'add-user' })
   });
-  assert.equal(response.status, 403);
+  assert.equal(response.status, 410);
 });
 
 test('dashboard log viewer is authenticated and redacts credentials', async (t) => {
