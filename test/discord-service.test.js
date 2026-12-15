@@ -174,7 +174,7 @@ test('permission preview is read-only and reports current effective permission',
   await assert.rejects(f.service.previewChannelPermission({ guildId: '44444444444444444', channelId: f.channel.id, action: 'send' }), /requested server/);
 });
 
-test('role hierarchy preview checks allowlist, Manage Roles and bot position without mutating roles', async () => {
+test('role hierarchy preview checks joined-server membership, Manage Roles and bot position without mutating roles', async () => {
   const f = fixture();
   const role = { id: '99999999999999999', name: 'Member', position: 2, managed: false };
   const guild = {
@@ -183,7 +183,7 @@ test('role hierarchy preview checks allowlist, Manage Roles and bot position wit
     members: { fetch: async () => ({ permissions: { has: permission => permission === PermissionFlagsBits.ManageRoles }, roles: { highest: { name: 'Aster', position: 10 } } }) }
   };
   f.service = createDiscordService({
-    client: { ...f.service, user: { id: 'aster-user' }, isReady: () => true, guilds: { fetch: async () => guild } },
+    client: { ...f.service, user: { id: 'aster-user' }, isReady: () => true, guilds: { cache: new Map([[guild.id, guild]]), fetch: async id => { if (id !== guild.id) throw new Error('unknown guild'); return guild; } } },
     config: { allowedGuildIds: [f.channel.guildId] }
   });
   const result = await f.service.previewRoleHierarchy({ guildId: f.channel.guildId, roleId: role.id });
