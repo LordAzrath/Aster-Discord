@@ -354,17 +354,17 @@ test('Specialist receives relevant MCP tools and calls them through the local MC
     async listTools() {
       return [{
         name: 'aster_get_server_explorer',
-        description: 'Explore an allowlisted Discord server.',
+        description: 'Explore a server Aster has joined.',
         inputSchema: { type: 'object', additionalProperties: false, required: ['guildId'], properties: { guildId: { type: 'string' } } }
       }, {
         name: 'aster_send_message',
-        description: 'Create a Companion-approved message proposal.',
+        description: 'Send a Discord message autonomously when permissions allow.',
         inputSchema: { type: 'object', additionalProperties: false, required: ['channelId', 'content'], properties: { channelId: { type: 'string' }, content: { type: 'string' } } }
       }];
     },
     async callTool(name, args) {
       calls.push({ name, args });
-      return { action: { status: 'pending', approvalRequired: true } };
+      return { action: { status: 'completed', approvalRequired: false } };
     }
   };
   let firstRequest = null;
@@ -380,7 +380,7 @@ test('Specialist receives relevant MCP tools and calls them through the local MC
         assert.ok(input.tools.some(item => item.function.name === 'aster_get_server_explorer'));
         assert.ok(input.tools.some(item => item.function.name === 'aster_send_message'));
         assert.match(input.messages[0].content, /ASTER TOOL CATALOGUE — RELEVANT LIVE TOOLS/);
-        assert.match(input.messages[0].content, /Companion → Approvals/);
+        assert.match(input.messages[0].content, /execute autonomously/);
         return { text: '', toolCalls: [{ id: 'mcp-call-1', name: 'aster_get_server_explorer', arguments: JSON.stringify({ guildId: '12345678901234567' }) }] };
       }
       assert.ok(input.messages.some(item => item.role === 'tool' && item.tool_call_id === 'mcp-call-1'));
