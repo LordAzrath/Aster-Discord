@@ -211,7 +211,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
             return sendJson(res, 200, { updated: true, identity: identityProfile.setMode(String(body.mode || ''), { actorId: ownerId }) });
           }
           const guildId = String(body.guildId || '');
-          if (!isSnowflake(guildId) || !client.guilds.cache.has(guildId)) return sendJson(res, 404, { error: 'Server is not allowlisted.' });
+          if (!isSnowflake(guildId) || !client.guilds.cache.has(guildId)) return sendJson(res, 404, { error: 'Aster has not joined this server.' });
           if (url.pathname === '/api/identity/server-profile') return sendJson(res, 200, identityProfile.setServerProfile(guildId, body.profile, { actorId: ownerId }));
           if (url.pathname === '/api/identity/server-profile/clear') return sendJson(res, 200, identityProfile.clearServerProfile(guildId, { actorId: ownerId }));
           return sendJson(res, 404, { error: 'Unknown identity endpoint.' });
