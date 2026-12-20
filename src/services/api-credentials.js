@@ -57,6 +57,13 @@ function ensureApiCredentials(
       value.rest = { token: createToken(), scopes: ['read', 'propose'] };
       changed = true;
     }
+    if (!value.muse || typeof value.muse.token !== 'string' || !/^[a-f0-9]{64}$/.test(value.muse.token)) {
+      value.muse = { token: createToken(), scopes: ['read', 'propose'], enabled: false };
+      changed = true;
+    } else if (typeof value.muse.enabled !== 'boolean') {
+      value.muse.enabled = false;
+      changed = true;
+    }
     if (!value.companion.scopes.includes('review')) {
       value.companion.scopes.push('review');
       changed = true;
@@ -86,7 +93,8 @@ function ensureApiCredentials(
     mcp: { token: createToken(), scopes: ['read', 'propose'] },
     rest: { token: createToken(), scopes: ['read', 'propose'] },
     companion: { tokenHash: hashToken(companionToken), scopes: ['read', 'propose', 'review', 'approve', 'reject'] },
-    companionWindows: { tokenHash: hashToken(companionWindowsToken), scopes: ['read', 'review', 'approve', 'reject'] }
+    companionWindows: { tokenHash: hashToken(companionWindowsToken), scopes: ['read', 'review', 'approve', 'reject'] },
+    muse: { token: createToken(), scopes: ['read', 'propose'], enabled: false }
   };
   writePrivate(filePath, JSON.stringify(credentials, null, 2) + '\n');
   writePrivate(bootstrapPath, companionToken + '\n');
