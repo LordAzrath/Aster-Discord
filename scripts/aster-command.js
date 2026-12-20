@@ -150,14 +150,10 @@ function main() {
       const enabled = run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'on']);
       return enabled === 0 ? runBash('aster-service.sh', ['restart']) : enabled;
     }
-    case 'muse-off': {
-      const disabled = run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'off']);
-      return disabled === 0 ? runBash('aster-service.sh', ['restart']) : disabled;
-    }
-    case 'muse-revoke': {
-      const revoked = run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'revoke']);
-      return revoked === 0 ? runBash('aster-service.sh', ['restart']) : revoked;
-    }
+    case 'muse-off':
+      return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'off']);
+    case 'muse-revoke':
+      return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'revoke']);
     case 'model':
       return run('node', [path.join(ROOT, 'scripts', 'aster-model-profile.js'), 'show']);
     case 'memory-verify':
