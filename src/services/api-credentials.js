@@ -35,6 +35,12 @@ function validateCredentials(value) {
     throw new Error('API credentials file is invalid.');
   }
   if (companionWindows && (typeof companionWindows.tokenHash !== 'string' || !/^[a-f0-9]{64}$/.test(companionWindows.tokenHash) || !Array.isArray(companionWindows.scopes))) throw new Error('Windows Companion credentials are invalid.');
+  if (value.muse) {
+    const museHasToken = typeof value.muse.token === 'string' && /^[a-f0-9]{64}$/.test(value.muse.token);
+    const museHasHash = typeof value.muse.tokenHash === 'string' && /^[a-f0-9]{64}$/.test(value.muse.tokenHash);
+    if ((!museHasToken && !museHasHash) || !Array.isArray(value.muse.scopes)) throw new Error('Muse credentials are invalid.');
+    if (value.muse.enabled !== undefined && typeof value.muse.enabled !== 'boolean') throw new Error('Muse enabled state is invalid.');
+  }
   return value;
 }
 
@@ -57,12 +63,29 @@ function ensureApiCredentials(
       value.rest = { token: createToken(), scopes: ['read', 'propose'] };
       changed = true;
     }
-    if (!value.muse || typeof value.muse.token !== 'string' || !/^[a-f0-9]{64}$/.test(value.muse.token)) {
-      value.muse = { token: createToken(), scopes: ['read', 'propose'], enabled: false };
+    const museBootstrapPath = path.join(path.dirname(filePath), 'api-muse-bootstrap');
+    if (!value.muse) {
+      const museToken = createToken();
+      value.muse = { tokenHash: hashToken(museToken), scopes: ['read', 'propose'], enabled: false };
+      writePrivate(museBootstrapPath, museToken + '\n');
       changed = true;
-    } else if (typeof value.muse.enabled !== 'boolean') {
-      value.muse.enabled = false;
-      changed = true;
+    } else {
+      if (value.muse.token) {
+        const legacyMuseToken = value.muse.token;
+        value.muse.tokenHash = hashToken(legacyMuseToken);
+        delete value.muse.token;
+        if (!fs.existsSync(museBootstrapPath)) writePrivate(museBootstrapPath, legacyMuseToken + '\n');
+        changed = true;
+      } else if (!fs.existsSync(museBootstrapPath)) {
+        const museToken = createToken();
+        value.muse.tokenHash = hashToken(museToken);
+        writePrivate(museBootstrapPath, museToken + '\n');
+        changed = true;
+      }
+      if (typeof value.muse.enabled !== 'boolean') {
+        value.muse.enabled = false;
+        changed = true;
+      }
     }
     if (!value.companion.scopes.includes('review')) {
       value.companion.scopes.push('review');
@@ -88,17 +111,19 @@ function ensureApiCredentials(
 
   const companionToken = createToken();
   const companionWindowsToken = createToken();
+  const museToken = createToken();
   const credentials = {
     version: 2,
     mcp: { token: createToken(), scopes: ['read', 'propose'] },
     rest: { token: createToken(), scopes: ['read', 'propose'] },
     companion: { tokenHash: hashToken(companionToken), scopes: ['read', 'propose', 'review', 'approve', 'reject'] },
     companionWindows: { tokenHash: hashToken(companionWindowsToken), scopes: ['read', 'review', 'approve', 'reject'] },
-    muse: { token: createToken(), scopes: ['read', 'propose'], enabled: false }
+    muse: { tokenHash: hashToken(museToken), scopes: ['read', 'propose'], enabled: false }
   };
   writePrivate(filePath, JSON.stringify(credentials, null, 2) + '\n');
   writePrivate(bootstrapPath, companionToken + '\n');
   writePrivate(path.join(path.dirname(filePath), 'api-companion-windows-bootstrap'), companionWindowsToken + '\n');
+  writePrivate(path.join(path.dirname(filePath), 'api-muse-bootstrap'), museToken + '\n');
   try { fs.chmodSync(path.dirname(filePath), 0o700); } catch { /* Best effort. */ }
   return credentials;
 }
