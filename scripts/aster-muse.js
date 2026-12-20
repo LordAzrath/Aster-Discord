@@ -5,6 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const ROOT = path.resolve(__dirname, '..');
+require('dotenv').config({ path: path.join(ROOT, '.env') });
 const dataDir = path.join(ROOT, 'data');
 const credentialsPath = path.join(dataDir, 'api-credentials.json');
 const bootstrapPath = path.join(dataDir, 'api-muse-bootstrap');
