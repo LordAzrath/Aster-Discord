@@ -68,6 +68,16 @@ test('Muse gateway authenticates every MCP request and honours immediate disable
   });
   assert.equal(denied.status, 401);
 
+  const allowed = await fetch('http://127.0.0.1:' + port + '/mcp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: 'Bearer ' + token },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/list', params: {} })
+  });
+  assert.equal(allowed.status, 200);
+  const catalogue = await allowed.text();
+  assert.match(catalogue, /aster_health/);
+  assert.match(catalogue, /aster_code_propose/);
+
   const current = JSON.parse(fs.readFileSync(file, 'utf8'));
   current.muse.enabled = false;
   fs.writeFileSync(file, JSON.stringify(current), { mode: 0o600 });
