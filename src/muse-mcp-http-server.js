@@ -11,7 +11,7 @@ const { createMcpServer } = require('./mcp-server');
 const credentialsPath = process.env.ASTER_API_CREDENTIALS_PATH || path.join(__dirname, '..', 'data', 'api-credentials.json');
 const activityPath = process.env.ASTER_MUSE_ACTIVITY_PATH || path.join(__dirname, '..', 'data', 'muse-activity.jsonl');
 const MAX_BODY_BYTES = 512 * 1024;
-const allowedHosts = new Set(String(process.env.ASTER_MUSE_MCP_ALLOWED_HOSTS || '127.0.0.1,localhost').split(',').map(value => value.trim().toLowerCase()).filter(Boolean));
+const allowedHosts = new Set(['127.0.0.1', 'localhost', ...String(process.env.ASTER_MUSE_MCP_ALLOWED_HOSTS || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean)]);
 const allowedOrigins = new Set(String(process.env.ASTER_MUSE_MCP_ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean));
 
 function readMuseCredentials(filePath = credentialsPath) {
