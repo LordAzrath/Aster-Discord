@@ -1,5 +1,18 @@
 # Aster release history
 
+## 1.3.6.4 — Muse integration and unified AI access
+
+See the [1.3.6.4 release notes](docs/ASTER-1.3.6.4.md).
+
+- Added a shared MCP server factory so the existing stdio client and the independent Muse HTTP client use the same authorised tool catalogue.
+- Added a loopback-only Streamable HTTP MCP gateway with a separate hashed Muse bearer credential, default-disabled activation, immediate disable/revoke checks, persistent rate limiting, bounded request handling and Muse-specific activity attribution.
+- Added the shared Aster Muse command registry and matching Android and Windows Companion Settings controls.
+- Preserved the Flash, Specialist, Companion and Fallback architecture, existing provider configuration, and the hard blocks on code execution and wider-phone access.
+- Aligned Node, Android and Windows release metadata at 1.3.6.4; Android version code is 82.
+- Consumer Muse free-plan connector compatibility remains an explicit read-only acceptance test; no account-level compatibility is claimed yet.
+
+
+
 ## 1.3.6.3 — Termux updater confirmation fix
 
 - Normalize terminal replies before interpreting the Y/N confirmation, including carriage returns and surrounding whitespace, so an affirmative response is not mistaken for cancellation.
