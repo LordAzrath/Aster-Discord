@@ -1087,14 +1087,12 @@ try {
   eventEngine.publish({ source: 'runtime', category: 'warning', severity: 'warning', title: 'Aster API unavailable', body: 'The local API could not initialise its private credentials or services. The Discord bot and dashboard remain available.', dedupeKey: 'api-init-failed' });
 }
 
-try {
-  if (readMuseCredentials().enabled) {
-    museMcpServerPromise = startMuseMcpHttpServer({ port: Number(process.env.ASTER_MUSE_MCP_PORT || 8790) })
-      .then(server => { museMcpServer = server; console.log('Aster Muse MCP gateway listening on 127.0.0.1:' + server.port + '/mcp.'); })
-      .catch(error => console.error('Aster Muse MCP gateway could not start:', String(error?.message || error).slice(0, 240)));
-  }
-} catch (error) {
-  console.warn('Aster Muse MCP is disabled or not configured:', String(error?.message || error).slice(0, 180));
+if (apiServer.ready && typeof apiServer.ready.then === 'function') {
+  museMcpServerPromise = apiServer.ready.then(async () => {
+    if (!readMuseCredentials().enabled) return;
+    museMcpServer = await startMuseMcpHttpServer({ port: Number(process.env.ASTER_MUSE_MCP_PORT || 8790) });
+    console.log('Aster Muse MCP gateway listening on 127.0.0.1:' + museMcpServer.port + '/mcp.');
+  }).catch(error => console.error('Aster Muse MCP gateway could not start:', String(error?.message || error).slice(0, 240)));
 }
 
 startTerminalConsole();
