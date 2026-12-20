@@ -83,7 +83,7 @@ function startApiServer({
     if (!/^Bearer\s+[a-f0-9]{64}$/i.test(header)) return null;
     const suppliedToken = header.replace(/^Bearer\s+/i, '').toLowerCase();
     for (const [clientName, entry] of Object.entries(auth)) {
-      if (!entry) continue;
+      if (!entry || entry.enabled === false) continue;
       const expectedValue = typeof entry.token === 'string' ? entry.token : entry.tokenHash;
       if (typeof expectedValue !== 'string') continue;
       const candidateValue = typeof entry.token === 'string'
@@ -512,7 +512,7 @@ function startApiServer({
       const identityCompanion = /^companion(?:Windows)?$/i.test(clientName);
       const identityOwnerReady = /^\d{17,20}$/.test(identityOwnerId) && config.ownerUserIds?.includes(identityOwnerId);
       const ownerCompanion = identityCompanion && identityOwnerReady;
-      const ownerMemoryClient = ownerCompanion || (clientName === 'mcp' && identityOwnerReady);
+      const ownerMemoryClient = ownerCompanion || (['mcp', 'muse'].includes(clientName) && identityOwnerReady);
       if (req.method === 'GET' && url.pathname === '/api/v1/memory/core-instructions') {
         if (!ownerMemoryClient) return send(res, 403, { error: 'Protected Core instructions require the configured owner identity.' });
         if (!memoryStore) return send(res, 503, { error: 'Protected Memory instructions are unavailable.' });
