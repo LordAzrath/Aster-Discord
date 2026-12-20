@@ -11,6 +11,8 @@ const { createMcpServer } = require('./mcp-server');
 const credentialsPath = process.env.ASTER_API_CREDENTIALS_PATH || path.join(__dirname, '..', 'data', 'api-credentials.json');
 const activityPath = process.env.ASTER_MUSE_ACTIVITY_PATH || path.join(__dirname, '..', 'data', 'muse-activity.jsonl');
 const MAX_BODY_BYTES = 512 * 1024;
+const allowedHosts = new Set(String(process.env.ASTER_MUSE_MCP_ALLOWED_HOSTS || '127.0.0.1,localhost').split(',').map(value => value.trim().toLowerCase()).filter(Boolean));
+const allowedOrigins = new Set(String(process.env.ASTER_MUSE_MCP_ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean));
 
 function readMuseCredentials(filePath = credentialsPath) {
   let value;
@@ -82,6 +84,19 @@ async function startMuseMcpHttpServer({ host = '127.0.0.1', port = 8790, credent
   const limiter = createRequestLimiter({ filePath: path.join(path.dirname(credentialsFile), 'muse-mcp-requests.sqlite') });
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
+    let requestHost = '';
+    try { requestHost = new URL('http://' + String(req.headers.host || '')).hostname.toLowerCase(); } catch {}
+    if (!requestHost || !allowedHosts.has(requestHost)) {
+      res.writeHead(403, { 'Cache-Control': 'no-store' });
+      res.end('Host is not allowed for the Muse MCP gateway.');
+      return;
+    }
+    const origin = String(req.headers.origin || '');
+    if (origin && !allowedOrigins.has(origin)) {
+      res.writeHead(403, { 'Cache-Control': 'no-store' });
+      res.end('Origin is not allowed for the Muse MCP gateway.');
+      return;
+    }
     if (url.pathname === '/health' && req.method === 'GET') {
       let current;
       try { current = readMuseCredentials(credentialsFile); }
