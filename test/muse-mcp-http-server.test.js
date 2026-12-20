@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const net = require('node:net');
+const http = require('node:http');
 const { hashToken } = require('../src/services/api-credentials');
 const { readMuseCredentials, equalToken, startMuseMcpHttpServer } = require('../src/muse-mcp-http-server');
 
@@ -25,6 +26,17 @@ async function freePort() {
   const port = server.address().port;
   await new Promise(resolve => server.close(resolve));
   return port;
+}
+
+async function rawGet(port, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const request = http.request({ host: '127.0.0.1', port, path: '/health', method: 'GET', headers }, response => {
+      response.resume();
+      response.on('end', () => resolve(response.statusCode));
+    });
+    request.on('error', reject);
+    request.end();
+  });
 }
 
 test('Muse credentials are read from the protected bootstrap file and default to disabled', t => {
@@ -61,8 +73,8 @@ test('Muse gateway authenticates every MCP request and honours immediate disable
   assert.equal(health.status, 200);
   assert.equal((await health.json()).enabled, true);
 
-  const hostDenied = await fetch('http://127.0.0.1:' + port + '/health', { headers: { Host: 'untrusted.example' } });
-  assert.equal(hostDenied.status, 403);
+  const hostDenied = await rawGet(port, { Host: 'untrusted.example' });
+  assert.equal(hostDenied, 403);
   const originDenied = await fetch('http://127.0.0.1:' + port + '/health', { headers: { Origin: 'https://untrusted.example' } });
   assert.equal(originDenied.status, 403);
 
