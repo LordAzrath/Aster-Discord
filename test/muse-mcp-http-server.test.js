@@ -46,7 +46,8 @@ test('Muse bearer comparison accepts only the exact high-entropy token', () => {
 
 test('Muse gateway refuses disabled integration and non-loopback binds', async t => {
   const { file } = fixture(t, false);
-  await assert.rejects(() => startMuseMcpHttpServer({ credentialsFile: file, port: await freePort() }), /disabled/);
+  const port = await freePort();
+  await assert.rejects(() => startMuseMcpHttpServer({ credentialsFile: file, port }), /disabled/);
   await assert.rejects(() => startMuseMcpHttpServer({ credentialsFile: file, host: '0.0.0.0', port: 8789 }), /127.0.0.1/);
 });
 
