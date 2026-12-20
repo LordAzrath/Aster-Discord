@@ -181,6 +181,12 @@ try {
     "memory" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-memory.js" @args;if($LASTEXITCODE -ne 0){throw "Memory command failed."}}finally{Pop-Location}}
     {$_ -in @("doctor","diagnose")} {try{Assert-Node;Write-Host "Node OK ($(& $Node --version))"}catch{Write-Warning $_};Write-Host "Project: $Root";Write-Host ".env: $(if(Test-Path (Join-Path $Root '.env')){'present'}else{'missing'})";Write-Host "Dependencies: $(if(Test-Path (Join-Path $Root 'node_modules')){'present'}else{'missing'})";Write-Host "API/dashboard are loopback-only."}
     "mcp" {Assert-Node;if(!(Test-Path (Join-Path $Data "api-credentials.json"))){throw "Start Aster once to initialise MCP credentials."};Push-Location $Root;try{& $Node "src/mcp-server.js"}finally{Pop-Location}}
+    {$_ -in @("muse","muse-status")} {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-muse.js" "status";if($LASTEXITCODE -ne 0){throw "Muse status failed."}}finally{Pop-Location}}
+    "muse-setup" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-muse.js" "setup";if($LASTEXITCODE -ne 0){throw "Muse setup failed."}}finally{Pop-Location}}
+    "muse-test" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-muse.js" "test";if($LASTEXITCODE -ne 0){throw "Muse gateway test failed."}}finally{Pop-Location}}
+    "muse-on" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-muse.js" "on";if($LASTEXITCODE -ne 0){throw "Muse enable failed."}}finally{Pop-Location};if(Get-AsterProcess){Stop-Aster};Start-Aster}
+    "muse-off" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-muse.js" "off";if($LASTEXITCODE -ne 0){throw "Muse disable failed."}}finally{Pop-Location}}
+    "muse-revoke" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-muse.js" "revoke";if($LASTEXITCODE -ne 0){throw "Muse credential revocation failed."}}finally{Pop-Location};if(Get-AsterProcess){Stop-Aster};Start-Aster}
     "companion" {$exe=Join-Path $Root "Aster.exe";if(Test-Path $exe){Start-Process $exe}else{Start-Process "http://127.0.0.1:8787"}}
     "boot-setup" {Install-BootShortcut}
     "notifications-setup" {Start-Process "ms-settings:notifications"}
