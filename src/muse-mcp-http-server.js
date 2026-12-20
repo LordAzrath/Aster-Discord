@@ -48,7 +48,9 @@ function auditRequest(method, toolName = null) {
 
 function nodeHeadersToWeb(headers) {
   const result = new Headers();
+  const hopByHop = new Set(['connection', 'host', 'content-length', 'transfer-encoding', 'upgrade', 'keep-alive', 'proxy-connection']);
   for (const [name, value] of Object.entries(headers || {})) {
+    if (hopByHop.has(name.toLowerCase())) continue;
     if (Array.isArray(value)) for (const item of value) result.append(name, item);
     else if (typeof value === 'string') result.set(name, value);
   }
