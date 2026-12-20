@@ -667,7 +667,8 @@
       "command": "muse",
       "synonyms": [
         "museintegration",
-        "museconnector"
+        "museconnector",
+        "museconnection"
       ],
       "orientations": [
         "muse help",
@@ -678,7 +679,8 @@
       "command": "muse-setup",
       "synonyms": [
         "musesetup",
-        "museconfigure"
+        "museconfigure",
+        "musecredentials"
       ],
       "orientations": [
         "muse setup",
@@ -690,7 +692,8 @@
       "command": "muse-on",
       "synonyms": [
         "museenable",
-        "enablemuse"
+        "enablemuse",
+        "museactivate"
       ],
       "orientations": [
         "muse on",
@@ -702,7 +705,8 @@
       "command": "muse-off",
       "synonyms": [
         "musedisable",
-        "disablemuse"
+        "disablemuse",
+        "musepause"
       ],
       "orientations": [
         "muse off",
@@ -714,7 +718,8 @@
       "command": "muse-status",
       "synonyms": [
         "musestatus",
-        "museinfo"
+        "museinfo",
+        "musehealth"
       ],
       "orientations": [
         "muse status",
@@ -726,7 +731,8 @@
       "command": "muse-test",
       "synonyms": [
         "musetest",
-        "testmuse"
+        "testmuse",
+        "musediagnose"
       ],
       "orientations": [
         "muse test",
@@ -738,7 +744,8 @@
       "command": "muse-revoke",
       "synonyms": [
         "muserevoke",
-        "revokemuse"
+        "revokemuse",
+        "musereset"
       ],
       "orientations": [
         "muse revoke",
