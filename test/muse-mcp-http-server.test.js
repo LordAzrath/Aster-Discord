@@ -79,7 +79,13 @@ test('Muse gateway authenticates every MCP request and honours immediate disable
     body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/list', params: {} })
   });
   assert.equal(allowed.status, 200);
-  const catalogue = await allowed.text();
+  const reader = allowed.body.getReader();
+  const firstChunk = await Promise.race([
+    reader.read(),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('Muse tools/list response timed out.')), 5000))
+  ]);
+  await reader.cancel();
+  const catalogue = new TextDecoder().decode(firstChunk.value || new Uint8Array());
   assert.match(catalogue, /aster_health/);
   assert.match(catalogue, /aster_code_propose/);
 
