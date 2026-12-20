@@ -389,6 +389,14 @@ internal sealed class CompanionForm : Form
         flow.Controls.Add(Labeled("Display mode",modeSelect));
         flow.Controls.Add(Labeled("Display density",densitySelect));
         flow.Controls.Add(Labeled("Default opening tab",defaultTabSelect));
+        flow.Controls.Add(new Label { Text = "Muse Integration", AutoSize = true, Font = new Font("Segoe UI Semibold",13), Margin = new Padding(8,18,8,2) });
+        flow.Controls.Add(new Label { Text = "Independent external AI client · shared Aster capabilities · separate from the four Aster model roles.", AutoSize = true, MaximumSize = new Size(650,0), Margin = new Padding(8,2,8,8) });
+        AddButton(flow,"Muse status",()=>Execute("muse-status"));
+        AddButton(flow,"Muse setup and connection details",()=>Execute("muse-setup"));
+        AddButton(flow,"Enable Muse and restart Aster",()=>Execute("muse-on"));
+        AddButton(flow,"Disable Muse",()=>Execute("muse-off"));
+        AddButton(flow,"Test Muse gateway",()=>Execute("muse-test"));
+        AddButton(flow,"Revoke Muse credential",()=>Execute("muse-revoke"));
         flow.Controls.Add(new Label { Text = "Windows integration", AutoSize = true, Font = new Font("Segoe UI Semibold",13), Margin = new Padding(8,18,8,2) });
         keepInTray.Checked = bool.TryParse(Preference("keepInTray","false"),out var tray) && tray;
         notifyNewActions.Checked = !bool.TryParse(Preference("notifyNewActions","true"),out var notify) || notify;
