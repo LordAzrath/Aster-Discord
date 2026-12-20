@@ -8,7 +8,7 @@ const ROOT = path.resolve(__dirname, '..');
 const dataDir = path.join(ROOT, 'data');
 const credentialsPath = path.join(dataDir, 'api-credentials.json');
 const bootstrapPath = path.join(dataDir, 'api-muse-bootstrap');
-const endpoint = 'http://127.0.0.1:' + (process.env.ASTER_MUSE_MCP_PORT || '8789') + '/mcp';
+const endpoint = 'http://127.0.0.1:' + (process.env.ASTER_MUSE_MCP_PORT || '8790') + '/mcp';
 
 function readCredentials() {
   let value;
@@ -82,7 +82,7 @@ function revoke() {
 }
 
 async function test() {
-  const response = await fetch('http://127.0.0.1:' + (process.env.ASTER_MUSE_MCP_PORT || '8789') + '/health', { signal: AbortSignal.timeout(3000) });
+  const response = await fetch('http://127.0.0.1:' + (process.env.ASTER_MUSE_MCP_PORT || '8790') + '/health', { signal: AbortSignal.timeout(3000) });
   if (!response.ok) throw new Error('Muse gateway health check returned HTTP ' + response.status + '.');
   const value = await response.json();
   console.log('Muse gateway: ' + (value.enabled ? 'enabled' : 'disabled'));
