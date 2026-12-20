@@ -61,6 +61,11 @@ test('Muse gateway authenticates every MCP request and honours immediate disable
   assert.equal(health.status, 200);
   assert.equal((await health.json()).enabled, true);
 
+  const hostDenied = await fetch('http://127.0.0.1:' + port + '/health', { headers: { Host: 'untrusted.example' } });
+  assert.equal(hostDenied.status, 403);
+  const originDenied = await fetch('http://127.0.0.1:' + port + '/health', { headers: { Origin: 'https://untrusted.example' } });
+  assert.equal(originDenied.status, 403);
+
   const denied = await fetch('http://127.0.0.1:' + port + '/mcp', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: 'Bearer ' + 'c'.repeat(64) },
