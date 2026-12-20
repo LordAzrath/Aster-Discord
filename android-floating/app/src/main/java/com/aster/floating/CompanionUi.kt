@@ -2205,7 +2205,7 @@ class CompanionUi(
         val muse = card(content, "Muse Integration", "Connect an independent AI client to Aster's authorised capabilities. Muse does not use Aster's four model roles.")
         muse.addView(settingRow("Muse connection", "Independent MCP client", "Check whether the local Streamable HTTP gateway is enabled") { actions["museStatus"]?.invoke() })
         muse.addView(divider())
-        muse.addView(settingRow("Muse setup", "Show connection details", "Display the local endpoint and one-time-sensitive bearer credential") { actions["museSetup"]?.invoke() })
+        muse.addView(settingRow("Muse setup", "Show connection details", "Display the local endpoint and secret bearer credential") { actions["museSetup"]?.invoke() })
         muse.addView(divider())
         muse.addView(settingRow("Enable Muse", "Restart Aster", "Enable the gateway and restart Aster to begin listening") { actions["museOn"]?.invoke() })
         muse.addView(divider())
