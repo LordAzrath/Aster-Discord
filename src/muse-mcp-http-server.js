@@ -197,10 +197,12 @@ async function startMuseMcpHttpServer({ host = '127.0.0.1', port = 8790, credent
   return {
     host,
     port,
-    close: () => new Promise((resolve, reject) => server.close(error => {
-      limiter.close();
-      if (error) reject(error); else resolve();
-    }))
+    close: async () => {
+      try { await handler.close?.(); } finally {
+        await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+        limiter.close();
+      }
+    }
   };
 }
 
