@@ -1089,7 +1089,7 @@ try {
 
 try {
   if (readMuseCredentials().enabled) {
-    museMcpServerPromise = startMuseMcpHttpServer({ port: Number(process.env.ASTER_MUSE_MCP_PORT || 8789) })
+    museMcpServerPromise = startMuseMcpHttpServer({ port: Number(process.env.ASTER_MUSE_MCP_PORT || 8790) })
       .then(server => { museMcpServer = server; console.log('Aster Muse MCP gateway listening on 127.0.0.1:' + server.port + '/mcp.'); })
       .catch(error => console.error('Aster Muse MCP gateway could not start:', String(error?.message || error).slice(0, 240)));
   }
