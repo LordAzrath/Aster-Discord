@@ -57,7 +57,7 @@ function nodeHeadersToWeb(headers) {
   return result;
 }
 
-async function startMuseMcpHttpServer({ host = '127.0.0.1', port = 8789, credentialsFile = credentialsPath } = {}) {
+async function startMuseMcpHttpServer({ host = '127.0.0.1', port = 8790, credentialsFile = credentialsPath } = {}) {
   if (host !== '127.0.0.1') throw new Error('Aster Muse MCP must bind to 127.0.0.1. Use an HTTPS tunnel for remote access.');
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('ASTER_MUSE_MCP_PORT must be an integer from 1 to 65535.');
 
