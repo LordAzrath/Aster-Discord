@@ -139,6 +139,25 @@ function main() {
     case 'notifications-setup':
       console.log('Open Aster Companion App → Connect alerts. Grant Android notification permission if prompted.');
       return 0;
+    case 'muse':
+    case 'muse-status':
+      return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'status']);
+    case 'muse-setup':
+      return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'setup']);
+    case 'muse-test':
+      return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'test']);
+    case 'muse-on': {
+      const enabled = run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'on']);
+      return enabled === 0 ? runBash('aster-service.sh', ['restart']) : enabled;
+    }
+    case 'muse-off': {
+      const disabled = run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'off']);
+      return disabled === 0 ? runBash('aster-service.sh', ['restart']) : disabled;
+    }
+    case 'muse-revoke': {
+      const revoked = run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'revoke']);
+      return revoked === 0 ? runBash('aster-service.sh', ['restart']) : revoked;
+    }
     case 'model':
       return run('node', [path.join(ROOT, 'scripts', 'aster-model-profile.js'), 'show']);
     case 'memory-verify':
