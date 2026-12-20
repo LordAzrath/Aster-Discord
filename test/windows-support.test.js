@@ -161,5 +161,5 @@ test('Windows Settings exposes the same Muse lifecycle controls as Android',()=>
   for(const label of ['Muse status','Muse setup and connection details','Enable Muse and restart Aster','Disable Muse','Test Muse gateway','Revoke Muse credential'])assert.ok(ui.includes(label),'missing Windows Muse setting '+label);
   for(const command of ['muse-status','muse-setup','muse-on','muse-off','muse-test','muse-revoke'])assert.ok(dispatcher.includes('"'+command+'"'),'missing Windows Muse command '+command);
   assert.match(docs,/Muse integration/);
-  assert.match(docs,/127\\.0\\.0\\.1:8789/);
+  assert.match(docs,/127\\.0\\.0\\.1:8790/);
 });
