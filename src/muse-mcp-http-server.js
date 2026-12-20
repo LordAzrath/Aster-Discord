@@ -16,10 +16,13 @@ function readMuseCredentials(filePath = credentialsPath) {
   try { value = JSON.parse(fs.readFileSync(filePath, 'utf8')); }
   catch { throw new Error('Aster Muse credentials are unavailable. Start Aster once, then run Aster Muse Setup.'); }
   const entry = value?.muse;
-  if (!entry || typeof entry.token !== 'string' || !/^[a-f0-9]{64}$/.test(entry.token) || !Array.isArray(entry.scopes)) {
+  const bootstrapPath = path.join(path.dirname(filePath), 'api-muse-bootstrap');
+  let token = '';
+  try { token = fs.readFileSync(bootstrapPath, 'utf8').trim(); } catch {}
+  if (!entry || typeof entry.tokenHash !== 'string' || !/^[a-f0-9]{64}$/.test(entry.tokenHash) || !Array.isArray(entry.scopes) || !/^[a-f0-9]{64}$/.test(token) || crypto.createHash('sha256').update(token).digest('hex') !== entry.tokenHash) {
     throw new Error('Aster Muse credentials are invalid. Run Aster Muse Setup.');
   }
-  return { token: entry.token, scopes: entry.scopes.slice(), enabled: entry.enabled === true };
+  return { token, scopes: entry.scopes.slice(), enabled: entry.enabled === true };
 }
 
 function equalToken(supplied, expected) {
