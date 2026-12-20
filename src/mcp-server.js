@@ -10,28 +10,26 @@ const { searchWeb, openPage } = require('./services/web-research');
 
 const credentialsPath = process.env.ASTER_API_CREDENTIALS_PATH || path.join(__dirname, '..', 'data', 'api-credentials.json');
 
-function readMcpToken() {
+function readMcpToken(clientName = 'mcp') {
   let value;
   try { value = JSON.parse(fs.readFileSync(credentialsPath, 'utf8')); }
   catch { throw new Error('Aster MCP credentials could not be read. Start Aster once to initialise local API credentials.'); }
-  const token = value?.mcp?.token;
+  const token = value?.[clientName]?.token;
   if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
     throw new Error('Aster MCP credential is missing. Start Aster once to initialise local API credentials.');
   }
   return token;
 }
 
-async function main() {
-  const [{ McpServer }, { StdioServerTransport }, z] = await Promise.all([
+async function createMcpServer({ clientName = 'mcp', token = readMcpToken(clientName), serverName = 'aster-local' } = {}) {
+  const [{ McpServer }, z] = await Promise.all([
     import('@modelcontextprotocol/server'),
-    import('@modelcontextprotocol/server/stdio'),
     import('zod/v4')
   ]);
-  const token = readMcpToken();
   const baseUrl = process.env.ASTER_API_URL || 'http://127.0.0.1:8788';
   const api = createMcpApiClient({ baseUrl, token });
 
-  const server = new McpServer({ name: 'aster-local', version: packageInfo.version });
+  const server = new McpServer({ name: serverName, version: packageInfo.version });
   const output = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
   const failure = (error) => ({ content: [{ type: 'text', text: String(error?.message || 'Aster request failed.').slice(0, 500) }], isError: true });
   const readAnnotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -326,12 +324,22 @@ async function main() {
     try { return output(await api('POST', '/api/v1/tools/execute', args)); } catch (error) { return failure(error); }
   });
 
-  // Supported MCP write tools execute autonomously through the authenticated local API. Owner authority and Discord permissions remain enforced.
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
+  // Supported MCP write tools execute through the authenticated local API.
+  // The API remains the authority for owner scope and live Discord permissions.
+  return server;
 }
 
-main().catch((error) => {
-  process.stderr.write('Aster MCP failed: ' + String(error?.message || error) + '\n');
-  process.exitCode = 1;
-});
+async function main() {
+  const { StdioServerTransport } = await import('@modelcontextprotocol/server/stdio');
+  const server = await createMcpServer();
+  await server.connect(new StdioServerTransport());
+}
+
+if (require.main === module) {
+  main().catch((error) => {
+    process.stderr.write('Aster MCP failed: ' + String(error?.message || error) + '\n');
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { createMcpServer, readMcpToken };
