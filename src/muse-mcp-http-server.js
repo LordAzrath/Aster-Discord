@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { Readable } = require('node:stream');
+const { createRequestLimiter } = require('./services/request-limiter');
 const { createMcpServer } = require('./mcp-server');
 
 const credentialsPath = process.env.ASTER_API_CREDENTIALS_PATH || path.join(__dirname, '..', 'data', 'api-credentials.json');
@@ -76,6 +77,7 @@ async function startMuseMcpHttpServer({ host = '127.0.0.1', port = 8789, credent
     onerror: (error) => process.stderr.write('Aster Muse MCP request failed: ' + String(error?.message || error).slice(0, 240) + '\n')
   });
 
+  const limiter = createRequestLimiter({ filePath: path.join(path.dirname(credentialsFile), 'muse-mcp-requests.sqlite') });
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     if (url.pathname === '/health' && req.method === 'GET') {
@@ -114,6 +116,13 @@ async function startMuseMcpHttpServer({ host = '127.0.0.1', port = 8789, credent
     if (!equalToken(supplied, credentials.token)) {
       res.writeHead(401, { 'WWW-Authenticate': 'Bearer', 'Cache-Control': 'no-store' });
       res.end('Invalid Muse bearer credential.');
+      return;
+    }
+
+    const rate = limiter.consume('muse');
+    if (!rate.allowed) {
+      res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': String(rate.retryAfterSeconds) });
+      res.end(JSON.stringify({ error: 'Muse MCP rate limit exceeded.', retryAfterSeconds: rate.retryAfterSeconds }));
       return;
     }
 
@@ -161,6 +170,9 @@ async function startMuseMcpHttpServer({ host = '127.0.0.1', port = 8789, credent
     server.once('error', reject);
     server.listen(port, host, () => {
       server.removeListener('error', reject);
+      server.requestTimeout = 30000;
+      server.headersTimeout = 10000;
+      server.keepAliveTimeout = 5000;
       resolve();
     });
   });
@@ -168,7 +180,10 @@ async function startMuseMcpHttpServer({ host = '127.0.0.1', port = 8789, credent
   return {
     host,
     port,
-    close: () => new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+    close: () => new Promise((resolve, reject) => server.close(error => {
+      limiter.close();
+      if (error) reject(error); else resolve();
+    }))
   };
 }
 
