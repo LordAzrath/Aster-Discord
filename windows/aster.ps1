@@ -186,7 +186,7 @@ try {
     "muse-test" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-muse.js" "test";if($LASTEXITCODE -ne 0){throw "Muse gateway test failed."}}finally{Pop-Location}}
     "muse-on" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-muse.js" "on";if($LASTEXITCODE -ne 0){throw "Muse enable failed."}}finally{Pop-Location};if(Get-AsterProcess){Stop-Aster};Start-Aster}
     "muse-off" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-muse.js" "off";if($LASTEXITCODE -ne 0){throw "Muse disable failed."}}finally{Pop-Location}}
-    "muse-revoke" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-muse.js" "revoke";if($LASTEXITCODE -ne 0){throw "Muse credential revocation failed."}}finally{Pop-Location};if(Get-AsterProcess){Stop-Aster};Start-Aster}
+    "muse-revoke" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-muse.js" "revoke";if($LASTEXITCODE -ne 0){throw "Muse credential revocation failed."}}finally{Pop-Location}}
     "companion" {$exe=Join-Path $Root "Aster.exe";if(Test-Path $exe){Start-Process $exe}else{Start-Process "http://127.0.0.1:8787"}}
     "boot-setup" {Install-BootShortcut}
     "notifications-setup" {Start-Process "ms-settings:notifications"}
