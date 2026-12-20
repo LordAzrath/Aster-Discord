@@ -19,8 +19,8 @@ The existing local stdio MCP server remains available for local clients. Its too
 
 ## Muse gateway
 
-- Local endpoint: \`http://127.0.0.1:8789/mcp\`
-- Health endpoint: \`http://127.0.0.1:8789/health\`
+- Local endpoint: \`http://127.0.0.1:8790/mcp\`
+- Health endpoint: \`http://127.0.0.1:8790/health\`
 - Transport: MCP Streamable HTTP (SDK handler supports modern and stateless legacy protocol traffic).
 - Bind address is hard-pinned to \`127.0.0.1\`. Aster's existing REST API remains loopback-only on port 8788.
 - The gateway is disabled by default and starts only when the Muse credential is enabled.
@@ -29,7 +29,7 @@ The existing local stdio MCP server remains available for local clients. Its too
 - The gateway has a 512 KiB request-body ceiling, a persistent per-client request budget, bounded HTTP timeouts, and an activity journal that records request method/tool identity without arguments or secrets.
 - Revocation and disable are checked on each new request. Aster's service should be restarted after enabling or rotating credentials so the local API reloads the current credential verifier.
 
-The gateway is deliberately not exposed to the LAN or internet directly. A cloud-hosted Muse connector cannot reach a loopback address. If the Muse account accepts custom remote MCP connectors, expose only port 8789's \`/mcp\` path through a trusted HTTPS tunnel with authentication preserved. Never tunnel or publish port 8788, the dashboard, or the raw local REST API. No tunnel provider is bundled or required; check provider free-tier and uptime terms before choosing one.
+The gateway is deliberately not exposed to the LAN or internet directly. A cloud-hosted Muse connector cannot reach a loopback address. If the Muse account accepts custom remote MCP connectors, expose only port 8790's \`/mcp\` path through a trusted HTTPS tunnel with authentication preserved. Never tunnel or publish port 8788, the dashboard, or the raw local REST API. No tunnel provider is bundled or required; check provider free-tier and uptime terms before choosing one.
 
 ## Setup and commands
 
