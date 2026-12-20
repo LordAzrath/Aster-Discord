@@ -77,6 +77,7 @@ test('Muse gateway rejects unauthenticated requests and honours immediate disabl
   assert.equal(hostDenied, 403);
   const originDenied = await fetch('http://127.0.0.1:' + port + '/health', { headers: { Origin: 'https://untrusted.example' } });
   assert.equal(originDenied.status, 403);
+  await originDenied.text();
 
   const denied = await fetch('http://127.0.0.1:' + port + '/mcp', {
     method: 'POST',
@@ -84,6 +85,7 @@ test('Muse gateway rejects unauthenticated requests and honours immediate disabl
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })
   });
   assert.equal(denied.status, 401);
+  await denied.text();
 
   const current = JSON.parse(fs.readFileSync(file, 'utf8'));
   current.muse.enabled = false;
@@ -94,4 +96,5 @@ test('Muse gateway rejects unauthenticated requests and honours immediate disabl
     body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} })
   });
   assert.equal(disabled.status, 503);
+  await disabled.text();
 });
