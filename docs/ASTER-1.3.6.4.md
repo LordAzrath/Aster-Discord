@@ -29,7 +29,7 @@ The existing local stdio MCP server remains available for local clients. Its too
 - The gateway has a 512 KiB request-body ceiling, a persistent per-client request budget, bounded HTTP timeouts, and an activity journal that records request method/tool identity without arguments or secrets.
 - Revocation and disable are checked on each new request. Aster's service should be restarted after enabling or rotating credentials so the local API reloads the current credential verifier.
 
-The gateway is deliberately not exposed to the LAN or internet directly. A cloud-hosted Muse connector cannot reach a loopback address. If the Muse account accepts custom remote MCP connectors, expose only port 8790's \`/mcp\` path through a trusted HTTPS tunnel with authentication preserved. Never tunnel or publish port 8788, the dashboard, or the raw local REST API. No tunnel provider is bundled or required; check provider free-tier and uptime terms before choosing one.
+The gateway is deliberately not exposed to the LAN or internet directly. A cloud-hosted Muse connector cannot reach a loopback address. If the Muse account accepts custom remote MCP connectors, expose only port 8790's \`/mcp\` path through a trusted HTTPS tunnel with authentication preserved. Configure `ASTER_MUSE_MCP_ALLOWED_HOSTS` to the exact public connector hostname; if the client sends an `Origin` header, also configure its exact value in `ASTER_MUSE_MCP_ALLOWED_ORIGINS`. Unlisted Host and Origin values are rejected. Never use a wildcard allowlist. Never tunnel or publish port 8788, the dashboard, or the raw local REST API. No tunnel provider is bundled or required; check provider free-tier and uptime terms before choosing one.
 
 ## Setup and commands
 
