@@ -24,6 +24,7 @@ const MCP_TOKEN = 'a'.repeat(64);
 const REST_TOKEN = 'c'.repeat(64);
 const COMPANION_TOKEN = 'b'.repeat(64);
 const WINDOWS_COMPANION_TOKEN = 'd'.repeat(64);
+const MUSE_TOKEN = 'e'.repeat(64);
 const GUILD_ID = '12345678901234567';
 const CHANNEL_ID = '23456789012345678';
 const MESSAGE_ID = '34567890123456789';
@@ -43,7 +44,7 @@ const ROLE_ID = '56789012345678901';
     reactions: { cache: new Map([['reaction-1', { count: 4, me: true, emoji: { id: null, name: '👍', animated: false } }]]) },
     components: [{ type: 1, components: [{ type: 2, style: 5, label: 'Open link', disabled: false, url: 'https://example.com' }] }]
   };
-function harness({ agentRuntimeOverride = null, providerRuntimeOverride = null, deliverySchedulerOverride = null, prepopulateAutonomousPending = false } = {}) {
+function harness({ agentRuntimeOverride = null, providerRuntimeOverride = null, deliverySchedulerOverride = null, prepopulateAutonomousPending = false, museEnabled = true } = {}) {
   const calls = [];
   const memoryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-api-memory-'));
   const memoryStore = createMemoryStore({ root: memoryRoot, ownerUserIds: [MEMBER_ID] });
@@ -152,7 +153,8 @@ function harness({ agentRuntimeOverride = null, providerRuntimeOverride = null, 
       mcp: { token: MCP_TOKEN, scopes: ['read', 'propose'] },
       rest: { token: REST_TOKEN, scopes: ['read', 'propose'] },
       companion: { tokenHash: crypto.createHash('sha256').update(COMPANION_TOKEN).digest('hex'), scopes: ['read', 'propose', 'review', 'approve', 'reject'] },
-      companionWindows: { tokenHash: crypto.createHash('sha256').update(WINDOWS_COMPANION_TOKEN).digest('hex'), scopes: ['read', 'review', 'approve', 'reject'] }
+      companionWindows: { tokenHash: crypto.createHash('sha256').update(WINDOWS_COMPANION_TOKEN).digest('hex'), scopes: ['read', 'review', 'approve', 'reject'] },
+      muse: { tokenHash: crypto.createHash('sha256').update(MUSE_TOKEN).digest('hex'), scopes: ['read', 'propose'], enabled: museEnabled }
     },
     port: 0
   });
@@ -164,7 +166,7 @@ async function setup(t, options = {}) {
   const address = await h.api.ready;
   const base = 'http://127.0.0.1:' + address.port;
   t.after(() => { h.api.close(); h.memoryStore.close(); fs.rmSync(h.memoryRoot, { recursive: true, force: true }); });
-  return { ...h, base, mcp: { Authorization: 'Bearer ' + MCP_TOKEN }, rest: { Authorization: 'Bearer ' + REST_TOKEN }, companion: { Authorization: 'Bearer ' + COMPANION_TOKEN }, windowsCompanion: { Authorization: 'Bearer ' + WINDOWS_COMPANION_TOKEN } };
+  return { ...h, base, mcp: { Authorization: 'Bearer ' + MCP_TOKEN }, rest: { Authorization: 'Bearer ' + REST_TOKEN }, companion: { Authorization: 'Bearer ' + COMPANION_TOKEN }, windowsCompanion: { Authorization: 'Bearer ' + WINDOWS_COMPANION_TOKEN }, muse: { Authorization: 'Bearer ' + MUSE_TOKEN } };
 }
 
 
@@ -1064,3 +1066,19 @@ test('Owner Companion can permanently delete a saved conversation', async t => {
   assert.equal(missing.status, 404);
 });
 
+
+
+test('Muse uses its own read/propose credential and owner-scoped Memory identity', async t => {
+  const h = await setup(t);
+  const read = await fetch(h.base + '/api/v1/memory/core-instructions', { headers: h.muse });
+  assert.equal(read.status, 200);
+  const status = await fetch(h.base + '/api/v1/health', { headers: h.muse });
+  assert.equal(status.status, 200);
+  assert.notEqual(h.muse.Authorization, h.mcp.Authorization);
+});
+
+test('disabled Muse credential is rejected before any API capability is reached', async t => {
+  const h = await setup(t, { museEnabled: false });
+  const response = await fetch(h.base + '/api/v1/health', { headers: h.muse });
+  assert.equal(response.status, 401);
+});
