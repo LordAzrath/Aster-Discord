@@ -45,7 +45,7 @@ Run these from the Aster project directory or use the Aster-prefixed shell/Compa
 | \`Aster Muse Test\` | Check the local gateway health endpoint |
 | \`Aster Muse Revoke\` | Rotate the token, disable Muse and restart Aster |
 
-The Android and Windows Companion Settings tabs expose matching Muse status, setup, enable, disable, test and revoke controls. The setup action displays the secret token; copy it only into the trusted connector configuration and do not share it in chat, screenshots or logs.
+The Android and Windows Companion Settings tabs expose matching Muse status, setup, enable, disable, test and revoke controls. The setup action displays the secret token; copy it only into the trusted connector configuration and do not share it in chat, screenshots or logs. Termux Widget also includes Status, Setup, On, Off and Test shortcuts; Revoke remains a deliberate command-only action to reduce accidental credential rotation.
 
 ## Permissions and safety boundaries
 
