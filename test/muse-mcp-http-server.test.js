@@ -80,10 +80,12 @@ test('Muse gateway authenticates every MCP request and honours immediate disable
   });
   assert.equal(allowed.status, 200);
   const reader = allowed.body.getReader();
+  let responseTimeout;
   const firstChunk = await Promise.race([
     reader.read(),
-    new Promise((_, reject) => setTimeout(() => reject(new Error('Muse tools/list response timed out.')), 5000))
+    new Promise((_, reject) => { responseTimeout = setTimeout(() => reject(new Error('Muse tools/list response timed out.')), 5000); })
   ]);
+  clearTimeout(responseTimeout);
   await reader.cancel();
   const catalogue = new TextDecoder().decode(firstChunk.value || new Uint8Array());
   assert.match(catalogue, /aster_health/);
