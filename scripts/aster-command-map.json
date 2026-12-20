@@ -670,7 +670,6 @@
         "museconnector"
       ],
       "orientations": [
-        "muse status",
         "muse help",
         "muse integration"
       ]
