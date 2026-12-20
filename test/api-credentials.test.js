@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { ensureApiCredentials, hashToken } = require('../src/services/api-credentials');
 
-test('API credentials are generated separately for MCP and Companion with restrictive file modes', (t) => {
+test('API credentials are generated separately for MCP, Muse and Companion with restrictive file modes', (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-api-credentials-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const file = path.join(directory, 'data', 'api-credentials.json');
@@ -25,6 +25,13 @@ test('API credentials are generated separately for MCP and Companion with restri
   assert.notEqual(first.mcp.token, bootstrapToken);
   assert.deepEqual(first.mcp.scopes, ['read', 'propose']);
   assert.deepEqual(first.companion.scopes, ['read', 'propose', 'review', 'approve', 'reject']);
+  assert.match(first.muse.tokenHash, /^[a-f0-9]{64}$/);
+  assert.deepEqual(first.muse.scopes, ['read', 'propose']);
+  assert.equal(first.muse.enabled, false);
+  const museBootstrapFile = path.join(directory, 'data', 'api-muse-bootstrap');
+  const museBootstrapToken = fs.readFileSync(museBootstrapFile, 'utf8').trim();
+  assert.equal(hashToken(museBootstrapToken), first.muse.tokenHash);
+  assert.equal(fs.readFileSync(file, 'utf8').includes(museBootstrapToken), false);
   if (process.platform !== 'win32') {
     assert.equal(fs.statSync(file).mode & 0o777, 0o600);
     assert.equal(fs.statSync(bootstrapFile).mode & 0o777, 0o600);
@@ -34,6 +41,7 @@ test('API credentials are generated separately for MCP and Companion with restri
   assert.equal(second.mcp.token, first.mcp.token);
   assert.equal(second.rest.token, first.rest.token);
   assert.equal(second.companion.tokenHash, first.companion.tokenHash);
+  assert.equal(second.muse.tokenHash, first.muse.tokenHash);
 });
 
 test('invalid existing API credentials fail closed rather than silently rotating', (t) => {
