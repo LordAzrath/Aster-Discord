@@ -57,7 +57,7 @@ The tray feature does not keep the Discord bot alive by itself. Aster's bot proc
 
 ## Muse integration
 
-The Settings tab includes Muse status, setup, enable, disable, test and credential-revocation controls. Muse is an independent MCP client of Aster's shared capability layer; it does not call the four Aster model roles. The remote-capable Streamable HTTP gateway binds only to `127.0.0.1:8789`, has its own hashed bearer credential and remains disabled by default. Use `Aster Muse Setup` to retrieve the connection details and `Aster Muse On` to enable it. A cloud Muse connector needs a trusted HTTPS tunnel to `/mcp`; do not expose the local REST API on port 8788. See [the 1.3.6.4 guide](ASTER-1.3.6.4.md) for credential lifecycle and limitations.
+The Settings tab includes Muse status, setup, enable, disable, test and credential-revocation controls. Muse is an independent MCP client of Aster's shared capability layer; it does not call the four Aster model roles. The remote-capable Streamable HTTP gateway binds only to `127.0.0.1:8790`, has its own hashed bearer credential and remains disabled by default. Use `Aster Muse Setup` to retrieve the connection details and `Aster Muse On` to enable it. A cloud Muse connector needs a trusted HTTPS tunnel to `/mcp`; do not expose the local REST API on port 8788. See [the 1.3.6.4 guide](ASTER-1.3.6.4.md) for credential lifecycle and limitations.
 
 ## API, MCP and security
 
