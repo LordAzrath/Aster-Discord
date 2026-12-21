@@ -1689,7 +1689,7 @@ function startApiServer({
   return Object.freeze({
     ready,
     get url() { const address = server.address(); return address ? 'http://127.0.0.1:' + address.port : null; },
-    close() { autonomousConversationRunner.close(); deliveryScheduler?.close?.(); requestLimiter.close(); if (server.listening) server.close(); },
+    close() { autonomousConversationRunner.close(); deliveryScheduler?.close?.(); requestLimiter.close(); if (server.listening) { server.close(); server.closeAllConnections?.(); } },
     broker,
     museBridge,
     museGateway
