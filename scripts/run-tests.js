@@ -1,11 +1,13 @@
 'use strict';
 
-// Runs the Node test suite, streaming output. In GitHub Actions, failing
+// Runs the Node test suite, streaming output. The timeout is per test
+// file as well as per test; large files (api-server) exceed 180s on
+// Windows runners, and unbounded file concurrency starves them further. In GitHub Actions, failing
 // test names are also emitted as ::error:: annotations so the failing
 // check identifies the test without needing the full log.
 const { spawn } = require('node:child_process');
 
-const child = spawn(process.execPath, ['--test', '--test-timeout=180000', ...process.argv.slice(2)], {
+const child = spawn(process.execPath, ['--test', '--test-timeout=600000', '--test-concurrency=2', ...process.argv.slice(2)], {
   stdio: ['ignore', 'pipe', 'pipe']
 });
 let output = '';

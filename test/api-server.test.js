@@ -165,7 +165,7 @@ async function setup(t, options = {}) {
   const h = harness(options);
   const address = await h.api.ready;
   const base = 'http://127.0.0.1:' + address.port;
-  t.after(() => { h.api.close(); h.memoryStore.close(); fs.rmSync(h.memoryRoot, { recursive: true, force: true }); });
+  t.after(() => { h.api.close(); h.memoryStore.close(); fs.rmSync(h.memoryRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   return { ...h, base, mcp: { Authorization: 'Bearer ' + MCP_TOKEN }, rest: { Authorization: 'Bearer ' + REST_TOKEN }, companion: { Authorization: 'Bearer ' + COMPANION_TOKEN }, windowsCompanion: { Authorization: 'Bearer ' + WINDOWS_COMPANION_TOKEN }, muse: { Authorization: 'Bearer ' + MUSE_TOKEN } };
 }
 

@@ -14,7 +14,10 @@ const GUILD_ID = '12345678901234567';
 
 function fixture(t, enabled = false) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-muse-gateway-'));
-  t.after(() => fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  // No rmSync after-hook here: the gateway test must close the server
+  // (and its limiter SQLite file) before deleting the directory, or
+  // Windows fails the cleanup with EBUSY on the still-open database.
+  const cleanup = () => fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   const file = path.join(directory, 'api-credentials.json');
   fs.writeFileSync(file, JSON.stringify({ muse: { tokenHash: hashToken('a'.repeat(64)), scopes: ['read', 'propose'], enabled } }), { mode: 0o600 });
   const bridge = createMuseBridge({ storagePath: path.join(directory, 'muse-bridge.json') });
@@ -27,7 +30,7 @@ function fixture(t, enabled = false) {
       return { status: 200, headers: {}, body: { jsonrpc: '2.0', id: body?.id ?? null, result: { tools: [] } } };
     }
   };
-  return { directory, file, bridge, gateway };
+  return { directory, file, bridge, gateway, cleanup };
 }
 
 async function rawGet(port, headers = {}) {
@@ -43,7 +46,8 @@ async function rawGet(port, headers = {}) {
 }
 
 test('Muse enable switch is read from api-credentials and defaults to disabled', t => {
-  const { file } = fixture(t, false);
+  const { file, cleanup } = fixture(t, false);
+  t.after(cleanup);
   const credentials = readMuseCredentials(file);
   assert.deepEqual(credentials.scopes, ['read', 'propose']);
   assert.equal(credentials.enabled, false);
@@ -51,15 +55,16 @@ test('Muse enable switch is read from api-credentials and defaults to disabled',
 });
 
 test('Muse gateway refuses disabled integration and non-loopback binds', async t => {
-  const { file, bridge, gateway } = fixture(t, false);
+  const { file, bridge, gateway, cleanup } = fixture(t, false);
+  t.after(cleanup);
   await assert.rejects(() => startMuseMcpHttpServer({ credentialsFile: file, port: 0, bridge, gateway }), /disabled/);
   await assert.rejects(() => startMuseMcpHttpServer({ credentialsFile: file, host: '0.0.0.0', port: 0, bridge, gateway }), /127.0.0.1/);
 });
 
 test('Muse gateway pairs via one-time code, rejects unauthenticated requests and honours immediate disable', async t => {
-  const { file, bridge, gateway } = fixture(t, true);
+  const { file, bridge, gateway, cleanup } = fixture(t, true);
   const server = await startMuseMcpHttpServer({ credentialsFile: file, port: 0, bridge, gateway });
-  t.after(async () => { await server.close(); });
+  t.after(async () => { await server.close(); cleanup(); });
   const base = server.url;
 
   const health = await fetch(base + '/health', { signal: AbortSignal.timeout(10000) });
