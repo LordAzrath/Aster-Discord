@@ -14,6 +14,9 @@
 // environment/secrets/tokens, code execution, credential export, and any
 // guild other than the paired guild.
 
+const crypto = require('node:crypto');
+const { assertGuildLock } = require('./muse-guild-lock');
+
 const id = { type: 'string', pattern: '^\\d{17,20}$' };
 const text = { type: 'string', minLength: 1, maxLength: 2000 };
 const str = (maxLength) => ({ type: 'string', maxLength });
@@ -56,6 +59,20 @@ function query(params) {
   }
   const encoded = search.toString();
   return encoded ? '?' + encoded : '';
+}
+
+// Agent-chat budget: one reply at a time, bounded messages per hour, on top
+// of the runtime's own provider quotas. In-memory by design; a restart
+// resets the window but never the conversation.
+const AGENT_CHAT_MAX_PER_WINDOW = 30;
+const AGENT_CHAT_WINDOW_MS = 60 * 60 * 1000;
+const AGENT_CHAT_TIMEOUT_MS = 180 * 1000;
+let agentChatInFlight = false;
+let agentChatTimestamps = [];
+
+function resetMuseAgentChatLimiter() {
+  agentChatInFlight = false;
+  agentChatTimestamps = [];
 }
 
 const TOOLS = [
@@ -227,10 +244,9 @@ const TOOLS = [
       const { action, ...input } = args;
       return ctx.api('POST', '/api/v1/actions/moderation', { type: action, input: { ...input, guildId: ctx.guildId } });
     }, { write: true, destructive: true }),
-  tool('aster_request_access_control_change', 'Access allowlists have been retired. This compatibility tool is disabled and cannot change Aster access policy.',
+  tool('aster_request_access_control_change', 'Read-only access status. Member/server allowlists have been retired: any member may interact with Aster in joined servers, and Muse remains locked to the paired guild. This compatibility tool cannot change access policy; arguments are accepted for compatibility and ignored.',
     { authorisedUserIds: { type: 'array', maxItems: 100, items: id }, allowedGuildIds: { type: 'array', maxItems: 100, items: id } },
-    ['authorisedUserIds', 'allowedGuildIds'],
-    (args, ctx) => ctx.api('POST', '/api/v1/actions/access-control', { input: args }), { write: true }),
+    [], (args, ctx) => ctx.api('GET', '/api/v1/access-control')),
   tool('aster_request_structure_change', 'Change the paired server, a channel, a role or a permission overwrite: create/delete/edit channel, create/delete/edit role, set/delete channel permission, edit server, position changes. Live Discord permissions and hierarchy are rechecked.',
     {
       guildId: id,
@@ -377,6 +393,87 @@ const TOOLS = [
   tool('aster_preview_action', 'Dry-run preview of a Discord action (permissions, hierarchy, target) without executing it.',
     { type: str(80), input: { type: 'object' } }, ['type', 'input'],
     (args, ctx) => ctx.api('POST', '/api/v1/actions/preview', args)),
+
+  tool('aster_list_automod_rules', 'List AutoMod rules in the paired server (name, trigger, actions, exemptions, enabled state). Requires Manage Server. Read-only; use aster_request_moderation automod_rule_change to create/edit/delete.',
+    { guildId: id }, [], (a, ctx) => ctx.api('GET', '/api/v1/guilds/' + ctx.guildId + '/automod-rules')),
+  tool('aster_agent_chat', 'Send a message to Aster itself (its own AI/agent runtime) and return its reply. Session continuity is kept per sessionId in a Muse-only conversation locked to the paired guild; Aster tool calls made while replying are guild-locked the same way. Counts as a write: blocked when Muse writes/all access are paused, audited without the message body, rate-bounded. No shell, filesystem, secrets or code execution are exposed.',
+    {
+      message: { type: 'string', minLength: 1, maxLength: 8000 },
+      sessionId: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,80}$' },
+      guildId: id,
+      resetSession: { type: 'boolean' }
+    }, ['message'],
+    async (args, ctx) => {
+      const runtime = ctx.services.agentRuntime;
+      const store = ctx.services.agentConversationStore;
+      if (!runtime || typeof runtime.respond !== 'function' || !store) {
+        throw new Error('Aster agent chat is unavailable: the agent runtime or conversation store is not running.');
+      }
+      if (!/^\d{17,20}$/.test(String(ctx.ownerId || ''))) {
+        throw new Error('Aster agent chat requires a configured Aster owner.');
+      }
+      const runtimeStatus = typeof runtime.getStatus === 'function' ? runtime.getStatus() : null;
+      if (runtimeStatus && runtimeStatus.chatReady === false) {
+        throw new Error('Aster chat is not ready: ' + String(runtimeStatus.chatUnavailableReason || 'no model is currently available.') + ' Message not sent; try again later or check aster_agent_status.');
+      }
+      const message = String(args.message || '').trim();
+      if (!message) throw new Error('message is required.');
+      if (message.length > 8000) throw new Error('Agent chat messages are limited to 8,000 characters.');
+      const sessionId = String(args.sessionId || 'muse-bridge');
+      if (!/^[A-Za-z0-9_-]{1,80}$/.test(sessionId)) throw new Error('Invalid agent chat sessionId.');
+      const nowMs = typeof ctx.now === 'function' ? ctx.now() : Date.now();
+      if (agentChatInFlight) throw new Error('An Aster agent chat reply is already in progress. Wait for it to finish.');
+      agentChatTimestamps = agentChatTimestamps.filter((at) => nowMs - at < AGENT_CHAT_WINDOW_MS);
+      if (agentChatTimestamps.length >= AGENT_CHAT_MAX_PER_WINDOW) {
+        throw new Error('Aster agent chat rate limit reached (' + AGENT_CHAT_MAX_PER_WINDOW + ' messages per hour). Try again later.');
+      }
+      agentChatTimestamps.push(nowMs);
+      agentChatInFlight = true;
+      try {
+        const scope = { guildId: ctx.guildId, channelId: 'muse-' + sessionId.slice(0, 70), userId: String(ctx.ownerId) };
+        if (args.resetSession === true) store.clear(scope);
+        const messageId = crypto.randomUUID().replace(/-/g, '');
+        const assistantMessageId = 'assistant-' + messageId.slice(0, 32);
+        const priorConversation = store.get(scope);
+        store.append({ ...scope, role: 'user', content: message, messageId, deliveryStatus: 'pending', source: 'muse-bridge' });
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), AGENT_CHAT_TIMEOUT_MS);
+        let result;
+        try {
+          result = await runtime.respond({
+            ...scope,
+            message: '[Message from Muse via the Muse bridge, locked to paired server ' + ctx.guildId + '. Reply to Muse.]\n\n' + message,
+            conversation: priorConversation,
+            taskType: 'muse-bridge-chat',
+            signal: controller.signal,
+            toolCallGuard: (toolName, toolArgs) => assertGuildLock(toolArgs, ctx)
+          });
+        } catch (error) {
+          store.setMessageStatus(scope, messageId, 'failed');
+          if (controller.signal.aborted) throw new Error('Aster agent chat timed out after ' + Math.round(AGENT_CHAT_TIMEOUT_MS / 1000) + ' seconds. The message was saved in the session and can be retried.');
+          throw new Error('Aster could not complete this message: ' + String(error?.message || 'runtime error').slice(0, 240));
+        } finally {
+          clearTimeout(timer);
+        }
+        if (result.status !== 'complete' || !result.text) {
+          store.setMessageStatus(scope, messageId, 'failed');
+          throw new Error(String(result.reason || 'Aster has no available model right now. The message was saved in the session and can be retried.').slice(0, 300));
+        }
+        store.append({ ...scope, role: 'assistant', content: result.text, messageId: assistantMessageId, deliveryStatus: 'sent', source: 'agent-runtime', modelInfo: result.modelInfo || null });
+        store.setMessageStatus(scope, messageId, 'sent');
+        return {
+          status: 'complete',
+          reply: result.text,
+          sessionId,
+          guildId: ctx.guildId,
+          modelInfo: result.modelInfo || null,
+          toolCalls: result.toolCalls ?? null,
+          pendingApprovals: result.pendingApprovals || []
+        };
+      } finally {
+        agentChatInFlight = false;
+      }
+    }, { write: true }),
   tool('aster_bridge_status', 'Read Muse bridge status: paired guild, pause state, credential age and recent write audit entries. Never returns secrets.',
     { auditLimit: int(1, 200) }, [],
     (args, ctx) => ({ ...ctx.bridge.status(), audit: ctx.bridge.getAudit(args.auditLimit || 50) }))
@@ -404,4 +501,4 @@ function listMuseTools() {
   }));
 }
 
-module.exports = { TOOLS, TOOL_MAP, listMuseTools };
+module.exports = { TOOLS, TOOL_MAP, listMuseTools, resetMuseAgentChatLimiter, AGENT_CHAT_MAX_PER_WINDOW };

@@ -1,5 +1,14 @@
 # Aster release history
 
+## 1.3.6.5 — agent chat, authority hardening and release trust
+
+See the [1.3.6.5 release notes](docs/ASTER-1.3.6.5.md) and [Muse bridge guide](docs/MUSE-BRIDGE.md).
+
+- Muse bridge grows to 60 tools: `aster_agent_chat` (talk to Aster's own AI, session continuity, guild-locked, audited, rate-bounded) and `aster_list_automod_rules`. Secret-free pairing/auth diagnostics in bridge status, `Muse Status`/`Test` and dashboard; new `Muse Serve [On|Status|Off]` command (44 registry commands) for the tailnet-only Serve route. Existing pairing credentials keep working.
+- Authority/privacy: scope split by authority class (generic `propose` = routine writes only), no self-approval/self-generated confirmations, owner Memory withheld from non-owner context, non-owner tool allowlist with server-side channel-to-guild confinement, AI sub-quotas with owner reserve, panic stop, archiving retention/opt-out/erasure, permission presets + Administrator warning, Windows Companion scope/setup fixes.
+- Release trust: single immutable publisher with checksums/SBOM/provenance, read-only unsigned PR workflows, SHA-pinned Actions + Dependabot, `npm ci` everywhere, verified Windows/Android install/update paths, version-consistency check in `npm run check`, dashboard URL allowlist, structured secret redaction.
+- Android version code is 83. Behaviour changes and deferred items are listed in the release notes.
+
 ## 1.3.6.4 — Muse integration and unified AI access
 
 See the [1.3.6.4 release notes](docs/ASTER-1.3.6.4.md) and [Muse bridge guide](docs/MUSE-BRIDGE.md).

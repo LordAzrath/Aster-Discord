@@ -7,10 +7,9 @@ The current implementation is a local-first Discord Gateway application using No
 - Discord Gateway receives events.
 - Slash command handler responds to `/aster ping` and `/aster about`.
 - Configuration is loaded from environment variables.
-- Access checks deny commands unless the caller is on the configured user allowlist.
-- Optional guild allowlisting can further restrict use.
+- Member allowlists are retired: Aster serves all members of every joined server, while local administration (Companion, Memory management, Code) is owner-only.
 - The four-role intelligence architecture (Flash, Specialist, Companion and Fallback) is registered. A free-only OpenRouter adapter and persistent local request ledger are available; live model calls require an API key, explicit external-processing consent and `AI_ENABLED=true`.
-- SQLite-backed Memory, conversation archives, context visibility controls, the local MCP tool registry and owner-approved Discord action workflows are connected to the agent runtime.
+- SQLite-backed Memory, conversation archives, context visibility controls, the local MCP tool registry and autonomous Discord action execution (after live permission/hierarchy checks, no approval prompt) are connected to the agent runtime.
 - Companion Chat uses the authenticated local API, retains up to 1,000 messages per conversation and refuses to save orphaned user messages when the model runtime is unavailable.
 
 ## Intended future flow
@@ -53,7 +52,11 @@ Read-only server inspection exposes invite and webhook metadata only after check
 Normalises Discord events, identifies the user/server/channel, and decides which workflow should handle the event. Start with explicit slash commands and mentions. Do not enable broad unsolicited responses by default.
 
 ### Access and policy
-Applies user, server, and channel allowlists before any model or memory access. Default-deny is the initial policy. Channel policy should be explicit and auditable.
+Member allowlists are retired. Aster serves all members of joined servers;
+owner-only surfaces (Companion administration, Memory management, Code
+workspace) check the configured owner, and the Muse gateway is locked to its
+single paired server. Discord writes re-check live bot permissions and role
+hierarchy at execution time.
 
 ### Context builder
 Selects only context relevant to the current user, channel, and task. It must not mix private DMs, public server conversations, GM-only notes, or unrelated campaigns.
@@ -107,15 +110,15 @@ Connect alerts use the authenticated Companion polling endpoints on the local da
 The current code has two standalone adapters under `src/services/`:
 
 - `native-notification-bridge.js` accepts a narrow title/body/event-id contract and does not import Discord.js. It authenticates to the Android Companion listener over loopback.
-- `discord-service.js` provides shared, permission-enforcing Discord operations for the local dashboard and terminal. It re-fetches the target channel and checks the server allowlist and effective bot permissions immediately before writes.
+- `discord-service.js` provides shared, permission-enforcing Discord operations for the local dashboard and terminal. It re-fetches the target channel and checks that Aster has joined the server and holds the effective bot permissions immediately before writes.
 
 The current flow is:
 
-`Discord Gateway / dashboard / terminal → shared application services → allowlist + permission checks → Discord.js adapter → Discord API`
+`Discord Gateway / dashboard / terminal → shared application services → joined-server + live permission checks → Discord.js adapter → Discord API`
 
 The service boundary is intentionally local and narrow. It currently covers message sends/replies, message edits authored by Aster, and reactions. Forum/thread management and metadata reads still have route-specific implementations and can be migrated incrementally.
 
-Every write must re-check configured server allowlists and the bot's current Discord permissions at execution time. Dashboard authentication and owner-only access-control checks remain separate. Never trust an AI instruction, tool schema, or UI-hidden button as authorization.
+Every write must re-check that Aster has joined the target server and the bot's current Discord permissions at execution time. Dashboard authentication and owner-only access-control checks remain separate. Never trust an AI instruction, tool schema, or UI-hidden button as authorization.
 
 Security requirements for any future API/MCP transport:
 

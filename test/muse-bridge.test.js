@@ -13,7 +13,8 @@ const { createToolRegistry } = require('../src/services/tool-registry');
 const { createMemoryStore } = require('../src/services/memory-store');
 const { createMemoryWorkspace } = require('../src/services/memory-workspace');
 const { createCodeWorkspace } = require('../src/services/code-workspace');
-const { listMuseTools } = require('../src/services/muse-mcp-tools');
+const { listMuseTools, resetMuseAgentChatLimiter } = require('../src/services/muse-mcp-tools');
+const { createAgentConversationStore } = require('../src/services/agent-conversation-store');
 
 const GUILD_ID = '12345678901234567';
 const OTHER_GUILD_ID = '22345678901234567';
@@ -35,7 +36,16 @@ function harness() {
     channels: { cache: new Map([[CHANNEL_ID, channel], [OTHER_CHANNEL_ID, otherChannel]]), fetch: async (id) => client.channels.cache.get(id) || null }
   };
   const discordService = {
-    sendMessage: async (input) => { calls.push(['sendMessage', input]); return { id: 'sent-1', channelId: input.channelId, guildId: GUILD_ID }; }
+    sendMessage: async (input) => { calls.push(['sendMessage', input]); return { id: 'sent-1', channelId: input.channelId, guildId: GUILD_ID }; },
+    listAutoModerationRules: async ({ guildId }) => ({ guildId, rules: [{ id: '55555555555555555', name: 'Block scam links', enabled: true }] })
+  };
+  const agentConversationStore = createAgentConversationStore({});
+  const agentRuntime = {
+    getStatus: () => ({ chatReady: true }),
+    respond: async (input) => {
+      calls.push(['agentRespond', { guildId: input.guildId, conversation: input.conversation.length }]);
+      return { status: 'complete', text: 'Aster reply', modelInfo: { model: 'test' }, toolCalls: 0, pendingApprovals: [] };
+    }
   };
   const memoryStore = createMemoryStore({ root: path.join(root, 'memory'), ownerUserIds: [OWNER_ID] });
   const memoryWorkspace = createMemoryWorkspace({ memoryStore, ownerUserIds: [OWNER_ID], allowedGuildIds: [GUILD_ID], getJoinedGuildIds: () => [GUILD_ID, OTHER_GUILD_ID] });
@@ -43,8 +53,8 @@ function harness() {
   const toolRegistry = createToolRegistry({ client, allowedGuildIds: [GUILD_ID], codeWorkspace });
   const credentialsFile = path.join(root, 'api-credentials.json');
   const credentials = {
-    mcp: { token: MCP_TOKEN, scopes: ['read', 'propose'] },
-    companion: { tokenHash: crypto.createHash('sha256').update(COMPANION_TOKEN).digest('hex'), scopes: ['read', 'propose', 'review', 'approve', 'reject'] },
+    mcp: { token: MCP_TOKEN, scopes: ['read', 'propose', 'routine', 'moderation', 'structure', 'memory', 'code', 'delivery'] },
+    companion: { tokenHash: crypto.createHash('sha256').update(COMPANION_TOKEN).digest('hex'), scopes: ['read', 'propose', 'routine', 'moderation', 'structure', 'memory', 'code', 'delivery', 'review', 'approve', 'reject'] },
     muse: { tokenHash: crypto.createHash('sha256').update('e'.repeat(64)).digest('hex'), scopes: ['read', 'propose'], enabled: true }
   };
   fs.writeFileSync(credentialsFile, JSON.stringify(credentials), { mode: 0o600 });
@@ -52,6 +62,8 @@ function harness() {
     client,
     config: { ownerUserIds: [OWNER_ID], authorisedUserIds: [], allowedGuildIds: [], aiProvider: 'mock' },
     discordService,
+    agentRuntime,
+    agentConversationStore,
     toolRegistry,
     memoryStore,
     memoryWorkspace,
@@ -349,6 +361,48 @@ test('Memory and Code parity via MCP tools/call, with denial cases', async () =>
     const unauth = await rpc(mcp, 'd'.repeat(64), 'tools/call', { name: 'aster_code_files', arguments: {} });
     assert.equal(unauth.status, 401);
   } finally {
+    await h.close();
+  }
+});
+
+
+test('agent chat and AutoMod listing work through the gateway; pause blocks chat', async () => {
+  resetMuseAgentChatLimiter();
+  const h = harness();
+  try {
+    const { api, mcp } = await h.bases();
+    const token = await pair({ api, mcp });
+    const call = (name, args) => rpc(mcp, token, 'tools/call', { name, arguments: args });
+
+    const chat = await call('aster_agent_chat', { message: 'hello Aster', sessionId: 'e2e' });
+    assert.equal(chat.body.result.isError, undefined, chat.body.result.content[0].text);
+    assert.equal(toolText(chat).reply, 'Aster reply');
+    const chatAgain = await call('aster_agent_chat', { message: 'again', sessionId: 'e2e' });
+    assert.equal(chatAgain.body.result.isError, undefined);
+    assert.deepEqual(h.calls.filter(([name]) => name === 'agentRespond').map(([, input]) => input.conversation), [0, 2]);
+
+    const automod = await call('aster_list_automod_rules', {});
+    assert.equal(automod.body.result.isError, undefined, automod.body.result.content[0].text);
+    assert.equal(toolText(automod).rules[0].name, 'Block scam links');
+    const foreign = await call('aster_list_automod_rules', { guildId: OTHER_GUILD_ID });
+    assert.equal(foreign.body.result.isError, true);
+
+    // Agent chat is a write: pause-writes blocks it, reads still work.
+    await request(api, '/api/v1/muse/pause', { method: 'POST', token: COMPANION_TOKEN, body: { writes: true } });
+    const blocked = await call('aster_agent_chat', { message: 'blocked', sessionId: 'e2e' });
+    assert.equal(blocked.body.result.isError, true);
+    assert.match(blocked.body.result.content[0].text, /paused/);
+    const read = await call('aster_list_automod_rules', {});
+    assert.equal(read.body.result.isError, undefined);
+
+    // Audit shows agent chat without the message body.
+    const status = await call('aster_bridge_status', {});
+    const audit = toolText(status).audit;
+    assert.ok(audit.some((entry) => entry.tool === 'aster_agent_chat' && entry.ok));
+    assert.ok(!JSON.stringify(audit).includes('hello Aster'));
+    assert.ok(toolText(status).authDiagnostics);
+  } finally {
+    resetMuseAgentChatLimiter();
     await h.close();
   }
 });

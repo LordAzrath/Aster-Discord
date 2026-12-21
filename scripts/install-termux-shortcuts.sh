@@ -49,7 +49,7 @@ for item in \
   "Model:Model" "Memory Status:Memory Status" "Memory Verify:Memory Verify" \
   "Memory Optimize:Memory Optimize" "Muse Status:Muse Status" "Muse Setup:Muse Setup" \
   "Muse On:Muse On" "Muse Off:Muse Off" "Muse Pair:Muse Pair" "Muse Pause:Muse Pause" \
-  "Muse Resume:Muse Resume" "Muse Test:Muse Test"; do
+  "Muse Resume:Muse Resume" "Muse Test:Muse Test" "Muse Serve:Muse Serve"; do
   # Muse Revoke is deliberately command-only (destructive), like other
   # argument-taking/destructive actions that get no widget.
   write_widget "${item%%:*}" "${item#*:}"
@@ -101,6 +101,7 @@ AsterMusePair() { aster_command muse pair "$@"; }
 AsterMusePause() { aster_command muse pause "$@"; }
 AsterMuseResume() { aster_command muse resume "$@"; }
 AsterMuseTest() { aster_command muse test "$@"; }
+AsterMuseServe() { aster_command muse serve "$@"; }
 AsterMuseRevoke() { aster_command muse revoke "$@"; }
 # <<< ASTER PREFIX <<<
 BLOCK
@@ -110,7 +111,7 @@ mv "$TMP" "$BASHRC"
 # repository contains the current working directory.
 if [ -n "${PREFIX:-}" ] && [ -d "$PREFIX/bin" ] && [ -w "$PREFIX/bin" ]; then BIN="$PREFIX/bin"; else BIN="$HOME/.local/bin"; mkdir -p "$BIN"; fi
 install -m 755 "$ROOT/scripts/project-shortcut-dispatch.sh" "$BIN/project-shortcut-dispatch"
-for name in Open Help Backup Update Pull UpdateApp Run Start Stop Restart Status Logs Log Dashboard Diagnose Doctor HealthCheckup Check Test Tests Maintenance Publicity Shortcuts AppSetup CompanionSetup BootSetup NotificationsTest NotificationsSetup Model MemoryStatus MemoryVerify MemoryOptimize MemorySearch MemoryReindex MemoryEvents MemoryMessages MemorySnapshot MemoryRecordHistory Muse MuseStatus MuseSetup MuseOn MuseOff MusePair MusePause MuseResume MuseTest MuseRevoke Version Once Index Assets Preflight Validate Render Search Asset NewProject Reference Review Export Deps Lint Build Install BuildInstall SigningSetup SetupSigning Signing App Companion Boot Health Notifications Memory APK APKBackup Release Clean Upstream Branch Setup ShortcutsCheck; do
+for name in Open Help Backup Update Pull UpdateApp Run Start Stop Restart Status Logs Log Dashboard Diagnose Doctor HealthCheckup Check Test Tests Maintenance Publicity Shortcuts AppSetup CompanionSetup BootSetup NotificationsTest NotificationsSetup Model MemoryStatus MemoryVerify MemoryOptimize MemorySearch MemoryReindex MemoryEvents MemoryMessages MemorySnapshot MemoryRecordHistory Muse MuseStatus MuseSetup MuseOn MuseOff MusePair MusePause MuseResume MuseTest MuseServe MuseRevoke Version Once Index Assets Preflight Validate Render Search Asset NewProject Reference Review Export Deps Lint Build Install BuildInstall SigningSetup SetupSigning Signing App Companion Boot Health Notifications Memory APK APKBackup Release Clean Upstream Branch Setup ShortcutsCheck; do
   ln -sf "$BIN/project-shortcut-dispatch" "$BIN/$name"
 done
 

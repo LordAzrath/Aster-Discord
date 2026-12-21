@@ -1,8 +1,16 @@
 {
   "name": "aster-discord",
-  "version": "1.3.6.4",
+  "version": "1.3.6.5",
   "private": true,
-  "description": "A secure, provider-neutral Discord agent shell for Aster.",
+  "description": "Aster: a private, local-first Discord bot and control centre for Android (Termux) and Windows, with a loopback dashboard, REST API, MCP interface, SQLite Memory and native Companion apps.",
+  "homepage": "https://github.com/LordAzrath/Aster-Discord#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LordAzrath/Aster-Discord.git"
+  },
+  "bugs": {
+    "url": "https://github.com/LordAzrath/Aster-Discord/issues"
+  },
   "main": "src/index.js",
   "type": "commonjs",
   "engines": {

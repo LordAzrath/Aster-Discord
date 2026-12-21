@@ -42,4 +42,13 @@ if (process.platform !== 'win32') {
     }
   }
 }
-process.stdout.write('Aster syntax checks passed for '+process.platform+'.\n');
+const { checkVersionConsistency } = require('./check-version-consistency');
+const versionCheck = checkVersionConsistency();
+if (versionCheck.problems.length) {
+  process.stderr.write('Version consistency check failed (package.json is ' + versionCheck.version + '):\n');
+  for (const problem of versionCheck.problems) {
+    process.stderr.write('  - ' + problem.surface + ': found ' + problem.found + ', expected ' + problem.expected + '\n');
+  }
+  process.exit(1);
+}
+process.stdout.write('Aster syntax and version-consistency checks passed for '+process.platform+' ('+versionCheck.version+').\n');

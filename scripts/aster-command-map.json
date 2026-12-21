@@ -822,6 +822,25 @@
       ]
     },
     {
+      "command": "muse-serve",
+      "synonyms": [
+        "museserve",
+        "servemuse",
+        "musetailscale",
+        "tailscalemuse",
+        "museremote",
+        "remotemuse"
+      ],
+      "orientations": [
+        "muse serve",
+        "serve muse",
+        "muse tailscale serve",
+        "tailscale serve muse",
+        "muse remote access",
+        "remote access muse"
+      ]
+    },
+    {
       "command": "muse-revoke",
       "synonyms": [
         "muserevoke",

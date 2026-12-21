@@ -4,6 +4,26 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
+// Credential scopes are split by authority class (1.3.6.5). Legacy
+// `propose` now means routine Discord writes only (send/reply/react/thread/
+// own-message). Moderation, structure, Memory, Code and delivery each need
+// their own scope; a generic propose credential can no longer execute them
+// through auto-approval. The local MCP identity (Aster's own AI, and the
+// channel Muse's owner-paired, guild-locked gateway calls through) and the
+// owner Companion credentials are migrated to the full set. The generic REST
+// credential deliberately stays read+propose.
+const ROUTINE_SCOPES = Object.freeze(['read', 'propose']);
+const OWNER_SCOPES = Object.freeze(['read', 'propose', 'routine', 'moderation', 'structure', 'memory', 'code', 'delivery', 'review', 'approve', 'reject']);
+const AI_SCOPES = Object.freeze(['read', 'propose', 'routine', 'moderation', 'structure', 'memory', 'code', 'delivery']);
+
+function ensureScopes(entry, scopes) {
+  let changed = false;
+  for (const scope of scopes) {
+    if (!entry.scopes.includes(scope)) { entry.scopes.push(scope); changed = true; }
+  }
+  return changed;
+}
+
 function createToken() {
   return crypto.randomBytes(32).toString('hex');
 }
@@ -81,20 +101,17 @@ function ensureApiCredentials(
         changed = true;
       }
     }
-    if (!value.companion.scopes.includes('review')) {
-      value.companion.scopes.push('review');
-      changed = true;
-    }
-    if (!value.companion.scopes.includes('propose')) {
-      value.companion.scopes.push('propose');
-      changed = true;
-    }
+    // Scope-split migration: owner/AI identities gain the authority-class
+    // scopes they already exercised; generic REST is not upgraded.
+    if (ensureScopes(value.companion, OWNER_SCOPES)) changed = true;
+    if (ensureScopes(value.mcp, AI_SCOPES)) changed = true;
     if (!value.companionWindows) {
       const windowsToken = createToken();
-      value.companionWindows = { tokenHash: hashToken(windowsToken), scopes: ['read', 'review', 'approve', 'reject'] };
+      value.companionWindows = { tokenHash: hashToken(windowsToken), scopes: [...OWNER_SCOPES] };
       writePrivate(path.join(path.dirname(filePath), 'api-companion-windows-bootstrap'), windowsToken + '\n');
       changed = true;
     }
+    if (value.companionWindows && ensureScopes(value.companionWindows, OWNER_SCOPES)) changed = true;
     if (changed) writePrivate(filePath, JSON.stringify(value, null, 2) + '\n');
     try { fs.chmodSync(filePath, 0o600); } catch { /* Best effort on filesystems without POSIX modes. */ }
     try { fs.chmodSync(path.dirname(filePath), 0o700); } catch { /* Best effort. */ }
@@ -107,10 +124,10 @@ function ensureApiCredentials(
   const companionWindowsToken = createToken();
   const credentials = {
     version: 2,
-    mcp: { token: createToken(), scopes: ['read', 'propose'] },
+    mcp: { token: createToken(), scopes: [...AI_SCOPES] },
     rest: { token: createToken(), scopes: ['read', 'propose'] },
-    companion: { tokenHash: hashToken(companionToken), scopes: ['read', 'propose', 'review', 'approve', 'reject'] },
-    companionWindows: { tokenHash: hashToken(companionWindowsToken), scopes: ['read', 'review', 'approve', 'reject'] },
+    companion: { tokenHash: hashToken(companionToken), scopes: [...OWNER_SCOPES] },
+    companionWindows: { tokenHash: hashToken(companionWindowsToken), scopes: [...OWNER_SCOPES] },
     muse: { tokenHash: hashToken(createToken()), scopes: ['read', 'propose'], enabled: false }
   };
   writePrivate(filePath, JSON.stringify(credentials, null, 2) + '\n');
@@ -120,4 +137,4 @@ function ensureApiCredentials(
   return credentials;
 }
 
-module.exports = { ensureApiCredentials, validateCredentials, hashToken };
+module.exports = { ensureApiCredentials, validateCredentials, hashToken, ROUTINE_SCOPES, OWNER_SCOPES, AI_SCOPES };

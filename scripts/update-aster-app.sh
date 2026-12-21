@@ -157,10 +157,114 @@ if command -v unzip >/dev/null 2>&1 && ! unzip -t "$APK" >/dev/null 2>&1; then
   exit 1
 fi
 
+
+# --- Verify the APK before it is offered to the Android installer ---
+# Fail closed: package name, versionCode/versionName, signing certificate
+# fingerprint and the workflow checksum must all check out. A verifier that
+# is not installed is an error, never a silent skip.
+echo "Verifying the downloaded APK..."
+EXPECTED_PACKAGE="com.aster.floating"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/aster"
+mkdir -p "$STATE_DIR"
+
+CHECKSUM_FILE="$(find "$TARGET" -type f -name '*.apk.sha256' -print -quit)"
+if [ -z "$CHECKSUM_FILE" ]; then
+  echo "The build artifact has no .apk.sha256 checksum file; refusing to install an unverified APK."
+  echo "Re-run the Android workflow so it publishes a checksum, then retry Update App."
+  exit 1
+fi
+if ! command -v sha256sum >/dev/null 2>&1; then
+  echo "sha256sum is unavailable, so the APK checksum cannot be verified. Install coreutils in Termux and retry."
+  exit 1
+fi
+EXPECTED_SHA256="$(awk '{print $1}' "$CHECKSUM_FILE" | head -n 1)"
+ACTUAL_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
+if [ -z "$EXPECTED_SHA256" ] || [ "$EXPECTED_SHA256" != "$ACTUAL_SHA256" ]; then
+  echo "APK SHA-256 checksum mismatch (expected $EXPECTED_SHA256, got $ACTUAL_SHA256); keeping the previous installer."
+  exit 1
+fi
+echo "APK SHA-256 checksum verified: $ACTUAL_SHA256"
+
+AAPT=""
+for candidate in aapt2 aapt; do
+  if command -v "$candidate" >/dev/null 2>&1; then AAPT="$candidate"; break; fi
+done
+if [ -z "$AAPT" ]; then
+  echo "Neither aapt2 nor aapt is available, so the APK package/version cannot be verified."
+  echo "Install it in Termux (pkg install aapt2) and retry. Refusing to install unverified."
+  exit 1
+fi
+BADGING="$("$AAPT" dump badging "$APK" 2>/dev/null || true)"
+APK_PACKAGE="$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -n 1)"
+APK_VERSION_CODE="$(printf '%s\n' "$BADGING" | sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" | head -n 1)"
+APK_VERSION_NAME="$(printf '%s\n' "$BADGING" | sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" | head -n 1)"
+if [ "$APK_PACKAGE" != "$EXPECTED_PACKAGE" ]; then
+  echo "APK package is '$APK_PACKAGE', expected '$EXPECTED_PACKAGE'; refusing to install."
+  exit 1
+fi
+if [ -z "$APK_VERSION_CODE" ] || [ -z "$APK_VERSION_NAME" ]; then
+  echo "Could not read APK versionCode/versionName; refusing to install unverified."
+  exit 1
+fi
+
+# The APK must match the Android source on main that triggered this update.
+GRADLE_SOURCE="$(gh api "repos/$REPO/contents/android-floating/app/build.gradle.kts?ref=main" --jq '.content' 2>/dev/null | base64 -d 2>/dev/null || true)"
+SOURCE_VERSION_CODE="$(printf '%s\n' "$GRADLE_SOURCE" | sed -n 's/.*versionCode[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' | head -n 1)"
+SOURCE_VERSION_NAME="$(printf '%s\n' "$GRADLE_SOURCE" | sed -n 's/.*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+if [ -z "$SOURCE_VERSION_CODE" ] || [ -z "$SOURCE_VERSION_NAME" ]; then
+  echo "Could not read the expected Android version from GitHub main; refusing to install unverified."
+  exit 1
+fi
+if [ "$APK_VERSION_CODE" != "$SOURCE_VERSION_CODE" ] || [ "$APK_VERSION_NAME" != "$SOURCE_VERSION_NAME" ]; then
+  echo "APK version $APK_VERSION_NAME ($APK_VERSION_CODE) does not match source $SOURCE_VERSION_NAME ($SOURCE_VERSION_CODE); refusing to install."
+  exit 1
+fi
+
+# versionCode must never go backwards relative to the last verified install.
+LAST_VERSION_CODE="$(cat "$STATE_DIR/companion-version-code" 2>/dev/null || true)"
+if [ -n "$LAST_VERSION_CODE" ] && [ "$APK_VERSION_CODE" -lt "$LAST_VERSION_CODE" ]; then
+  echo "APK versionCode $APK_VERSION_CODE is older than the last verified $LAST_VERSION_CODE; refusing to downgrade."
+  exit 1
+fi
+
+if ! command -v apksigner >/dev/null 2>&1; then
+  echo "apksigner is unavailable, so the APK signing certificate cannot be verified."
+  echo "Install it in Termux (pkg install apksigner) and retry. Refusing to install unverified."
+  exit 1
+fi
+CERT_OUTPUT="$(apksigner verify --print-certs "$APK" 2>/dev/null || true)"
+CERT_SHA256="$(printf '%s\n' "$CERT_OUTPUT" | sed -n 's/.*certificate SHA-256 digest:[[:space:]]*\([0-9a-fA-F]*\).*/\1/p' | head -n 1 | tr '[:upper:]' '[:lower:]')"
+if [ -z "$CERT_SHA256" ]; then
+  echo "apksigner could not verify the APK signature; refusing to install."
+  exit 1
+fi
+# Expected fingerprint: ASTER_COMPANION_CERT_SHA256 wins; otherwise the
+# fingerprint pinned on first verified install must keep matching (TOFU).
+PINNED_CERT_FILE="$STATE_DIR/companion-cert-sha256"
+EXPECTED_CERT="$(printf '%s' "${ASTER_COMPANION_CERT_SHA256:-}" | tr -d ': ' | tr '[:upper:]' '[:lower:]')"
+if [ -z "$EXPECTED_CERT" ] && [ -f "$PINNED_CERT_FILE" ]; then
+  EXPECTED_CERT="$(cat "$PINNED_CERT_FILE")"
+fi
+if [ -n "$EXPECTED_CERT" ] && [ "$CERT_SHA256" != "$EXPECTED_CERT" ]; then
+  echo "APK signing certificate fingerprint mismatch; refusing to install."
+  echo "Expected: $EXPECTED_CERT"
+  echo "Got:      $CERT_SHA256"
+  exit 1
+fi
+if [ -z "$EXPECTED_CERT" ]; then
+  printf '%s\n' "$CERT_SHA256" > "$PINNED_CERT_FILE"
+  echo "WARNING: pinned Aster Companion signing certificate on first verified install: $CERT_SHA256"
+  echo "Future updates must match this fingerprint. Set ASTER_COMPANION_CERT_SHA256 to override."
+else
+  echo "APK signing certificate fingerprint verified: $CERT_SHA256"
+fi
+echo "APK verified: $APK_PACKAGE $APK_VERSION_NAME (versionCode $APK_VERSION_CODE)."
+
 echo "[4/4] Saving the signed APK into phone storage..."
 STAGED="$OUTPUT.new"
 cp "$APK" "$STAGED"
 mv -f "$STAGED" "$OUTPUT"
+printf '%s\n' "$APK_VERSION_CODE" > "$STATE_DIR/companion-version-code"
 echo "APK saved: $OUTPUT"
 echo "Size: $(du -h "$OUTPUT" | cut -f1)  SHA-256: $(sha256sum "$OUTPUT" | cut -d " " -f1)"
 if ! termux-open "$OUTPUT"; then

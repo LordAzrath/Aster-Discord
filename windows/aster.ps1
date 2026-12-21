@@ -59,14 +59,32 @@ function Setup-Aster {
     $ptr=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
     try {$token=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)} finally {[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)}
     if ([string]::IsNullOrWhiteSpace($token)) {throw "A bot token is required."}
-    @("DISCORD_APPLICATION_ID=$appId","DISCORD_TOKEN=$token","LOG_LEVEL=info") | Set-Content -Path $envPath -Encoding UTF8
+    $ownerId=Read-Host "Your Discord user ID (owner; enables Companion, Memory and owner authority)"
+    if ($ownerId -notmatch '^\d{17,20}$') { throw "Owner ID must be a 17-20 digit Discord user ID. Enable Developer Mode in Discord, then right-click your name and choose Copy User ID." }
+    $envLines=@("DISCORD_APPLICATION_ID=$appId","DISCORD_TOKEN=$token","OWNER_USER_IDS=$ownerId","LOG_LEVEL=info")
+    Write-Host "Optional: OpenRouter powers Aster's AI chat. If enabled, chat context and retrieved Memory are sent to OpenRouter (external processing) under your own API key. Aster only uses free models and never falls back to paid routes." -ForegroundColor Yellow
+    $enableAi=(Read-Host "Enable OpenRouter AI now? (y/N)").Trim()
+    if ($enableAi -match '^(y|yes)$') {
+      $secureKey=Read-Host "OpenRouter API key (hidden input)" -AsSecureString
+      $keyPtr=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureKey)
+      try {$openRouterKey=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($keyPtr)} finally {[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($keyPtr)}
+      if ([string]::IsNullOrWhiteSpace($openRouterKey) -or $openRouterKey -match "\s") {throw "A valid OpenRouter API key is required, or answer N to skip AI setup."}
+      $consent=(Read-Host "Type ENABLE to consent to external processing by OpenRouter").Trim()
+      if ($consent -cne 'ENABLE') {throw "External-processing consent not given; setup stopped without writing .env. Run setup again and answer N to skip AI."}
+      $envLines+=@("AI_PROVIDER=openrouter","OPENROUTER_API_KEY=$openRouterKey","AI_EXTERNAL_PROCESSING_ENABLED=true","AI_ENABLED=true")
+      $openRouterKey=$null
+    } else {
+      $envLines+=@("AI_PROVIDER=openrouter","AI_EXTERNAL_PROCESSING_ENABLED=false","AI_ENABLED=false")
+      Write-Host "AI left disabled. Add OPENROUTER_API_KEY and set AI_EXTERNAL_PROCESSING_ENABLED=true and AI_ENABLED=true in .env later to enable it."
+    }
+    $envLines | Set-Content -Path $envPath -Encoding UTF8
     $token=$null
   }
   Set-PrivateFile $envPath
   if (!(Test-Path (Join-Path $Root "node_modules"))) {
     if (!(Get-Command npm.cmd -ErrorAction SilentlyContinue)) { throw "npm is not available. Install Node.js LTS or use the complete packaged build." }
     Push-Location $Root
-    try {npm.cmd install; if($LASTEXITCODE -ne 0){throw "npm install failed."}} finally {Pop-Location}
+    try {npm.cmd ci; if($LASTEXITCODE -ne 0){throw "npm ci failed (dependencies must match the committed package-lock.json)."}} finally {Pop-Location}
   } else { Write-Host "Production dependencies are already present; skipping installation." }
   Write-Host "Setup complete. Run Aster.cmd start."
 }
@@ -97,7 +115,7 @@ function Update-Aster {
   Push-Location $Root
   try {
     git pull --ff-only origin main; if($LASTEXITCODE -ne 0){throw "Git update failed. Resolve local changes before retrying."}
-    Assert-Node; npm.cmd install; if($LASTEXITCODE -ne 0){throw "npm install failed."}
+    Assert-Node; npm.cmd ci; if($LASTEXITCODE -ne 0){throw "npm ci failed (dependencies must match the committed package-lock.json)."}
     npm.cmd test; if($LASTEXITCODE -ne 0){throw "Tests failed; Aster remains stopped."}
   } finally {Pop-Location}
   if($wasRunning){Start-Aster}; Write-Host "Update complete."
@@ -132,7 +150,7 @@ function Show-Help {
   Write-Host "Aster Windows commands:"
   Write-Host "  Aster.cmd setup | update | run | start | stop | restart | status"
   Write-Host "  Aster.cmd deploy | api-docs | dashboard | memory-workspace | logs | backup | memory | doctor | check | shortcuts | mcp | companion | install"
-  Write-Host "  Aster.cmd muse-status | muse-setup | muse-on | muse-off | muse-pair [serverId] | muse-pause | muse-resume | muse-test | muse-revoke"
+  Write-Host "  Aster.cmd muse-status | muse-setup | muse-on | muse-off | muse-pair [serverId] | muse-pause | muse-resume | muse-test | muse-serve [on|status|off] | muse-revoke"
   Write-Host "PowerShell: .\windows\aster.ps1 <command>"
   Write-Host "The Android command names and word-order aliases are accepted where a Windows equivalent exists."
 }
@@ -190,6 +208,7 @@ try {
     "muse-pause" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-muse.js" "pause";if($LASTEXITCODE -ne 0){throw "Muse pause failed."}}finally{Pop-Location}}
     "muse-resume" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-muse.js" "resume";if($LASTEXITCODE -ne 0){throw "Muse resume failed."}}finally{Pop-Location}}
     "muse-test" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-muse.js" "test";if($LASTEXITCODE -ne 0){throw "Muse gateway test failed."}}finally{Pop-Location}}
+    "muse-serve" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-muse.js" "serve" @Arguments;if($LASTEXITCODE -ne 0){throw "Muse Serve failed."}}finally{Pop-Location}}
     "muse-revoke" {Assert-Node;Push-Location $Root;try{& $Node "scripts/aster-muse.js" "revoke";if($LASTEXITCODE -ne 0){throw "Muse credential revocation failed."}}finally{Pop-Location}}
     "companion" {$exe=Join-Path $Root "Aster.exe";if(Test-Path $exe){Start-Process $exe}else{Start-Process "http://127.0.0.1:8787"}}
     "boot-setup" {Install-BootShortcut}

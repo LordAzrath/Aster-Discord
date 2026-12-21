@@ -5,6 +5,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { createMuseBridge } = require('../src/services/muse-bridge');
 const { ensureApiCredentials } = require('../src/services/api-credentials');
+const { listMuseTools } = require('../src/services/muse-mcp-tools');
+const { diagnoseTransport, serveOn, serveOff, findTailscaleBinaries } = require('../src/services/muse-diagnostics');
 
 const ROOT = path.resolve(__dirname, '..');
 require('dotenv').config({ path: path.join(ROOT, '.env') });
@@ -49,13 +51,14 @@ function setup() {
   console.log('Paired: ' + (status.paired ? 'yes, server ' + status.guildId : 'no'));
   console.log('');
   console.log('1. Run Aster Muse On (enables the gateway and restarts Aster).');
-  console.log('2. Expose only port 8790 through Tailscale Serve HTTPS:');
-  console.log('     tailscale serve --bg --https=443 http://127.0.0.1:8790');
+  console.log('2. Expose only port 8790 through Tailscale Serve HTTPS (tailnet only, never Funnel):');
+  console.log('     Muse Serve On        (or: tailscale serve --bg --https=443 http://127.0.0.1:8790)');
   console.log('   Set ASTER_MUSE_MCP_ALLOWED_HOSTS to your exact <device>.<tailnet>.ts.net hostname.');
+  console.log('   Diagnose the whole chain any time with Muse Test or Muse Serve Status.');
   console.log('3. Generate a one-time pairing code: Aster Muse Pair [serverId]');
   console.log('   (or dashboard → Muse bridge panel). Codes expire after 5 minutes; regenerating invalidates the old code.');
   console.log('4. Enter the code in Muse when it asks for the Aster credential.');
-  console.log('Muse then has 58 tools: full normal-AI parity (Memory/Historian and Code included) plus deliveries, tasks, identity, visibility, agent status, action preview, full tool registry and bridge status, locked to the paired server.');
+  console.log('Muse then has ' + listMuseTools().length + ' tools: full normal-AI parity (Memory/Historian and Code included) plus deliveries, tasks, identity, visibility, agent status, action preview, full tool registry, bridge status, agent chat and AutoMod rule listing, locked to the paired server.');
   console.log('Pause writes: Aster Muse Pause · Resume: Aster Muse Resume · Kill switch/revoke: Aster Muse Revoke');
 }
 
@@ -88,6 +91,17 @@ function status() {
   console.log('Writes: ' + (bridgeStatus.pausedWrites ? 'PAUSED' : 'allowed'));
   console.log('All access: ' + (bridgeStatus.pausedAll ? 'PAUSED (kill switch)' : 'allowed'));
   console.log('Last used: ' + (bridgeStatus.lastUsedAt || 'never'));
+  const diagnostics = bridgeStatus.authDiagnostics || {};
+  console.log('Last auth failure: ' + (diagnostics.lastFailureAt
+    ? diagnostics.lastFailureReason + ' at ' + diagnostics.lastFailureAt + ' (' + (diagnostics.failureCount || 0) + ' total; codes/tokens are never recorded)'
+    : 'none recorded'));
+  if (diagnostics.pairingAttemptsRemaining !== null && diagnostics.pairingAttemptsRemaining !== undefined) {
+    console.log('Pairing attempts remaining: ' + diagnostics.pairingAttemptsRemaining);
+  }
+  const allowedHosts = String(process.env.ASTER_MUSE_MCP_ALLOWED_HOSTS || '').split(',').map((value) => value.trim()).filter(Boolean);
+  console.log('Allowed hosts: ' + (allowedHosts.length ? allowedHosts.join(', ') : 'none set — remote requests will get 403; set ASTER_MUSE_MCP_ALLOWED_HOSTS in .env'));
+  const binaries = findTailscaleBinaries({ dataDir });
+  console.log('Tailscale CLI: ' + (binaries.tailscale || 'not found — Muse Serve Status explains next steps'));
   const state = bridgeStatus.paired
     ? (bridgeStatus.pausedAll ? 'paired (all access paused)' : bridgeStatus.pausedWrites ? 'paired (writes paused)' : 'paired')
     : bridgeStatus.pairingActive ? 'pairing pending' : bridgeStatus.revokedAt ? 'revoked — Aster Muse On, then Aster Muse Pair to pair again' : 'not set up — Aster Muse On, then Aster Muse Pair';
@@ -125,14 +139,81 @@ function revoke() {
   console.log('Run Aster Muse On, then Aster Muse Pair to pair again.');
 }
 
+async function gatewayHealth() {
+  try {
+    const response = await fetch('http://127.0.0.1:' + (process.env.ASTER_MUSE_MCP_PORT || '8790') + '/health', { signal: AbortSignal.timeout(3000) });
+    if (!response.ok) return { reachable: false, enabled: false, paired: false };
+    const value = await response.json();
+    return { reachable: true, enabled: value.enabled === true, paired: value.paired === true, guildId: value.guildId || null, transport: value.transport, bind: value.bind, port: value.port };
+  } catch {
+    return { reachable: false, enabled: false, paired: false };
+  }
+}
+
+function printChecks(checks) {
+  for (const check of checks) {
+    console.log((check.ok ? '  OK  ' : '  !!  ') + check.label + ' — ' + check.detail);
+    if (!check.ok && check.next) console.log('        Next: ' + check.next);
+  }
+}
+
 async function test() {
-  const response = await fetch('http://127.0.0.1:' + (process.env.ASTER_MUSE_MCP_PORT || '8790') + '/health', { signal: AbortSignal.timeout(3000) });
-  if (!response.ok) throw new Error('Muse gateway health check returned HTTP ' + response.status + '.');
-  const value = await response.json();
-  console.log('Muse gateway: ' + (value.enabled ? 'enabled' : 'disabled'));
-  console.log('Transport: ' + value.transport);
-  console.log('Bind: ' + value.bind + ':' + value.port);
-  console.log('Paired: ' + (value.paired ? 'yes, server ' + value.guildId : 'no'));
+  const value = readCredentials();
+  const health = await gatewayHealth();
+  const bridgeStatus = bridge().status();
+  console.log('Muse gateway: ' + (value.muse.enabled ? 'enabled' : 'disabled'));
+  console.log('Transport: Streamable HTTP');
+  console.log('Bind: 127.0.0.1:' + (process.env.ASTER_MUSE_MCP_PORT || '8790'));
+  console.log('Paired: ' + (bridgeStatus.paired ? 'yes, server ' + bridgeStatus.guildId : 'no'));
+  const diagnostics = bridgeStatus.authDiagnostics || {};
+  if (diagnostics.lastFailureAt) {
+    console.log('Last auth failure: ' + diagnostics.lastFailureReason + ' at ' + diagnostics.lastFailureAt
+      + ' — see docs/MUSE-BRIDGE.md troubleshooting for what each reason means.');
+  }
+  console.log('Transport chain:');
+  const allowedHosts = String(process.env.ASTER_MUSE_MCP_ALLOWED_HOSTS || '').split(',').map((entry) => entry.trim()).filter(Boolean);
+  const report = diagnoseTransport({
+    gateway: { enabled: value.muse.enabled, reachable: health.reachable, paired: bridgeStatus.paired, port: process.env.ASTER_MUSE_MCP_PORT || '8790' },
+    allowedHosts,
+    dataDir
+  });
+  printChecks(report.checks);
+  if (!health.reachable) {
+    process.exitCode = 1;
+  }
+}
+
+async function serve(action) {
+  const verb = String(action || 'status').toLowerCase();
+  if (verb === 'on') {
+    const result = await serveOn({ dataDir });
+    for (const line of result.lines) console.log(line);
+    if (!result.ok) process.exitCode = 1;
+    return;
+  }
+  if (verb === 'off') {
+    const result = serveOff({ dataDir });
+    for (const line of result.lines) console.log(line);
+    if (!result.ok) process.exitCode = 1;
+    return;
+  }
+  if (verb !== 'status') {
+    process.stderr.write('Usage: Muse Serve [On|Status|Off] — tailnet-only Serve to 127.0.0.1:8790.\n');
+    process.exitCode = 2;
+    return;
+  }
+  const value = readCredentials();
+  const health = await gatewayHealth();
+  const bridgeStatus = bridge().status();
+  const allowedHosts = String(process.env.ASTER_MUSE_MCP_ALLOWED_HOSTS || '').split(',').map((entry) => entry.trim()).filter(Boolean);
+  console.log('Muse Serve status (tailnet-only HTTPS to 127.0.0.1:8790; never Funnel, never 8787/8788):');
+  const report = diagnoseTransport({
+    gateway: { enabled: value.muse.enabled, reachable: health.reachable, paired: bridgeStatus.paired, port: process.env.ASTER_MUSE_MCP_PORT || '8790' },
+    allowedHosts,
+    dataDir
+  });
+  printChecks(report.checks);
+  if (report.daemon.dnsName) console.log('Muse endpoint: https://' + report.daemon.dnsName + '/mcp');
 }
 
 async function main() {
@@ -146,10 +227,11 @@ async function main() {
   if (command === 'resume') return resume();
   if (command === 'revoke') return revoke();
   if (command === 'test') return test();
-  const commands = ['status', 'setup', 'on', 'off', 'pair', 'pause', 'resume', 'test', 'revoke'];
+  if (command === 'serve') return serve(process.argv[3]);
+  const commands = ['status', 'setup', 'on', 'off', 'pair', 'pause', 'resume', 'test', 'serve', 'revoke'];
   const suggestion = commands.find(name => name.startsWith(command.slice(0, 1)) && Math.abs(name.length - command.length) <= 1) || null;
   process.stderr.write('Unknown Aster Muse command: ' + command + (suggestion ? '. Did you mean "' + suggestion + '"?' : '') + '\n');
-  process.stderr.write('Aster Muse commands: status, setup, on, off, pair [serverId], pause, resume, test, revoke\n');
+  process.stderr.write('Aster Muse commands: status, setup, on, off, pair [serverId], pause, resume, test, serve [on|status|off], revoke\n');
   process.exitCode = 2;
   return 2;
 }

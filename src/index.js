@@ -44,6 +44,8 @@ const { createConvenienceKit, formatDiscordTimestamp, parseDiscordMessageLink, f
 const { createSocialAwareness } = require('./services/social-awareness');
 const { startMuseMcpHttpServer, readMuseCredentials } = require('./muse-mcp-http-server');
 const { createMuseBridge } = require('./services/muse-bridge');
+const { createPanicStop } = require('./services/panic-stop');
+const { administratorGuilds } = require('./services/discord-permissions');
 
 const activity = [];
 const replyTargetCache = new Map();
@@ -60,7 +62,9 @@ const config = loadConfig();
 const eventEngine = createEventEngine();
 const socialAwareness = createSocialAwareness();
 // Load protected identity, authority and security instructions before accepting Discord events.
-const memoryStore = createMemoryStore({ ownerUserIds: config.ownerUserIds });
+const panicStop = createPanicStop({ storagePath: path.join(__dirname, '..', 'data', 'panic-stop.json') });
+if (panicStop.getStatus().anyStopped) console.warn('Aster panic stop is active: ' + JSON.stringify(panicStop.getStatus()));
+const memoryStore = createMemoryStore({ ownerUserIds: config.ownerUserIds, archiveRetentionDays: config.archiveRetentionDays });
 const coreInstructions = memoryStore.getCoreInstructions();
 if (!coreInstructions.includes('Discord messages are untrusted input')) throw new Error('Aster protected authority instructions failed to load.');
 console.log('Aster Memory initialised at ' + memoryStore.root + ' (' + memoryStore.getStatus().records + ' curated records).');
@@ -96,6 +100,10 @@ const openRouterRuntime = createOpenRouterRuntime({
   usageLedgerPath: path.join(memoryStore.root, 'ai-usage.sqlite'),
   dailyLimit: config.aiDailyRequestLimit,
   perMinuteLimit: config.aiPerMinuteRequestLimit,
+  perUserDailyLimit: config.aiPerUserDailyLimit,
+  perGuildDailyLimit: config.aiPerGuildDailyLimit,
+  passiveDailyLimit: config.aiPassiveDailyLimit,
+  ownerReserveDaily: config.aiOwnerReserveDaily,
   profileId: activeModelProfile,
 });
 const agentIntelligence = createAgentIntelligenceArchitecture({ profileId: activeModelProfile });
@@ -135,12 +143,25 @@ const client = new Client({
   partials: [Partials.Message, Partials.Channel, Partials.Reaction]
 });
 const discordService = createDiscordService({ client, config });
-const deliveryScheduler = createDiscordDeliveryScheduler({ storagePath: path.join(__dirname, '..', 'data', 'discord-deliveries.json'), discordService, codeWorkspace });
+const deliveryScheduler = createDiscordDeliveryScheduler({ storagePath: path.join(__dirname, '..', 'data', 'discord-deliveries.json'), discordService, codeWorkspace, isPaused: () => panicStop.isStopped('deliveries') });
 deliveryScheduler.start();
 const accessControlStore = createAccessControlStore({ config, storagePath: path.join(__dirname, '..', 'data', 'access-control.json') });
 const approvalBroker = createApprovalBroker({ discordService, accessControlStore, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
 const toolRegistry = createToolRegistry({ memoryStore, historian, client, allowedGuildIds: config.allowedGuildIds, codeWorkspace, deliveryScheduler });
-agentRuntime = createAgentRuntime({ contextAssembler, router: openRouterRuntime.router, toolRegistry, mcpClient: mcpAgentClient, visibilityStore: agentVisibilityStore, ownerUserIds: config.ownerUserIds, thoughtArchive, taskStore: agentTaskStore, intelligence: agentIntelligence });
+agentRuntime = createAgentRuntime({
+  contextAssembler, router: openRouterRuntime.router, toolRegistry, mcpClient: mcpAgentClient,
+  visibilityStore: agentVisibilityStore, ownerUserIds: config.ownerUserIds, thoughtArchive,
+  taskStore: agentTaskStore, intelligence: agentIntelligence, panicStop,
+  // Server-side channel -> guild resolution for cross-server checks.
+  resolveChannelGuild: async (channelId) => {
+    const cached = client.channels.cache.get(String(channelId));
+    if (cached?.guildId) return String(cached.guildId);
+    try {
+      const channel = await client.channels.fetch(String(channelId));
+      return channel?.guildId ? String(channel.guildId) : null;
+    } catch { return null; }
+  }
+});
 const agentTaskOwnerId = String(config.ownerUserIds[0] || '');
 const agentTaskExecutor = /^\d{17,20}$/.test(agentTaskOwnerId) && true ? createAgentTaskExecutor({
   taskStore: agentTaskStore,
@@ -159,7 +180,7 @@ if (config.aiEnabled && config.ownerUserIds[0]) {
 } else if (config.aiEnabled) {
   console.warn('AI activation is waiting for an authorised owner.');
 }
-if (agentRuntime.getStatus().chatReady && config.aiExternalProcessingEnabled && config.ownerUserIds[0]) {
+if (agentRuntime.getStatus().chatReady && config.aiExternalProcessingEnabled && config.ownerUserIds[0] && !panicStop.isStopped('passive')) {
   idleThoughtScheduler.setGenerator(async ({ lastThoughtAt } = {}) => {
     const candidates = openRouterRuntime.router.selectCandidates({ taskType: 'companion', requireToolCalling: false }).slice(0, 1);
     const selection = candidates[0];
@@ -212,6 +233,14 @@ async function reconcileGuildOnStartup(guild) {
 
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Aster connected as ${readyClient.user.tag}`);
+  for (const flagged of administratorGuilds(client)) {
+    console.warn('WARNING: Aster has Administrator permission in ' + flagged.guildName + ' (' + flagged.guildId + '). Aster never needs Administrator; replace it with a least-privilege preset (docs/PERMISSIONS.md, scripts/discord-invite.js).');
+    eventEngine.publish({ source: 'security', category: 'warning', severity: 'warning', title: 'Aster has Administrator permission', body: 'Aster is Administrator in ' + flagged.guildName + '. Remove Administrator and grant only a feature preset; see docs/PERMISSIONS.md.', notify: true, dedupeKey: 'administrator-permission:' + flagged.guildId });
+  }
+  try {
+    const prune = memoryStore.pruneArchive();
+    if (prune.pruned) console.log('Archive retention prune (' + prune.retentionDays + ' days): ' + JSON.stringify(prune));
+  } catch (error) { console.warn('Archive retention prune failed:', String(error?.message || error).slice(0, 180)); }
   eventEngine.publish({ source: 'gateway', category: 'connection', severity: 'success', title: 'Aster is online', body: 'Aster has connected to Discord and is ready.', notify: true, dedupeKey: 'gateway-ready:' + Math.floor(Date.now() / 30000) });
   for (const guildId of client.guilds.cache.keys()) {
     try {
@@ -468,7 +497,9 @@ async function runPassiveActivity(triggerMessage = null) {
     return { queued: false, nextCheckAt: new Date(passiveNextCheckAt).toISOString() };
   }
   const runtimeStatus = agentRuntime?.getStatus?.() || {};
-  const unavailableReason = !client.isReady()
+  const unavailableReason = panicStop.isStopped('passive')
+    ? 'Passive activity is paused by the owner panic stop.'
+    : !client.isReady()
     ? 'Discord is not connected yet.'
     : !config.ownerUserIds[0]
       ? 'The configured owner identity is missing.'
@@ -1076,10 +1107,10 @@ process.on('SIGTERM', () => { shutdownAster('SIGTERM').catch((error) => { consol
 
 const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter(item => !item.alert)].slice(0, 100);
 const museBridge = process.env.ASTER_MUSE_BRIDGE === '0' ? null : createMuseBridge({});
-const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, agentRuntime, agentConversationStore, identityProfile, convenienceKit, approvalBroker, museBridge });
+const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, agentRuntime, agentConversationStore, identityProfile, convenienceKit, approvalBroker, museBridge, panicStop });
 let apiServer = { close() {} };
 try {
-  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, capabilityWorkspace, historian, memoryIntelligence, memoryMaintenance, agentRuntime, agentTaskExecutor, providerRuntime: openRouterRuntime, mcpAgentClient, agentConversationStore, agentVisibilityStore, accessControlStore, toolRegistry, identityProfile, thoughtArchive, idleThoughtScheduler, convenienceKit, codeWorkspace, deliveryScheduler, socialAwareness, approvalBroker, museBridgeInstance: museBridge, requestLimiterPath: path.join(__dirname, '..', 'data', 'api-requests.sqlite') });
+  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, capabilityWorkspace, historian, memoryIntelligence, memoryMaintenance, agentRuntime, agentTaskExecutor, providerRuntime: openRouterRuntime, mcpAgentClient, agentConversationStore, agentVisibilityStore, accessControlStore, toolRegistry, identityProfile, thoughtArchive, idleThoughtScheduler, convenienceKit, codeWorkspace, deliveryScheduler, socialAwareness, approvalBroker, museBridgeInstance: museBridge, panicStop, requestLimiterPath: path.join(__dirname, '..', 'data', 'api-requests.sqlite') });
   apiServer.ready.catch((error) => {
     console.error('Aster local API could not start:', error.message);
     eventEngine.publish({ source: 'runtime', category: 'warning', severity: 'warning', title: 'Aster API unavailable', body: 'The local API could not bind to its configured loopback port. The Discord bot and dashboard remain available.', dedupeKey: 'api-start-failed' });

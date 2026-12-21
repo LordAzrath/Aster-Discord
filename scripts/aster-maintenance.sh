@@ -10,7 +10,7 @@ run_check() {
   echo "=== $label ==="
   if "$@"; then echo "[PASS] $label"; else echo "[FAIL] $label"; failures=$((failures + 1)); fi
 }
-echo "=== Aster 1.2.12 Companion & Reliability Check ==="
+echo "=== Aster Companion & Reliability Check (version $(node -p "require('./package.json').version" 2>/dev/null || echo unknown)) ==="
 echo "Read-only: this command does not change dependencies, source files, settings, or credentials."
 run_check "JavaScript and shell syntax" npm run check
 run_check "Automated test suite" npm test
@@ -25,8 +25,8 @@ else
 fi
 echo
 echo "=== Release policy ==="
-echo "1.2.12 adds the native six-tab Android Companion, configurable Home, local activity history, clearer device integration status, verified widget and Quick Settings state, and Android Keystore-backed notification credentials."
-echo "No AI provider, model calls, paid service, cloud sync, automatic Memory promotion or autonomous Discord administration is enabled. Windows Companion work remains scheduled for 1.2.13."
+echo "Aster is a local-first Discord bot/control centre for Android (Termux) and Windows."
+echo "Member allowlists are retired; supported Discord actions execute autonomously after live permission checks. Model calls use free OpenRouter models only with an API key, explicit external-processing consent and owner activation; no paid service is used."
 echo
 echo "Maintenance summary: $failures failed check(s), $warnings warning(s)."
 [ "$failures" -eq 0 ] || exit 1

@@ -473,10 +473,19 @@ function createApprovalBroker({ discordService, accessControlStore = null, ttlMs
       .sort((a, b) => a.createdAtMs - b.createdAtMs).map(publicAction);
   }
 
-  async function approve(id, { actor = 'companion', confirmation = '' } = {}) {
+  // policyAuthorized is set only by server-side code that has already
+  // verified the caller's authority-class scope (moderation/structure/etc.)
+  // for this exact action. It replaces the old pattern of internal code
+  // generating the human confirmation string itself: confirmations now only
+  // prove intent when a human supplies them through the approve route, and
+  // policy executions are audited as such with the real client as actor.
+  async function approve(id, { actor = 'companion', confirmation = '', policyAuthorized = false } = {}) {
     expire();
     const action = pending.get(String(id));
     if (!action || action.status !== 'pending') throw new Error('This action is no longer pending or has expired.');
+    if (!policyAuthorized && String(actor) === action.client) {
+      throw new Error('A client cannot approve its own proposal. Moderation and structure actions require either the matching authority scope (policy execution) or approval by a different owner credential.');
+    }
     let requiredConfirmation = '';
     if (action.type === 'delete_own_message') requiredConfirmation = 'DELETE ' + action.data.messageId;
     else if (action.type === 'structure_change' && action.data.operation === 'delete_channel_permission') requiredConfirmation = 'DELETE delete_channel_permission ' + action.data.channelId + ' ' + action.data.targetId;
@@ -484,11 +493,11 @@ function createApprovalBroker({ discordService, accessControlStore = null, ttlMs
     else if (action.type === 'thread_moderation' && action.data.operation === 'delete') requiredConfirmation = 'DELETE THREAD ' + action.data.channelId;
     else if (action.type === 'automod_rule_change' && action.data.ruleOperation === 'delete') requiredConfirmation = 'DELETE AUTOMOD ' + action.data.ruleId;
     else if (action.type === 'prune_members') requiredConfirmation = 'PRUNE ' + action.data.days + ' DAYS';
-    if (requiredConfirmation && confirmation !== requiredConfirmation) {
+    if (!policyAuthorized && requiredConfirmation && confirmation !== requiredConfirmation) {
       throw new Error('This destructive action requires the exact secondary confirmation: ' + requiredConfirmation);
     }
     action.status = 'executing';
-    record({ id: action.id, client: action.client, actor, type: action.type, status: 'approved', targetId: action.targetId });
+    record({ id: action.id, client: action.client, actor, type: action.type, status: policyAuthorized ? 'policy-authorized' : 'approved', targetId: action.targetId });
     try {
       let result;
       if (action.type === 'send_message') result = await discordService.sendMessage({ channelId: action.data.channelId, content: action.data.content, payload: { content: action.data.content, embeds: action.data.embeds } });

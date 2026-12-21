@@ -43,7 +43,7 @@ function atomicWrite(filePath, value) {
 
 function createDiscordDeliveryScheduler({
   storagePath, discordService, codeWorkspace = null, now = () => Date.now(),
-  intervalMs = 1000, replyWindowMs = DEFAULT_REPLY_WINDOW_MS
+  intervalMs = 1000, replyWindowMs = DEFAULT_REPLY_WINDOW_MS, isPaused = null
 } = {}) {
   if (!storagePath || !discordService) throw new TypeError('storagePath and discordService are required.');
   const filePath = path.resolve(storagePath);
@@ -159,12 +159,18 @@ function createDiscordDeliveryScheduler({
     };
     items.push(item);
     persist();
-    return approve(item.id, { actor: 'aster-autonomous', fireNow: mode === 'immediate' });
+    // The API/tool layer has already verified owner identity plus the
+    // delivery scope for this client; record that client as the actor
+    // instead of a synthetic self-approval.
+    return approve(item.id, { actor: item.client, fireNow: mode === 'immediate', policyAuthorized: true });
   }
 
-  async function approve(id, { actor = 'owner-companion', fireNow = false } = {}) {
+  async function approve(id, { actor = 'owner-companion', fireNow = false, policyAuthorized = false } = {}) {
     const item = items.find(entry => entry.id === String(id));
     if (!item || item.status !== 'pending-approval' || item.expiresAtMs <= now()) throw new Error('This delivery proposal is no longer pending or has expired.');
+    if (!policyAuthorized && String(actor) === item.client) {
+      throw new Error('A client cannot approve its own delivery proposal.');
+    }
     item.approvedAtMs = now();
     if (fireNow) item.scheduledAtMs = now();
     item.status = item.mode === 'restart-opener' && !fireNow ? 'armed-for-restart' : 'scheduled';
@@ -212,6 +218,9 @@ function createDiscordDeliveryScheduler({
 
   async function tick() {
     if (closed || inFlight) return { skipped: true };
+    // Panic stop: due deliveries stay scheduled (not cancelled) and fire
+    // after the owner clears the stop.
+    if (typeof isPaused === 'function' && isPaused()) return { skipped: true, paused: true };
     inFlight = true;
     try {
       for (const item of items) {

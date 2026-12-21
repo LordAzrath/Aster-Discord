@@ -10,9 +10,12 @@ const { createApprovalBroker } = require('./services/approval-broker');
 const { createAutonomousConversationRunner } = require('./services/autonomous-conversation-runner');
 const { openApiDocument } = require('./services/openapi');
 const { createMuseBridge } = require('./services/muse-bridge');
+const { createPanicStop } = require('./services/panic-stop');
 const { createMuseGateway } = require('./services/muse-gateway');
+const { listMuseTools } = require('./services/muse-mcp-tools');
 const { searchWeb, openPage } = require('./services/web-research');
 const packageInfo = require('../package.json');
+const { redactText, redactErrorMessage } = require('./services/redact');
 
 function startApiServer({
   client, config, discordService, eventEngine = null, getActivity = () => [], memoryStore = null, historian = null, memoryIntelligence = null, memoryMaintenance = null, memoryWorkspace = null, capabilityWorkspace = null, agentRuntime = null, agentTaskExecutor = null, providerRuntime = null, mcpAgentClient = null, agentConversationStore = null, agentVisibilityStore = null, accessControlStore = null, toolRegistry = null, identityProfile = null, thoughtArchive = null, idleThoughtScheduler = null, convenienceKit = null, codeWorkspace = null, deliveryScheduler = null, socialAwareness = null,
@@ -25,7 +28,8 @@ function startApiServer({
   approvalBroker = null,
   museBridgePath = path.join(__dirname, '..', 'data', 'muse-bridge.json'),
   museBridgeEnabled = process.env.ASTER_MUSE_BRIDGE !== '0',
-  museBridgeInstance = null
+  museBridgeInstance = null,
+  panicStop = null
 } = {}) {
   if (!client || !config || !discordService) throw new TypeError('client, config and discordService are required.');
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('ASTER_API_PORT must be an integer from 0 to 65535.');
@@ -40,6 +44,7 @@ function startApiServer({
   // normal AI, after the gateway has authenticated Muse and locked the call
   // to the paired guild.
   const museBridge = museBridgeEnabled ? (museBridgeInstance || createMuseBridge({ storagePath: museBridgePath })) : null;
+  const panic = panicStop || createPanicStop({ storagePath: path.join(__dirname, '..', 'data', 'panic-stop.json') });
   async function museInternalApi(method, route, body) {
     const address = server.address();
     if (!address) throw new Error('Aster API is not listening yet.');
@@ -66,7 +71,7 @@ function startApiServer({
     client,
     ownerId: String(config.ownerUserIds?.[0] || ''),
     apiCall: museInternalApi,
-    services: { toolRegistry, deliveryScheduler, agentRuntime, identityProfile, agentVisibilityStore, convenienceKit },
+    services: { toolRegistry, deliveryScheduler, agentRuntime, agentConversationStore, identityProfile, agentVisibilityStore, convenienceKit },
     searchWeb,
     openPage,
     version: packageInfo.version
@@ -97,7 +102,7 @@ function startApiServer({
       }
     }
   } catch (error) {
-    console.warn('Could not reconcile old autonomous Companion delivery states:', String(error?.message || error).slice(0, 180));
+    console.warn('Could not reconcile old autonomous Companion delivery states:', redactErrorMessage(error).slice(0, 180));
   }
   const swaggerDir = require('swagger-ui-dist').getAbsoluteFSPath();
   const swaggerAssets = new Map([
@@ -108,6 +113,10 @@ function startApiServer({
   ]);
 
   function send(res, status, value, type = 'application/json; charset=utf-8') {
+    // Error bodies must never echo a credential an upstream error contained.
+    if (status >= 400 && value && typeof value === 'object' && typeof value.error === 'string') {
+      value = { ...value, error: redactText(value.error) };
+    }
     res.writeHead(status, {
       'Content-Type': type, 'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
@@ -140,6 +149,20 @@ function startApiServer({
       }
     }
     return null;
+  }
+
+  // Authority-class scope check (item 1): `propose` is routine writes only.
+  // Moderation/structure/Memory/Code/delivery each require their own scope,
+  // so a generic propose credential cannot execute them via auto-approval.
+  function credentialScopes(clientName) {
+    const entry = auth[clientName];
+    return Array.isArray(entry?.scopes) ? entry.scopes : [];
+  }
+  function hasScope(clientName, scope) {
+    const scopes = credentialScopes(clientName);
+    if (scopes.includes(scope)) return true;
+    // Legacy routine alias: propose == routine.
+    return scope === 'routine' && scopes.includes('propose');
   }
 
   function limited(req, res, clientName) {
@@ -203,6 +226,9 @@ function startApiServer({
       eventHealth: eventEngine?.getHealth?.() || null,
       mcp: mcpAgentClient?.getStatus?.() || { connected: false, initialized: false, toolCount: 0, lastError: null },
       museBridge: museBridge ? museBridge.status() : { paired: false, disabled: true },
+      panicStop: panic.getStatus(),
+      archivePolicy: memoryStore?.getArchivePolicy?.() || null,
+      aiQuota: providerRuntime?.getStatus?.()?.quota || null,
       socialAwareness: { presenceIntentEnabled: Boolean(config.discordPresenceIntent), ...(socialAwareness?.getStatus?.() || {}) }
     };
   }
@@ -465,15 +491,11 @@ function startApiServer({
     return input;
   }
 
-  async function executeAutonomously(proposal, data = {}) {
-    let confirmation = '';
-    if (proposal?.type === 'delete_own_message') confirmation = 'DELETE ' + data.messageId;
-    else if (proposal?.type === 'structure_change' && data.operation === 'delete_channel_permission') confirmation = 'DELETE delete_channel_permission ' + data.channelId + ' ' + data.targetId;
-    else if (proposal?.type === 'structure_change' && ['delete_channel', 'delete_role'].includes(data.operation)) confirmation = 'DELETE ' + data.operation + ' ' + (data.channelId || data.roleId);
-    else if (proposal?.type === 'thread_moderation' && data.operation === 'delete') confirmation = 'DELETE THREAD ' + data.channelId;
-    else if (proposal?.type === 'automod_rule_change' && data.ruleOperation === 'delete') confirmation = 'DELETE AUTOMOD ' + data.ruleId;
-    else if (proposal?.type === 'prune_members') confirmation = 'PRUNE ' + data.days + ' DAYS';
-    return broker.approve(proposal.id, { actor: 'aster-autonomous', confirmation });
+  // Policy execution: the caller has already verified the credential holds
+  // the authority-class scope for this action. No confirmation string is
+  // generated here (item 2); the broker audits the real client as actor.
+  async function executeAutonomously(proposal, clientName) {
+    return broker.approve(proposal.id, { actor: clientName, policyAuthorized: true });
   }
 
   function publishPendingAction(proposal) {
@@ -559,8 +581,56 @@ function startApiServer({
       const ownerCompanion = identityCompanion && identityOwnerReady;
       const ownerAiClient = ['mcp', 'muse'].includes(clientName) && identityOwnerReady;
       const ownerMemoryClient = ownerCompanion || ownerAiClient;
+      // Panic stop (item 87): autonomous writes stop; reads, health and
+      // status keep working, as does the panic-stop route itself so the
+      // owner can clear it.
+      if (panic.isStopped('autonomousWrites') && ['POST', 'PATCH', 'DELETE', 'PUT'].includes(req.method)
+        && url.pathname !== '/api/v1/panic-stop'
+        && !/\/(cancel|resolve|reject)$/.test(url.pathname)
+        && (/^\/api\/v1\/(discord\/actions|actions\/|discord\/deliveries|code\/|memory\/(manage|proposals))/.test(url.pathname))) {
+        return send(res, 503, { error: 'Autonomous writes are stopped by the owner panic stop. Reads, health and status remain available.', panicStop: panic.getStatus() });
+      }
+      if (url.pathname === '/api/v1/panic-stop') {
+        if (req.method === 'GET') {
+          if (!ownerCompanion && !ownerAiClient) return send(res, 403, { error: 'Panic-stop status requires the configured owner identity.' });
+          return send(res, 200, { panicStop: panic.getStatus() });
+        }
+        if (req.method === 'POST') {
+          if (!ownerCompanion) return send(res, 403, { error: 'Panic-stop controls require the authenticated configured owner in Aster Companion.' });
+          const body = await readBody(req);
+          return send(res, 200, { panicStop: panic.set(body, { actor: identityOwnerId }) });
+        }
+        return send(res, 405, { error: 'Use GET or POST for panic-stop.' });
+      }
+      if (url.pathname.startsWith('/api/v1/archive/')) {
+        if (!memoryStore?.getArchivePolicy) return send(res, 503, { error: 'Archive policy controls are unavailable.' });
+        if (req.method === 'GET' && url.pathname === '/api/v1/archive/policy') {
+          if (!ownerCompanion && !ownerAiClient) return send(res, 403, { error: 'Archive policy requires the configured owner identity.' });
+          return send(res, 200, { archivePolicy: memoryStore.getArchivePolicy() });
+        }
+        if (!ownerCompanion) return send(res, 403, { error: 'Archive policy, pruning and erasure require the authenticated configured owner in Aster Companion.' });
+        if (req.method === 'POST' && url.pathname === '/api/v1/archive/policy') {
+          return send(res, 200, { archivePolicy: memoryStore.setArchivePolicy(await readBody(req), identityOwnerId) });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/archive/prune') {
+          const body = await readBody(req);
+          return send(res, 200, { result: memoryStore.pruneArchive({ retentionDays: body.retentionDays, actorId: identityOwnerId }) });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/archive/erase') {
+          const body = await readBody(req);
+          const target = body.userId ? ['userId', String(body.userId)] : body.guildId ? ['guildId', String(body.guildId)] : body.channelId ? ['channelId', String(body.channelId)] : null;
+          if (!target) return send(res, 400, { error: 'Erasure requires exactly one of userId, guildId or channelId.' });
+          // Human-supplied confirmation: erasure is destructive and is never
+          // auto-confirmed by internal code.
+          if (String(body.confirmation || '') !== 'ERASE ' + target[0] + ' ' + target[1]) {
+            return send(res, 400, { error: 'Erasure requires the exact confirmation: ERASE ' + target[0] + ' ' + target[1] });
+          }
+          return send(res, 200, { result: memoryStore.eraseArchive({ [target[0]]: target[1] }, identityOwnerId) });
+        }
+        return send(res, 404, { error: 'Unknown archive route.' });
+      }
       if (req.method === 'GET' && url.pathname === '/api/v1/memory/core-instructions') {
-        if (!ownerMemoryClient) return send(res, 403, { error: 'Protected Core instructions require the configured owner identity.' });
+        if (!ownerMemoryClient || !hasScope(clientName, 'memory')) return send(res, 403, { error: 'Protected Core instructions require the configured owner identity and the memory scope.' });
         if (!memoryStore) return send(res, 503, { error: 'Protected Memory instructions are unavailable.' });
         return send(res, 200, {
           protected: true, editable: false,
@@ -569,7 +639,7 @@ function startApiServer({
         });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/memory/manage') {
-        if (!ownerAiClient || !ownerMemoryClient) return send(res, 403, { error: 'Direct Memory management requires the authenticated configured owner identity.' });
+        if (!ownerAiClient || !ownerMemoryClient || !hasScope(clientName, 'memory')) return send(res, 403, { error: 'Direct Memory management requires the configured owner identity and the memory scope.' });
         if (!memoryWorkspace) return send(res, 503, { error: 'Memory Workspace is unavailable.' });
         const body = await readBody(req);
         const action = String(body.action || '');
@@ -591,7 +661,7 @@ function startApiServer({
         return send(res, 400, { error: 'Supported direct Memory actions are create, update, delete/archive and restore.' });
       }
       if (url.pathname === '/api/v1/memory/proposals') {
-        if (!ownerMemoryClient) return send(res, 403, { error: 'Memory proposals require the configured owner identity.' });
+        if (!ownerMemoryClient || !hasScope(clientName, 'memory')) return send(res, 403, { error: 'Memory proposals require the configured owner identity and the memory scope.' });
         if (!memoryWorkspace) return send(res, 503, { error: 'Memory Workspace is unavailable.' });
         if (req.method === 'GET') return send(res, 200, { proposals: memoryWorkspace.getQueue(identityOwnerId) });
         if (req.method === 'POST') {
@@ -868,7 +938,7 @@ function startApiServer({
         });
       }
       if (url.pathname === '/api/v1/access-control') {
-        if (!ownerCompanion) return send(res, 403, { error: 'Access-control settings require the authenticated configured owner in Aster Companion.' });
+        if (!ownerCompanion && !ownerAiClient) return send(res, 403, { error: 'Access-control settings require the authenticated configured owner in Aster Companion or the paired Muse bridge.' });
         if (!accessControlStore) return send(res, 503, { error: 'Access-control settings are unavailable.' });
         if (req.method === 'GET') return send(res, 200, { authorisedUserIds: [], allowedGuildIds: [], retired: true });
         if (req.method === 'PUT') return send(res, 410, { error: 'Member and server allowlists have been retired.' });
@@ -916,7 +986,7 @@ function startApiServer({
         return send(res, 404, { error: 'Unknown Memory Reader endpoint.' });
       }
       if (isActionPreview) {
-        if (!ownerCompanion) return send(res, 403, { error: 'Action previews require an authenticated owner in Aster Companion.' });
+        if (!ownerCompanion && !ownerAiClient) return send(res, 403, { error: 'Action previews require an authenticated owner in Aster Companion or the paired Muse bridge.' });
         const body = await readBody(req);
         const preview = broker.preview({ type: String(body.type || ''), input: body.input });
         const live = await discordService.previewAction({ type: preview.type, input: body.input });
@@ -1017,14 +1087,14 @@ function startApiServer({
         return send(res, 404, { error: 'Unknown capability workspace route.' });
       }
       if (req.method === 'GET' && url.pathname === '/api/v1/memory/duplicates') {
-        if (!ownerMemoryClient) return send(res, 403, { error: 'Memory duplicate detection requires the configured owner identity.' });
+        if (!ownerMemoryClient || !hasScope(clientName, 'memory')) return send(res, 403, { error: 'Memory duplicate detection requires the configured owner identity and the memory scope.' });
         if (!memoryWorkspace) return send(res, 503, { error: 'Memory Workspace is unavailable.' });
         const scope = String(url.searchParams.get('scope') || 'misc');
         const guildId = url.searchParams.get('guildId') || undefined;
         return send(res, 200, { candidates: memoryWorkspace.findDuplicates({ scope, guildId }, identityOwnerId) });
       }
       if (['/api/v1/memory/bookmarks', '/api/v1/memory/categories', '/api/v1/memory/aliases', '/api/v1/memory/collections'].includes(url.pathname) || /^\/api\/v1\/memory\/collections\/[a-f0-9-]{36}\/(?:add|remove)$/i.test(url.pathname)) {
-        if (!ownerMemoryClient) return send(res, 403, { error: 'Memory Workspace operations require the configured owner identity.' });
+        if (!ownerMemoryClient || !hasScope(clientName, 'memory')) return send(res, 403, { error: 'Memory Workspace operations require the configured owner identity and the memory scope.' });
         if (!memoryWorkspace) return send(res, 503, { error: 'Memory workspace is unavailable.' });
         if (ownerAiClient && req.method !== 'GET') return send(res, 403, { error: 'AI clients can read Memory organisation metadata; changes must be proposed for owner review.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/memory/bookmarks') return send(res, 200, { bookmarks: memoryWorkspace.listBookmarks({ scope: url.searchParams.get('scope') || 'misc', guildId: url.searchParams.get('guildId') || undefined }, identityOwnerId) });
@@ -1038,7 +1108,7 @@ function startApiServer({
         if (collectionMatch && req.method === 'POST') return send(res, 200, { collection: memoryWorkspace.updateCollection(collectionMatch[1], collectionMatch[2], String((await readBody(req)).recordId || ''), identityOwnerId) });
       }
       if (url.pathname === '/api/v1/memory/records' || url.pathname.startsWith('/api/v1/memory/records/')) {
-        if (!ownerMemoryClient) return send(res, 403, { error: 'Memory Workspace operations require the configured owner identity.' });
+        if (!ownerMemoryClient || !hasScope(clientName, 'memory')) return send(res, 403, { error: 'Memory Workspace operations require the configured owner identity and the memory scope.' });
         if (!memoryWorkspace) return send(res, 503, { error: 'Memory workspace is unavailable.' });
         if (ownerAiClient && req.method !== 'GET' && url.pathname !== '/api/v1/memory/records/export') return send(res, 403, { error: 'AI clients cannot directly modify Memory records; create a proposal for owner review.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/memory/records') {
@@ -1161,7 +1231,7 @@ function startApiServer({
         return send(res, 404, { error: 'Unknown runtime journal route.' });
       }
       if (url.pathname.startsWith('/api/v1/discord/deliveries')) {
-        if (!ownerCompanion && !ownerMemoryClient) return send(res, 403, { error: 'Discord delivery controls require the configured owner identity.' });
+        if ((!ownerCompanion && !ownerMemoryClient) || (req.method !== 'GET' && !hasScope(clientName, 'delivery'))) return send(res, 403, { error: 'Discord delivery controls require the configured owner identity and the delivery scope.' });
         if (!deliveryScheduler) return send(res, 503, { error: 'Discord delivery scheduler is unavailable.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/discord/deliveries') {
           return send(res, 200, { deliveries: deliveryScheduler.list({ limit: Number(url.searchParams.get('limit') || 100) }) });
@@ -1192,7 +1262,7 @@ function startApiServer({
         return send(res, 404, { error: 'Unknown delivery action.' });
       }
       if (url.pathname.startsWith('/api/v1/code/')) {
-        if (!(ownerCompanion || ownerAiClient)) return send(res, 403, { error: 'Code workspace access requires the configured owner identity.' });
+        if (!(ownerCompanion || ownerAiClient) || !hasScope(clientName, 'code')) return send(res, 403, { error: 'Code workspace access requires the configured owner identity and the code scope.' });
         if (!codeWorkspace) return send(res, 503, { error: 'Code workspace is unavailable.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/code/files') return send(res, 200, { files: codeWorkspace.listFiles() });
         const fileMatch = url.pathname.match(/^\/api\/v1\/code\/files\/([^/]+)$/);
@@ -1310,6 +1380,14 @@ function startApiServer({
           id: hook.id, name: hook.name || null, type: hook.type ?? null, channelId: hook.channelId || null,
           creatorId: hook.owner?.id || hook.applicationId || null, avatarUrl: hook.avatarURL?.() || null
         })) });
+      }
+
+      const automodMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/automod-rules$/);
+      if (req.method === 'GET' && automodMatch) {
+        const guildId = automodMatch[1];
+        if (!client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Guild is not available to Aster.' });
+        if (typeof discordService.listAutoModerationRules !== 'function') return send(res, 503, { error: 'AutoMod rule listing is unavailable.' });
+        return send(res, 200, await discordService.listAutoModerationRules({ guildId }));
       }
 
       const explorerMatch = url.pathname.match(/^\/api\/v1\/guilds\/([0-9]{17,20})\/explorer$/);
@@ -1512,13 +1590,14 @@ function startApiServer({
       if (req.method === 'GET' && url.pathname === '/api/v1/activity') return send(res, 200, activitySummary());
       if (req.method === 'GET' && url.pathname === '/api/v1/capabilities') {
         return send(res, 200, {
-          version: packageInfo.version, transports: ['rest', 'mcp-stdio', 'muse-mcp-http-8790 (58 tools, paired-guild locked)'],
-          reads: ['health', 'status', 'memory-status', 'memory-search', 'server-event-history', 'server-message-archive', 'server-snapshots', 'discord-status', 'guilds', 'guild-explorer', 'channels', 'channel-details', 'roles', 'emojis', 'stickers', 'channel-permissions', 'guild-member-by-id', 'enriched-message-history', 'single-message', 'active-threads', 'social-awareness', 'server-invites', 'server-webhooks', 'activity', 'capabilities'],
+          version: packageInfo.version, transports: ['rest', 'mcp-stdio', 'muse-mcp-http-8790 (' + listMuseTools().length + ' tools, paired-guild locked)'],
+          reads: ['health', 'status', 'memory-status', 'memory-search', 'server-event-history', 'server-message-archive', 'server-snapshots', 'discord-status', 'guilds', 'guild-explorer', 'channels', 'channel-details', 'roles', 'emojis', 'stickers', 'channel-permissions', 'guild-member-by-id', 'enriched-message-history', 'single-message', 'active-threads', 'social-awareness', 'server-invites', 'server-webhooks', 'automod-rules', 'activity', 'capabilities'],
           toolRegistry: toolRegistry?.list?.().map(item => ({ name: item.name, risk: item.risk, category: item.category })) || [],
+          toolRegistryNote: 'Local utility registry executed via aster_execute_tool/aster_execute_read_tool; distinct from the ' + listMuseTools().length + ' Muse bridge tools in transports.',
           memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
-          writes: ['direct-message-send', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message', 'timeout-up-to-5-minutes', 'memory-historian-writes', 'code-workspace-files', 'deliveries', 'agent-tasks', 'identity', 'visibility', 'action-preview', 'tool-registry-execute', 'muse-bridge-status'],
+          writes: ['direct-message-send', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message', 'timeout-up-to-5-minutes', 'memory-historian-writes', 'code-workspace-files', 'deliveries', 'agent-tasks', 'identity', 'visibility', 'action-preview', 'tool-registry-execute', 'muse-bridge-status', 'agent-chat'],
           ownerAuthority: ['member-moderation', 'server-structure', 'role-and-permission-administration'],
-          writeMode: 'supported-discord-actions-memory-changes-and-code-file-edits-execute-autonomously-without-approval-prompts; privileged-discord-actions-require-configured-owner-authority-and-live-discord-permissions; code-execution-and-wider-phone-access-disabled',
+          writeMode: 'authority-scoped-execution: propose=routine-writes-only; moderation/structure/memory/code/delivery-require-their-own-credential-scope-plus-live-discord-permissions; no-self-approval-or-self-generated-confirmations; code-execution-and-wider-phone-access-disabled',
           deferred: ['create-delete-discord-guilds (not supported by Discord bots)', 'bulk-member-listing', 'arbitrary-shell', 'general-filesystem-access', 'all-code-execution-local-and-remote-disabled']
         });
       }
@@ -1553,6 +1632,7 @@ function startApiServer({
         else if (type === 'create_thread') result = await discordService.createThread(input);
         else if (type === 'create_forum_post') result = await discordService.createForumPost(input);
         else if (type === 'timeout_member') {
+          if (!hasScope(clientName, 'moderation')) return send(res, 403, { error: 'Member timeouts require the moderation scope; a generic propose credential cannot execute moderation.' });
           const duration = Number(input.durationSeconds);
           if (!Number.isInteger(duration) || duration < 1 || duration > 300) return send(res, 400, { error: 'Direct timeouts are limited to 1–300 seconds; longer timeouts require configured owner authority, without an approval prompt.' });
           result = await discordService.timeoutMember(input);
@@ -1575,21 +1655,23 @@ function startApiServer({
         return send(res, 410, { error: 'Allowed Users and Allowed Servers have been retired. Any member may interact with Aster in servers it has joined.' });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/actions/structure') {
+        if (!hasScope(clientName, 'structure')) return send(res, 403, { error: 'Server structure changes require the structure scope; a generic propose credential cannot execute them.' });
         const body = await readBody(req);
         const guildId = String(body.input?.guildId || '');
         if (!client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Aster has not joined this server.' });
         const proposal = broker.propose({ client: clientName, type: 'structure_change', input: body.input || {}, idempotencyKey: req.headers['idempotency-key'] || '' });
-        const execution = await executeAutonomously(proposal, body.input || {});
+        const execution = await executeAutonomously(proposal, clientName);
         return send(res, 200, { action: proposal, execution, approvalRequired: false });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/actions/moderation') {
+        if (!hasScope(clientName, 'moderation')) return send(res, 403, { error: 'Moderation actions require the moderation scope; a generic propose credential cannot execute them.' });
         const body = await readBody(req);
         const type = String(body.type || '');
         const guildId = String(body.input?.guildId || '');
         if (!client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Aster has not joined this server.' });
         if (!['timeout_member', 'ban_member', 'kick_member', 'unban_member', 'clear_timeout_member', 'purge_messages', 'set_member_nickname', 'member_role_change', 'voice_member_action', 'thread_moderation', 'automod_rule_change', 'prune_members'].includes(type)) return send(res, 400, { error: 'Unsupported moderation proposal.' });
         const proposal = broker.propose({ client: clientName, type, input: body.input || {}, idempotencyKey: req.headers['idempotency-key'] || '' });
-        const execution = await executeAutonomously(proposal, body.input || {});
+        const execution = await executeAutonomously(proposal, clientName);
         return send(res, 200, { action: proposal, execution, approvalRequired: false });
       }
       if (req.method === 'POST' && url.pathname.startsWith('/api/v1/actions/')) {
@@ -1632,7 +1714,7 @@ function startApiServer({
           } else return send(res, 404, { error: 'Unknown action route.' });
         }
         const proposal = broker.propose({ client: clientName, type, input: await attachTargetName(input), idempotencyKey: req.headers['idempotency-key'] });
-        const execution = await executeAutonomously(proposal, input);
+        const execution = await executeAutonomously(proposal, clientName);
         return send(res, 200, { action: proposal, execution, approvalRequired: false });
       }
 
@@ -1645,7 +1727,7 @@ function startApiServer({
           input: await attachTargetName({ ...body, messageId: messageMatch[1] }),
           idempotencyKey: req.headers['idempotency-key']
         });
-        const execution = await executeAutonomously(proposal, { ...body, messageId: messageMatch[1] });
+        const execution = await executeAutonomously(proposal, clientName);
         return send(res, 200, { action: proposal, execution, approvalRequired: false });
       }
 
@@ -1674,7 +1756,7 @@ function startApiServer({
   server.requestTimeout = 55000;
   server.headersTimeout = 12000;
   server.keepAliveTimeout = 5000;
-  server.on('error', (error) => console.error('Aster API server error:', error.message));
+  server.on('error', (error) => console.error('Aster API server error:', redactErrorMessage(error)));
   server.on('clientError', (_error, socket) => { if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'); });
   const ready = new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -1692,7 +1774,8 @@ function startApiServer({
     close() { autonomousConversationRunner.close(); deliveryScheduler?.close?.(); requestLimiter.close(); if (server.listening) { server.close(); server.closeAllConnections?.(); } },
     broker,
     museBridge,
-    museGateway
+    museGateway,
+    panicStop: panic
   });
 }
 

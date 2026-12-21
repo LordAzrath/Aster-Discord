@@ -299,7 +299,7 @@ internal sealed class CompanionForm : Form
             ("Index folder","index"),("Browse indexed folder","browse-index"),("Clipboard","clipboard"),
             ("Notification inbox","inbox"),("Test tray alert","test-alerts"),
             ("Muse Status","muse-status"),("Muse Setup","muse-setup"),("Muse On","muse-on"),("Muse Off","muse-off"),
-            ("Muse Pair","muse-pair"),("Muse Pause","muse-pause"),("Muse Resume","muse-resume"),("Muse Test","muse-test"),
+            ("Muse Pair","muse-pair"),("Muse Pause","muse-pause"),("Muse Resume","muse-resume"),("Muse Test","muse-test"),("Muse Serve","muse-serve"),
             ("Muse Revoke","muse-revoke"),
             ("Model","model"),("Publicity","publicity"),("Maintenance","maintenance"),("Health Checkup","health-checkup"),
             ("Reindex Memory","memory-reindex"),("App Setup","app-setup"),("Companion Setup","companion-setup"),
@@ -405,6 +405,7 @@ internal sealed class CompanionForm : Form
         AddButton(flow,"Pause Muse writes",()=>Execute("muse-pause"));
         AddButton(flow,"Resume Muse",()=>Execute("muse-resume"));
         AddButton(flow,"Test Muse gateway",()=>Execute("muse-test"));
+        AddButton(flow,"Muse Serve status (Tailscale transport chain)",()=>Execute("muse-serve"));
         AddButton(flow,"Revoke Muse credential",()=>Execute("muse-revoke"));
         flow.Controls.Add(new Label { Text = "Windows integration", AutoSize = true, Font = new Font("Segoe UI Semibold",13), Margin = new Padding(8,18,8,2) });
         keepInTray.Checked = bool.TryParse(Preference("keepInTray","false"),out var tray) && tray;

@@ -9,8 +9,10 @@ const { createDiscordService } = require('./services/discord-service');
 const { spawn } = require('node:child_process');
 const { createMemoryWorkspace } = require('./services/memory-workspace');
 const { validateAction } = require('./services/approval-broker');
+const { safeHttpsUrl, safeDiscordImageUrl, DISCORD_IMAGE_HOSTS } = require('./services/safe-url');
+const { redactText, redactErrorMessage } = require('./services/redact');
 
-function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, getNotificationHealth = null, notificationSettingsPath = null, companionTokenPath = null, accessFilePath = null, logDirectory = null, memoryStore = null, memoryWorkspace: providedMemoryWorkspace = null, agentRuntime = null, agentConversationStore = null, identityProfile = null, convenienceKit = null, approvalBroker = null, museBridge = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
+function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, getNotificationHealth = null, notificationSettingsPath = null, companionTokenPath = null, accessFilePath = null, logDirectory = null, memoryStore = null, memoryWorkspace: providedMemoryWorkspace = null, agentRuntime = null, agentConversationStore = null, identityProfile = null, convenienceKit = null, approvalBroker = null, museBridge = null, panicStop = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('ASTER_DASHBOARD_PORT must be an integer from 0 to 65535.');
   const token = crypto.randomBytes(32).toString('hex');
   const memoryWorkspace = providedMemoryWorkspace || (memoryStore ? createMemoryWorkspace({ memoryStore, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds, getJoinedGuildIds: () => [...client.guilds.cache.keys()] }) : null);
@@ -138,7 +140,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
     if (req.method === 'GET' && url.pathname === '/') {
       try {
         const html = fs.readFileSync(htmlPath, 'utf8').replace('__ASTER_DASHBOARD_TOKEN__', token);
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" });
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: " + DISCORD_IMAGE_HOSTS.map((host) => 'https://' + host).join(' ') + "; style-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" });
         res.end(html);
       } catch { sendJson(res, 500, { error: 'Dashboard files could not be loaded.' }); }
       return;
@@ -185,6 +187,14 @@ function startDashboard({ client, config, discordService = createDiscordService(
       return;
     }
     if (!authorised(req)) { sendJson(res, 401, { error: 'Dashboard session expired. Reopen the dashboard from Termux.' }); return; }
+    // Panic stop: dashboard Discord/Memory writes stop too; reads, health,
+    // Muse bridge controls and status remain available.
+    if (panicStop?.isStopped?.('autonomousWrites') && ['POST', 'PATCH', 'DELETE', 'PUT'].includes(req.method)
+      && !url.pathname.startsWith('/api/muse/') && !url.pathname.startsWith('/api/companion/')
+      && !/\/(cancel|resolve|reject)$/.test(url.pathname)) {
+      sendJson(res, 503, { error: 'Autonomous writes are stopped by the owner panic stop.', panicStop: panicStop.getStatus() });
+      return;
+    }
 
     if (url.pathname.startsWith('/api/muse/')) {
       if (!museBridge) { sendJson(res, 404, { error: 'The Muse bridge is disabled.' }); return; }
@@ -642,10 +652,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
         for (const file of files) {
           if (!fs.existsSync(file)) continue;
           const raw = fs.readFileSync(file, 'utf8').slice(-60000);
-          const redacted = raw
-            .replace(/\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{20,}\b/g, '[REDACTED_TOKEN]')
-            .replace(/(DISCORD_TOKEN\s*=\s*)[^\s]+/gi, '$1[REDACTED]')
-            .replace(/(Authorization:\s*Bearer\s+)[^\s]+/gi, '$1[REDACTED]');
+          const redacted = redactText(raw);
           entries.push({ name: path.basename(file), lines: redacted.split(/\r?\n/).slice(-150).join('\n') });
         }
         return sendJson(res, 200, { logs: entries });
@@ -667,7 +674,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
           return { id: channel.id, name: channel.name || 'channel', type: channel.type, parentId: channel.parentId || null, topic: channel.topic || null, nsfw: Boolean(channel.nsfw), position: channel.position ?? 0, archived: Boolean(channel.archived), locked: Boolean(channel.locked), permissions: permissions?.toArray?.() || [], permissionBits: permissions?.bitfield?.toString?.() || '0', overwrites: [...(channel.permissionOverwrites?.cache?.values?.() || [])].map(overwrite=>({id:overwrite.id,type:overwrite.type,allow:overwrite.allow.bitfield.toString(),deny:overwrite.deny.bitfield.toString(),allowNames:overwrite.allow.toArray(),denyNames:overwrite.deny.toArray()})) };
         });
         const owner = await guild.fetchOwner().catch(()=>null);
-        sendJson(res, 200, { id:guild.id, name:guild.name, description:guild.description || null, icon:guild.iconURL({size:256}) || null, banner:guild.bannerURL({size:512}) || null, splash:guild.splashURL({size:512}) || null, ownerId:guild.ownerId, ownerTag:owner?.user?.tag || null, memberCount:guild.memberCount, preferredLocale:guild.preferredLocale, verificationLevel:guild.verificationLevel, explicitContentFilter:guild.explicitContentFilter, mfaLevel:guild.mfaLevel, premiumTier:guild.premiumTier, premiumSubscriptionCount:guild.premiumSubscriptionCount, vanityURLCode:guild.vanityURLCode || null, roles, channels, botPermissions:me.permissions.toArray(), botPermissionBits:me.permissions.bitfield.toString() });
+        sendJson(res, 200, { id:guild.id, name:guild.name, description:guild.description || null, icon:safeDiscordImageUrl(guild.iconURL({size:256})) || null, banner:safeDiscordImageUrl(guild.bannerURL({size:512})) || null, splash:safeDiscordImageUrl(guild.splashURL({size:512})) || null, ownerId:guild.ownerId, ownerTag:owner?.user?.tag || null, memberCount:guild.memberCount, preferredLocale:guild.preferredLocale, verificationLevel:guild.verificationLevel, explicitContentFilter:guild.explicitContentFilter, mfaLevel:guild.mfaLevel, premiumTier:guild.premiumTier, premiumSubscriptionCount:guild.premiumSubscriptionCount, vanityURLCode:guild.vanityURLCode || null, roles, channels, botPermissions:me.permissions.toArray(), botPermissionBits:me.permissions.bitfield.toString() });
       })().catch(error=>sendJson(res,400,{error:error.message||'Could not inspect server.'}));
       return;
     }
@@ -678,7 +685,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
         const guild=await client.guilds.fetch(guildId);
         const member=await guild.members.fetch(userId);
         const user=member.user;
-        sendJson(res,200,{id:user.id,username:user.username,globalName:user.globalName||null,tag:user.tag,nickname:member.nickname||null,displayName:member.displayName,avatar:user.displayAvatarURL({size:512}),guildAvatar:member.displayAvatarURL({size:512})||null,banner:user.bannerURL?.({size:512})||null,bot:user.bot,system:user.system,createdAt:user.createdAt?.toISOString?.()||null,joinedAt:member.joinedAt?.toISOString?.()||null,premiumSince:member.premiumSince?.toISOString?.()||null,roles:[...member.roles.cache.values()].filter(r=>r.id!==guild.id).map(r=>({id:r.id,name:r.name,permissions:r.permissions.toArray()})),permissions:member.permissions.toArray(),communicationDisabledUntil:member.communicationDisabledUntil?.toISOString?.()||null,flags:user.flags?.toArray?.()||[],bio:null,bioAvailability:'Discord does not expose user About Me/bio to ordinary bots through the standard bot API.'});
+        sendJson(res,200,{id:user.id,username:user.username,globalName:user.globalName||null,tag:user.tag,nickname:member.nickname||null,displayName:member.displayName,avatar:safeDiscordImageUrl(user.displayAvatarURL({size:512}))||null,guildAvatar:safeDiscordImageUrl(member.displayAvatarURL({size:512}))||null,banner:safeDiscordImageUrl(user.bannerURL?.({size:512}))||null,bot:user.bot,system:user.system,createdAt:user.createdAt?.toISOString?.()||null,joinedAt:member.joinedAt?.toISOString?.()||null,premiumSince:member.premiumSince?.toISOString?.()||null,roles:[...member.roles.cache.values()].filter(r=>r.id!==guild.id).map(r=>({id:r.id,name:r.name,permissions:r.permissions.toArray()})),permissions:member.permissions.toArray(),communicationDisabledUntil:member.communicationDisabledUntil?.toISOString?.()||null,flags:user.flags?.toArray?.()||[],bio:null,bioAvailability:'Discord does not expose user About Me/bio to ordinary bots through the standard bot API.'});
       })().catch(error=>sendJson(res,404,{error:error.message||'Could not find that server member. The member may not be accessible to Aster.'}));
       return;
     }
@@ -712,11 +719,11 @@ function startDashboard({ client, config, discordService = createDiscordService(
           id: message.id, author: message.member?.displayName || message.author?.username || 'Unknown',
           authorId: message.author?.id || null, bot: Boolean(message.author?.bot),
           content: String(message.content || '').slice(0, 4000), createdAt: new Date(message.createdTimestamp || Date.now()).toISOString(), time: new Date(message.createdTimestamp || Date.now()).toLocaleString(),
-          attachments: [...(message.attachments?.values?.() || [])].slice(0, 5).map((item) => ({ name: item.name, url: item.url, contentType: item.contentType || null })),
-          embeds: [...(message.embeds || [])].slice(0, 5).map((embed) => ({ title: embed.title || '', description: String(embed.description || '').slice(0, 1200), url: embed.url || '', type: embed.data?.type || 'rich', image: embed.image?.url || embed.thumbnail?.url || '' })),
+          attachments: [...(message.attachments?.values?.() || [])].slice(0, 5).map((item) => ({ name: item.name, url: safeHttpsUrl(item.url), contentType: item.contentType || null })),
+          embeds: [...(message.embeds || [])].slice(0, 5).map((embed) => ({ title: embed.title || '', description: String(embed.description || '').slice(0, 1200), url: safeHttpsUrl(embed.url), type: embed.data?.type || 'rich', image: safeDiscordImageUrl(embed.image?.url || embed.thumbnail?.url) })),
           reactions: [...(message.reactions?.cache?.values?.() || [])].slice(0, 20).map((reaction) => ({ emoji: reaction.emoji.id ? '<:' + reaction.emoji.name + ':' + reaction.emoji.id + '>' : reaction.emoji.name, count: reaction.count || 0, me: Boolean(reaction.me) })),
           stickers: [...(message.stickers?.values?.() || [])].slice(0, 5).map((sticker) => ({ id: sticker.id, name: sticker.name, format: sticker.format })),
-          components: (message.components || []).slice(0, 5).map((row) => ({ components: (row.components || []).slice(0, 5).map((component) => ({ type: component.type, label: component.label || '', style: component.style || 0, disabled: Boolean(component.disabled), url: component.url || null })) }))
+          components: (message.components || []).slice(0, 5).map((row) => ({ components: (row.components || []).slice(0, 5).map((component) => ({ type: component.type, label: component.label || '', style: component.style || 0, disabled: Boolean(component.disabled), url: safeHttpsUrl(component.url) || null })) }))
         }));
         sendJson(res, 200, { channelId, messages: items, nextBefore: items[0]?.id || null, hasMore: items.length === limit });
       })().catch((error) => sendJson(res, 400, { error: error.message || 'Could not load channel messages.' }));
@@ -821,15 +828,15 @@ function startDashboard({ client, config, discordService = createDiscordService(
         }
         if (content.length > 2000) return sendJson(res, 400, { error: 'Discord messages must be 2,000 characters or fewer.' });
         const embedInput = body.embed && typeof body.embed === 'object' ? body.embed : null;
-        const mediaUrl = String(body.mediaUrl || '').trim();
+        const mediaUrl = safeHttpsUrl(String(body.mediaUrl || '').trim());
         const stickerIds = Array.isArray(body.stickerIds) ? body.stickerIds.map(String).slice(0, 3) : [];
-        if (mediaUrl && (!/^https:\/\//i.test(mediaUrl) || mediaUrl.length > 1500)) return sendJson(res, 400, { error: 'Media URL must be a valid HTTPS URL.' });
+        if (String(body.mediaUrl || '').trim() && (!mediaUrl || mediaUrl.length > 1500)) return sendJson(res, 400, { error: 'Media URL must be a valid HTTPS URL.' });
         const payload = { content, allowedMentions: { parse: [] } };
         if (embedInput) {
           const embed = {};
           if (typeof embedInput.title === 'string') embed.title = embedInput.title.slice(0, 256);
           if (typeof embedInput.description === 'string') embed.description = embedInput.description.slice(0, 4000);
-          if (typeof embedInput.url === 'string' && /^https:\/\//i.test(embedInput.url)) embed.url = embedInput.url;
+          const embedUrl = safeHttpsUrl(embedInput.url); if (embedUrl) embed.url = embedUrl;
           if (Number.isInteger(embedInput.color) && embedInput.color >= 0 && embedInput.color <= 0xFFFFFF) embed.color = embedInput.color;
           if (mediaUrl) embed.image = { url: mediaUrl };
           if (Object.keys(embed).length) payload.embeds = [embed];
@@ -854,7 +861,7 @@ function startDashboard({ client, config, discordService = createDiscordService(
     sendJson(res, 404, { error: 'Not found.' });
   });
 
-  server.on('error', (error) => console.error('Aster dashboard server error:', error.message));
+  server.on('error', (error) => console.error('Aster dashboard server error:', redactErrorMessage(error)));
   const ready = new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, '127.0.0.1', () => {

@@ -234,10 +234,14 @@ fi
 
 echo "[2/3] Checking whether Node dependencies changed..."
 if git diff --quiet "$OLD_COMMIT" HEAD -- package.json package-lock.json && [ -d node_modules ]; then
-  echo "Dependency manifests are unchanged and node_modules exists; skipping npm install."
+  echo "Dependency manifests are unchanged and node_modules exists; skipping npm ci."
 else
-  echo "Dependencies changed or node_modules is missing; installing only what's needed..."
-  npm install --prefer-offline --no-audit --no-fund
+  echo "Dependencies changed or node_modules is missing; installing exactly what package-lock.json specifies..."
+  OLD_LOCK="$(mktemp)"
+  git show "$OLD_COMMIT:package-lock.json" > "$OLD_LOCK" 2>/dev/null || echo '{}' > "$OLD_LOCK"
+  node scripts/report-dependency-changes.js "$OLD_LOCK" package-lock.json || true
+  rm -f "$OLD_LOCK"
+  npm ci --prefer-offline --no-audit --no-fund
 fi
 
 echo "[3/4] Installing the Termux-wide Shizuku rish command..."

@@ -660,6 +660,52 @@ function createDiscordService({ client, config } = {}) {
     return { guildId, ruleId, operation, updated: Object.keys(patch) };
   }
 
+  async function listAutoModerationRules({ guildId } = {}) {
+    const id = String(guildId || '');
+    if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
+    const guild = await joinedGuild(id);
+    const actor = await guild.members.fetch(client.user.id);
+    if (!actor.permissions.has(PermissionFlagsBits.ManageGuild)) throw new Error('Aster needs Manage Server permission to list AutoMod rules.');
+    const rules = await guild.autoModerationRules.fetch();
+    const idsOf = (value) => {
+      if (!value) return [];
+      const items = typeof value.values === 'function' ? [...value.values()] : Array.isArray(value) ? value : [];
+      return items.map((item) => String(item?.id || item)).filter((item) => /^\d{17,20}$/.test(item)).slice(0, 20);
+    };
+    const strings = (value, limit = 100) => Array.isArray(value)
+      ? value.slice(0, limit).map((item) => String(item).slice(0, 100)) : [];
+    return {
+      guildId: id,
+      rules: [...rules.values()].slice(0, 100).map((rule) => ({
+        id: String(rule.id),
+        name: String(rule.name || '').slice(0, 100),
+        eventType: rule.eventType ?? null,
+        triggerType: rule.triggerType ?? null,
+        triggerMetadata: {
+          keywordFilter: strings(rule.triggerMetadata?.keywordFilter),
+          regexPatterns: strings(rule.triggerMetadata?.regexPatterns),
+          allowList: strings(rule.triggerMetadata?.allowList),
+          presets: Array.isArray(rule.triggerMetadata?.presets)
+            ? rule.triggerMetadata.presets.slice(0, 20).map(Number) : [],
+          mentionTotalLimit: rule.triggerMetadata?.mentionTotalLimit ?? null,
+          mentionRaidProtectionEnabled: Boolean(rule.triggerMetadata?.mentionRaidProtectionEnabled)
+        },
+        actions: (Array.isArray(rule.actions) ? rule.actions : []).slice(0, 3).map((action) => ({
+          type: action.type ?? null,
+          metadata: {
+            channelId: action.metadata?.channelId ? String(action.metadata.channelId) : null,
+            durationSeconds: action.metadata?.durationSeconds ?? null,
+            customMessage: action.metadata?.customMessage ? String(action.metadata.customMessage).slice(0, 150) : null
+          }
+        })),
+        enabled: Boolean(rule.enabled),
+        exemptRoleIds: idsOf(rule.exemptRoles),
+        exemptChannelIds: idsOf(rule.exemptChannels),
+        creatorId: rule.creatorId ? String(rule.creatorId) : null
+      }))
+    };
+  }
+
   async function pruneMembers({ guildId, days, roleIds = [], reason = 'Owner-approved Aster member prune' }) {
     const id = String(guildId || '');
     if (!client.isReady()) throw new Error('Aster is not connected to Discord.');
@@ -677,7 +723,7 @@ function createDiscordService({ client, config } = {}) {
     allowedChannel, getChannelInfo, previewChannelPermission, previewAction, previewRoleHierarchy, sendMessage, sendAttachment, addReaction, editOwnMessage, deleteOwnMessage,
     createThread, createForumPost, executeStructuralAction, timeoutMember, banMember,
     kickMember, unbanMember, clearMemberTimeout, purgeMessages, setMemberNickname, changeMemberRole, applyVoiceAction,
-    manageThread, manageAutoModerationRule, pruneMembers
+    manageThread, manageAutoModerationRule, listAutoModerationRules, pruneMembers
   });
 }
 

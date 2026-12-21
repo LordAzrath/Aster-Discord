@@ -1,0 +1,14 @@
+# Keeps SHA-pinned GitHub Actions and npm dependencies current. Dependabot
+# updates the full commit SHA and the trailing version comment together.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5

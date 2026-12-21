@@ -150,11 +150,11 @@ function harness({ agentRuntimeOverride = null, providerRuntimeOverride = null, 
     memoryStore, memoryWorkspace, agentRuntime, providerRuntime: providerRuntimeOverride, agentConversationStore, agentVisibilityStore, accessControlStore, approvalBroker, toolRegistry, identityProfile, deliveryScheduler: deliverySchedulerOverride,
     accessFilePath: path.join(memoryRoot, 'access-control.json'),
     credentials: {
-      mcp: { token: MCP_TOKEN, scopes: ['read', 'propose'] },
+      mcp: { token: MCP_TOKEN, scopes: ['read', 'propose', 'routine', 'moderation', 'structure', 'memory', 'code', 'delivery'] },
       rest: { token: REST_TOKEN, scopes: ['read', 'propose'] },
-      companion: { tokenHash: crypto.createHash('sha256').update(COMPANION_TOKEN).digest('hex'), scopes: ['read', 'propose', 'review', 'approve', 'reject'] },
-      companionWindows: { tokenHash: crypto.createHash('sha256').update(WINDOWS_COMPANION_TOKEN).digest('hex'), scopes: ['read', 'review', 'approve', 'reject'] },
-      muse: { tokenHash: crypto.createHash('sha256').update(MUSE_TOKEN).digest('hex'), scopes: ['read', 'propose'], enabled: museEnabled }
+      companion: { tokenHash: crypto.createHash('sha256').update(COMPANION_TOKEN).digest('hex'), scopes: ['read', 'propose', 'routine', 'moderation', 'structure', 'memory', 'code', 'delivery', 'review', 'approve', 'reject'] },
+      companionWindows: { tokenHash: crypto.createHash('sha256').update(WINDOWS_COMPANION_TOKEN).digest('hex'), scopes: ['read', 'propose', 'routine', 'moderation', 'structure', 'memory', 'code', 'delivery', 'review', 'approve', 'reject'] },
+      muse: { tokenHash: crypto.createHash('sha256').update(MUSE_TOKEN).digest('hex'), scopes: ['read', 'propose', 'routine', 'moderation', 'structure', 'memory', 'code', 'delivery'], enabled: museEnabled }
     },
     port: 0
   });
@@ -739,8 +739,14 @@ test('owner Companion sees retired allowlists and can still manage AI context vi
   });
   assert.equal(hidden.status, 200);
   assert.equal((await hidden.json()).allHidden, true);
-  const denied = await fetch(h.base + '/api/v1/access-control', { headers: h.mcp });
-  assert.equal(denied.status, 403);
+  const mcpStatus = await fetch(h.base + '/api/v1/access-control', { headers: h.mcp });
+  assert.equal(mcpStatus.status, 200);
+  assert.equal((await mcpStatus.json()).retired, true);
+  const preview = await fetch(h.base + '/api/v1/actions/preview', {
+    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'timeout_member', input: { guildId: GUILD_ID, memberId: MEMBER_ID, durationSeconds: 60 } })
+  });
+  assert.notEqual(preview.status, 403);
 });
 
 
@@ -1027,7 +1033,8 @@ test('API capabilities advertise autonomous actions and retained owner-authority
   const capabilities = await (await fetch(base + '/api/v1/capabilities', { headers: mcp })).json();
   assert.ok(capabilities.ownerAuthority.includes('member-moderation'));
   assert.ok(capabilities.ownerAuthority.includes('server-structure'));
-  assert.match(capabilities.writeMode, /without-approval-prompts/);
+  assert.match(capabilities.writeMode, /authority-scoped-execution/);
+  assert.match(capabilities.writeMode, /propose=routine-writes-only/);
 });
 
 

@@ -235,7 +235,7 @@ test('Memory ranking exposes lexical, freshness, confidence and provenance contr
 test('agent context carries retrieval explanations without promoting records to instructions',t=>{
   const {store}=fixture(t);
   store.createRecord({id:'context-explain',scope:'misc',title:'Aster context',body:'A reference about Aster.',source:'owner',confidence:'confirmed'},OWNER);
-  const context=store.buildContext({query:'Aster context'});
+  const context=store.buildContext({userId:OWNER,query:'Aster context'});
   const record=context.memoryGroups.flatMap(group=>group.records).find(item=>item.id==='context-explain');
   assert.ok(record);
   assert.ok(record.retrieval.score>0);

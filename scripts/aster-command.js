@@ -149,11 +149,11 @@ function main() {
     case 'muse-resume':
     case 'muse-revoke': {
       if (args.length) {
-        const subcommands = ['status', 'setup', 'on', 'off', 'pair', 'pause', 'resume', 'test', 'revoke'];
+        const subcommands = ['status', 'setup', 'on', 'off', 'pair', 'pause', 'resume', 'test', 'serve', 'revoke'];
         const typed = String(args[0]).toLowerCase();
         const suggestion = subcommands.find(name => name[0] === typed[0] && Math.abs(name.length - typed.length) <= 1);
         process.stderr.write('Unknown Aster Muse command: ' + args.join(' ') + (suggestion ? '. Did you mean "Aster Muse ' + suggestion[0].toUpperCase() + suggestion.slice(1) + '"?' : '') + '\n');
-        process.stderr.write('Aster Muse commands: Status, Setup, On, Off, Pair [serverId], Pause, Resume, Test, Revoke.\n');
+        process.stderr.write('Aster Muse commands: Status, Setup, On, Off, Pair [serverId], Pause, Resume, Test, Serve [On|Status|Off], Revoke.\n');
         return 2;
       }
       const subcommand = match.command === 'muse' ? 'status' : match.command.slice('muse-'.length);
@@ -162,6 +162,8 @@ function main() {
     }
     case 'muse-pair':
       return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'pair', ...args]);
+    case 'muse-serve':
+      return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'serve', ...args]);
     case 'model':
       return run('node', [path.join(ROOT, 'scripts', 'aster-model-profile.js'), 'show']);
     case 'memory-verify':
