@@ -94,8 +94,14 @@ AsterCheck() { aster_command check "$@"; }
 AsterShortcuts() { aster_command shortcuts "$@"; }
 AsterMuse() { aster_command muse "$@"; }
 AsterMuseStatus() { aster_command muse status "$@"; }
+AsterMuseSetup() { aster_command muse setup "$@"; }
 AsterMuseOn() { aster_command muse on "$@"; }
 AsterMuseOff() { aster_command muse off "$@"; }
+AsterMusePair() { aster_command muse pair "$@"; }
+AsterMusePause() { aster_command muse pause "$@"; }
+AsterMuseResume() { aster_command muse resume "$@"; }
+AsterMuseTest() { aster_command muse test "$@"; }
+AsterMuseRevoke() { aster_command muse revoke "$@"; }
 # <<< ASTER PREFIX <<<
 BLOCK
 bash -n "$TMP"
@@ -104,7 +110,7 @@ mv "$TMP" "$BASHRC"
 # repository contains the current working directory.
 if [ -n "${PREFIX:-}" ] && [ -d "$PREFIX/bin" ] && [ -w "$PREFIX/bin" ]; then BIN="$PREFIX/bin"; else BIN="$HOME/.local/bin"; mkdir -p "$BIN"; fi
 install -m 755 "$ROOT/scripts/project-shortcut-dispatch.sh" "$BIN/project-shortcut-dispatch"
-for name in Help Backup Update Pull UpdateApp Run Start Stop Restart Status Logs Log Dashboard Diagnose Doctor HealthCheckup Check Test Tests Maintenance Publicity Shortcuts AppSetup CompanionSetup BootSetup NotificationsTest NotificationsSetup Model MemoryStatus MemoryVerify MemoryOptimize MemorySearch MemoryReindex MemoryEvents MemoryMessages MemorySnapshot MemoryRecordHistory MuseStatus MuseSetup MuseOn MuseOff MusePair MusePause MuseResume MuseTest Version Once Index Assets Preflight Validate Render Search Asset NewProject Reference Review Export Deps Lint Build Install BuildInstall SigningSetup SetupSigning Signing App Companion Boot Health Notifications Memory APK APKBackup Release Clean Upstream Branch Setup ShortcutsCheck; do
+for name in Open Help Backup Update Pull UpdateApp Run Start Stop Restart Status Logs Log Dashboard Diagnose Doctor HealthCheckup Check Test Tests Maintenance Publicity Shortcuts AppSetup CompanionSetup BootSetup NotificationsTest NotificationsSetup Model MemoryStatus MemoryVerify MemoryOptimize MemorySearch MemoryReindex MemoryEvents MemoryMessages MemorySnapshot MemoryRecordHistory Muse MuseStatus MuseSetup MuseOn MuseOff MusePair MusePause MuseResume MuseTest MuseRevoke Version Once Index Assets Preflight Validate Render Search Asset NewProject Reference Review Export Deps Lint Build Install BuildInstall SigningSetup SetupSigning Signing App Companion Boot Health Notifications Memory APK APKBackup Release Clean Upstream Branch Setup ShortcutsCheck; do
   ln -sf "$BIN/project-shortcut-dispatch" "$BIN/$name"
 done
 

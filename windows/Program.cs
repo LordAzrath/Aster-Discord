@@ -297,7 +297,13 @@ internal sealed class CompanionForm : Form
             ("Verify Memory","memory-verify"),("Optimize Memory","memory-optimize"),("Refresh identity","identity-status"),
             ("Connect / Actions","actions"),("Open terminal","terminal"),("Choose files","files"),
             ("Index folder","index"),("Browse indexed folder","browse-index"),("Clipboard","clipboard"),
-            ("Notification inbox","inbox"),("Test tray alert","test-alerts")
+            ("Notification inbox","inbox"),("Test tray alert","test-alerts"),
+            ("Muse Status","muse-status"),("Muse Setup","muse-setup"),("Muse On","muse-on"),("Muse Off","muse-off"),
+            ("Muse Pair","muse-pair"),("Muse Pause","muse-pause"),("Muse Resume","muse-resume"),("Muse Test","muse-test"),
+            ("Muse Revoke","muse-revoke"),
+            ("Model","model"),("Publicity","publicity"),("Maintenance","maintenance"),("Health Checkup","health-checkup"),
+            ("Reindex Memory","memory-reindex"),("App Setup","app-setup"),("Companion Setup","companion-setup"),
+            ("Boot Setup","boot-setup"),("Notifications Setup","notifications-setup"),("Notifications Test","notifications-test")
         };
         foreach(var entry in entries) AddButton(tools,entry.Label,async()=>await Execute(entry.Command));
         search.TextChanged += (_,_) => {
