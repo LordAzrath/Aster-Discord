@@ -401,3 +401,30 @@ if($('identityMode')){
   });
   activate('overview');
 })();
+
+// Muse bridge panel
+(function(){
+  const statusBox=$('museBridgeStatus'); if(!statusBox) return;
+  const note=$('museBridgeNote'), codeBox=$('musePairCode');
+  async function refresh(){
+    try{
+      const s=await api('/api/muse/status');
+      const rows=[['Paired',s.paired?'Yes · '+(s.clientName||'Muse'):'No'],['Paired server',s.guildId||'—'],['Pairing',s.pairingActive?'Code active until '+s.pairingExpiresAt:'No active code'],['Writes',s.pausedWrites?'Paused':'Allowed'],['All access',s.pausedAll?'Paused (kill switch)':'Allowed'],['Last used',s.lastUsedAt||'Never'],['Write audit entries',String(s.auditCount||0)]];
+      statusBox.innerHTML=rows.map(r=>'<div class="server"><span>'+esc(r[0])+'</span><strong>'+esc(r[1])+'</strong></div>').join('');
+    }catch(e){ statusBox.innerHTML='<div class="empty">Muse bridge unavailable: '+esc(e.message)+'</div>'; }
+  }
+  async function act(url,body,after){
+    try{ const r=await api(url,{method:'POST',body:JSON.stringify(body||{})}); if(after)after(r); await refresh(); }
+    catch(e){ note.textContent=e.message; }
+  }
+  $('musePairStart').addEventListener('click',()=>act('/api/muse/pairing/start',{guildId:$('museGuildId').value.trim()},r=>{
+    codeBox.innerHTML='<div class="server"><span>One-time pairing code (5 minutes)</span><strong>'+esc(r.code)+'</strong></div><p class="muted">Enter this code in Muse to finish pairing. Regenerating invalidates it.</p>';
+    note.textContent='Pairing code generated for server '+r.guildId+'.';
+  }));
+  $('musePairCancel').addEventListener('click',()=>act('/api/muse/pairing/cancel',{},()=>{codeBox.innerHTML='';note.textContent='Pairing cancelled.';}));
+  $('musePauseWrites').addEventListener('click',()=>act('/api/muse/pause',{writes:true},()=>note.textContent='Muse writes paused.'));
+  $('musePauseAll').addEventListener('click',()=>act('/api/muse/pause',{all:true},()=>note.textContent='All Muse access paused.'));
+  $('museResume').addEventListener('click',()=>act('/api/muse/pause',{writes:false,all:false},()=>note.textContent='Muse access resumed.'));
+  $('museRevoke').addEventListener('click',()=>act('/api/muse/revoke',{},()=>{codeBox.innerHTML='';note.textContent='Muse credential revoked. Pair again to reconnect.';}));
+  refresh();
+})();

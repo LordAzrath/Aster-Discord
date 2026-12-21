@@ -45,24 +45,48 @@ function createRequestLimiter({ perMinuteLimit = 500, dailyLimit = 100000, now =
       }
       return { allowed: true, minuteUsed: minuteUsed + 1, dailyUsed: recentCount + 1, perMinuteLimit: perMinute, dailyLimit: daily };
     }
-    const recent = (clients.get(key) || []).filter(timestamp => timestamp >= dayStart);
-    const minute = recent.filter(timestamp => timestamp > minuteStart);
-    if (minute.length >= perMinute) {
-      const retryAfterSeconds = Math.max(1, Math.ceil((minute[0] + 60000 - at) / 1000));
-      clients.set(key, recent);
-      return { allowed: false, reason: 'minute', retryAfterSeconds, minuteUsed: minute.length, dailyUsed: recent.length, perMinuteLimit: perMinute, dailyLimit: daily };
+    // In-memory path keeps timestamps sorted with a head offset so pruning
+    // and counting are O(log n) instead of filtering the whole day per call
+    // (the 100000/day allowance made the old filter quadratic).
+    let entry = clients.get(key);
+    if (!entry) { entry = { times: [], head: 0 }; clients.set(key, entry); }
+    while (entry.head < entry.times.length && entry.times[entry.head] < dayStart) entry.head += 1;
+    if (entry.head > 1024 && entry.head * 2 > entry.times.length) {
+      entry.times = entry.times.slice(entry.head);
+      entry.head = 0;
     }
-    if (recent.length >= daily) {
+    const dailyUsed = entry.times.length - entry.head;
+    let low = entry.head;
+    let high = entry.times.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (entry.times[mid] > minuteStart) high = mid; else low = mid + 1;
+    }
+    const minuteUsed = entry.times.length - low;
+    if (minuteUsed >= perMinute) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((entry.times[low] + 60000 - at) / 1000));
+      return { allowed: false, reason: 'minute', retryAfterSeconds, minuteUsed, dailyUsed, perMinuteLimit: perMinute, dailyLimit: daily };
+    }
+    if (dailyUsed >= daily) {
       const retryAfterSeconds = Math.max(1, Math.ceil((dayStart + 86400000 - at) / 1000));
-      clients.set(key, recent);
-      return { allowed: false, reason: 'daily', retryAfterSeconds, minuteUsed: minute.length, dailyUsed: recent.length, perMinuteLimit: perMinute, dailyLimit: daily };
+      return { allowed: false, reason: 'daily', retryAfterSeconds, minuteUsed, dailyUsed, perMinuteLimit: perMinute, dailyLimit: daily };
     }
-    recent.push(at);
-    clients.set(key, recent);
+    if (!entry.times.length || at >= entry.times[entry.times.length - 1]) entry.times.push(at);
+    else {
+      let insertLow = entry.head;
+      let insertHigh = entry.times.length;
+      while (insertLow < insertHigh) {
+        const mid = (insertLow + insertHigh) >> 1;
+        if (entry.times[mid] > at) insertHigh = mid; else insertLow = mid + 1;
+      }
+      entry.times.splice(insertLow, 0, at);
+    }
     if (clients.size > 500) {
-      for (const [id, timestamps] of clients) if (!timestamps.length || timestamps[timestamps.length - 1] < dayStart) clients.delete(id);
+      for (const [id, value] of clients) {
+        if (value.head >= value.times.length || value.times[value.times.length - 1] < dayStart) clients.delete(id);
+      }
     }
-    return { allowed: true, minuteUsed: minute.length + 1, dailyUsed: recent.length, perMinuteLimit: perMinute, dailyLimit: daily };
+    return { allowed: true, minuteUsed: minuteUsed + 1, dailyUsed: dailyUsed + 1, perMinuteLimit: perMinute, dailyLimit: daily };
   }
 
   function close() {

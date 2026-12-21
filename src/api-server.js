@@ -9,6 +9,9 @@ const { ensureApiCredentials } = require('./services/api-credentials');
 const { createApprovalBroker } = require('./services/approval-broker');
 const { createAutonomousConversationRunner } = require('./services/autonomous-conversation-runner');
 const { openApiDocument } = require('./services/openapi');
+const { createMuseBridge } = require('./services/muse-bridge');
+const { createMuseGateway } = require('./services/muse-gateway');
+const { searchWeb, openPage } = require('./services/web-research');
 const packageInfo = require('../package.json');
 
 function startApiServer({
@@ -19,7 +22,10 @@ function startApiServer({
   credentials = null,
   accessFilePath = path.join(__dirname, '..', 'data', 'access-control.json'),
   requestLimiterPath = null,
-  approvalBroker = null
+  approvalBroker = null,
+  museBridgePath = path.join(__dirname, '..', 'data', 'muse-bridge.json'),
+  museBridgeEnabled = process.env.ASTER_MUSE_BRIDGE !== '0',
+  museBridgeInstance = null
 } = {}) {
   if (!client || !config || !discordService) throw new TypeError('client, config and discordService are required.');
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('ASTER_API_PORT must be an integer from 0 to 65535.');
@@ -27,6 +33,44 @@ function startApiServer({
   const auth = credentials || ensureApiCredentials(credentialsPath);
   const broker = approvalBroker || createApprovalBroker({ discordService, storagePath: path.join(__dirname, '..', 'data', 'approval-state.json') });
   const requestLimiter = createRequestLimiter({ filePath: requestLimiterPath });
+  // Muse bridge: pairing/credential store plus the tool gateway. The gateway
+  // itself is served by the separate loopback listener on 8790
+  // (src/muse-mcp-http-server.js); this API server (8788) is never exposed.
+  // Internal tool calls reuse the local MCP identity, exactly like Aster's
+  // normal AI, after the gateway has authenticated Muse and locked the call
+  // to the paired guild.
+  const museBridge = museBridgeEnabled ? (museBridgeInstance || createMuseBridge({ storagePath: museBridgePath })) : null;
+  async function museInternalApi(method, route, body) {
+    const address = server.address();
+    if (!address) throw new Error('Aster API is not listening yet.');
+    const response = await fetch('http://127.0.0.1:' + address.port + route, {
+      method,
+      headers: {
+        Authorization: 'Bearer ' + auth.mcp.token,
+        ...(method === 'GET' ? {} : { 'Content-Type': 'application/json' })
+      },
+      body: method === 'GET' ? undefined : JSON.stringify(body || {})
+    });
+    const text = await response.text();
+    let value = null;
+    try { value = text ? JSON.parse(text) : null; } catch { value = { error: text.slice(0, 300) }; }
+    if (!response.ok) {
+      const error = new Error(String(value?.error || 'Aster request failed.').slice(0, 500));
+      error.status = response.status;
+      throw error;
+    }
+    return value;
+  }
+  const museGateway = museBridge ? createMuseGateway({
+    bridge: museBridge,
+    client,
+    ownerId: String(config.ownerUserIds?.[0] || ''),
+    apiCall: museInternalApi,
+    services: { toolRegistry, deliveryScheduler, agentRuntime, identityProfile, agentVisibilityStore, convenienceKit },
+    searchWeb,
+    openPage,
+    version: packageInfo.version
+  }) : null;
   const inFlightAgentChats = new Map();
   const autonomousConversationRunner = createAutonomousConversationRunner({
     storagePath: path.join(__dirname, '..', 'data', 'autonomous-conversations.json'),
@@ -83,7 +127,7 @@ function startApiServer({
     if (!/^Bearer\s+[a-f0-9]{64}$/i.test(header)) return null;
     const suppliedToken = header.replace(/^Bearer\s+/i, '').toLowerCase();
     for (const [clientName, entry] of Object.entries(auth)) {
-      if (!entry) continue;
+      if (!entry || entry.enabled === false) continue;
       const expectedValue = typeof entry.token === 'string' ? entry.token : entry.tokenHash;
       if (typeof expectedValue !== 'string') continue;
       const candidateValue = typeof entry.token === 'string'
@@ -158,6 +202,7 @@ function startApiServer({
       provider: config.aiProvider || 'mock', aiEnabled: Boolean(agentRuntime?.getStatus?.().modelCallsEnabled), aiConfigured: Boolean(agentRuntime?.getStatus?.().providerConfigured), aiStatus: agentRuntime?.getStatus?.().mode || 'unavailable', persistentMemoryEnabled: Boolean(memoryStore), memory: memoryStore?.getStatus?.() || null,
       eventHealth: eventEngine?.getHealth?.() || null,
       mcp: mcpAgentClient?.getStatus?.() || { connected: false, initialized: false, toolCount: 0, lastError: null },
+      museBridge: museBridge ? museBridge.status() : { paired: false, disabled: true },
       socialAwareness: { presenceIntentEnabled: Boolean(config.discordPresenceIntent), ...(socialAwareness?.getStatus?.() || {}) }
     };
   }
@@ -512,7 +557,8 @@ function startApiServer({
       const identityCompanion = /^companion(?:Windows)?$/i.test(clientName);
       const identityOwnerReady = /^\d{17,20}$/.test(identityOwnerId) && config.ownerUserIds?.includes(identityOwnerId);
       const ownerCompanion = identityCompanion && identityOwnerReady;
-      const ownerMemoryClient = ownerCompanion || (clientName === 'mcp' && identityOwnerReady);
+      const ownerAiClient = ['mcp', 'muse'].includes(clientName) && identityOwnerReady;
+      const ownerMemoryClient = ownerCompanion || ownerAiClient;
       if (req.method === 'GET' && url.pathname === '/api/v1/memory/core-instructions') {
         if (!ownerMemoryClient) return send(res, 403, { error: 'Protected Core instructions require the configured owner identity.' });
         if (!memoryStore) return send(res, 503, { error: 'Protected Memory instructions are unavailable.' });
@@ -523,7 +569,7 @@ function startApiServer({
         });
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/memory/manage') {
-        if (clientName !== 'mcp' || !ownerMemoryClient) return send(res, 403, { error: 'Direct Memory management requires the authenticated configured owner identity.' });
+        if (!ownerAiClient || !ownerMemoryClient) return send(res, 403, { error: 'Direct Memory management requires the authenticated configured owner identity.' });
         if (!memoryWorkspace) return send(res, 503, { error: 'Memory Workspace is unavailable.' });
         const body = await readBody(req);
         const action = String(body.action || '');
@@ -554,9 +600,44 @@ function startApiServer({
         }
         return send(res, 405, { error: 'Use GET or POST for Memory proposals.' });
       }
+      if (url.pathname.startsWith('/api/v1/muse/')) {
+        if (!museBridge) return send(res, 404, { error: 'The Muse bridge is disabled.' });
+        if (!ownerCompanion) return send(res, 403, { error: 'Muse bridge controls require the authenticated configured owner in Aster Companion/dashboard.' });
+        if (req.method === 'GET' && url.pathname === '/api/v1/muse/status') {
+          return send(res, 200, { ...museBridge.status(), audit: museBridge.getAudit(Number(url.searchParams.get('auditLimit') || 50)) });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/muse/pairing/start') {
+          const body = await readBody(req);
+          let guildId = String(body.guildId || '');
+          if (!guildId) {
+            const joined = [...client.guilds.cache.keys()];
+            if (joined.length !== 1) return send(res, 400, { error: 'Specify guildId: Aster is joined to ' + joined.length + ' servers and Muse pairing binds to exactly one.' });
+            guildId = joined[0];
+          }
+          if (!client.guilds.cache.has(guildId)) return send(res, 404, { error: 'Aster has not joined this server.' });
+          const pairing = museBridge.startPairing({ guildId });
+          return send(res, 200, { ...pairing, instructions: 'Enter this one-time code in Muse within 5 minutes. Regenerating invalidates it.' });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/muse/pairing/cancel') {
+          await readBody(req).catch(() => ({}));
+          return send(res, 200, museBridge.cancelPairing());
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/muse/pause') {
+          const body = await readBody(req);
+          return send(res, 200, museBridge.setPaused({
+            writes: typeof body.writes === 'boolean' ? body.writes : null,
+            all: typeof body.all === 'boolean' ? body.all : null
+          }));
+        }
+        if (req.method === 'POST' && url.pathname === '/api/v1/muse/revoke') {
+          await readBody(req).catch(() => ({}));
+          return send(res, 200, museBridge.revoke());
+        }
+        return send(res, 404, { error: 'Unknown Muse bridge route.' });
+      }
       if (url.pathname.startsWith('/api/v1/identity/')) {
         if (!identityProfile) return send(res, 503, { error: 'Identity controls are unavailable.' });
-        if (!identityCompanion || !identityOwnerReady) return send(res, 403, { error: 'Identity controls require the authenticated configured owner in Aster Companion.' });
+        if (!(identityCompanion || ownerAiClient) || !identityOwnerReady) return send(res, 403, { error: 'Identity controls require the authenticated configured owner.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/identity/status') {
           return send(res, 200, { identity: identityProfile.getStatus() });
         }
@@ -945,7 +1026,7 @@ function startApiServer({
       if (['/api/v1/memory/bookmarks', '/api/v1/memory/categories', '/api/v1/memory/aliases', '/api/v1/memory/collections'].includes(url.pathname) || /^\/api\/v1\/memory\/collections\/[a-f0-9-]{36}\/(?:add|remove)$/i.test(url.pathname)) {
         if (!ownerMemoryClient) return send(res, 403, { error: 'Memory Workspace operations require the configured owner identity.' });
         if (!memoryWorkspace) return send(res, 503, { error: 'Memory workspace is unavailable.' });
-        if (clientName === 'mcp' && req.method !== 'GET') return send(res, 403, { error: 'MCP can read Memory organisation metadata; changes must be proposed for owner review.' });
+        if (ownerAiClient && req.method !== 'GET') return send(res, 403, { error: 'AI clients can read Memory organisation metadata; changes must be proposed for owner review.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/memory/bookmarks') return send(res, 200, { bookmarks: memoryWorkspace.listBookmarks({ scope: url.searchParams.get('scope') || 'misc', guildId: url.searchParams.get('guildId') || undefined }, identityOwnerId) });
         if (req.method === 'GET' && url.pathname === '/api/v1/memory/categories') return send(res, 200, { categories: memoryWorkspace.listCategories({ scope: url.searchParams.get('scope') || 'misc', guildId: url.searchParams.get('guildId') || undefined }, identityOwnerId) });
         if (req.method === 'GET' && url.pathname === '/api/v1/memory/aliases') return send(res, 200, { matches: memoryWorkspace.findByAlias(url.searchParams.get('q') || '', identityOwnerId) });
@@ -959,7 +1040,7 @@ function startApiServer({
       if (url.pathname === '/api/v1/memory/records' || url.pathname.startsWith('/api/v1/memory/records/')) {
         if (!ownerMemoryClient) return send(res, 403, { error: 'Memory Workspace operations require the configured owner identity.' });
         if (!memoryWorkspace) return send(res, 503, { error: 'Memory workspace is unavailable.' });
-        if (clientName === 'mcp' && req.method !== 'GET' && url.pathname !== '/api/v1/memory/records/export') return send(res, 403, { error: 'MCP cannot directly modify Memory records; create a proposal for owner review.' });
+        if (ownerAiClient && req.method !== 'GET' && url.pathname !== '/api/v1/memory/records/export') return send(res, 403, { error: 'AI clients cannot directly modify Memory records; create a proposal for owner review.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/memory/records') {
           const scope = String(url.searchParams.get('scope') || 'misc');
           const guildId = url.searchParams.get('guildId') || undefined;
@@ -1111,7 +1192,7 @@ function startApiServer({
         return send(res, 404, { error: 'Unknown delivery action.' });
       }
       if (url.pathname.startsWith('/api/v1/code/')) {
-        if (!(ownerCompanion || (clientName === 'mcp' && identityOwnerReady))) return send(res, 403, { error: 'Code workspace access requires the configured owner identity.' });
+        if (!(ownerCompanion || ownerAiClient)) return send(res, 403, { error: 'Code workspace access requires the configured owner identity.' });
         if (!codeWorkspace) return send(res, 503, { error: 'Code workspace is unavailable.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/code/files') return send(res, 200, { files: codeWorkspace.listFiles() });
         const fileMatch = url.pathname.match(/^\/api\/v1\/code\/files\/([^/]+)$/);
@@ -1128,7 +1209,7 @@ function startApiServer({
         return send(res, 404, { error: 'Unknown Code workspace route.' });
       }
       if (url.pathname === '/api/v1/agent/tasks' || url.pathname.startsWith('/api/v1/agent/tasks/')) {
-        if (!ownerCompanion) return send(res, 403, { error: 'Task controls require an authenticated owner in Aster Companion.' });
+        if (!(ownerCompanion || ownerAiClient)) return send(res, 403, { error: 'Task controls require the authenticated configured owner.' });
         if (!agentRuntime) return send(res, 503, { error: 'Agent runtime is unavailable.' });
         if (req.method === 'GET' && url.pathname === '/api/v1/agent/tasks') {
           return send(res, 200, { tasks: agentRuntime.listTasks({ status: url.searchParams.get('status') || null, limit: Number(url.searchParams.get('limit') || 50), includeSnoozed: url.searchParams.get('includeSnoozed') === 'true' }) });
@@ -1328,7 +1409,7 @@ function startApiServer({
       }
       if (req.method === 'POST' && url.pathname === '/api/v1/memory/optimize') {
         const ownerId = String(config.ownerUserIds?.[0] || '');
-        if (!(ownerCompanion || (clientName === 'mcp' && identityOwnerReady)) || !/^\d{17,20}$/.test(ownerId) || !config.ownerUserIds?.includes(ownerId)) {
+        if (!(ownerCompanion || ownerAiClient) || !/^\d{17,20}$/.test(ownerId) || !config.ownerUserIds?.includes(ownerId)) {
           return send(res, 403, { error: 'Memory maintenance requires the configured owner identity.' });
         }
         if (!memoryStore?.optimize) return send(res, 503, { error: 'Memory optimization is unavailable.' });
@@ -1590,7 +1671,7 @@ function startApiServer({
     }
   });
 
-  server.requestTimeout = 15000;
+  server.requestTimeout = 55000;
   server.headersTimeout = 12000;
   server.keepAliveTimeout = 5000;
   server.on('error', (error) => console.error('Aster API server error:', error.message));
@@ -1608,8 +1689,10 @@ function startApiServer({
   return Object.freeze({
     ready,
     get url() { const address = server.address(); return address ? 'http://127.0.0.1:' + address.port : null; },
-    close() { autonomousConversationRunner.close(); deliveryScheduler?.close?.(); requestLimiter.close(); if (server.listening) server.close(); },
-    broker
+    close() { autonomousConversationRunner.close(); deliveryScheduler?.close?.(); requestLimiter.close(); if (server.listening) { server.close(); server.closeAllConnections?.(); } },
+    broker,
+    museBridge,
+    museGateway
   });
 }
 

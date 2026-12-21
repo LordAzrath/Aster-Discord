@@ -47,7 +47,8 @@ for item in \
   "Companion Setup:Companion Setup" "Boot Setup:Boot Setup" \
   "Notifications Test:Notifications Test" "Notifications Setup:Notifications Setup" \
   "Model:Model" "Memory Status:Memory Status" "Memory Verify:Memory Verify" \
-  "Memory Optimize:Memory Optimize"; do
+  "Memory Optimize:Memory Optimize" "Muse Status:Muse Status" "Muse Setup:Muse Setup" \
+  "Muse On:Muse On" "Muse Off:Muse Off" "Muse Test:Muse Test" "Muse Pair:Muse Pair" "Muse Pause:Muse Pause" "Muse Resume:Muse Resume"; do
   write_widget "${item%%:*}" "${item#*:}"
 done
 

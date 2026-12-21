@@ -1,4 +1,4 @@
-# Aster on Windows — 1.3.5.0
+# Aster on Windows — 1.3.6.4
 
 **[Download the latest Windows Companion](https://github.com/LordAzrath/Aster-Discord/releases/latest)**. One-command install from PowerShell:
 
@@ -54,6 +54,10 @@ The Companion displays an Aster icon in the Windows notification area. **Keep ru
 After the first successful **Connect / Actions** request, the Companion checks for new proposals every 60 seconds while it remains open or in the tray. Notifications are enabled by default but can be disabled independently for the current session. A notification contains only the number of new proposals and a generic instruction to open the Companion; it never includes message text, previews, server names, or other proposal contents. The first successful connection establishes a baseline and does not notify about old pending proposals.
 
 The tray feature does not keep the Discord bot alive by itself. Aster's bot process is managed separately with Aster.cmd start/stop/restart. Exiting the Companion stops its polling timer; it does not stop Aster.
+
+## Muse integration
+
+The Settings tab includes Muse status, setup, enable, disable, pair, pause, resume, test and credential-revocation controls. Muse is an independent MCP client of Aster's shared capability layer with full normal-AI parity; it does not call the four Aster model roles. The Streamable HTTP gateway binds only to `127.0.0.1:8790`, pairs with a regenerating one-time code locked to a single server, and remains disabled by default. Use `Aster Muse Setup` for instructions, `Aster Muse On` to enable it and `Aster Muse Pair` to generate a pairing code. Reach it remotely only through Tailscale Serve HTTPS to port 8790 plus exact `ASTER_MUSE_MCP_ALLOWED_HOSTS` configuration; do not expose the local REST API on port 8788. See [the 1.3.6.4 guide](ASTER-1.3.6.4.md) and [Muse bridge guide](MUSE-BRIDGE.md).
 
 ## API, MCP and security
 

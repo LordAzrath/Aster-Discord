@@ -35,6 +35,12 @@ function validateCredentials(value) {
     throw new Error('API credentials file is invalid.');
   }
   if (companionWindows && (typeof companionWindows.tokenHash !== 'string' || !/^[a-f0-9]{64}$/.test(companionWindows.tokenHash) || !Array.isArray(companionWindows.scopes))) throw new Error('Windows Companion credentials are invalid.');
+  if (value.muse) {
+    const museHasToken = typeof value.muse.token === 'string' && /^[a-f0-9]{64}$/.test(value.muse.token);
+    const museHasHash = typeof value.muse.tokenHash === 'string' && /^[a-f0-9]{64}$/.test(value.muse.tokenHash);
+    if ((!museHasToken && !museHasHash) || !Array.isArray(value.muse.scopes)) throw new Error('Muse credentials are invalid.');
+    if (value.muse.enabled !== undefined && typeof value.muse.enabled !== 'boolean') throw new Error('Muse enabled state is invalid.');
+  }
   return value;
 }
 
@@ -56,6 +62,24 @@ function ensureApiCredentials(
     if (!value.rest) {
       value.rest = { token: createToken(), scopes: ['read', 'propose'] };
       changed = true;
+    }
+    if (!value.muse) {
+      // Master enable switch for the Muse gateway only. The actual Muse
+      // credential is issued by the pairing flow into the muse-bridge store;
+      // this hash matches no disclosed token.
+      value.muse = { tokenHash: hashToken(createToken()), scopes: ['read', 'propose'], enabled: false };
+      changed = true;
+    } else {
+      if (value.muse.token) {
+        // Retire any legacy plaintext Muse token without writing it anywhere.
+        value.muse.tokenHash = hashToken(createToken());
+        delete value.muse.token;
+        changed = true;
+      }
+      if (typeof value.muse.enabled !== 'boolean') {
+        value.muse.enabled = false;
+        changed = true;
+      }
     }
     if (!value.companion.scopes.includes('review')) {
       value.companion.scopes.push('review');
@@ -86,7 +110,8 @@ function ensureApiCredentials(
     mcp: { token: createToken(), scopes: ['read', 'propose'] },
     rest: { token: createToken(), scopes: ['read', 'propose'] },
     companion: { tokenHash: hashToken(companionToken), scopes: ['read', 'propose', 'review', 'approve', 'reject'] },
-    companionWindows: { tokenHash: hashToken(companionWindowsToken), scopes: ['read', 'review', 'approve', 'reject'] }
+    companionWindows: { tokenHash: hashToken(companionWindowsToken), scopes: ['read', 'review', 'approve', 'reject'] },
+    muse: { tokenHash: hashToken(createToken()), scopes: ['read', 'propose'], enabled: false }
   };
   writePrivate(filePath, JSON.stringify(credentials, null, 2) + '\n');
   writePrivate(bootstrapPath, companionToken + '\n');

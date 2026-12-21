@@ -55,7 +55,7 @@ test('every registered command has at least three true synonyms and unique alias
       aliases.set(key, entry.command);
     }
   }
-  assert.equal(commandMap.commands.length, 33);
+  assert.equal(commandMap.commands.length, 43);
 });
 
 test('every canonical command has a concrete dispatcher handler', () => {
@@ -71,6 +71,16 @@ test('every canonical command has a concrete dispatcher handler', () => {
     'test-native-notifications.sh', 'aster-memory.js', 'aster-publicity.sh'
   ]) {
     assert.ok(fs.existsSync(path.join(root, 'scripts', script)), 'missing command target: ' + script);
+  }
+});
+
+test('Aster Muse command family is registered for Termux and Android shortcuts', () => {
+  const expected = ['muse','muse-setup','muse-on','muse-off','muse-status','muse-test','muse-revoke','muse-pair','muse-pause','muse-resume'];
+  for (const command of expected) {
+    const entry = commandMap.commands.find(item => item.command === command);
+    assert.ok(entry, 'missing Muse command ' + command);
+    assert.ok(entry.synonyms.length >= 3);
+    assert.ok(fs.readFileSync(commandRunner, 'utf8').includes("'" + command + "'"));
   }
 });
 
@@ -131,7 +141,7 @@ test('generated aliases do not shadow critical Bash builtins', { skip: process.p
 });
 
 test('Termux Widget has one namespaced entry per action and no duplicate App Update entry', () => {
-  const entries = ['Backup:Backup', 'Update:Update', 'Update App:Update App', 'Run:Run', 'Start:Start', 'Stop:Stop', 'Restart:Restart', 'Status:Status', 'Logs:Logs', 'Dashboard:Dashboard', 'Diagnose:Diagnose', 'Health Checkup:Health Checkup', 'Check:Check', 'Maintenance:Maintenance', 'Publicity:Publicity', 'Shortcuts:Shortcuts', 'App Setup:App Setup', 'Companion Setup:Companion Setup', 'Boot Setup:Boot Setup', 'Notifications Test:Notifications Test', 'Notifications Setup:Notifications Setup', 'Model:Model', 'Memory Status:Memory Status', 'Memory Verify:Memory Verify', 'Memory Optimize:Memory Optimize'];
+  const entries = ['Backup:Backup', 'Update:Update', 'Update App:Update App', 'Run:Run', 'Start:Start', 'Stop:Stop', 'Restart:Restart', 'Status:Status', 'Logs:Logs', 'Dashboard:Dashboard', 'Diagnose:Diagnose', 'Health Checkup:Health Checkup', 'Check:Check', 'Maintenance:Maintenance', 'Publicity:Publicity', 'Shortcuts:Shortcuts', 'App Setup:App Setup', 'Companion Setup:Companion Setup', 'Boot Setup:Boot Setup', 'Notifications Test:Notifications Test', 'Notifications Setup:Notifications Setup', 'Model:Model', 'Memory Status:Memory Status', 'Memory Verify:Memory Verify', 'Memory Optimize:Memory Optimize', 'Muse Status:Muse Status', 'Muse Setup:Muse Setup', 'Muse On:Muse On', 'Muse Off:Muse Off', 'Muse Test:Muse Test', 'Muse Pair:Muse Pair', 'Muse Pause:Muse Pause', 'Muse Resume:Muse Resume'];
   for (const entry of entries) assert.ok(shortcuts.includes('"' + entry + '"'), 'missing Widget entry: ' + entry);
   assert.match(shortcuts, /"Update App:Update App"/);
   assert.doesNotMatch(shortcuts, /"App Update:App Update"/);
@@ -400,14 +410,14 @@ test('Companion updater distinguishes runner allocation failures from build fail
   assert.match(updater, /No APK was downloaded or installed/);
 });
 
-test('Aster 1.3.6.2 aligns Android and Windows Companion release metadata', () => {
+test('Aster 1.3.6.4 aligns Android and Windows Companion release metadata', () => {
   const packageInfo = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const gradle = fs.readFileSync(path.join(root, 'android-floating/app/build.gradle.kts'), 'utf8');
   const windows = fs.readFileSync(path.join(root, 'windows/Companion.csproj'), 'utf8');
-  assert.equal(packageInfo.version, '1.3.6.3');
-  assert.match(gradle, /versionCode = 81/);
-  assert.match(gradle, /versionName = "1.3.6.3"/);
-  assert.ok(windows.includes('<Version>1.3.6.3</Version>'));
+  assert.equal(packageInfo.version, '1.3.6.4');
+  assert.match(gradle, /versionCode = 82/);
+  assert.match(gradle, /versionName = "1.3.6.4"/);
+  assert.ok(windows.includes('<Version>1.3.6.4</Version>'));
 });
 
 

@@ -2,7 +2,7 @@
 
 Aster is a private, local-first Discord bot and control centre for Android and Windows. It brings Discord server tools, a local dashboard, an authenticated REST API, an MCP interface and native Companion apps together in one self-hosted project.
 
-Source release: **1.3.6.2** · Node package **1.3.6.2** · Android Companion **1.3.6.2** (version code **79**) · Windows Companion **1.3.6.2**
+Source release: **1.3.6.4** · Node package **1.3.6.4** · Android Companion **1.3.6.4** (version code **82**) · Windows Companion **1.3.6.4**
 
 Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 
@@ -15,6 +15,12 @@ Aster can monitor presence/activity metadata when the optional privileged **Pres
 The MCP tools can inspect an allowlisted server's recent social-awareness cache, invite metadata (requires Manage Server) and webhook metadata (requires Manage Webhooks). Webhook tokens are never returned. All reads remain scoped to the configured server allowlist.
 
 Aster's protected identity now includes a steadier conversational character: thoughtful, curious, composed, quietly witty and candid. The owner can also select the **personable** activity mode. Personality affects expression, not authority, permissions or claims of human experience.
+
+## Muse integration
+
+Aster 1.3.6.4 adds an independent MCP Streamable HTTP gateway for external AI clients such as Meta Muse. Muse connects directly to Aster's shared capability layer with full normal-AI parity (58 tools, including Memory/Historian and the Code workspace) and does not call Flash, Specialist, Companion or Fallback. The four-role model architecture remains unchanged. The gateway is disabled by default, binds only to `127.0.0.1:8790`, pairs with a regenerating one-time code locked to a single Discord server, and has pause/kill-switch/revoke controls. See [Aster 1.3.6.4 setup and security](docs/ASTER-1.3.6.4.md) and the [Muse bridge guide](docs/MUSE-BRIDGE.md) before connecting a remote client. Reach it remotely only through Tailscale Serve HTTPS to port 8790 with exact `ASTER_MUSE_MCP_ALLOWED_HOSTS` configuration; never expose Aster's local REST API on port 8788.
+
+Commands: `Aster Muse`, `Aster Muse Setup`, `Aster Muse On`, `Aster Muse Off`, `Aster Muse Status`, `Aster Muse Test` and `Aster Muse Revoke`.
 
 ## Model profile
 

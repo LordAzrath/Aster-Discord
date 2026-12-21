@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// 1.3.6.3 coordinated Android, Windows and Termux Companion release
+// 1.3.6.4 coordinated Android, Windows and Termux Companion release
 android {
     namespace = "com.aster.floating"
     compileSdk = 35
@@ -12,8 +12,8 @@ android {
         applicationId = "com.aster.floating"
         minSdk = 26
         targetSdk = 35
-        versionCode = 81
-        versionName = "1.3.6.3"
+        versionCode = 82
+        versionName = "1.3.6.4"
     }
 
     signingConfigs {

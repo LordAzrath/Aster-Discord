@@ -662,6 +662,138 @@
         "current model",
         "which model"
       ]
+    },
+    {
+      "command": "muse",
+      "synonyms": [
+        "museintegration",
+        "museconnector",
+        "museconnection"
+      ],
+      "orientations": [
+        "muse help",
+        "muse integration"
+      ]
+    },
+    {
+      "command": "muse-setup",
+      "synonyms": [
+        "musesetup",
+        "museconfigure",
+        "musecredentials"
+      ],
+      "orientations": [
+        "muse setup",
+        "setup muse",
+        "muse configure"
+      ]
+    },
+    {
+      "command": "muse-on",
+      "synonyms": [
+        "museenable",
+        "enablemuse",
+        "museactivate"
+      ],
+      "orientations": [
+        "muse on",
+        "turn muse on",
+        "enable muse"
+      ]
+    },
+    {
+      "command": "muse-off",
+      "synonyms": [
+        "musedisable",
+        "disablemuse",
+        "musedeactivate"
+      ],
+      "orientations": [
+        "muse off",
+        "turn muse off",
+        "disable muse"
+      ]
+    },
+    {
+      "command": "muse-status",
+      "synonyms": [
+        "musestatus",
+        "museinfo",
+        "musehealth"
+      ],
+      "orientations": [
+        "muse status",
+        "status muse",
+        "muse info"
+      ]
+    },
+    {
+      "command": "muse-test",
+      "synonyms": [
+        "musetest",
+        "testmuse",
+        "musediagnose"
+      ],
+      "orientations": [
+        "muse test",
+        "test muse",
+        "muse diagnostics"
+      ]
+    },
+    {
+      "command": "muse-revoke",
+      "synonyms": [
+        "muserevoke",
+        "revokemuse",
+        "musereset"
+      ],
+      "orientations": [
+        "muse revoke",
+        "revoke muse",
+        "muse rotate credential"
+      ]
+    },
+    {
+      "command": "muse-pair",
+      "synonyms": [
+        "musepair",
+        "pairmuse",
+        "musepairing",
+        "musepaircode",
+        "connectmuse"
+      ],
+      "orientations": [
+        "muse pair",
+        "pair muse",
+        "muse pairing code"
+      ]
+    },
+    {
+      "command": "muse-pause",
+      "synonyms": [
+        "musepause",
+        "pausemuse",
+        "musepausewrites",
+        "musehold"
+      ],
+      "orientations": [
+        "muse pause",
+        "pause muse",
+        "pause muse writes"
+      ]
+    },
+    {
+      "command": "muse-resume",
+      "synonyms": [
+        "museresume",
+        "resumemuse",
+        "museresumewrites",
+        "museunpause"
+      ],
+      "orientations": [
+        "muse resume",
+        "resume muse"
+      ]
     }
   ]
 }

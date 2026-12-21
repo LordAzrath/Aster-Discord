@@ -89,7 +89,7 @@ test('Windows Companion exposes Dashboard and Memory Workspace and ships an inst
  assert.doesNotMatch(workflow,/continue-on-error: true/);
  assert.ok(workflow.indexOf('uses: actions/upload-artifact@v6') < workflow.indexOf('uses: softprops/action-gh-release@v2'));
  assert.match(workflow,/tags: \["v\*"\]/);
-  assert.ok(readme.includes('Source release: **1.3.6.2**'));
+  assert.ok(readme.includes('Source release: **1.3.6.4**'));
 });
 
 
@@ -101,9 +101,9 @@ test('Windows Companion mirrors Android navigation and has persistent appearance
   assert.match(ui,/Display density/);assert.match(ui,/defaultTab/);
   assert.match(ui,/companion-settings\.json/);
   assert.match(ui,/ApplySelectedTheme/);assert.match(ui,/SavePreferences/);
-  assert.ok(project.includes('<Version>1.3.6.3</Version>'));
-  assert.ok(readme.includes('Source release: **1.3.6.2**'));
-  assert.match(doc,/Aster on Windows — 1\.3\.5\.0/);
+  assert.ok(project.includes('<Version>1.3.6.4</Version>'));
+  assert.ok(readme.includes('Source release: **1.3.6.4**'));
+  assert.match(doc,/Aster on Windows — 1\.3\.6\.4/);
 });
 
 test('Windows Tools tab dispatches Windows equivalents for Android local utilities',()=>{
@@ -153,4 +153,13 @@ test('Windows Chat exposes a conditional jump-to-latest control',()=>{
   assert.match(ui,/ScrollChatToBottom/);
   assert.match(ui,/UpdateChatBottomButton/);
   assert.match(ui,/GetPositionFromCharIndex/);
+});
+
+
+test('Windows Settings exposes the same Muse lifecycle controls as Android',()=>{
+  const ui=read('windows/Program.cs'),dispatcher=read('windows/aster.ps1'),docs=read('docs/WINDOWS.md');
+  for(const label of ['Muse status','Muse setup and connection details','Enable Muse and restart Aster','Disable Muse','Test Muse gateway','Revoke Muse credential','Pair Muse (one-time code)','Pause Muse writes','Resume Muse'])assert.ok(ui.includes(label),'missing Windows Muse setting '+label);
+  for(const command of ['muse-status','muse-setup','muse-on','muse-off','muse-test','muse-revoke','muse-pair','muse-pause','muse-resume'])assert.ok(dispatcher.includes('"'+command+'"'),'missing Windows Muse command '+command);
+  assert.match(docs,/Muse integration/);
+  assert.match(docs,/127\.0\.0\.1:8790/);
 });
