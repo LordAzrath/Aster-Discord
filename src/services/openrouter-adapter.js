@@ -26,7 +26,7 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
   let requests = 0;
   let failures = 0;
 
-  async function generate({ model, messages, tools = [], signal = null } = {}) {
+  async function generate({ model, messages, tools = [], signal = null, metadata = {} } = {}) {
     const modelId = String(model || '');
     const modelConfig = allowed.get(modelId);
     if (!modelConfig) throw safeError(modelId && !modelId.endsWith(':free') ? 'Paid models are not available in Architect 1.' : 'The requested model is not in the Architect 1 free catalogue.', modelId && !modelId.endsWith(':free') ? 'PAID_MODEL_BLOCKED' : 'MODEL_NOT_APPROVED');
@@ -69,7 +69,13 @@ function createOpenRouterAdapter({ apiKey, usageLedger, fetchImpl = globalThis.f
     const totalChars = cleanMessages.reduce((sum, item) => sum + String(item.content || '').length + String(item.tool_calls || '').length, 0) + JSON.stringify(cleanTools).length;
     if (totalChars > 180000) throw safeError('The model context exceeds Aster’s external request size limit.', 'CONTEXT_LIMIT');
     const estimatedCostUsd = 0;
-    const reservation = usageLedger.reserveRequest(modelId, estimatedCostUsd);
+    const reservation = usageLedger.reserveRequest(modelId, estimatedCostUsd, {
+      actorId: metadata.actorId || metadata.userId || null,
+      guildId: metadata.guildId || null,
+      isOwner: metadata.isOwner === true,
+      kind: metadata.taskType === 'passive-activity' || metadata.taskType === 'passive-thinking'
+        ? 'passive' : metadata.isOwner ? 'owner' : undefined
+    });
     requests++;
     try {
       if(signal?.aborted)throw Object.assign(new Error('Stopped by the user.'),{code:'REQUEST_CANCELLED'});

@@ -1,19 +1,59 @@
 [CmdletBinding()]
 param(
-  [string]$InstallDirectory = (Join-Path $env:LOCALAPPDATA "Programs\\Aster"),
+  [string]$InstallDirectory = (Join-Path $env:LOCALAPPDATA "Programs\Aster"),
+  # Pin an exact release, e.g. -Version v1.3.6.5. Without it the latest
+  # release is resolved once and then treated as that exact version.
+  [string]$Version = "",
+  # Optional out-of-band SHA-256 for the ZIP; when supplied it must match in
+  # addition to the release SHA256SUMS.txt entry.
+  [string]$ExpectedSha256 = "",
   [switch]$NoDesktopShortcut
 )
 $ErrorActionPreference = "Stop"
 $repo = "LordAzrath/Aster-Discord"
-$release = Invoke-RestMethod -Headers @{ "User-Agent" = "Aster-Windows-Installer" } -Uri "https://api.github.com/repos/$repo/releases/latest"
-$asset = $release.assets | Where-Object { $_.name -eq "Aster-Windows-x64.zip" } | Select-Object -First 1
-if (!$asset) { throw "The latest GitHub Release does not contain Aster-Windows-x64.zip. Try again after the Windows release workflow finishes." }
+$headers = @{ "User-Agent" = "Aster-Windows-Installer" }
+if ($Version) {
+  if ($Version -notmatch '^v\d+\.\d+\.\d+(\.\d+)?$') { throw "Version must look like v1.3.6.5." }
+  $release = Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/$repo/releases/tags/$Version"
+} else {
+  $release = Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/$repo/releases/latest"
+}
+$tag = [string]$release.tag_name
+if ($tag -notmatch '^v\d+\.\d+\.\d+(\.\d+)?$') { throw "Unexpected release tag '$tag'; refusing to install." }
+# Versioned asset name only; the old unversioned Aster-Windows-x64.zip is not
+# accepted because it cannot be tied to a checksum for a specific release.
+$assetName = "Aster-Windows-x64-$tag.zip"
+$asset = $release.assets | Where-Object { $_.name -eq $assetName } | Select-Object -First 1
+if (!$asset) { throw "Release $tag does not contain $assetName. Refusing to install an unverified package." }
+$sumsAsset = $release.assets | Where-Object { $_.name -eq "SHA256SUMS.txt" } | Select-Object -First 1
+if (!$sumsAsset) { throw "Release $tag does not contain SHA256SUMS.txt. Refusing to install without checksum verification." }
+foreach ($candidate in @($asset, $sumsAsset)) {
+  $uri = [Uri]$candidate.browser_download_url
+  if ($uri.Scheme -ne "https" -or $uri.Host -notin @("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")) {
+    throw "Unexpected download host '$($uri.Host)'; refusing to install."
+  }
+}
 $temp = Join-Path ([IO.Path]::GetTempPath()) ("aster-install-" + [guid]::NewGuid().ToString("N"))
-$zip = Join-Path $temp "Aster-Windows-x64.zip"
+$zip = Join-Path $temp $assetName
+$sumsPath = Join-Path $temp "SHA256SUMS.txt"
 $stage = Join-Path $temp "package"
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 try {
-  Invoke-WebRequest -Headers @{ "User-Agent" = "Aster-Windows-Installer" } -Uri $asset.browser_download_url -OutFile $zip
+  Invoke-WebRequest -Headers $headers -Uri $sumsAsset.browser_download_url -OutFile $sumsPath
+  $expected = $null
+  foreach ($line in Get-Content -LiteralPath $sumsPath) {
+    if ($line -match '^([0-9a-fA-F]{64})\s+\*?(.+)$' -and $Matches[2].Trim() -eq $assetName) { $expected = $Matches[1].ToLowerInvariant() }
+  }
+  if (!$expected) { throw "SHA256SUMS.txt for $tag has no entry for $assetName. Refusing to install." }
+  if ($ExpectedSha256 -and $ExpectedSha256.ToLowerInvariant() -ne $expected) {
+    throw "The supplied -ExpectedSha256 does not match SHA256SUMS.txt for $assetName. Refusing to install."
+  }
+  Invoke-WebRequest -Headers $headers -Uri $asset.browser_download_url -OutFile $zip
+  $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($actual -ne $expected) {
+    throw "SHA-256 mismatch for $assetName (expected $expected, got $actual). The download was not installed."
+  }
+  Write-Host "Verified $assetName SHA-256: $actual"
   Expand-Archive -LiteralPath $zip -DestinationPath $stage -Force
   if (!(Test-Path (Join-Path $stage "Aster.exe")) -or !(Test-Path (Join-Path $stage "Aster.cmd"))) { throw "The downloaded package is incomplete." }
   New-Item -ItemType Directory -Force -Path $InstallDirectory | Out-Null

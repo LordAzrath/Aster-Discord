@@ -55,7 +55,7 @@ test('every registered command has at least three true synonyms and unique alias
       aliases.set(key, entry.command);
     }
   }
-  assert.equal(commandMap.commands.length, 43);
+  assert.equal(commandMap.commands.length, 44);
 });
 
 test('every canonical command has a concrete dispatcher handler', () => {
@@ -264,7 +264,7 @@ test('App updater reuses the latest signed APK while Android source is unchanged
   assert.match(appUpdater, /gh run watch "\$RUN_ID"/);
 });
 
-test('Android workflows use current Node-compatible action majors and avoid canceling dispatch builds', () => {
+test('Android workflows pin actions to full SHAs and avoid canceling dispatch builds', () => {
   const releaseWorkflow = fs.readFileSync(path.join(root, '.github/workflows/android-floating.yml'), 'utf8');
   const checksWorkflow = fs.readFileSync(path.join(root, '.github/workflows/aster-checks.yml'), 'utf8');
   for (const workflow of [releaseWorkflow, checksWorkflow]) {
@@ -273,10 +273,10 @@ test('Android workflows use current Node-compatible action majors and avoid canc
     assert.doesNotMatch(workflow, /gradle\/actions\/setup-gradle@v4/);
     assert.doesNotMatch(workflow, /actions\/upload-artifact@v4/);
   }
-  assert.match(checksWorkflow, /actions\/setup-node@v5/);
-  assert.match(releaseWorkflow, /actions\/setup-java@v5/);
-  assert.match(releaseWorkflow, /actions\/upload-artifact@v6/);
-  assert.match(checksWorkflow, /actions\/upload-artifact@v6/);
+  assert.match(checksWorkflow, /actions\/setup-node@[0-9a-f]{40} # v5/);
+  assert.match(releaseWorkflow, /actions\/setup-java@[0-9a-f]{40} # v5/);
+  assert.match(releaseWorkflow, /actions\/upload-artifact@[0-9a-f]{40} # v6/);
+  assert.match(checksWorkflow, /actions\/upload-artifact@[0-9a-f]{40} # v6/);
   assert.match(releaseWorkflow, /inputs\.request_id/);
   assert.match(releaseWorkflow, /cancel-in-progress: false/);
 });
@@ -407,10 +407,11 @@ test('Update prompt accepts yes variants, re-prompts on empty/invalid, and cance
         assert.equal(result.status, 0, result.stderr || result.stdout);
       };
       git(temp, ['init', '--bare', '--initial-branch=main', bare]);
-      for (const file of ['update-aster.sh', 'aster-command.js', 'aster-command-map.json']) {
+      for (const file of ['update-aster.sh', 'aster-command.js', 'aster-command-map.json', 'report-dependency-changes.js']) {
         fs.copyFileSync(path.join(root, 'scripts', file), path.join(source, 'scripts', file));
       }
-      fs.writeFileSync(path.join(source, 'package.json'), '{"name":"aster","version":"1.3.6.4"}\n');
+      fs.writeFileSync(path.join(source, 'package.json'), '{"name":"aster","version":"9.9.9.9"}\n');
+      fs.writeFileSync(path.join(source, 'package-lock.json'), '{"name":"aster","version":"9.9.9.9","lockfileVersion":3,"packages":{"":{"name":"aster","version":"9.9.9.9"}}}\n');
       git(source, ['init', '--initial-branch=main']);
       git(source, ['config', 'user.name', 'Aster Test']);
       git(source, ['config', 'user.email', 'aster-test@example.invalid']);
@@ -517,14 +518,14 @@ test('Companion updater distinguishes runner allocation failures from build fail
   assert.match(updater, /No APK was downloaded or installed/);
 });
 
-test('Aster 1.3.6.4 aligns Android and Windows Companion release metadata', () => {
+test('Android and Windows Companion release metadata aligns with package.json', () => {
   const packageInfo = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const gradle = fs.readFileSync(path.join(root, 'android-floating/app/build.gradle.kts'), 'utf8');
   const windows = fs.readFileSync(path.join(root, 'windows/Companion.csproj'), 'utf8');
-  assert.equal(packageInfo.version, '1.3.6.4');
-  assert.match(gradle, /versionCode = 82/);
-  assert.match(gradle, /versionName = "1.3.6.4"/);
-  assert.ok(windows.includes('<Version>1.3.6.4</Version>'));
+  assert.match(packageInfo.version, /^\d+\.\d+\.\d+(\.\d+)?$/);
+  assert.match(gradle, /versionCode = \d+/);
+  assert.ok(gradle.includes('versionName = "' + packageInfo.version + '"'));
+  assert.ok(windows.includes('<Version>' + packageInfo.version + '</Version>'));
 });
 
 

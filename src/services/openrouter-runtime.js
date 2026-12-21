@@ -13,6 +13,10 @@ function createOpenRouterRuntime({
   usageLedgerPath = path.join(process.cwd(), 'data', 'ai-usage.sqlite'),
   dailyLimit = 50,
   perMinuteLimit = 20,
+  perUserDailyLimit,
+  perGuildDailyLimit,
+  passiveDailyLimit,
+  ownerReserveDaily,
   profileId = 'architect1',
   fetchImpl = globalThis.fetch
 } = {}) {
@@ -29,7 +33,7 @@ function createOpenRouterRuntime({
   else if (!externalProcessingEnabled) reason = 'external-processing-disabled';
   else if (!String(apiKey || '').trim()) reason = 'missing-api-key';
   else {
-    ledger = createAiUsageLedger({ filePath: usageLedgerPath, dailyLimit, perMinuteLimit });
+    ledger = createAiUsageLedger({ filePath: usageLedgerPath, dailyLimit, perMinuteLimit, perUserDailyLimit, perGuildDailyLimit, passiveDailyLimit, ownerReserveDaily });
     const models = Object.values(roles).map(role => ({
       id: role.model.id,
       label: role.model.label,

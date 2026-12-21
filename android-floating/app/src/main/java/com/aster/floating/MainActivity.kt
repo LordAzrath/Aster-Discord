@@ -98,6 +98,7 @@ class MainActivity : Activity() {
             "musePause" to { runControl("muse-pause", true) },
             "museResume" to { runControl("muse-resume", true) },
             "museTest" to { runControl("muse-test", true) },
+            "museServe" to { runControl("muse-serve", true) },
             "museRevoke" to { runControl("muse-revoke", true) },
             "pendingActions" to { if (::companionUi.isInitialized) companionUi.openTab(5) else showPendingActions() },
             "tasks" to { if (::companionUi.isInitialized) companionUi.openTab(5) else showAgentTasks() },

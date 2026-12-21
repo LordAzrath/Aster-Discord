@@ -17,7 +17,7 @@ const openApiDocument = {
   info: {
     title: 'Aster Local API',
     version: packageInfo.version,
-    description: 'Loopback-only API for Aster. Supported Discord, Memory and Code writes execute autonomously after live permission, hierarchy and owner-authority checks; approval routes remain only for legacy pending proposals. Muse connects separately to the 8790 MCP gateway (58 tools, paired-guild locked).'
+    description: 'Loopback-only API for Aster. Supported Discord, Memory and Code writes execute autonomously after live permission, hierarchy and owner-authority checks; approval routes remain only for legacy pending proposals. Muse connects separately to the 8790 MCP gateway (60 tools, paired-guild locked).'
   },
   servers: [{ url: 'http://127.0.0.1:8788', description: 'Local device only; never expose this listener to a LAN or public network.' }],
   tags: [
@@ -93,6 +93,13 @@ const openApiDocument = {
     '/api/v1/muse/pairing/start': { post: { tags: ['Muse'], summary: 'Generate a regenerating one-time Muse pairing code bound to one guild (owner Companion only)', 'x-required-scope': 'propose', requestBody: json({ type: 'object', properties: { guildId: snowflake } }), responses: { '200': ok('Pairing code (shown once)'), '403': ok('Owner Companion required', { '$ref': '#/components/schemas/Error' }) } } },
     '/api/v1/muse/pause': { post: { tags: ['Muse'], summary: 'Pause/resume Muse writes or all Muse access (kill switch, owner Companion only)', 'x-required-scope': 'propose', requestBody: json({ type: 'object', properties: { writes: { type: 'boolean' }, all: { type: 'boolean' } } }), responses: { '200': ok('Bridge status') } } },
     '/api/v1/muse/revoke': { post: { tags: ['Muse'], summary: 'Revoke the Muse credential immediately (owner Companion only)', 'x-required-scope': 'propose', responses: { '200': ok('Bridge status') } } },
+    '/api/v1/actions/preview': { post: { tags: ['Actions'], summary: 'Dry-run preview of a Discord action without executing it (owner Companion or paired Muse bridge)', 'x-required-scope': 'read', requestBody: json({ type: 'object', required: ['type','input'], properties: { type: { type: 'string', maxLength: 80 }, input: { type: 'object' } } }), responses: { '200': ok('Action preview'), '403': ok('Owner identity required', { '$ref': '#/components/schemas/Error' }) } } },
+    '/api/v1/access-control': { get: { tags: ['Status'], summary: 'Retired allowlist status (read-only; allowlists no longer exist)', 'x-required-scope': 'read', responses: { '200': ok('Retired access-control status') } }, put: { tags: ['Status'], summary: 'Retired: allowlist changes return 410', 'x-required-scope': 'propose', responses: { '410': ok('Allowlists retired', { '$ref': '#/components/schemas/Error' }) } } },
+    '/api/v1/panic-stop': { get: { tags: ['Status'], summary: 'Panic-stop status (owner identity)', 'x-required-scope': 'read', responses: { '200': ok('Panic-stop status') } }, post: { tags: ['Status'], summary: 'Toggle panic stop switches (owner Companion only)', 'x-required-scope': 'propose', requestBody: json({ type: 'object', properties: { passive: { type: 'boolean' }, model: { type: 'boolean' }, deliveries: { type: 'boolean' }, autonomousWrites: { type: 'boolean' } } }), responses: { '200': ok('Panic-stop status'), '403': ok('Owner Companion required', { '$ref': '#/components/schemas/Error' }) } } },
+    '/api/v1/archive/policy': { get: { tags: ['Memory'], summary: 'Message archive retention/opt-out policy', 'x-required-scope': 'read', responses: { '200': ok('Archive policy') } }, post: { tags: ['Memory'], summary: 'Update archive policy (owner Companion only)', 'x-required-scope': 'propose', requestBody: json({ type: 'object' }), responses: { '200': ok('Archive policy') } } },
+    '/api/v1/archive/prune': { post: { tags: ['Memory'], summary: 'Prune archived messages past retention (owner Companion only)', 'x-required-scope': 'propose', responses: { '200': ok('Prune result') } } },
+    '/api/v1/archive/erase': { post: { tags: ['Memory'], summary: 'Erase archived data for a user/server/channel with exact confirmation (owner Companion only)', 'x-required-scope': 'propose', requestBody: json({ type: 'object' }), responses: { '200': ok('Erasure result') } } },
+    '/api/v1/guilds/{guildId}/automod-rules': { get: { tags: ['Discord'], summary: 'List AutoMod rules in a joined guild (Manage Server required)', 'x-required-scope': 'read', parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }], responses: { '200': ok('AutoMod rules') } } },
     '/api/v1/status': { get: { tags: ['Status'], summary: 'Aster runtime status', 'x-required-scope': 'read', responses: { '200': ok('Aster status') } } },
     '/api/v1/agent/status': { get: { tags: ['Agent'], summary: 'Agent runtime and temporary conversation status', 'x-required-scope': 'read', responses: { '200': ok('Agent status') } } },
     '/api/v1/agent/thoughts': { get: { tags: ['Agent'], summary: 'List prior runtime journal archives; owner Companion only', 'x-required-scope': 'read', responses: { '200': ok('Runtime archive index'), '403': ok('Owner Companion authentication required', { '$ref': '#/components/schemas/Error' }) } } },
@@ -113,7 +120,7 @@ const openApiDocument = {
     '/api/v1/agent/chat': {
       post: { tags: ['Agent'], summary: 'Submit a private Companion message to the provider-neutral runtime', description: 'Requires the dedicated Companion credential and a configured authorised owner. While the runtime is disabled, the message is stored in the temporary local session and context is prepared, but no model request is made.', 'x-required-scope': 'read',
         requestBody: json({ type: 'object', required: ['message'], properties: { message: { type: 'string', minLength: 1, maxLength: 12000 }, sessionId: { type: 'string', maxLength: 80 }, guildId: { '$ref': '#/components/schemas/Snowflake' } } }),
-        responses: { '200': ok('Agent result or disabled-runtime status'), '403': ok('Companion or owner authority required', { '$ref': '#/components/schemas/Error' }), '404': ok('Guild is not allowlisted', { '$ref': '#/components/schemas/Error' }) } }
+        responses: { '200': ok('Agent result or disabled-runtime status'), '403': ok('Companion or owner authority required', { '$ref': '#/components/schemas/Error' }), '404': ok('Aster has not joined this guild', { '$ref': '#/components/schemas/Error' }) } }
     },
     '/api/v1/identity/status': {
       get: { tags: ['Identity'], summary: 'Read owner Companion identity mode and profile count', 'x-required-scope': 'read',
@@ -140,37 +147,37 @@ const openApiDocument = {
     },
     '/api/v1/workspace/scheduled-actions/{actionId}/approve': { post: { tags: ['Actions'], summary: 'Record explicit approval on a scheduled draft; does not execute it', 'x-required-scope': 'propose', parameters: [{ name: 'actionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], requestBody: json({ type: 'object', required: ['approved'], properties: { approved: { type: 'boolean' } } }), responses: { '200': ok('Approved pending integration') } } },
     '/api/v1/workspace/member-notes': {
-      get: { tags: ['Memory'], summary: 'List owner-only member notes for one allowlisted server', 'x-required-scope': 'read', responses: { '200': ok('Member notes') } },
-      post: { tags: ['Memory'], summary: 'Add an owner-only note for a member in an allowlisted server', 'x-required-scope': 'propose', requestBody: json({ type: 'object', required: ['guildId','userId','note'], properties: { guildId: { '$ref': '#/components/schemas/Snowflake' }, userId: { '$ref': '#/components/schemas/Snowflake' }, note: { type: 'string', maxLength: 1000 } } }), responses: { '201': ok('Created member note') } }
+      get: { tags: ['Memory'], summary: 'List owner-only member notes for one joined server', 'x-required-scope': 'read', responses: { '200': ok('Member notes') } },
+      post: { tags: ['Memory'], summary: 'Add an owner-only note for a member in a joined server', 'x-required-scope': 'propose', requestBody: json({ type: 'object', required: ['guildId','userId','note'], properties: { guildId: { '$ref': '#/components/schemas/Snowflake' }, userId: { '$ref': '#/components/schemas/Snowflake' }, note: { type: 'string', maxLength: 1000 } } }), responses: { '201': ok('Created member note') } }
     },
     '/api/v1/workspace/resources': {
       get: { tags: ['Memory'], summary: 'List owner-maintained server resource links', 'x-required-scope': 'read', responses: { '200': ok('Server resources') } },
       post: { tags: ['Memory'], summary: 'Add a server resource index entry', 'x-required-scope': 'propose', requestBody: json({ type: 'object', required: ['guildId','title','url'], properties: { guildId: { '$ref': '#/components/schemas/Snowflake' }, title: { type: 'string' }, url: { type: 'string', format: 'uri' } } }), responses: { '201': ok('Created resource') } }
     },
     '/api/v1/workspace/event-bookmarks': {
-      get: { tags: ['Memory'], summary: 'List bookmarked event references for an allowlisted server', 'x-required-scope': 'read', responses: { '200': ok('Event bookmarks') } },
+      get: { tags: ['Memory'], summary: 'List bookmarked event references for a joined server', 'x-required-scope': 'read', responses: { '200': ok('Event bookmarks') } },
       post: { tags: ['Memory'], summary: 'Bookmark a server event reference', 'x-required-scope': 'propose', requestBody: json({ type: 'object', required: ['guildId','eventId'], properties: { guildId: { '$ref': '#/components/schemas/Snowflake' }, eventId: { type: 'string' }, note: { type: 'string' } } }), responses: { '201': ok('Event bookmark') } }
     },
     '/api/v1/workspace/message-bookmarks': {
-      get: { tags: ['Memory'], summary: 'List owner-only message reference bookmarks in one allowlisted server', 'x-required-scope': 'read', responses: { '200': ok('Message bookmarks') } },
+      get: { tags: ['Memory'], summary: 'List owner-only message reference bookmarks in one joined server', 'x-required-scope': 'read', responses: { '200': ok('Message bookmarks') } },
       post: { tags: ['Memory'], summary: 'Bookmark a Discord message by ID without copying its content', 'x-required-scope': 'propose', requestBody: json({ type: 'object', required: ['guildId','channelId','messageId'], properties: { guildId: { '$ref': '#/components/schemas/Snowflake' }, channelId: { '$ref': '#/components/schemas/Snowflake' }, messageId: { '$ref': '#/components/schemas/Snowflake' }, note: { type: 'string', maxLength: 300 } } }), responses: { '201': ok('Message bookmark') } }
     },
     '/api/v1/workspace/message-bookmarks/{messageId}/annotations': { post: { tags: ['Memory'], summary: 'Add a private owner annotation to a bookmarked message', 'x-required-scope': 'propose', parameters: [{ name: 'messageId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }], requestBody: json({ type: 'object', required: ['guildId','note'], properties: { guildId: { '$ref': '#/components/schemas/Snowflake' }, note: { type: 'string', maxLength: 1000 } } }), responses: { '201': ok('Message bookmark annotation') } } },
     '/api/v1/workspace/message-quote': { get: { tags: ['Discord'], summary: 'Build an attributed quote from one visible message without sending it', description: 'The response includes allowedMentions.parse=[] so copying the quote into a Discord action does not automatically ping users or roles.', 'x-required-scope': 'read', parameters: [{ name: 'guildId', in: 'query', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'channelId', in: 'query', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'messageId', in: 'query', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }], responses: { '200': ok('Attributed quote preview'), '403': ok('Discord read permissions required', { '$ref': '#/components/schemas/Error' }) } } },
     '/api/v1/workspace/role-presets': {
-      get: { tags: ['Discord'], summary: 'List owner-defined role assignment templates for one allowlisted server; no roles are changed', 'x-required-scope': 'read', responses: { '200': ok('Role presets') } },
+      get: { tags: ['Discord'], summary: 'List owner-defined role assignment templates for one joined server; no roles are changed', 'x-required-scope': 'read', responses: { '200': ok('Role presets') } },
       post: { tags: ['Discord'], summary: 'Create an inert role assignment template; execution still needs hierarchy and permission checks plus approval', 'x-required-scope': 'propose', requestBody: json({ type: 'object', required: ['guildId','name','roleIds'], properties: { guildId: { '$ref': '#/components/schemas/Snowflake' }, name: { type: 'string' }, roleIds: { type: 'array', minItems: 1, maxItems: 20, items: { '$ref': '#/components/schemas/Snowflake' } } } }), responses: { '201': ok('Role preset') } }
     },
     '/api/v1/workspace/welcome-profile': {
-      get: { tags: ['Discord'], summary: 'Read a draft welcome profile for one allowlisted server', 'x-required-scope': 'read', responses: { '200': ok('Welcome profile') } },
+      get: { tags: ['Discord'], summary: 'Read a draft welcome profile for one joined server', 'x-required-scope': 'read', responses: { '200': ok('Welcome profile') } },
       post: { tags: ['Discord'], summary: 'Save an inert welcome-message draft; no automatic message is sent', 'x-required-scope': 'propose', requestBody: json({ type: 'object', required: ['guildId','channelId','message'], properties: { guildId: { '$ref': '#/components/schemas/Snowflake' }, channelId: { '$ref': '#/components/schemas/Snowflake' }, message: { type: 'string', maxLength: 1800 } } }), responses: { '200': ok('Welcome profile') } }
     },
     '/api/v1/workspace/config-snapshots': {
-      get: { tags: ['Discord'], summary: 'List read-only configuration snapshots for one allowlisted server', 'x-required-scope': 'read', responses: { '200': ok('Configuration snapshots') } },
+      get: { tags: ['Discord'], summary: 'List read-only configuration snapshots for one joined server', 'x-required-scope': 'read', responses: { '200': ok('Configuration snapshots') } },
       post: { tags: ['Discord'], summary: 'Capture a bounded read-only server configuration snapshot; no restore is performed', 'x-required-scope': 'propose', requestBody: json({ type: 'object', required: ['guildId'], properties: { guildId: { '$ref': '#/components/schemas/Snowflake' }, reason: { type: 'string', maxLength: 80 } } }), responses: { '201': ok('Configuration snapshot') } }
     },
-    '/api/v1/workspace/channel-activity': { get: { tags: ['Discord'], summary: 'Summarise captured message history for one allowlisted channel', description: 'Counts are based on captured history and are not complete live Discord activity totals.', 'x-required-scope': 'read', responses: { '200': ok('Channel activity summary') } } },
-    '/api/v1/workspace/member-activity': { get: { tags: ['Discord'], summary: 'Summarise captured message history for one member in one allowlisted server', description: 'Counts are based on captured history and are not complete live member activity totals.', 'x-required-scope': 'read', responses: { '200': ok('Member activity summary') } } },
+    '/api/v1/workspace/channel-activity': { get: { tags: ['Discord'], summary: 'Summarise captured message history for one joined channel', description: 'Counts are based on captured history and are not complete live Discord activity totals.', 'x-required-scope': 'read', responses: { '200': ok('Channel activity summary') } } },
+    '/api/v1/workspace/member-activity': { get: { tags: ['Discord'], summary: 'Summarise captured message history for one member in one joined server', description: 'Counts are based on captured history and are not complete live member activity totals.', 'x-required-scope': 'read', responses: { '200': ok('Member activity summary') } } },
     '/api/v1/workspace/provider-profiles': {
       get: { tags: ['Identity'], summary: 'List future free-provider capability metadata; no provider calls are made', 'x-required-scope': 'read', responses: { '200': ok('Provider metadata') } },
       post: { tags: ['Identity'], summary: 'Save metadata for an explicitly free future provider/model; does not connect it', 'x-required-scope': 'propose', requestBody: json({ type: 'object', required: ['providerId','modelId','free'], properties: { providerId: { type: 'string' }, modelId: { type: 'string' }, free: { type: 'boolean' }, capabilities: { type: 'array' }, notes: { type: 'string' } } }), responses: { '201': ok('Saved provider metadata') } }
@@ -190,17 +197,17 @@ const openApiDocument = {
         responses: { '200': ok('Updated activity mode'), '400': ok('Unknown mode', { '$ref': '#/components/schemas/Error' }), '403': ok('Companion owner authentication required', { '$ref': '#/components/schemas/Error' }) } }
     },
     '/api/v1/identity/server-profile': {
-      get: { tags: ['Identity'], summary: 'Read one allowlisted server identity profile', 'x-required-scope': 'read',
+      get: { tags: ['Identity'], summary: 'Read one joined server identity profile', 'x-required-scope': 'read',
         parameters: [{ name: 'guildId', in: 'query', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
-        responses: { '200': ok('Server profile'), '404': ok('Guild is not allowlisted', { '$ref': '#/components/schemas/Error' }) } },
+        responses: { '200': ok('Server profile'), '404': ok('Aster has not joined this guild', { '$ref': '#/components/schemas/Error' }) } },
       post: { tags: ['Identity'], summary: 'Save one server-specific identity profile', description: 'Creator-only Companion operation. Purpose and style are limited to 500 characters each and remain isolated to the selected guild.', 'x-required-scope': 'read',
         requestBody: json({ type: 'object', required: ['guildId', 'profile'], additionalProperties: false, properties: { guildId: { '$ref': '#/components/schemas/Snowflake' }, profile: { type: 'object', additionalProperties: false, properties: { purpose: { type: 'string', maxLength: 500 }, style: { type: 'string', maxLength: 500 } } } } }),
-        responses: { '200': ok('Saved server profile'), '400': ok('Invalid profile', { '$ref': '#/components/schemas/Error' }), '404': ok('Guild is not allowlisted', { '$ref': '#/components/schemas/Error' }) } }
+        responses: { '200': ok('Saved server profile'), '400': ok('Invalid profile', { '$ref': '#/components/schemas/Error' }), '404': ok('Aster has not joined this guild', { '$ref': '#/components/schemas/Error' }) } }
     },
     '/api/v1/identity/server-profile/clear': {
       post: { tags: ['Identity'], summary: 'Clear one server-specific identity profile', 'x-required-scope': 'read',
         requestBody: json({ type: 'object', required: ['guildId'], additionalProperties: false, properties: { guildId: { '$ref': '#/components/schemas/Snowflake' } } }),
-        responses: { '200': ok('Cleared server profile'), '404': ok('Guild is not allowlisted', { '$ref': '#/components/schemas/Error' }) } }
+        responses: { '200': ok('Cleared server profile'), '404': ok('Aster has not joined this guild', { '$ref': '#/components/schemas/Error' }) } }
     },
     '/api/v1/tools': {
       get: { tags: ['Tools'], summary: 'List registered local tools and their strict input schemas', 'x-required-scope': 'read',
@@ -216,19 +223,19 @@ const openApiDocument = {
         responses: { '200': ok('Bounded metadata-only execution audit'), '403': ok('Review scope required', { '$ref': '#/components/schemas/Error' }) } }
     },
     '/api/v1/discord/status': { get: { tags: ['Discord'], summary: 'Discord Gateway status', 'x-required-scope': 'read', responses: { '200': ok('Discord connection') } } },
-    '/api/v1/guilds': { get: { tags: ['Discord'], summary: 'List allowlisted guilds only', 'x-required-scope': 'read', responses: { '200': ok('Allowlisted guilds') } } },
+    '/api/v1/guilds': { get: { tags: ['Discord'], summary: 'List joined guilds only', 'x-required-scope': 'read', responses: { '200': ok('Allowlisted guilds') } } },
     '/api/v1/guilds/{guildId}': {
-      get: { tags: ['Discord'], summary: 'Get an allowlisted guild', 'x-required-scope': 'read',
+      get: { tags: ['Discord'], summary: 'Get a joined guild', 'x-required-scope': 'read',
         parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
-        responses: { '200': ok('Guild metadata'), '404': ok('Guild is not allowlisted', { '$ref': '#/components/schemas/Error' }) } }
+        responses: { '200': ok('Guild metadata'), '404': ok('Aster has not joined this guild', { '$ref': '#/components/schemas/Error' }) } }
     },
     '/api/v1/guilds/{guildId}/channels': {
-      get: { tags: ['Discord'], summary: 'List readable channels in an allowlisted guild', 'x-required-scope': 'read',
+      get: { tags: ['Discord'], summary: 'List readable channels in a joined guild', 'x-required-scope': 'read',
         parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
         responses: { '200': ok('Readable channel metadata') } }
     },
     '/api/v1/guilds/{guildId}/roles': {
-      get: { tags: ['Discord'], summary: 'List roles and permission bitfields in an allowlisted guild', 'x-required-scope': 'read',
+      get: { tags: ['Discord'], summary: 'List roles and permission bitfields in a joined guild', 'x-required-scope': 'read',
         parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
         responses: { '200': ok('Guild roles', { type: 'object', properties: { guildId: { '$ref': '#/components/schemas/Snowflake' }, roles: { type: 'array', items: { '$ref': '#/components/schemas/RoleSummary' } } } }) } }
     },
@@ -236,7 +243,7 @@ const openApiDocument = {
     '/api/v1/guilds/{guildId}/members/{userId}': {
       get: { tags: ['Discord'], summary: 'Look up one member by ID; bulk member listing is not enabled', 'x-required-scope': 'read',
         parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'userId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
-        responses: { '200': ok('Guild member profile', { '$ref': '#/components/schemas/MemberSummary' }), '404': ok('Member not found in allowlisted guild', { '$ref': '#/components/schemas/Error' }) } }
+        responses: { '200': ok('Guild member profile', { '$ref': '#/components/schemas/MemberSummary' }), '404': ok('Member not found in joined guild', { '$ref': '#/components/schemas/Error' }) } }
     },
     '/api/v1/guilds/{guildId}/channels/{channelId}/permissions': {
       get: { tags: ['Discord'], summary: 'Read channel permission overwrites and effective permissions', 'x-required-scope': 'read',
@@ -245,9 +252,9 @@ const openApiDocument = {
     },
 
     '/api/v1/guilds/{guildId}/explorer': {
-      get: { tags: ['Discord'], summary: 'Full allowlisted Server Explorer: profile, categories, visible channels, permissions, roles, emojis and stickers', 'x-required-scope': 'read',
+      get: { tags: ['Discord'], summary: 'Full joined Server Explorer: profile, categories, visible channels, permissions, roles, emojis and stickers', 'x-required-scope': 'read',
         parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
-        responses: { '200': ok('Server Explorer snapshot'), '404': ok('Guild is not allowlisted', { '$ref': '#/components/schemas/Error' }) } }
+        responses: { '200': ok('Server Explorer snapshot'), '404': ok('Aster has not joined this guild', { '$ref': '#/components/schemas/Error' }) } }
     },
     '/api/v1/guilds/{guildId}/emojis': {
       get: { tags: ['Discord'], summary: 'List custom emojis and their availability and role restrictions', 'x-required-scope': 'read',
@@ -260,7 +267,7 @@ const openApiDocument = {
         responses: { '200': ok('Guild stickers') } }
     },
     '/api/v1/guilds/{guildId}/channels/{channelId}/permission-preview': {
-      get: { tags: ['Discord'], summary: 'Preview whether Aster currently has one supported channel permission', description: 'Read-only snapshot only. The permission is rechecked immediately before any write action.', 'x-required-scope': 'read', parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'channelId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'action', in: 'query', required: true, schema: { type: 'string', enum: ['view','send','react','manageMessages','createThreads','manageChannels'] } }], responses: { '200': ok('Current effective permission preview'), '404': ok('Guild or channel is not allowlisted', { '$ref': '#/components/schemas/Error' }) } }
+      get: { tags: ['Discord'], summary: 'Preview whether Aster currently has one supported channel permission', description: 'Read-only snapshot only. The permission is rechecked immediately before any write action.', 'x-required-scope': 'read', parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'channelId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'action', in: 'query', required: true, schema: { type: 'string', enum: ['view','send','react','manageMessages','createThreads','manageChannels'] } }], responses: { '200': ok('Current effective permission preview'), '404': ok('Guild or channel is not available to Aster', { '$ref': '#/components/schemas/Error' }) } }
     },
     '/api/v1/guilds/{guildId}/channels/{channelId}': {
       get: { tags: ['Discord'], summary: 'Get visible channel details and effective bot permissions', 'x-required-scope': 'read',
@@ -288,7 +295,7 @@ const openApiDocument = {
     '/api/v1/memory/intelligence/status': { get: { tags: ['Memory'], summary: 'Read deterministic owner-cued Memory proposal status; no model calls or automatic promotion', 'x-required-scope': 'read', responses: { '200': ok('Memory Intelligence status') } } },
     '/api/v1/memory/verify': { get: { tags: ['Memory'], summary: 'Run a read-only SQLite integrity check', 'x-required-scope': 'read', responses: { '200': ok('SQLite integrity report') } } },
     '/api/v1/memory/optimize': { post: { tags: ['Memory'], summary: 'Optimize local SQLite Memory indexes', description: 'Owner-only operation through an authenticated Android or Windows Companion credential. This does not delete Memory records.', 'x-required-scope': 'read', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: false } } } }, responses: { '200': ok('Optimization result'), '403': { description: 'Owner Companion authentication required' } } } },
-    '/api/v1/memory/search': { get: { tags: ['Memory'], summary: 'Search curated records inside one allowlisted server scope', 'x-required-scope': 'read', parameters: [{ name: 'guildId', in: 'query', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'q', in: 'query', required: true, schema: { type: 'string', maxLength: 200 } }], responses: { '200': ok('Memory search results') } } },
+    '/api/v1/memory/search': { get: { tags: ['Memory'], summary: 'Search curated records inside one joined server scope', 'x-required-scope': 'read', parameters: [{ name: 'guildId', in: 'query', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'q', in: 'query', required: true, schema: { type: 'string', maxLength: 200 } }], responses: { '200': ok('Memory search results') } } },
     '/api/v1/memory/records': {
       get: { tags: ['Memory'], summary: 'List or search records in an owner-authorised Memory scope', 'x-required-scope': 'read', parameters: [{ name: 'scope', in: 'query', required: false, schema: { type: 'string', enum: ['misc','user','server'] } }, { name: 'guildId', in: 'query', required: false, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'query', in: 'query', required: false, schema: { type: 'string', maxLength: 200 } }], responses: { '200': ok('Scoped Memory records'), '403': ok('Owner Companion authentication required', { '$ref': '#/components/schemas/Error' }) } },
       post: { tags: ['Memory'], summary: 'Create one Memory record in an owner-authorised scope', 'x-required-scope': 'propose', requestBody: json({ type: 'object', required: ['title','body'], properties: { title: { type: 'string', maxLength: 180 }, body: { type: 'string' }, type: { type: 'string' }, scope: { type: 'string', enum: ['misc','user','server'] }, guildId: { '$ref': '#/components/schemas/Snowflake' }, tags: { type: 'array', maxItems: 30, items: { type: 'string' } } } }), responses: { '201': ok('Created Memory record'), '403': ok('Owner Companion authentication required', { '$ref': '#/components/schemas/Error' }) } }
@@ -339,7 +346,7 @@ const openApiDocument = {
     '/api/v1/guilds/{guildId}/memory/coverage': { get: { tags: ['Memory'], summary: 'Read per-server Historian capture coverage and limitations', 'x-required-scope': 'read', parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }], responses: { '200': ok('Historian coverage') } } },
     '/api/v1/guilds/{guildId}/memory/events': { get: { tags: ['Memory'], summary: 'Read persistent chronological server event history', 'x-required-scope': 'read', parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'type', in: 'query', schema: { type: 'string' } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 500 } }, { name: 'before', in: 'query', schema: { type: 'string', format: 'date-time' } }], responses: { '200': ok('Server events') } } },
     '/api/v1/guilds/{guildId}/memory/messages': { get: { tags: ['Memory'], summary: 'Read message transcript revisions and deletion markers', 'x-required-scope': 'read', parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'channelId', in: 'query', schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'messageId', in: 'query', schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 500 } }], responses: { '200': ok('Message archive') } } },
-    '/api/v1/guilds/{guildId}/memory/messages/search': { get: { tags: ['Memory'], summary: 'Search archived message text within one allowlisted server', 'x-required-scope': 'read', parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'q', in: 'query', required: true, schema: { type: 'string', maxLength: 200 } }, { name: 'channelId', in: 'query', schema: { '$ref': '#/components/schemas/Snowflake' } }], responses: { '200': ok('Matching archived messages') } } },
+    '/api/v1/guilds/{guildId}/memory/messages/search': { get: { tags: ['Memory'], summary: 'Search archived message text within one joined server', 'x-required-scope': 'read', parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }, { name: 'q', in: 'query', required: true, schema: { type: 'string', maxLength: 200 } }, { name: 'channelId', in: 'query', schema: { '$ref': '#/components/schemas/Snowflake' } }], responses: { '200': ok('Matching archived messages') } } },
     '/api/v1/guilds/{guildId}/memory/snapshot': { get: { tags: ['Memory'], summary: 'Read the latest saved server structure snapshot', 'x-required-scope': 'read', parameters: [{ name: 'guildId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }], responses: { '200': ok('Server snapshot') } } },
     '/api/v1/activity': { get: { tags: ['Status'], summary: 'Privacy-limited activity summary without message bodies', 'x-required-scope': 'read', responses: { '200': ok('Activity summary') } } },
     '/api/v1/capabilities': { get: { tags: ['Status'], summary: 'Available API capabilities and write approval rules', 'x-required-scope': 'read', responses: { '200': ok('Capabilities') } } },

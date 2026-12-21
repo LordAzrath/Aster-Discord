@@ -1,5 +1,7 @@
 'use strict';
 
+const packageInfo = require('../../package.json');
+
 const AGENT_ROLES = Object.freeze({
   flash: Object.freeze({
     id: 'flash',
@@ -114,7 +116,7 @@ function createAgentIntelligenceArchitecture({ profileId = 'architect1' } = {}) 
   }
   function getStatus() {
     return Object.freeze({
-      version: '1.3.4.2',
+      version: packageInfo.version,
       profileId: profile.id,
       profileName: profile.name,
       pricingTier: profile.pricingTier,

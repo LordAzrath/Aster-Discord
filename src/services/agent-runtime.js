@@ -32,7 +32,33 @@ function collectPendingApprovalReferences(value, output = new Map(), depth = 0) 
 const { createAgentIntelligenceArchitecture } = require('./agent-intelligence');
 
 // Architect 1 uses deterministic role routing; one primary model handles each turn.
-function createAgentRuntime({ contextAssembler, router = null, toolRegistry = null, mcpClient = null, visibilityStore = null, ownerUserIds = [], maxOutputChars = 30000, thoughtArchive = null, taskStore = null, intelligence = createAgentIntelligenceArchitecture() } = {}) {
+// Actor-aware tool allowlist (fix-list item 4). Non-owners may use read
+// tools and routine writes scoped to the server they are speaking in.
+// Everything else (Code, Memory management/workspace, moderation, structure,
+// deliveries, identity/visibility, core instructions) is owner-only and is
+// not even offered to the model for a non-owner requester.
+const NON_OWNER_TOOLS = new Set([
+  'aster_health', 'aster_get_status', 'aster_capabilities', 'aster_discord_status',
+  'aster_list_channels', 'aster_get_server_explorer', 'aster_get_channel_details',
+  'aster_get_channel_messages', 'aster_get_channel_message', 'aster_list_active_threads',
+  'aster_list_roles', 'aster_get_guild_member', 'aster_get_channel_permissions',
+  'aster_get_social_awareness', 'aster_search_server_memory', 'aster_get_server_event_history',
+  'aster_get_server_historian_timeline', 'aster_get_server_historian_coverage',
+  'aster_search_server_messages', 'aster_get_server_message_archive', 'aster_get_server_snapshot',
+  'aster_memory_status', 'aster_memory_intelligence_status',
+  'aster_send_message', 'aster_start_conversation', 'aster_reply_to_message',
+  'aster_create_thread', 'aster_create_forum_post', 'aster_edit_own_message',
+  'aster_delete_own_message', 'aster_add_reaction',
+  'aster_web_search', 'aster_open_webpage',
+  // Local tool-registry names (fallback catalogue).
+  'utility.discord_timestamp', 'utility.discord_mention', 'utility.discord_message_link',
+  'memory.search', 'memory.get', 'memory.status', 'memory.history', 'memory.events',
+  'memory.timeline', 'memory.coverage', 'memory.timeline.reconcile', 'memory.export',
+  'memory.messages.search', 'memory.messages.list', 'memory.snapshot',
+  'discord.status', 'discord.messages.search_live'
+]);
+
+function createAgentRuntime({ contextAssembler, router = null, toolRegistry = null, mcpClient = null, visibilityStore = null, ownerUserIds = [], maxOutputChars = 30000, thoughtArchive = null, taskStore = null, intelligence = createAgentIntelligenceArchitecture(), resolveChannelGuild = null, panicStop = null } = {}) {
   if (!contextAssembler || typeof contextAssembler.assemble !== 'function') throw new TypeError('A context assembler is required.');
   if (!intelligence || typeof intelligence.route !== 'function' || typeof intelligence.getStatus !== 'function') throw new TypeError('Aster intelligence architecture is required.');
   const owners = new Set(ownerUserIds.map(String));
@@ -72,6 +98,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
       providerBackoffUntil: providerBackoffUntil ? new Date(providerBackoffUntil).toISOString() : null,
       providerBackoffRemainingMs: Math.max(0, providerBackoffUntil - Date.now()),
       lastModelSelection,
+      panicStop: panicStop?.getStatus?.() || null,
       orchestration: { mode: 'direct-role-routing', coordinatorUsed: false, parallelHelpers: false, independentReview: false },
       note: active ? 'Architect 1 is active. Each message is sent directly to its selected free model; helper and review calls are disabled.' : 'Architect 1 is loaded. No model calls are made while the runtime is disabled.'
     });
@@ -225,6 +252,16 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         visibility: state
       };
     }
+    if (panicStop?.isStopped?.('model') || (input.taskType === 'passive-activity' && panicStop?.isStopped?.('passive'))) {
+      return {
+        status: 'disabled',
+        reason: input.taskType === 'passive-activity' && panicStop.isStopped('passive') && !panicStop.isStopped('model')
+          ? 'Passive activity is paused by the owner panic stop. No provider request was made.'
+          : 'Model calls are stopped by the owner panic stop. No provider request was made.',
+        agentRole: 'specialist',
+        context: null
+      };
+    }
     let context = prepare(input);
     const visibility = visibilityStore?.getStatus?.() || { hidden: [], visible: ['instructions','core','memory','history','conversation'] };
     if (visibilityStore) context = visibilityStore.apply(context);
@@ -258,11 +295,12 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
       };
       return score(b) - score(a);
     });
+    if (!owner) preflightMcpTools = preflightMcpTools.filter(tool => NON_OWNER_TOOLS.has(tool.name));
     const explicitToolCatalogue = /\b(what tools can you use|list your tools|show all tools|tool catalogue)\b/i.test(String(input.message || ''));
     const maxPromptTools = explicitToolCatalogue ? 50 : passiveActivity ? 32 : 24;
     const selectedMcpTools = preflightMcpTools.slice(0, maxPromptTools);
     const preflightLocalTools = !preflightMcpTools.length && requiresTools && toolRegistry && typeof toolRegistry.list === 'function'
-      ? toolRegistry.list({ risk: 'read-only' }).slice(0, 24)
+      ? toolRegistry.list({ risk: 'read-only' }).filter(tool => owner || NON_OWNER_TOOLS.has(tool.name)).slice(0, 24)
       : [];
     if ((needsMcpWrite && (!mcpClient || preflightMcpFailure || preflightMcpTools.length === 0))
       || (requiresLiveTools && preflightMcpTools.length === 0 && preflightLocalTools.length === 0)) {
@@ -302,7 +340,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
         const mcpListFailure = preflightMcpFailure;
         const mcpTools = supportsTools ? selectedMcpTools : [];
         const localTools = supportsTools && requiresLiveTools && !mcpTools.length && toolRegistry && typeof toolRegistry.list === 'function'
-          ? toolRegistry.list({ risk: 'read-only' }).slice(0, 120)
+          ? toolRegistry.list({ risk: 'read-only' }).filter(tool => owner || NON_OWNER_TOOLS.has(tool.name)).slice(0, 120)
           : [];
         if (needsMcpWrite && (!mcpClient || mcpListFailure || mcpTools.length === 0)) {
           throw Object.assign(new Error('Aster MCP write tools are not responding. Your message is saved, but the requested action was not attempted.'), { code: 'MCP_UNAVAILABLE' });
@@ -412,7 +450,7 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
             model: selection.model.id,
             messages: messagesForModel,
             tools: round < maxToolRounds - 1 ? toolDefinitions.slice(0, 50) : [],
-            metadata: { taskType: input.taskType || 'general', agentRole, scope: context.scope, pricingTier: selection.model.pricingTier, paidFallback: false },
+            metadata: { taskType: input.taskType || 'general', agentRole, scope: context.scope, pricingTier: selection.model.pricingTier, paidFallback: false, actorId: String(input.userId || ''), guildId: input.guildId || null, isOwner: owner },
             signal
           });
           throwIfAborted();
@@ -439,12 +477,9 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
             try {
               if (!toolName || !/^[A-Za-z0-9_-]{1,64}$/.test(String(call.id || ''))) throw new Error('This tool is not available to Aster.');
               const args = JSON.parse(String(call.arguments || '{}'));
-              if (toolName.startsWith('aster_code_') && !owners.has(String(input.userId || ''))) {
-                throw new Error('The Aster Code workspace is restricted to the configured owner.');
-              }
-              const ownerAuthorityTools = new Set(['aster_timeout_member','aster_request_moderation','aster_timeout_member','aster_request_structure_change','aster_request_access_control_change','aster_manage_memory','aster_propose_memory_change','aster_optimize_memory']);
-              if (ownerAuthorityTools.has(toolName) && !owners.has(String(input.userId || ''))) {
-                throw new Error('This operation requires the configured Aster owner. You can still use Aster for ordinary conversation and non-privileged actions.');
+              const actorIsOwner = owners.has(String(input.userId || ''));
+              if (!actorIsOwner && !NON_OWNER_TOOLS.has(toolName)) {
+                throw new Error('This operation requires the configured Aster owner. You can still use Aster for ordinary conversation and non-privileged actions in this server.');
               }
                             const memoryTool = /memory|historian|snapshot|event_history/i.test(toolName);
               const protectedMemoryTools = ['aster_memory_status', 'aster_memory_intelligence_status', 'aster_get_core_instructions'];
@@ -457,8 +492,41 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
               if (['aster_search_server_messages', 'aster_get_server_message_archive'].includes(toolName) && hiddenArchiveMessages) throw new Error('Archive/Messages is hidden from the model.');
               if (toolName === 'aster_get_server_historian_timeline' && (hiddenArchiveEvents || hiddenArchiveMessages)) throw new Error('The relevant Historian archive folder is hidden from the model.');
               if (toolName === 'aster_get_server_snapshot' && hiddenArchiveSnapshots) throw new Error('Archive/Snapshots is hidden from the model.');
-              if (input.guildId && args.guildId && String(args.guildId) !== String(input.guildId)) {
+              // Cross-server targeting (item 4): resolve channel -> guild
+              // server-side before every call. A non-owner is confined to
+              // the guild they are speaking in; channel-only tools cannot
+              // reach another joined server, and DM requests cannot target
+              // any guild/channel. Owners (incl. passive/Companion, which
+              // run as the owner) keep cross-server access, but a named
+              // guildId must still match the channel's real guild.
+              if (args.guildId && input.guildId && String(args.guildId) !== String(input.guildId)) {
                 throw new Error('This request cannot access a different Discord server.');
+              }
+              // Optional caller-supplied guard (Muse bridge agent chat):
+              // rejects tool calls that would leave the paired guild, e.g.
+              // channel-only actions targeting another server's channel.
+              if (typeof input.toolCallGuard === 'function') {
+                await input.toolCallGuard(toolName, args);
+              }
+              if (!actorIsOwner && !input.guildId && (args.guildId || args.channelId)) {
+                throw new Error('This request cannot access a Discord server from a direct message.');
+              }
+              if (args.channelId && typeof resolveChannelGuild === 'function') {
+                const channelGuildId = await resolveChannelGuild(String(args.channelId));
+                if (!actorIsOwner && String(channelGuildId || '') !== String(input.guildId || '')) {
+                  throw new Error('This request cannot access a different Discord server.');
+                }
+                if (actorIsOwner && args.guildId && channelGuildId && String(channelGuildId) !== String(args.guildId)) {
+                  throw new Error('That channel does not belong to the named Discord server.');
+                }
+              } else if (!actorIsOwner && args.channelId && input.channelId && String(args.channelId) !== String(input.channelId)
+                && !['aster_send_message', 'aster_start_conversation', 'aster_reply_to_message', 'aster_create_thread', 'aster_create_forum_post', 'aster_edit_own_message', 'aster_delete_own_message', 'aster_add_reaction'].includes(toolName)) {
+                // No resolver wired (tests/embedded use): fail closed for
+                // channel-targeting reads outside the current channel.
+                // Routine writes are still guild-checked by the API layer
+                // against joined servers; production wiring always passes
+                // resolveChannelGuild.
+                throw new Error('This request cannot verify which Discord server that channel belongs to.');
               }
               if (mcpTools.length && mcpClient && typeof mcpClient.callTool === 'function') {
                 toolResult = await mcpClient.callTool(toolName, args);
@@ -557,4 +625,4 @@ function createAgentRuntime({ contextAssembler, router = null, toolRegistry = nu
   return Object.freeze({ getStatus, setEnabled, prepare, respond, createTask, getTask, listTasks, snoozeTask, assignTaskOwner, handoverTask, checkpointTask, transitionTask, resumeTask, retryTaskStep, updateTaskDetails, addTaskComment, addTaskReference, listTaskTemplates, createTaskFromTemplate, listThoughtArchives, readThoughtArchive, recordTaskReflection });
 }
 
-module.exports = { createAgentRuntime, collectPendingApprovalReferences };
+module.exports = { createAgentRuntime, collectPendingApprovalReferences, NON_OWNER_TOOLS };

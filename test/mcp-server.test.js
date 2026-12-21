@@ -81,7 +81,7 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
   assert.equal(healthTool.annotations.destructiveHint, false);
   assert.equal(writeTool.annotations.readOnlyHint, false);
   assert.equal(writeTool.annotations.destructiveHint, false);
-  assert.equal(writeTool.annotations.openWorldHint, false);
+  assert.equal(writeTool.annotations.openWorldHint, true, 'Discord writes act on an external system');
   assert.ok(names.includes('aster_health'));
   assert.ok(names.includes('aster_get_core_instructions'));
   assert.ok(names.includes('aster_optimize_memory'));
@@ -250,7 +250,7 @@ test('MCP stdio exposes routine direct writes and owner-approved high-impact too
     arguments: { authorisedUserIds: ['12345678901234567'], allowedGuildIds: ['23456789012345678'] }
   });
   assert.equal(accessProposal.error, undefined);
-  assert.ok(requests.some(item => item.url === '/api/v1/actions/access-control'));
+  assert.ok(requests.some(item => item.url === '/api/v1/access-control' && item.method === 'GET'));
 
   const memoryStatus = await rpc(11, 'tools/call', { name: 'aster_memory_status', arguments: {} });
   assert.equal(memoryStatus.error, undefined);

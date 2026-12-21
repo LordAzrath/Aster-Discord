@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
-const {ensureApiCredentials,hashToken}=require('../src/services/api-credentials');
+const {ensureApiCredentials,hashToken,OWNER_SCOPES}=require('../src/services/api-credentials');
 
 test('Windows Companion receives an independent proposal-review credential',()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'aster-win-companion-'));
@@ -14,7 +14,8 @@ test('Windows Companion receives an independent proposal-review credential',()=>
     const bootstrap=fs.readFileSync(path.join(dir,'api-companion-windows-bootstrap'),'utf8').trim();
     assert.match(bootstrap,/^[a-f0-9]{64}$/);
     assert.equal(value.companionWindows.tokenHash,hashToken(bootstrap));
-    assert.deepEqual(value.companionWindows.scopes,['read','review','approve','reject']);
+    assert.deepEqual(value.companionWindows.scopes,[...OWNER_SCOPES]);
+    assert.ok(value.companionWindows.scopes.includes('propose'),'Windows Companion can create Code/delivery proposals');
     assert.notEqual(value.companionWindows.tokenHash,value.companion.tokenHash);
     const second=ensureApiCredentials(file);
     assert.equal(second.companionWindows.tokenHash,value.companionWindows.tokenHash);

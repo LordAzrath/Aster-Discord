@@ -32,7 +32,7 @@ object TermuxBridge {
         "start", "stop", "restart", "status", "logs",
         "update", "check", "doctor", "health", "maintenance", "app-update", "shortcuts", "setup", "notifications-test", "api-connect", "api-rotate",
         "backup", "model", "publicity", "memory-status", "memory-verify", "memory-optimize", "memory-reindex", "app-setup", "boot-setup",
-        "muse-status", "muse-setup", "muse-on", "muse-off", "muse-pair", "muse-pause", "muse-resume", "muse-test", "muse-revoke"
+        "muse-status", "muse-setup", "muse-on", "muse-off", "muse-pair", "muse-pause", "muse-resume", "muse-test", "muse-serve", "muse-revoke"
     )
 
     fun hasPermission(context: Context): Boolean =
@@ -83,6 +83,7 @@ object TermuxBridge {
             "muse-pause" -> "node scripts/aster-muse.js pause"
             "muse-resume" -> "node scripts/aster-muse.js resume"
             "muse-test" -> "node scripts/aster-muse.js test"
+            "muse-serve" -> "node scripts/aster-muse.js serve status"
             "muse-revoke" -> "node scripts/aster-muse.js revoke"
             else -> return null
         }

@@ -5,7 +5,7 @@
 // Hybrid of PR #80 (separate gateway port, Host/Origin allowlists, rate
 // limiting, activity journal, Companion/Termux controls) with the Muse
 // bridge grafts: regenerating one-time pairing codes, single-guild lock,
-// full normal-AI tool parity (58 tools incl. Memory/Historian and Code),
+// full normal-AI tool parity (60 tools incl. Memory/Historian, Code, agent chat and AutoMod listing),
 // pause-writes / pause-all kill switch, revoke, write audit and idempotency.
 //
 // The local REST API and dashboard on 8788/8787 are never exposed. Reach

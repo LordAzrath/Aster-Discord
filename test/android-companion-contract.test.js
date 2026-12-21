@@ -35,8 +35,8 @@ test('Android Companion exposes five complete visual themes and a separate brigh
   assert.doesNotMatch(ui, /private fun chooseAccent/);
   assert.doesNotMatch(ui, /private fun chooseAppIcon/);
   assert.match(ui, /fun styleCommandOutput/);
-  assert.match(gradle, /versionCode = 82/);
-  assert.match(gradle, /versionName = "1.3.6.4"/);
+  assert.match(gradle, /versionCode = \d+/);
+  assert.ok(gradle.includes('versionName = "' + require('../package.json').version + '"'), 'Android versionName must match package.json');
   assert.match(ui, /↓ Latest/);
   assert.match(ui, /updateLatestButton\(\)/);
   assert.match(ui, /conversationScroll\.smoothScrollTo/);

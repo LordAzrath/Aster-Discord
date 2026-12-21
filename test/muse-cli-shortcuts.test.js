@@ -8,7 +8,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
-const CANONICAL = ['status', 'setup', 'on', 'off', 'pair', 'pause', 'resume', 'test', 'revoke'];
+const CANONICAL = ['status', 'setup', 'on', 'off', 'pair', 'pause', 'resume', 'test', 'serve', 'revoke'];
 
 function cli(args, dataDir) {
   return spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'aster-muse.js'), ...args], {
@@ -41,8 +41,14 @@ test('Aster Muse On self-heals a pre-1.3.6.4 credentials file', () => {
 
   const saved = JSON.parse(fs.readFileSync(path.join(dataDir, 'api-credentials.json'), 'utf8'));
   assert.equal(saved.muse.enabled, true);
-  assert.deepEqual(saved.mcp, legacy.mcp);
-  assert.deepEqual(saved.companion, legacy.companion);
+  // Tokens are untouched; authority-class scopes are migrated in place.
+  assert.equal(saved.mcp.token, legacy.mcp.token);
+  assert.equal(saved.companion.tokenHash, legacy.companion.tokenHash);
+  for (const scope of ['moderation', 'structure', 'memory', 'code', 'delivery']) {
+    assert.ok(saved.mcp.scopes.includes(scope));
+    assert.ok(saved.companion.scopes.includes(scope));
+  }
+  assert.deepEqual(saved.rest.scopes, ['read', 'propose']);
 
   const status = cli(['status'], dataDir);
   assert.equal(status.status, 0, status.stderr);
@@ -115,15 +121,15 @@ test('Muse shortcuts follow the same rules as every other shortcut', () => {
 
   const android = fs.readFileSync(path.join(ROOT, 'android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt'), 'utf8');
   assert.doesNotMatch(android, /secret bearer/);
-  assert.match(android, /58 tools, locked to the paired server/);
+  assert.match(android, /60 tools, locked to the paired server/);
 });
 
-test('tools surfaces state the 58-tool hybrid truth', () => {
+test('tools surfaces state the 60-tool truth', () => {
   const { listMuseTools } = require('../src/services/muse-mcp-tools');
-  assert.equal(listMuseTools().length, 58);
+  assert.equal(listMuseTools().length, 60);
   for (const file of ['README.md', 'docs/MUSE-BRIDGE.md', 'public/dashboard.html']) {
     const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
-    assert.match(text, /58 tools/, file + ' states 58 tools');
+    assert.match(text, /60 tools/, file + ' states 60 tools');
     assert.doesNotMatch(text, /read\/propose-only|secret bearer/, file + ' has no stale scope/secret text');
   }
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
@@ -146,7 +152,8 @@ test('every registry command works bare inside the Aster directory', () => {
     assert.ok(bareList.includes(head), 'bare family head ' + head + ' installed');
   }
   assert.ok(bareList.indexOf('Muse') < bareList.indexOf('MuseStatus'), 'Muse head precedes Muse subcommands');
-  assert.equal(bareList[bareList.indexOf('MuseTest') + 1], 'MuseRevoke', 'MuseRevoke installed, last in family');
+  assert.equal(bareList[bareList.indexOf('MuseTest') + 1], 'MuseServe', 'MuseServe installed after MuseTest');
+  assert.equal(bareList[bareList.indexOf('MuseServe') + 1], 'MuseRevoke', 'MuseRevoke installed, last in family');
 });
 
 test('Aster prefix only cds then runs the bare command; Aster alone only cds', { skip: process.platform === 'win32' && 'Termux bash installer is Android/Linux only; Windows bare shims are registry-generated' }, () => {

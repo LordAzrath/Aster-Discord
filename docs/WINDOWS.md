@@ -1,16 +1,18 @@
-# Aster on Windows — 1.3.6.4
+# Aster on Windows — 1.3.6.5
 
-**[Download the latest Windows Companion](https://github.com/LordAzrath/Aster-Discord/releases/latest)**. One-command install from PowerShell:
-
-```powershell
-irm https://raw.githubusercontent.com/LordAzrath/Aster-Discord/main/scripts/install-windows.ps1 | iex
-```
+**[Download the latest Windows Companion](https://github.com/LordAzrath/Aster-Discord/releases/latest)**.
+Download `install-windows.ps1` and `SHA256SUMS.txt` from that release, verify
+the script's hash (`Get-FileHash .\install-windows.ps1 -Algorithm SHA256`),
+read it, then run `.\install-windows.ps1` (pin a release with
+`-Version vX.Y.Z.W`). The installer verifies the versioned ZIP's SHA-256
+against `SHA256SUMS.txt` before installing and refuses unverified packages.
+Do not pipe a remote script straight into PowerShell (`irm ... | iex`).
 
 The installer downloads the portable Windows release, installs to `%LOCALAPPDATA%\\Programs\\Aster`, adds the folder to the current user's PATH, and creates Start Menu and desktop shortcuts. Existing `.env`, `data`, `logs` and `Memory` are preserved on update. Open a new terminal and run `Aster.cmd setup` for first-time configuration.
 
 The Windows Companion now mirrors Android's eight-tab navigation and Chat controls (saved sessions, rename/fork/delete, Stop and live activity summaries): **Home**, **Chat**, **Activity**, **Tools**, **Devices**, **Work**, **Code** and **Settings**. It includes native service controls, update, backup, diagnostics, logs, private chat, activity mode, Memory maintenance, pending-action approvals, tray support, local file/folder selection, clipboard access, terminal launch, persistent visual themes, Light/Ash Dark modes, display density and default-tab preferences, plus direct **Dashboard** and **Memory Workspace** buttons. The shared browser surfaces contain the Discord explorer, messages/reactions/rich composition, forum/thread tools, access controls, identity profiles, notifications and Memory curation. Windows uses native process controls and tray notifications; Android-only Termux, Shizuku, notification channels, Quick Settings and home-screen widgets remain specific to Android.
 
-Aster 1.1.8 hardens the shared REST API and MCP transport. Aster 1.1.7 improved the Windows desktop Companion with optional tray residency and privacy-preserving approval notifications; Aster 1.1.6 introduced the Windows runtime while retaining the Android/Termux implementation. Both platforms use the same Node.js bot, local REST API, MCP stdio server, dashboard, Discord allowlists and approval broker.
+Aster 1.1.8 hardens the shared REST API and MCP transport. Aster 1.1.7 improved the Windows desktop Companion with optional tray residency and privacy-preserving approval notifications; Aster 1.1.6 introduced the Windows runtime while retaining the Android/Termux implementation. Both platforms use the same Node.js bot, local REST API, MCP stdio server and dashboard; member allowlists are retired and supported actions execute autonomously after live permission checks.
 
 ## Requirements
 
@@ -57,13 +59,13 @@ The tray feature does not keep the Discord bot alive by itself. Aster's bot proc
 
 ## Muse integration
 
-The Settings tab includes Muse status, setup, enable, disable, pair, pause, resume, test and credential-revocation controls. Muse is an independent MCP client of Aster's shared capability layer with full normal-AI parity; it does not call the four Aster model roles. The Streamable HTTP gateway binds only to `127.0.0.1:8790`, pairs with a regenerating one-time code locked to a single server, and remains disabled by default. Use `Aster Muse Setup` for instructions, `Aster Muse On` to enable it and `Aster Muse Pair` to generate a pairing code. Reach it remotely only through Tailscale Serve HTTPS to port 8790 plus exact `ASTER_MUSE_MCP_ALLOWED_HOSTS` configuration; do not expose the local REST API on port 8788. See [the 1.3.6.4 guide](ASTER-1.3.6.4.md) and [Muse bridge guide](MUSE-BRIDGE.md).
+The Settings tab includes Muse status, setup, enable, disable, pair, pause, resume, test and credential-revocation controls. Muse is an independent MCP client of Aster's shared capability layer with full normal-AI parity; it does not call the four Aster model roles. The Streamable HTTP gateway binds only to `127.0.0.1:8790`, pairs with a regenerating one-time code locked to a single server, and remains disabled by default. Use `Aster Muse Setup` for instructions, `Aster Muse On` to enable it and `Aster Muse Pair` to generate a pairing code. Reach it remotely only through Tailscale Serve HTTPS to port 8790 plus exact `ASTER_MUSE_MCP_ALLOWED_HOSTS` configuration; do not expose the local REST API on port 8788. See [the 1.3.6.5 release notes](ASTER-1.3.6.5.md), [the 1.3.6.4 guide](ASTER-1.3.6.4.md) and [Muse bridge guide](MUSE-BRIDGE.md).
 
 ## API, MCP and security
 
 The dashboard and REST API bind only to 127.0.0.1 on ports 8787 and 8788. No inbound Windows Firewall rule is needed. Do not expose these ports to the LAN or internet.
 
-MCP uses stdio. Configure a local MCP host to launch powershell.exe with -NoProfile -ExecutionPolicy Bypass -File <Aster folder>\windows\run-aster-mcp.ps1. Start Aster once to initialise data\api-credentials.json. The Windows desktop Companion receives its own separate, single-use bootstrap token; it does not invalidate the Android Companion token. Supported MCP writes execute autonomously after live Discord permission and hierarchy checks. Muse connects separately to the 8790 gateway (58 tools incl. Memory/Historian, Code, deliveries, tasks, identity, visibility, preview, registry and bridge status, locked to the paired server).
+MCP uses stdio. Configure a local MCP host to launch powershell.exe with -NoProfile -ExecutionPolicy Bypass -File <Aster folder>\windows\run-aster-mcp.ps1. Start Aster once to initialise data\api-credentials.json. The Windows desktop Companion receives its own separate, single-use bootstrap token; it does not invalidate the Android Companion token. Supported MCP writes execute autonomously after live Discord permission and hierarchy checks. Muse connects separately to the 8790 gateway (60 tools incl. Memory/Historian, Code, deliveries, tasks, identity, visibility, preview, registry, bridge status, agent chat and AutoMod rule listing, locked to the paired server).
 
 ## Storage
 

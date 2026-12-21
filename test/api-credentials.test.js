@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { ensureApiCredentials, hashToken } = require('../src/services/api-credentials');
+const { ensureApiCredentials, hashToken, OWNER_SCOPES, AI_SCOPES } = require('../src/services/api-credentials');
 
 test('API credentials are generated separately for MCP, Muse and Companion with restrictive file modes', (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-api-credentials-'));
@@ -23,8 +23,8 @@ test('API credentials are generated separately for MCP, Muse and Companion with 
   assert.equal(hashToken(bootstrapToken), first.companion.tokenHash);
   assert.equal(fs.readFileSync(file, 'utf8').includes(bootstrapToken), false);
   assert.notEqual(first.mcp.token, bootstrapToken);
-  assert.deepEqual(first.mcp.scopes, ['read', 'propose']);
-  assert.deepEqual(first.companion.scopes, ['read', 'propose', 'review', 'approve', 'reject']);
+  assert.deepEqual(first.mcp.scopes, [...AI_SCOPES]);
+  assert.deepEqual(first.companion.scopes, [...OWNER_SCOPES]);
   assert.match(first.muse.tokenHash, /^[a-f0-9]{64}$/);
   assert.deepEqual(first.muse.scopes, ['read', 'propose']);
   assert.equal(first.muse.enabled, false);
@@ -70,4 +70,10 @@ test('existing Companion credentials gain review and proposal scopes without tok
   assert.match(migrated.rest.token, /^[a-f0-9]{64}$/);
   assert.deepEqual(migrated.rest.scopes, ['read', 'propose']);
   assert.equal(migrated.mcp.scopes.includes('review'), false);
+  for (const scope of ['moderation', 'structure', 'memory', 'code', 'delivery']) {
+    assert.ok(migrated.mcp.scopes.includes(scope), 'mcp gains ' + scope);
+    assert.ok(migrated.companion.scopes.includes(scope), 'companion gains ' + scope);
+    assert.equal(migrated.rest.scopes.includes(scope), false, 'generic rest must not gain ' + scope);
+  }
+  assert.ok(migrated.companionWindows.scopes.includes('propose'));
 });

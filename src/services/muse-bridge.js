@@ -37,7 +37,34 @@ function timingSafeEqualHex(a, b) {
 }
 
 function normalizeCode(code) {
-  return String(code || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+  // Forgiving transcription: case, dashes and whitespace are ignored, and
+  // the Crockford look-alikes O/I/L map to 0/1/1. Generated codes never
+  // contain I/L/O/U, so this cannot change a stored credential hash.
+  return String(code || '').toUpperCase().replace(/[^0-9A-Z]/g, '')
+    .replace(/O/g, '0').replace(/[IL]/g, '1');
+}
+
+const AUTH_FAILURE_REASONS = Object.freeze([
+  'no_pairing_active', 'expired', 'mismatch', 'malformed_token', 'paused', 'revoked'
+]);
+
+function isPairingCodeLike(token) {
+  return normalizeCode(token).length === 20;
+}
+
+function emptyAuthDiagnostics() {
+  return { lastFailureAt: null, lastFailureReason: null, failureCount: 0, lastSuccessAt: null };
+}
+
+function loadAuthDiagnostics(value) {
+  const empty = emptyAuthDiagnostics();
+  if (!value || typeof value !== 'object') return empty;
+  return {
+    lastFailureAt: typeof value.lastFailureAt === 'string' ? value.lastFailureAt : null,
+    lastFailureReason: AUTH_FAILURE_REASONS.includes(value.lastFailureReason) ? value.lastFailureReason : null,
+    failureCount: Number.isInteger(value.failureCount) && value.failureCount >= 0 ? value.failureCount : 0,
+    lastSuccessAt: typeof value.lastSuccessAt === 'string' ? value.lastSuccessAt : null
+  };
 }
 
 function createMuseBridge({
@@ -78,13 +105,16 @@ function createMuseBridge({
           pausedAll: parsed.pausedAll === true,
           revokedAt: typeof parsed.revokedAt === 'string' ? parsed.revokedAt : null,
           audit: Array.isArray(parsed.audit) ? parsed.audit.slice(-MAX_AUDIT_ENTRIES) : [],
-          idempotency: parsed.idempotency && typeof parsed.idempotency === 'object' ? parsed.idempotency : {}
+          idempotency: parsed.idempotency && typeof parsed.idempotency === 'object' ? parsed.idempotency : {},
+          // Optional since 1.3.6.5; older state files simply have no
+          // diagnostics yet and keep working unchanged.
+          authDiagnostics: loadAuthDiagnostics(parsed.authDiagnostics)
         };
       }
     } catch (error) {
       if (error.code !== 'ENOENT') throw new Error('Muse bridge state could not be read.');
     }
-    return { version: 1, guildId: null, pairing: null, credential: null, pausedWrites: false, pausedAll: false, revokedAt: null, audit: [], idempotency: {} };
+    return { version: 1, guildId: null, pairing: null, credential: null, pausedWrites: false, pausedAll: false, revokedAt: null, audit: [], idempotency: {}, authDiagnostics: emptyAuthDiagnostics() };
   }
 
   function save() {
@@ -94,6 +124,27 @@ function createMuseBridge({
     try { fs.chmodSync(temporary, 0o600); } catch { /* Best effort without POSIX modes. */ }
     fs.renameSync(temporary, storagePath);
     loadedStamp = stamp();
+  }
+
+  // Secret-free auth diagnostics: only a reason category, a timestamp and
+  // counters are ever stored. Codes and tokens are never recorded here.
+  function noteAuthFailure(reason) {
+    if (!AUTH_FAILURE_REASONS.includes(reason)) return;
+    state.authDiagnostics.lastFailureAt = new Date(now()).toISOString();
+    state.authDiagnostics.lastFailureReason = reason;
+    state.authDiagnostics.failureCount += 1;
+  }
+
+  function noteAuthSuccess() {
+    state.authDiagnostics.lastSuccessAt = new Date(now()).toISOString();
+  }
+
+  function recordAuthFailure(reason) {
+    reloadIfChanged();
+    if (!AUTH_FAILURE_REASONS.includes(reason)) return status();
+    noteAuthFailure(reason);
+    save();
+    return status();
   }
 
   function generateCode() {
@@ -139,12 +190,15 @@ function createMuseBridge({
     reloadIfChanged();
     const pairing = state.pairing;
     if (!pairing) {
+      noteAuthFailure(state.revokedAt && !state.credential ? 'revoked' : 'no_pairing_active');
+      save();
       const error = new Error('No Muse pairing is active. Start pairing in Aster Companion or the dashboard first.');
       error.status = 409;
       throw error;
     }
     if (now() > pairing.expiresAt) {
       state.pairing = null;
+      noteAuthFailure('expired');
       save();
       const error = new Error('The Muse pairing code has expired. Generate a new code and try again.');
       error.status = 410;
@@ -154,6 +208,7 @@ function createMuseBridge({
     if (!timingSafeEqualHex(candidate, pairing.codeHash)) {
       pairing.attempts += 1;
       if (pairing.attempts >= MAX_PAIRING_ATTEMPTS) state.pairing = null;
+      noteAuthFailure(isPairingCodeLike(code) ? 'mismatch' : 'malformed_token');
       save();
       const error = new Error('The Muse pairing code is incorrect.');
       error.status = 401;
@@ -172,6 +227,7 @@ function createMuseBridge({
     state.pausedWrites = false;
     state.revokedAt = null;
     state.pausedAll = false;
+    noteAuthSuccess();
     audit({ tool: 'muse.pairing.redeem', ok: true, summary: 'Muse credential issued for paired guild.' });
     save();
     return { token, guildId: state.guildId, clientName: state.credential.clientName };
@@ -179,18 +235,43 @@ function createMuseBridge({
 
   function authenticate(token) {
     reloadIfChanged();
-    if (typeof token !== 'string' || !token) return null;
+    if (typeof token !== 'string' || !token.trim()) {
+      noteAuthFailure('malformed_token');
+      save();
+      return null;
+    }
+    const trimmed = token.trim();
+    const codeLike = isPairingCodeLike(trimmed);
+    const hexLike = /^[a-f0-9]{64}$/i.test(trimmed);
+    if (!codeLike && !hexLike) {
+      noteAuthFailure('malformed_token');
+      save();
+      return null;
+    }
+    // Existing credential first, so a still-valid credential keeps working
+    // (and does not consume pairing attempts) while a new pairing is active.
+    if (state.credential) {
+      const candidate = hexLike
+        ? sha256(trimmed.toLowerCase())
+        : sha256('pairing-code:' + normalizeCode(trimmed));
+      if (timingSafeEqualHex(candidate, state.credential.tokenHash)) {
+        state.credential.lastUsedAt = new Date(now()).toISOString();
+        noteAuthSuccess();
+        save();
+        return { clientName: state.credential.clientName, guildId: state.credential.guildId };
+      }
+    }
     // A pairing code presented as the bearer credential (the Muse secure
     // connection flow, where the owner enters the code on a hosted page) is
     // promoted to the stored credential on first use within its expiry
     // window. The code has ~100 bits of entropy, is stored only as a hash,
     // and remains revocable/pausable like any issued credential.
     if (state.pairing && now() <= state.pairing.expiresAt) {
-      const candidate = sha256(state.pairing.salt + ':' + normalizeCode(token));
+      const candidate = sha256(state.pairing.salt + ':' + normalizeCode(trimmed));
       if (timingSafeEqualHex(candidate, state.pairing.codeHash)) {
         state.guildId = state.pairing.guildId;
         state.credential = {
-          tokenHash: sha256('pairing-code:' + normalizeCode(token)),
+          tokenHash: sha256('pairing-code:' + normalizeCode(trimmed)),
           clientName: 'Muse',
           guildId: state.guildId,
           createdAt: new Date(now()).toISOString(),
@@ -198,21 +279,37 @@ function createMuseBridge({
         };
         state.pairing = null;
         state.pausedWrites = false;
-    state.revokedAt = null;
+        state.revokedAt = null;
         state.pausedAll = false;
+        noteAuthSuccess();
         audit({ tool: 'muse.pairing.promote', ok: true, summary: 'Pairing code promoted to Muse credential on first use.' });
         save();
         return { clientName: state.credential.clientName, guildId: state.credential.guildId };
       }
+      // A code-shaped bearer that does not match the active pairing counts
+      // towards the same attempt limit as POST /muse/pair redemption.
+      if (codeLike) {
+        state.pairing.attempts += 1;
+        if (state.pairing.attempts >= MAX_PAIRING_ATTEMPTS) state.pairing = null;
+        noteAuthFailure('mismatch');
+        save();
+        return null;
+      }
     }
-    if (!state.credential) return null;
-    const candidate = /^[a-f0-9]{64}$/i.test(token)
-      ? sha256(token.toLowerCase())
-      : sha256('pairing-code:' + normalizeCode(token));
-    if (!timingSafeEqualHex(candidate, state.credential.tokenHash)) return null;
-    state.credential.lastUsedAt = new Date(now()).toISOString();
+    if (state.pairing && now() > state.pairing.expiresAt) {
+      state.pairing = null;
+      noteAuthFailure('expired');
+      save();
+      return null;
+    }
+    if (!state.credential) {
+      noteAuthFailure(state.revokedAt ? 'revoked' : 'no_pairing_active');
+      save();
+      return null;
+    }
+    noteAuthFailure('mismatch');
     save();
-    return { clientName: state.credential.clientName, guildId: state.credential.guildId };
+    return null;
   }
 
   function revoke() {
@@ -289,7 +386,16 @@ function createMuseBridge({
       pausedWrites: state.pausedWrites,
       pausedAll: state.pausedAll,
       revokedAt: state.revokedAt || null,
-      auditCount: state.audit.length
+      auditCount: state.audit.length,
+      authDiagnostics: {
+        lastFailureAt: state.authDiagnostics.lastFailureAt,
+        lastFailureReason: state.authDiagnostics.lastFailureReason,
+        failureCount: state.authDiagnostics.failureCount,
+        lastSuccessAt: state.authDiagnostics.lastSuccessAt,
+        pairingAttemptsRemaining: state.pairing && now() <= state.pairing.expiresAt
+          ? Math.max(0, MAX_PAIRING_ATTEMPTS - (Number(state.pairing.attempts) || 0))
+          : null
+      }
     };
   }
 
@@ -301,6 +407,7 @@ function createMuseBridge({
     revoke,
     setPaused,
     recordAudit,
+    recordAuthFailure,
     getIdempotent,
     setIdempotent,
     status,
@@ -311,4 +418,4 @@ function createMuseBridge({
   });
 }
 
-module.exports = { createMuseBridge, normalizeCode, PAIRING_TTL_MS, MAX_PAIRING_ATTEMPTS };
+module.exports = { createMuseBridge, normalizeCode, PAIRING_TTL_MS, MAX_PAIRING_ATTEMPTS, AUTH_FAILURE_REASONS };

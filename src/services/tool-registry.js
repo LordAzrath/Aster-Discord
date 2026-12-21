@@ -98,9 +98,25 @@ function createToolRegistry({ memoryStore, historian = null, client = null, allo
     if (context.scope !== tool.requiredScope && !(tool.requiredScope === 'read' && ['owner','propose'].includes(context.scope))) {
       throw new Error('The calling credential does not have the required tool scope.');
     }
-    // Approval gates are removed; authenticated local Aster tools may invoke supported proposals autonomously.
     const args = validateInput(tool.schema, input);
-    // No guild allowlist; live Discord permissions are still checked by the action service.
+    // Cross-server confinement (item 4): when the caller supplies a guild
+    // context (a member speaking in one server), tool arguments may not
+    // target a different guild, and a channel argument must resolve to that
+    // guild server-side. Owner context (scope 'owner') is exempt.
+    if (context.guildId && context.scope !== 'owner') {
+      if (args.guildId && String(args.guildId) !== String(context.guildId)) {
+        throw new Error('This request cannot access a different Discord server.');
+      }
+      if (args.channelId) {
+        const channelGuildId = client?.channels?.cache?.get(String(args.channelId))?.guildId || null;
+        if (String(channelGuildId || '') !== String(context.guildId)) {
+          throw new Error('This request cannot access a different Discord server.');
+        }
+      }
+    }
+    if (!context.guildId && context.scope !== 'owner' && context.client === 'aster-agent' && (args.guildId || args.channelId)) {
+      throw new Error('This request cannot access a Discord server from a direct message.');
+    }
     const result = await tool.handler(args, context);
     const entry = { tool: tool.name, client: String(context.client || 'unknown').slice(0, 60), status: 'completed', at: now().toISOString() };
     audit.push(entry);

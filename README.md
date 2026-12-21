@@ -2,7 +2,7 @@
 
 Aster is a private, local-first Discord bot and control centre for Android and Windows. It brings Discord server tools, a local dashboard, an authenticated REST API, an MCP interface and native Companion apps together in one self-hosted project.
 
-Source release: **1.3.6.4** · Node package **1.3.6.4** · Android Companion **1.3.6.4** (version code **82**) · Windows Companion **1.3.6.4**
+Source release: **1.3.6.5** · Node package **1.3.6.5** · Android Companion **1.3.6.5** (version code **83**) · Windows Companion **1.3.6.5**
 
 Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 
@@ -18,9 +18,9 @@ Aster's protected identity now includes a steadier conversational character: tho
 
 ## Muse integration
 
-Aster 1.3.6.4 adds an independent MCP Streamable HTTP gateway for external AI clients such as Meta Muse. Muse connects directly to Aster's shared capability layer with full normal-AI parity (58 tools: all 50 normal-AI tools including Memory/Historian and the Code workspace, plus deliveries, tasks, identity, visibility, agent status, action preview, full tool registry and bridge status) and does not call Flash, Specialist, Companion or Fallback. The four-role model architecture remains unchanged. The gateway is disabled by default, binds only to `127.0.0.1:8790`, pairs with a regenerating one-time code locked to a single Discord server, and has pause/kill-switch/revoke controls. See [Aster 1.3.6.4 setup and security](docs/ASTER-1.3.6.4.md) and the [Muse bridge guide](docs/MUSE-BRIDGE.md) before connecting a remote client. Reach it remotely only through Tailscale Serve HTTPS to port 8790 with exact `ASTER_MUSE_MCP_ALLOWED_HOSTS` configuration; never expose Aster's local REST API on port 8788.
+Aster 1.3.6.5 builds on the independent MCP Streamable HTTP gateway for external AI clients such as Meta Muse. Muse connects directly to Aster's shared capability layer with full normal-AI parity (60 tools: all 50 normal-AI tools including Memory/Historian and the Code workspace, plus deliveries, tasks, identity, visibility, agent status, action preview, full tool registry, bridge status, agent chat with Aster itself and AutoMod rule listing) and does not call Flash, Specialist, Companion or Fallback. The four-role model architecture remains unchanged. The gateway is disabled by default, binds only to `127.0.0.1:8790`, pairs with a regenerating one-time code locked to a single Discord server, and has pause/kill-switch/revoke controls. See [Aster 1.3.6.5 release notes](docs/ASTER-1.3.6.5.md), [Aster 1.3.6.4 setup and security](docs/ASTER-1.3.6.4.md) and the [Muse bridge guide](docs/MUSE-BRIDGE.md) before connecting a remote client. Reach it remotely only through Tailscale Serve HTTPS to port 8790 with exact `ASTER_MUSE_MCP_ALLOWED_HOSTS` configuration; never expose Aster's local REST API on port 8788.
 
-Commands: `Aster Muse Status`, `Aster Muse Setup`, `Aster Muse On`, `Aster Muse Off`, `Aster Muse Pair [serverId]`, `Aster Muse Pause`, `Aster Muse Resume`, `Aster Muse Test` and `Aster Muse Revoke` (bare `Aster Muse` shows status). Inside the Aster directory every command also works without the prefix — `Muse On`, `Muse Pair`, `Muse Status` and so on — because `Aster <command>` only enters the Aster directory and then runs the bare command; `Aster` on its own just enters the directory.
+Commands: `Aster Muse Status`, `Aster Muse Setup`, `Aster Muse On`, `Aster Muse Off`, `Aster Muse Pair [serverId]`, `Aster Muse Pause`, `Aster Muse Resume`, `Aster Muse Test`, `Aster Muse Serve [On|Status|Off]` and `Aster Muse Revoke` (bare `Aster Muse` shows status). Inside the Aster directory every command also works without the prefix — `Muse On`, `Muse Pair`, `Muse Status` and so on — because `Aster <command>` only enters the Aster directory and then runs the bare command; `Aster` on its own just enters the directory.
 
 ## Model profile
 
@@ -59,8 +59,8 @@ Free-model inference is limited locally to 20 requests per rolling minute and 50
 - **Companion chat recovery:** preserve the selected tab and scroll position across rotation, avoid rebuilding chat on resume, and retain a local cache of the last 30 messages across the five most recently opened conversations while the server archive is unavailable.
 - **Windows Companion:** native eight-tab desktop app (Home, Chat, Activity, Tools, Devices, Work, Code and Settings) with service controls, update, backup, diagnostics, logs, approvals, tray support, file/folder selection, clipboard and terminal tools, theme/display settings, keyboard shortcuts and direct dashboard/Memory entry points.
 - **Memory:** local SQLite-backed records, search, revisions, event/message history, integrity checks and owner-controlled maintenance.
-- **Automation interfaces:** loopback-only REST API with a persistent SQLite request budget and MCP stdio server. Routine Discord messages, reactions, threads and own-message actions execute after live permission checks; bans, extended timeouts and structural changes require owner approval.
-- **Architect 1 model routing:** Flash, Specialist, Companion and Fallback roles share one protected Aster identity and deterministic task routing. Ordinary conversation goes directly to the selected model without MCP startup or tool-catalogue enumeration. When a request needs live information or an action, Aster connects to its local MCP process, reuses the cached tool catalogue and supplies a relevance-ranked subset of tool schemas. Existing allowlists, live permission checks, owner approvals, explicit external-processing consent and provider quotas remain enforced.
+- **Automation interfaces:** loopback-only REST API with a persistent SQLite request budget and MCP stdio server. Supported Discord actions, including moderation and structure changes, execute autonomously after live Discord permission and role-hierarchy checks; there is no owner approval prompt.
+- **Architect 1 model routing:** Flash, Specialist, Companion and Fallback roles share one protected Aster identity and deterministic task routing. Ordinary conversation goes directly to the selected model without MCP startup or tool-catalogue enumeration. When a request needs live information or an action, Aster connects to its local MCP process, reuses the cached tool catalogue and supplies a relevance-ranked subset of tool schemas. Member allowlists are retired (Aster serves all members of joined servers; local administration stays owner-only); live permission checks, explicit external-processing consent and provider quotas remain enforced.
 
 Aster is designed to run locally. The bot, dashboard, API, Memory database and credentials remain on the device or computer where Aster is installed. It does not require a paid AI service or cloud-hosted control plane.
 
@@ -72,11 +72,19 @@ Aster is designed to run locally. The bot, dashboard, API, Memory database and c
 
 **[Download Aster for Windows](https://github.com/LordAzrath/Aster-Discord/releases/latest)**
 
-Install from PowerShell:
+Download `install-windows.ps1` and `SHA256SUMS.txt` from the
+[latest release](https://github.com/LordAzrath/Aster-Discord/releases/latest),
+verify the script against the checksums, read it, then run it:
 
 ~~~powershell
-irm https://raw.githubusercontent.com/LordAzrath/Aster-Discord/main/scripts/install-windows.ps1 | iex
+Get-FileHash .\install-windows.ps1 -Algorithm SHA256   # compare with SHA256SUMS.txt
+notepad .\install-windows.ps1                          # inspect before running
+.\install-windows.ps1                                  # or pin: .\install-windows.ps1 -Version vX.Y.Z.W
 ~~~
+
+The installer downloads the versioned release ZIP and verifies its SHA-256
+against `SHA256SUMS.txt` before installing; it refuses unverified packages.
+Do not pipe a remote script straight into PowerShell (`irm ... | iex`).
 
 Open a new terminal after installation, then run:
 
@@ -99,7 +107,7 @@ pkg update
 pkg install git nodejs-lts
 git clone https://github.com/LordAzrath/Aster-Discord.git ~/Aster
 cd ~/Aster
-npm install
+npm ci
 cp .env.example .env
 nano .env
 npm run deploy:commands
@@ -121,7 +129,7 @@ For an existing Termux installation, use the Update command/script for source up
 Requirements: Git and Node.js **22.13+**. From a checkout:
 
 ~~~bash
-npm install
+npm ci
 cp .env.example .env
 npm run deploy:commands
 npm start
@@ -177,10 +185,10 @@ Services bind to loopback by default. Do not expose the local API or dashboard d
 ## Security and privacy
 
 - Store the Discord bot token only in the local .env file. Never paste it into chats, screenshots, issue reports or source control.
-- Use Discord's allowlists and owner authorisation to restrict server and administrative access.
+- Member allowlists are retired: Aster serves all members of joined servers; local administration is owner-only. Do not grant the bot Administrator; grant only the permissions enabled features need.
 - The dashboard and API are intended for local use and bind to 127.0.0.1.
 - Ordinary owner-authorized Memory records can be created, edited, archived (recoverable delete) and restored directly through the authenticated internal MCP Memory tool. These operations do not require a consent prompt; protected Core identity, security and operating instructions remain read-only. Optional review proposals remain available when explicitly requested.
-- Discord writes are checked against current server allowlists, target permissions and Discord permissions. Routine permitted messaging/reaction/thread actions execute directly; high-impact moderation, extended timeouts, structural changes and access-control changes retain owner-approval requirements.
+- Discord writes re-check joined-server membership, target permissions, role hierarchy and Discord permissions at execution time, then execute autonomously without an approval prompt.
 - Windows setup protects local credentials using account-scoped file permissions and DPAPI where applicable.
 - Backups may contain secrets, API credentials and Memory data. Store them securely.
 - Review requested Android permissions and keep Termux/Companion components updated.
@@ -201,4 +209,9 @@ Android-specific features include Termux command execution, Termux:Widget, Quick
 
 Report reproducible bugs and request features through [GitHub Issues](https://github.com/LordAzrath/Aster-Discord/issues). Include the platform, Aster version, relevant redacted logs and steps to reproduce. Never include tokens, credentials, private message contents or unredacted backups.
 
-Aster is an independently maintained project. Features that depend on platform permissions, Discord permissions or optional integrations may require additional setup and may not be available on every device.
+Aster is a personal, independently maintained project: no support is offered,
+and there is currently no licence file, so the public source is not licensed
+for reuse or redistribution (see [CONTRIBUTING.md](CONTRIBUTING.md) and
+[SECURITY.md](SECURITY.md)). Features that depend on platform permissions,
+Discord permissions or optional integrations may require additional setup and
+may not be available on every device.

@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createMcpApiClient } = require('./services/mcp-api-client');
 const { searchWeb, openPage } = require('./services/web-research');
+const { redactErrorMessage } = require('./services/redact');
 
 const credentialsPath = process.env.ASTER_API_CREDENTIALS_PATH || path.join(__dirname, '..', 'data', 'api-credentials.json');
 
@@ -31,10 +32,12 @@ async function createMcpServer({ clientName = 'mcp', token = readMcpToken(client
 
   const server = new McpServer({ name: serverName, version: packageInfo.version });
   const output = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
-  const failure = (error) => ({ content: [{ type: 'text', text: String(error?.message || 'Aster request failed.').slice(0, 500) }], isError: true });
+  const failure = (error) => ({ content: [{ type: 'text', text: redactErrorMessage(error, 'Aster request failed.') }], isError: true });
   const readAnnotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
   const proposalAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
   const destructiveAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
+  // Discord moderation/structure writes act on an external system.
+  const discordDestructiveAnnotations = { ...destructiveAnnotations, openWorldHint: true };
   const registerRead = (name, description, schema, route) => {
     server.registerTool(name, { description, inputSchema: schema, annotations: readAnnotations }, async (args) => {
       try { return output(await api('GET', route(args))); } catch (error) { return failure(error); }
@@ -187,18 +190,18 @@ async function createMcpServer({ clientName = 'mcp', token = readMcpToken(client
   registerRead('aster_health', 'Read Aster API and Gateway health.', z.object({}), () => '/api/v1/health');
   registerRead('aster_get_status', 'Read Aster runtime status without private message content.', z.object({}), () => '/api/v1/status');
   registerRead('aster_discord_status', 'Read Discord Gateway connection status.', z.object({}), () => '/api/v1/discord/status');
-  registerRead('aster_get_social_awareness', 'Inspect the in-memory, partial presence/activity cache and short-lived typing signals for an server Aster has joined. Presence requires the optional privileged Discord Presence Intent; typing signals expire after ten seconds and contain no message text.', z.object({ guildId: id, limit: z.number().int().min(1).max(500).optional() }), (a) => '/api/v1/guilds/' + a.guildId + '/social-awareness?limit=' + (a.limit || 100));
-  registerRead('aster_list_server_invites', 'List up to 100 invites in an server Aster has joined. Requires Manage Server permission. Invite metadata only; no invite is created or revoked.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/invites');
-  registerRead('aster_list_server_webhooks', 'List up to 100 webhook metadata records in an server Aster has joined. Requires Manage Webhooks permission. Webhook tokens are never returned.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/webhooks');
+  registerRead('aster_get_social_awareness', 'Inspect the in-memory, partial presence/activity cache and short-lived typing signals for a server Aster has joined. Presence requires the optional privileged Discord Presence Intent; typing signals expire after ten seconds and contain no message text.', z.object({ guildId: id, limit: z.number().int().min(1).max(500).optional() }), (a) => '/api/v1/guilds/' + a.guildId + '/social-awareness?limit=' + (a.limit || 100));
+  registerRead('aster_list_server_invites', 'List up to 100 invites in a server Aster has joined. Requires Manage Server permission. Invite metadata only; no invite is created or revoked.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/invites');
+  registerRead('aster_list_server_webhooks', 'List up to 100 webhook metadata records in a server Aster has joined. Requires Manage Webhooks permission. Webhook tokens are never returned.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/webhooks');
   registerRead('aster_list_guilds', 'List all servers Aster has joined.', z.object({}), () => '/api/v1/guilds');
   registerRead('aster_list_channels', 'List channels visible to Aster in one server Aster has joined.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/channels');
-  registerRead('aster_get_server_explorer', 'Explore an server Aster has joined in one response: server profile, categories, visible channels, channel permission overwrites, role hierarchy and permissions, custom emojis and stickers.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/explorer');
+  registerRead('aster_get_server_explorer', 'Explore a server Aster has joined in one response: server profile, categories, visible channels, channel permission overwrites, role hierarchy and permissions, custom emojis and stickers.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/explorer');
   registerRead('aster_get_channel_details', 'Get a visible channel profile including type, category, topic, slowmode, voice metadata, effective bot permissions and permission overwrites.', z.object({ guildId: id, channelId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/channels/' + a.channelId);
   registerRead('aster_get_channel_messages', 'Browse the latest 1–50 messages in a visible channel with enriched author, timestamp, reply, mention, embed, attachment, sticker, reaction and safe component metadata. Requires View Channel and Read Message History.', z.object({ guildId: id, channelId: id, limit: z.number().int().min(1).max(50).optional(), before: id.optional(), after: id.optional() }).refine((a) => !(a.before && a.after), { message: 'Use before or after, not both.' }), (a) => '/api/v1/guilds/' + a.guildId + '/channels/' + a.channelId + '/messages?limit=' + (a.limit || 25) + (a.before ? '&before=' + encodeURIComponent(a.before) : '') + (a.after ? '&after=' + encodeURIComponent(a.after) : ''));
   registerRead('aster_get_channel_message', 'Fetch one message by ID with enriched embeds, attachments, stickers, reactions, replies and component labels.', z.object({ guildId: id, channelId: id, messageId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/channels/' + a.channelId + '/messages/' + a.messageId);
   registerRead('aster_list_active_threads', 'List active threads under a visible parent channel, including owner, archive and lock metadata.', z.object({ guildId: id, channelId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/channels/' + a.channelId + '/threads');
   registerRead('aster_list_roles', 'List roles and permission bitfields in one server Aster has joined.', z.object({ guildId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/roles');
-  registerRead('aster_get_guild_member', 'Look up one member by ID in an server Aster has joined, including username, nickname and avatar URLs. Bulk member listing is not enabled.', z.object({ guildId: id, userId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/members/' + a.userId);
+  registerRead('aster_get_guild_member', 'Look up one member by ID in a server Aster has joined, including username, nickname and avatar URLs. Bulk member listing is not enabled.', z.object({ guildId: id, userId: id }), (a) => '/api/v1/guilds/' + a.guildId + '/members/' + a.userId);
   registerRead('aster_get_channel_permissions', 'Read channel permission overwrites and effective permissions for Aster or a specified member.', z.object({ guildId: id, channelId: id, memberId: id.optional() }), (a) => '/api/v1/guilds/' + a.guildId + '/channels/' + a.channelId + '/permissions' + (a.memberId ? '?memberId=' + encodeURIComponent(a.memberId) : ''));
   registerRead('aster_activity_summary', 'Read a privacy-limited activity summary without message bodies.', z.object({}), () => '/api/v1/activity');
   registerRead('aster_capabilities', 'List Aster API/MCP capabilities and autonomous write policy.', z.object({}), () => '/api/v1/capabilities');
@@ -207,24 +210,24 @@ async function createMcpServer({ clientName = 'mcp', token = readMcpToken(client
     server.registerTool(name, {
       description: description + ' Aster executes this immediately when Discord permissions and the joined-server check permit it; no owner prompt is required for routine actions.',
       inputSchema: schema,
-      annotations: { readOnlyHint: false, destructiveHint: type === 'delete_own_message', idempotentHint: false, openWorldHint: false }
+      annotations: { readOnlyHint: false, destructiveHint: type === 'delete_own_message', idempotentHint: false, openWorldHint: true }
     }, async (args) => {
       try { return output(await api('POST', '/api/v1/discord/actions', { type, input: args })); }
       catch (error) { return failure(error); }
     });
   };
-  registerDirect('aster_send_message', 'Send a message or rich embed to an channel in a server Aster has joined.', z.object({ channelId: id, content: text.optional(), embeds: z.array(embed).min(1).max(5).optional() }), 'send_message');
+  registerDirect('aster_send_message', 'Send a message or rich embed to a channel in a server Aster has joined.', z.object({ channelId: id, content: text.optional(), embeds: z.array(embed).min(1).max(5).optional() }), 'send_message');
   server.registerTool('aster_start_conversation', {
-    description: 'Initiate a new conversation in an Discord channel in a server Aster has joined by posting an opening message. This sends immediately after live Discord permission checks; use only when the current task calls for Aster to start the conversation.',
+    description: 'Initiate a new conversation in a Discord channel in a server Aster has joined by posting an opening message. This sends immediately after live Discord permission checks; use only when the current task calls for Aster to start the conversation.',
     inputSchema: z.object({ channelId: id, openingMessage: text }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
   }, async (args) => {
     try { return output(await api('POST', '/api/v1/discord/actions', { type: 'send_message', input: { channelId: args.channelId, content: args.openingMessage } })); }
     catch (error) { return failure(error); }
   });
-  registerDirect('aster_reply_to_message', 'Reply to a message in an channel in a server Aster has joined.', z.object({ channelId: id, messageId: id, content: text.optional(), embeds: z.array(embed).min(1).max(5).optional() }), 'reply_to_message');
-  registerDirect('aster_create_thread', 'Create a public thread in an text channel in a server Aster has joined.', z.object({ channelId: id, name: z.string().min(1).max(100), content: text }), 'create_thread');
-  registerDirect('aster_create_forum_post', 'Create a post in an Forum channel in a server Aster has joined.', z.object({ channelId: id, name: z.string().min(1).max(100), content: text }), 'create_forum_post');
+  registerDirect('aster_reply_to_message', 'Reply to a message in a channel in a server Aster has joined.', z.object({ channelId: id, messageId: id, content: text.optional(), embeds: z.array(embed).min(1).max(5).optional() }), 'reply_to_message');
+  registerDirect('aster_create_thread', 'Create a public thread in a text channel in a server Aster has joined.', z.object({ channelId: id, name: z.string().min(1).max(100), content: text }), 'create_thread');
+  registerDirect('aster_create_forum_post', 'Create a post in a Forum channel in a server Aster has joined.', z.object({ channelId: id, name: z.string().min(1).max(100), content: text }), 'create_forum_post');
   registerDirect('aster_edit_own_message', 'Edit a message authored by Aster.', z.object({ channelId: id, messageId: id, content: text }), 'edit_own_message');
   registerDirect('aster_delete_own_message', 'Delete a message authored by Aster.', z.object({ channelId: id, messageId: id }), 'delete_own_message');
   registerDirect('aster_add_reaction', 'Add a Unicode or custom emoji reaction to a message.', z.object({ channelId: id, messageId: id, emoji: z.string().min(1).max(100) }), 'add_reaction');
@@ -257,24 +260,19 @@ async function createMcpServer({ clientName = 'mcp', token = readMcpToken(client
       roleIds: z.array(id).max(100).optional(),
       reason: z.string().max(500).optional()
     }),
-    annotations: destructiveAnnotations
+    annotations: discordDestructiveAnnotations
   }, async (args) => {
     try {
       const { action, ...input } = args;
       return output(await api('POST', '/api/v1/actions/moderation', { type: action, input }));
     } catch (error) { return failure(error); }
   });
-  server.registerTool('aster_request_access_control_change', {
-    description: 'Access allowlists have been retired. This compatibility tool is disabled and cannot change Aster access policy.',
-    inputSchema: z.object({
-      authorisedUserIds: z.array(id).max(100),
-      allowedGuildIds: z.array(id).max(100)
-    }),
-    annotations: proposalAnnotations
-  }, async (args) => {
-    try { return output(await api('POST', '/api/v1/actions/access-control', { input: args })); }
-    catch (error) { return failure(error); }
-  });
+  registerRead('aster_request_access_control_change',
+    'Read-only access status. Member/server allowlists have been retired; this compatibility tool cannot change Aster access policy. Arguments are accepted for compatibility and ignored.',
+    z.object({
+      authorisedUserIds: z.array(id).max(100).optional(),
+      allowedGuildIds: z.array(id).max(100).optional()
+    }), () => '/api/v1/access-control');
   server.registerTool('aster_request_structure_change', {
     description: 'Autonomously change a server, channel, role or permission overwrite. Supported operations: create_channel, delete_channel, edit_channel, create_role, delete_role, edit_role, set_channel_permission, delete_channel_permission, edit_server, and channel/role position changes. Live Discord permissions and role hierarchy are rechecked; privileged changes are limited to the configured owner. Discord bots cannot create or delete guilds.',
     inputSchema: z.object({
@@ -305,7 +303,7 @@ async function createMcpServer({ clientName = 'mcp', token = readMcpToken(client
       publicUpdatesChannelId: id.nullable().optional(),
       position: z.number().int().min(0).max(1000).optional()
     }),
-    annotations: destructiveAnnotations
+    annotations: discordDestructiveAnnotations
   }, async (args) => {
     try { return output(await api('POST', '/api/v1/actions/structure', { input: args })); }
     catch (error) { return failure(error); }

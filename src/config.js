@@ -64,6 +64,15 @@ function loadConfig() {
     aiEnabled: process.env.AI_ENABLED === 'true',
     aiDailyRequestLimit: Math.max(1, Math.min(50, Number(process.env.AI_DAILY_REQUEST_LIMIT) || 50)),
     aiPerMinuteRequestLimit: Math.max(1, Math.min(20, Number(process.env.AI_PER_MINUTE_REQUEST_LIMIT) || 20)),
+    // Sub-quotas of the shared daily allowance; undefined keeps ledger
+    // defaults, 0 disables that subdivision. See ai-usage-ledger.js.
+    aiPerUserDailyLimit: process.env.AI_PER_USER_DAILY_LIMIT,
+    aiPerGuildDailyLimit: process.env.AI_PER_GUILD_DAILY_LIMIT,
+    aiPassiveDailyLimit: process.env.AI_PASSIVE_DAILY_LIMIT,
+    aiOwnerReserveDaily: process.env.AI_OWNER_RESERVE_DAILY,
+    passiveActivityEnabled: process.env.ASTER_PASSIVE_ACTIVITY !== '0',
+    panicStop: process.env.ASTER_PANIC_STOP === '1',
+    archiveRetentionDays: process.env.ASTER_ARCHIVE_RETENTION_DAYS,
     discordPresenceIntent: process.env.DISCORD_PRESENCE_INTENT === 'true'
   });
 }

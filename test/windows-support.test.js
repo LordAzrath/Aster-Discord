@@ -82,14 +82,16 @@ test('Windows Companion exposes Dashboard and Memory Workspace and ships an inst
  assert.match(ui,/Memory Workspace/);
  assert.match(ui,/127\.0\.0\.1:8787\/#memory/);
  assert.match(memory,/location.hash === '#memory'/);
- assert.match(installer,/Aster-Windows-x64.zip/);
+ assert.match(installer,/Aster-Windows-x64-\$tag\.zip/);
+ assert.match(installer,/SHA256SUMS\.txt/);
+ assert.match(installer,/Get-FileHash/);
  assert.match(installer,/CreateShortcut/);
  assert.match(installer,/SetEnvironmentVariable\("Path",.*"User"\)/);
- assert.match(workflow,/softprops\/action-gh-release/);
+ assert.doesNotMatch(workflow,/action-gh-release/, 'windows-companion must not publish; publish-release.yml is the only publisher');
  assert.doesNotMatch(workflow,/continue-on-error: true/);
- assert.ok(workflow.indexOf('uses: actions/upload-artifact@v6') < workflow.indexOf('uses: softprops/action-gh-release@v2'));
+ assert.match(workflow,/actions\/upload-artifact@[0-9a-f]{40}/);
  assert.match(workflow,/tags: \["v\*"\]/);
-  assert.ok(readme.includes('Source release: **1.3.6.4**'));
+  assert.ok(readme.includes('Source release: **' + require('../package.json').version + '**'));
 });
 
 
@@ -101,9 +103,9 @@ test('Windows Companion mirrors Android navigation and has persistent appearance
   assert.match(ui,/Display density/);assert.match(ui,/defaultTab/);
   assert.match(ui,/companion-settings\.json/);
   assert.match(ui,/ApplySelectedTheme/);assert.match(ui,/SavePreferences/);
-  assert.ok(project.includes('<Version>1.3.6.4</Version>'));
-  assert.ok(readme.includes('Source release: **1.3.6.4**'));
-  assert.match(doc,/Aster on Windows — 1\.3\.6\.4/);
+  assert.ok(project.includes('<Version>' + require('../package.json').version + '</Version>'));
+  assert.ok(readme.includes('Source release: **' + require('../package.json').version + '**'));
+  assert.ok(doc.includes('Aster on Windows — ' + require('../package.json').version));
 });
 
 test('Windows Tools tab dispatches Windows equivalents for Android local utilities',()=>{
@@ -116,11 +118,11 @@ test('Windows Tools tab dispatches Windows equivalents for Android local utiliti
   assert.match(ui,/OpenPath\(folder\)/);
 });
 
-test('Windows release workflow publishes the coordinated 1.3.4.4 release',()=>{
+test('Windows workflow builds but never publishes a release',()=>{
   const workflow=read('.github/workflows/windows-companion.yml');
-  assert.match(workflow,/startsWith\(github\.ref, 'refs\/tags\/v'\)/);
-  assert.ok(workflow.includes('tag_name: ${{ github.ref_name }}'));
-  assert.match(workflow,/name: Aster \$\{\{ github\.ref_name \}\}/);
+  assert.match(workflow,/permissions:\s*\n\s*contents: read/);
+  assert.doesNotMatch(workflow,/contents: write/);
+  assert.doesNotMatch(workflow,/action-gh-release/);
 });
 
 test('Windows Home exposes Android-style Open, Run, Update and Update App shortcuts',()=>{
