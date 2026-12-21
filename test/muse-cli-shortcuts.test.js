@@ -131,3 +131,89 @@ test('tools surfaces state the 58-tool hybrid truth', () => {
     assert.ok(readme.includes('Aster Muse ' + name), 'README lists Aster Muse ' + name);
   }
 });
+
+test('every registry command works bare inside the Aster directory', () => {
+  const registry = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'aster-command-map.json'), 'utf8'));
+  const installer = fs.readFileSync(path.join(ROOT, 'scripts', 'install-termux-shortcuts.sh'), 'utf8');
+  const bareList = installer.match(/for name in ([^;]+); do/)[1].trim().split(/\s+/);
+  const camel = name => name.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join('');
+  for (const entry of registry.commands) {
+    assert.ok(bareList.includes(camel(entry.command)),
+      'bare name ' + camel(entry.command) + ' installed for registry command ' + entry.command);
+  }
+  // Family heads: `Muse On`, `Memory Status`, `Update App` two-word forms.
+  for (const head of ['Muse', 'Memory', 'App', 'Companion', 'Boot', 'Health', 'Notifications']) {
+    assert.ok(bareList.includes(head), 'bare family head ' + head + ' installed');
+  }
+  assert.ok(bareList.indexOf('Muse') < bareList.indexOf('MuseStatus'), 'Muse head precedes Muse subcommands');
+  assert.equal(bareList[bareList.indexOf('MuseTest') + 1], 'MuseRevoke', 'MuseRevoke installed, last in family');
+});
+
+test('Aster prefix only cds then runs the bare command; Aster alone only cds', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-bare-'));
+  const prefix = path.join(home, 'prefix');
+  fs.mkdirSync(path.join(prefix, 'bin'), { recursive: true });
+  fs.symlinkSync(ROOT, path.join(home, 'Aster'), 'dir');
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-bare-data-'));
+  const env = { ...process.env, HOME: home, PREFIX: prefix, ASTER_DATA_DIR: dataDir, ASTER_ROOT: ROOT };
+  const install = spawnSync('bash', [path.join(ROOT, 'scripts', 'install-termux-shortcuts.sh')],
+    { cwd: ROOT, encoding: 'utf8', env });
+  assert.equal(install.status, 0, install.stderr);
+  for (const name of ['Muse', 'MuseRevoke', 'Open', 'Update', 'Memory']) {
+    assert.ok(fs.existsSync(path.join(prefix, 'bin', name)), 'bare wrapper installed: ' + name);
+  }
+  const binPath = path.join(prefix, 'bin') + ':' + process.env.PATH;
+  const shell = script => spawnSync('bash', ['-c', script],
+    { cwd: home, encoding: 'utf8', env: { ...env, PATH: binPath } });
+
+  // Aster alone: cds into the Aster directory and runs nothing else.
+  const alone = shell('source "$HOME/.bashrc" >/dev/null 2>&1; Aster; echo "PWD=$PWD"');
+  assert.equal(alone.status, 0, alone.stderr);
+  assert.match(alone.stdout, new RegExp('PWD=' + ROOT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\n?$'));
+
+  // Bare Muse family inside the Aster directory.
+  const bare = shell('cd "$HOME/Aster" && Muse Status; echo "EXIT=$?"');
+  assert.match(bare.stdout, /State:/, bare.stdout + bare.stderr);
+  assert.match(bare.stdout, /EXIT=0/);
+  const bareHead = shell('cd "$HOME/Aster" && Muse; echo "EXIT=$?"');
+  assert.match(bareHead.stdout, /State:/);
+  const bareTypo = shell('cd "$HOME/Aster" && Muse Oj; echo "EXIT=$?"');
+  assert.match(bareTypo.stderr, /Unknown Aster Muse command: Oj\. Did you mean "Aster Muse On"\?/);
+  assert.match(bareTypo.stdout, /EXIT=2/);
+
+  // Equivalence: Aster Muse Status === (cd Aster && Muse Status),
+  // including exit code and ending cwd.
+  const prefixed = shell('source "$HOME/.bashrc" >/dev/null 2>&1; Aster Muse Status; echo "EXIT=$?"; echo "PWD=$PWD"');
+  assert.match(prefixed.stdout, /State:/, prefixed.stdout + prefixed.stderr);
+  assert.match(prefixed.stdout, /EXIT=0/);
+  assert.match(prefixed.stdout, new RegExp('PWD=' + ROOT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  const stateLine = out => (out.match(/State:.*/) || [''])[0];
+  assert.equal(stateLine(prefixed.stdout), stateLine(bare.stdout), 'prefixed and bare forms agree');
+
+  // Bare form also resolves from a subdirectory of Aster.
+  const sub = shell('mkdir -p "$HOME/Aster/scripts" && cd "$HOME/Aster/scripts" && Muse Status; echo "EXIT=$?"');
+  assert.match(sub.stdout, /EXIT=0/, sub.stdout + sub.stderr);
+});
+
+test('Companion Tools sections list the Muse family in canonical order', () => {
+  const android = fs.readFileSync(path.join(ROOT,
+    'android-floating/app/src/main/java/com/aster/floating/CompanionUi.kt'), 'utf8');
+  const toolsSection = android.slice(android.indexOf('private fun toolsPage'), android.indexOf('private fun runTool'));
+  const androidOrder = [...toolsSection.matchAll(/Triple\("Muse \w+", "muse-(\w+)"/g)].map(m => m[1]);
+  assert.deepEqual(androidOrder, CANONICAL, 'Android Tools tab lists Muse family canonically, revoke last');
+  for (const name of CANONICAL) {
+    assert.ok(android.includes('"muse-' + name + '" -> actions['), 'Android Tools dispatch muse-' + name);
+  }
+  const bridge = fs.readFileSync(path.join(ROOT,
+    'android-floating/app/src/main/java/com/aster/floating/TermuxBridge.kt'), 'utf8');
+  for (const id of ['backup', 'model', 'publicity', 'memory-status', 'memory-verify',
+    'memory-optimize', 'memory-reindex', 'app-setup', 'boot-setup']) {
+    assert.ok(toolsSection.includes('"' + id + '"'), 'Android Tools lists ' + id);
+    assert.ok(bridge.includes('"' + id + '"'), 'TermuxBridge allowlists ' + id);
+  }
+
+  const windows = fs.readFileSync(path.join(ROOT, 'windows', 'Program.cs'), 'utf8');
+  const winTools = windows.slice(windows.indexOf('private void BuildToolsTab'), windows.indexOf('private void BuildDevicesTab'));
+  const winOrder = [...winTools.matchAll(/\("Muse \w+","muse-(\w+)"\)/g)].map(m => m[1]);
+  assert.deepEqual(winOrder, CANONICAL, 'Windows Tools tab lists Muse family canonically, revoke last');
+});

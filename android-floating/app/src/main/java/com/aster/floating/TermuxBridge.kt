@@ -31,6 +31,7 @@ object TermuxBridge {
     private val operations = setOf(
         "start", "stop", "restart", "status", "logs",
         "update", "check", "doctor", "health", "maintenance", "app-update", "shortcuts", "setup", "notifications-test", "api-connect", "api-rotate",
+        "backup", "model", "publicity", "memory-status", "memory-verify", "memory-optimize", "memory-reindex", "app-setup", "boot-setup",
         "muse-status", "muse-setup", "muse-on", "muse-off", "muse-pair", "muse-pause", "muse-resume", "muse-test", "muse-revoke"
     )
 
@@ -65,6 +66,15 @@ object TermuxBridge {
             "notifications-test" -> "bash scripts/test-native-notifications.sh"
             "api-connect" -> "node scripts/print-companion-api-token.js"
             "api-rotate" -> "bash scripts/rotate-companion-api-token.sh"
+            "backup" -> "bash scripts/backup-aster.sh"
+            "model" -> "node scripts/aster-model-profile.js show"
+            "publicity" -> "bash scripts/aster-publicity.sh"
+            "memory-status" -> "node scripts/aster-memory.js status"
+            "memory-verify" -> "node scripts/aster-memory.js verify"
+            "memory-optimize" -> "node scripts/aster-memory.js optimize"
+            "memory-reindex" -> "node scripts/aster-memory.js reindex"
+            "app-setup" -> "bash scripts/setup-android-signing.sh"
+            "boot-setup" -> "bash scripts/setup-termux-boot.sh"
             "muse-status" -> "node scripts/aster-muse.js status"
             "muse-setup" -> "node scripts/aster-muse.js setup"
             "muse-on" -> "node scripts/aster-muse.js on && bash scripts/aster-service.sh restart"
