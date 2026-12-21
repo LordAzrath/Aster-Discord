@@ -149,7 +149,7 @@ test('every registry command works bare inside the Aster directory', () => {
   assert.equal(bareList[bareList.indexOf('MuseTest') + 1], 'MuseRevoke', 'MuseRevoke installed, last in family');
 });
 
-test('Aster prefix only cds then runs the bare command; Aster alone only cds', () => {
+test('Aster prefix only cds then runs the bare command; Aster alone only cds', { skip: process.platform === 'win32' && 'Termux bash installer is Android/Linux only; Windows bare shims are registry-generated' }, () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-bare-'));
   const prefix = path.join(home, 'prefix');
   fs.mkdirSync(path.join(prefix, 'bin'), { recursive: true });
