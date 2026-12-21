@@ -395,10 +395,10 @@ internal sealed class CompanionForm : Form
         AddButton(flow,"Muse setup and connection details",()=>Execute("muse-setup"));
         AddButton(flow,"Enable Muse and restart Aster",()=>Execute("muse-on"));
         AddButton(flow,"Disable Muse",()=>Execute("muse-off"));
-        AddButton(flow,"Test Muse gateway",()=>Execute("muse-test"));
         AddButton(flow,"Pair Muse (one-time code)",()=>Execute("muse-pair"));
         AddButton(flow,"Pause Muse writes",()=>Execute("muse-pause"));
         AddButton(flow,"Resume Muse",()=>Execute("muse-resume"));
+        AddButton(flow,"Test Muse gateway",()=>Execute("muse-test"));
         AddButton(flow,"Revoke Muse credential",()=>Execute("muse-revoke"));
         flow.Controls.Add(new Label { Text = "Windows integration", AutoSize = true, Font = new Font("Segoe UI Semibold",13), Margin = new Padding(8,18,8,2) });
         keepInTray.Checked = bool.TryParse(Preference("keepInTray","false"),out var tray) && tray;
@@ -502,9 +502,11 @@ internal sealed class CompanionForm : Form
         var record=deliveryRecords[index];if(string.IsNullOrWhiteSpace(record.Id)){Append("The selected delivery has no valid ID.");return;}
         if(command=="delivery-approve"&&confirmation=="false"){Append("Approval prompts are retired; new deliveries are already armed automatically.");return;}
         if(command=="delivery-approve"&&record.Status!="pending-approval"&&record.Status!="scheduled"&&record.Status!="armed-for-restart"&&confirmation=="true"){Append("This delivery cannot be sent from its current state.");return;}
+        if(command=="muse-revoke"&&MessageBox.Show("Revoke the paired Muse credential and disable the gateway? Muse will need to pair again.","Revoke Muse credential",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
         if(command=="delivery-cancel"&&record.Status!="scheduled"&&record.Status!="armed-for-restart"){Append("Only scheduled or restart-armed deliveries can be cancelled.");return;}
         if(command=="delivery-reschedule"&&(record.Status!="scheduled"||string.IsNullOrWhiteSpace(confirmation))){Append("Select a scheduled delivery and enter an ISO-8601 time with timezone.");return;}
         if(command=="delivery-resolve"&&record.Status!="delivery-unknown"){Append("Only an uncertain delivery can be manually resolved.");return;}
+        if(command=="muse-revoke"&&MessageBox.Show("Revoke the paired Muse credential and disable the gateway? Muse will need to pair again.","Revoke Muse credential",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
         if(command=="delivery-cancel"&&MessageBox.Show("Cancel this pending delivery?","Confirm cancellation",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
         
         if(command=="delivery-resolve"&&MessageBox.Show("Confirm the delivery outcome as "+(confirmation=="true"?"sent":"not sent")+"? Check Discord first.","Resolve uncertain delivery",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;

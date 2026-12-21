@@ -17,11 +17,11 @@ const openApiDocument = {
   info: {
     title: 'Aster Local API',
     version: packageInfo.version,
-    description: 'Loopback-only API for Aster. Discord writes create pending proposals and require explicit approval in Aster Companion. No API or MCP write tool executes a Discord mutation directly.'
+    description: 'Loopback-only API for Aster. Supported Discord, Memory and Code writes execute autonomously after live permission, hierarchy and owner-authority checks; approval routes remain only for legacy pending proposals. Muse connects separately to the 8790 MCP gateway (58 tools, paired-guild locked).'
   },
   servers: [{ url: 'http://127.0.0.1:8788', description: 'Local device only; never expose this listener to a LAN or public network.' }],
   tags: [
-    { name: 'Status' }, { name: 'Agent' }, { name: 'Identity', description: 'Owner-only identity and server adaptation controls exposed only to authenticated Companion clients.' }, { name: 'Tools' }, { name: 'Memory', description: 'Local SQLite-backed scoped Memory and Historian tools.' }, { name: 'Convenience', description: 'Owner-only Companion convenience settings and safe parsing helpers.' }, { name: 'Discord' }, { name: 'Actions', description: 'Write requests create pending proposals. Companion credentials are required to approve or reject.' }, { name: 'Muse', description: 'Muse MCP bridge pairing and owner kill-switch controls. Pairing/admin routes require the owner Companion credential; /mcp and /muse/pair are reached through Tailscale Serve HTTPS.' }
+    { name: 'Status' }, { name: 'Agent' }, { name: 'Identity', description: 'Owner-only identity and server adaptation controls exposed only to authenticated Companion clients.' }, { name: 'Tools' }, { name: 'Memory', description: 'Local SQLite-backed scoped Memory and Historian tools.' }, { name: 'Convenience', description: 'Owner-only Companion convenience settings and safe parsing helpers.' }, { name: 'Discord' }, { name: 'Actions', description: 'Supported writes execute autonomously after live checks. Approve/reject routes handle legacy pending proposals only.' }, { name: 'Muse', description: 'Muse MCP bridge pairing and owner kill-switch controls. Pairing/admin routes require the owner Companion credential; /mcp and /muse/pair are reached through Tailscale Serve HTTPS.' }
   ],
   components: {
     securitySchemes: {
@@ -207,7 +207,7 @@ const openApiDocument = {
         responses: { '200': ok('Registered tools; handlers and credentials are never returned', { type: 'object', properties: { tools: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, description: { type: 'string' }, category: { type: 'string' }, risk: { type: 'string', enum: ['read-only', 'proposal'] }, requiredScope: { type: 'string' }, inputSchema: { type: 'object' } } } }, count: { type: 'integer' }, execution: { type: 'string' } } }) } }
     },
     '/api/v1/tools/execute': {
-      post: { tags: ['Tools'], summary: 'Execute one registered read-only local tool', description: 'Requires a read-scoped credential. Only explicitly registered read-only tools are executable; unknown tools, unexpected input fields and cross-guild Memory access fail closed. Discord mutations remain separate approval proposals.', 'x-required-scope': 'read',
+      post: { tags: ['Tools'], summary: 'Execute one registered local tool', description: 'Read-scoped clients may execute read-only registry tools; owner-scoped clients (Companion, local MCP, Muse internal) may also execute proposal registry tools such as Code and delivery autonomously. Unknown tools, unexpected input fields and cross-guild Memory access fail closed.', 'x-required-scope': 'read',
         requestBody: json({ type: 'object', required: ['name', 'input'], additionalProperties: false, properties: { name: { type: 'string', minLength: 2, maxLength: 80 }, input: { type: 'object', additionalProperties: true }, saveReference: { type: 'boolean', description: 'When true, save a bounded metadata-only reference to the result for the authenticated owner.' } } }),
         responses: { '200': ok('Tool result'), '400': ok('Invalid tool or input', { '$ref': '#/components/schemas/Error' }), '403': ok('Insufficient scope', { '$ref': '#/components/schemas/Error' }), '404': ok('Guild or record unavailable', { '$ref': '#/components/schemas/Error' }) } }
     },
@@ -344,53 +344,53 @@ const openApiDocument = {
     '/api/v1/activity': { get: { tags: ['Status'], summary: 'Privacy-limited activity summary without message bodies', 'x-required-scope': 'read', responses: { '200': ok('Activity summary') } } },
     '/api/v1/capabilities': { get: { tags: ['Status'], summary: 'Available API capabilities and write approval rules', 'x-required-scope': 'read', responses: { '200': ok('Capabilities') } } },
     '/api/v1/actions/audit': { get: { tags: ['Actions'], summary: 'Read redacted in-memory action audit metadata', 'x-required-scope': 'review', responses: { '200': ok('Audit metadata') } } },
-    '/api/v1/actions/preview': { post: { tags: ['Actions'], summary: 'Validate and preview an action payload without creating a proposal or executing it; owner Companion only', description: 'Validates the payload and performs a read-only live lookup of the allowlisted channel, relevant message target and current effective permissions. This does not create a proposal or execute an action; the normal proposal and approval path still rechecks all conditions at execution time.', 'x-required-scope': 'read', requestBody: json({ type: 'object', required: ['type','input'], properties: { type: { type: 'string', enum: ['send_message','reply_to_message','create_thread','create_forum_post','edit_own_message','delete_own_message','add_reaction'] }, input: { type: 'object' } } }), responses: { '200': ok('Validated preview; no proposal created and no action executed'), '400': ok('Invalid action payload', { '$ref': '#/components/schemas/Error' }), '403': ok('Owner Companion authentication required', { '$ref': '#/components/schemas/Error' }) } } },
+    '/api/v1/actions/preview': { post: { tags: ['Actions'], summary: 'Validate and preview an action payload without creating a proposal or executing it; owner Companion only', description: 'Validates the payload and performs a read-only live lookup of the channel, relevant message target and current effective permissions. This does not create a proposal or execute an action; execution rechecks all conditions at execution time.', 'x-required-scope': 'read', requestBody: json({ type: 'object', required: ['type','input'], properties: { type: { type: 'string', enum: ['send_message','reply_to_message','create_thread','create_forum_post','edit_own_message','delete_own_message','add_reaction'] }, input: { type: 'object' } } }), responses: { '200': ok('Validated preview; no proposal created and no action executed'), '400': ok('Invalid action payload', { '$ref': '#/components/schemas/Error' }), '403': ok('Owner Companion authentication required', { '$ref': '#/components/schemas/Error' }) } } },
     '/api/v1/actions/pending': { get: { tags: ['Actions'], summary: 'List pending actions for Companion review', 'x-required-scope': 'review', responses: { '200': ok('Pending proposals', { '$ref': '#/components/schemas/PendingActions' }) } } },
     '/api/v1/actions/reactions': {
-      post: { tags: ['Actions'], summary: 'Propose adding a Unicode or custom emoji reaction; Companion approval required', 'x-required-scope': 'propose',
+      post: { tags: ['Actions'], summary: 'Execute adding a Unicode or custom emoji reaction autonomously after live checks', 'x-required-scope': 'propose',
         requestBody: json({ type: 'object', required: ['channelId', 'messageId', 'emoji'], properties: { channelId: { '$ref': '#/components/schemas/Snowflake' }, messageId: { '$ref': '#/components/schemas/Snowflake' }, emoji: { type: 'string', minLength: 1, maxLength: 100 } } }),
-        responses: { '202': ok('Proposal created', { '$ref': '#/components/schemas/ProposalResponse' }) } }
+        responses: { '200': ok('Executed result', { '$ref': '#/components/schemas/ProposalResponse' }) } }
     },
     '/api/v1/actions/messages': {
-      post: { tags: ['Actions'], summary: 'Propose sending a message; Companion approval required', 'x-required-scope': 'propose',
+      post: { tags: ['Actions'], summary: 'Execute sending a message autonomously after live checks', 'x-required-scope': 'propose',
         requestBody: json({ '$ref': '#/components/schemas/MessageInput' }),
-        responses: { '202': ok('Proposal created', { '$ref': '#/components/schemas/ProposalResponse' }), '400': ok('Invalid proposal', { '$ref': '#/components/schemas/Error' }) } }
+        responses: { '200': ok('Executed result', { '$ref': '#/components/schemas/ProposalResponse' }), '400': ok('Invalid proposal', { '$ref': '#/components/schemas/Error' }) } }
     },
     '/api/v1/actions/messages/{messageId}/replies': {
-      post: { tags: ['Actions'], summary: 'Propose a reply; Companion approval required', 'x-required-scope': 'propose',
+      post: { tags: ['Actions'], summary: 'Execute a reply autonomously after live checks', 'x-required-scope': 'propose',
         parameters: [{ name: 'messageId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
         requestBody: json({ '$ref': '#/components/schemas/ReplyInput' }),
-        responses: { '202': ok('Proposal created', { '$ref': '#/components/schemas/ProposalResponse' }) } }
+        responses: { '200': ok('Executed result', { '$ref': '#/components/schemas/ProposalResponse' }) } }
     },
     '/api/v1/actions/threads': {
-      post: { tags: ['Actions'], summary: 'Propose creating a public thread; Companion approval required', 'x-required-scope': 'propose',
+      post: { tags: ['Actions'], summary: 'Execute creating a public thread autonomously after live checks', 'x-required-scope': 'propose',
         requestBody: json({ '$ref': '#/components/schemas/ThreadInput' }),
-        responses: { '202': ok('Proposal created', { '$ref': '#/components/schemas/ProposalResponse' }) } }
+        responses: { '200': ok('Executed result', { '$ref': '#/components/schemas/ProposalResponse' }) } }
     },
     '/api/v1/actions/forums/{channelId}/posts': {
-      post: { tags: ['Actions'], summary: 'Propose creating a Forum post; Companion approval required', 'x-required-scope': 'propose',
+      post: { tags: ['Actions'], summary: 'Execute creating a Forum post autonomously after live checks', 'x-required-scope': 'propose',
         parameters: [{ name: 'channelId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
         requestBody: json({ type: 'object', required: ['name', 'content'], properties: { name: { type: 'string', minLength: 1, maxLength: 100 }, content: { type: 'string', minLength: 1, maxLength: 2000 } } }),
-        responses: { '202': ok('Proposal created', { '$ref': '#/components/schemas/ProposalResponse' }) } }
+        responses: { '200': ok('Executed result', { '$ref': '#/components/schemas/ProposalResponse' }) } }
     },
     '/api/v1/actions/messages/{messageId}': {
-      patch: { tags: ['Actions'], summary: 'Propose editing an Aster-authored message; Companion approval required', 'x-required-scope': 'propose',
+      patch: { tags: ['Actions'], summary: 'Execute editing an Aster-authored message autonomously after live checks', 'x-required-scope': 'propose',
         parameters: [{ name: 'messageId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
         requestBody: json({ '$ref': '#/components/schemas/EditInput' }),
-        responses: { '202': ok('Proposal created', { '$ref': '#/components/schemas/ProposalResponse' }) } },
-      delete: { tags: ['Actions'], summary: 'Propose deleting an Aster-authored message; two-step Companion confirmation required', 'x-required-scope': 'propose',
+        responses: { '200': ok('Executed result', { '$ref': '#/components/schemas/ProposalResponse' }) } },
+      delete: { tags: ['Actions'], summary: 'Delete an Aster-authored message autonomously after live checks', 'x-required-scope': 'propose',
         parameters: [{ name: 'messageId', in: 'path', required: true, schema: { '$ref': '#/components/schemas/Snowflake' } }],
         requestBody: json({ '$ref': '#/components/schemas/DeleteInput' }),
-        responses: { '202': ok('Proposal created', { '$ref': '#/components/schemas/ProposalResponse' }) } }
+        responses: { '200': ok('Executed result', { '$ref': '#/components/schemas/ProposalResponse' }) } }
     },
     '/api/v1/actions/{actionId}/approve': {
-      post: { tags: ['Actions'], summary: 'Approve a proposal; Companion credential only', 'x-required-scope': 'approve',
+      post: { tags: ['Actions'], summary: 'Approve a legacy pending proposal; Companion credential only', 'x-required-scope': 'approve',
         parameters: [{ name: 'actionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
         requestBody: json({ '$ref': '#/components/schemas/ApproveInput' }),
         responses: { '200': ok('Action result', { '$ref': '#/components/schemas/ActionResult' }), '409': ok('Proposal expired or already resolved', { '$ref': '#/components/schemas/Error' }) } }
     },
     '/api/v1/actions/{actionId}/reject': {
-      post: { tags: ['Actions'], summary: 'Reject a proposal; Companion credential only', 'x-required-scope': 'reject',
+      post: { tags: ['Actions'], summary: 'Reject a legacy pending proposal; Companion credential only', 'x-required-scope': 'reject',
         parameters: [{ name: 'actionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
         responses: { '200': ok('Rejected', { '$ref': '#/components/schemas/ActionResult' }) } }
     }

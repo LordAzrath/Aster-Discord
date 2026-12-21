@@ -4,22 +4,25 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { createMuseBridge } = require('../src/services/muse-bridge');
+const { ensureApiCredentials } = require('../src/services/api-credentials');
 
 const ROOT = path.resolve(__dirname, '..');
 require('dotenv').config({ path: path.join(ROOT, '.env') });
-const dataDir = path.join(ROOT, 'data');
+const dataDir = process.env.ASTER_DATA_DIR ? path.resolve(process.env.ASTER_DATA_DIR) : path.join(ROOT, 'data');
 const credentialsPath = path.join(dataDir, 'api-credentials.json');
 const legacyBootstrapPath = path.join(dataDir, 'api-muse-bootstrap');
 const endpoint = 'http://127.0.0.1:' + (process.env.ASTER_MUSE_MCP_PORT || '8790') + '/mcp';
 
 function readCredentials() {
-  let value;
-  try { value = JSON.parse(fs.readFileSync(credentialsPath, 'utf8')); }
-  catch { throw new Error('Start Aster once to initialise API credentials before configuring Muse.'); }
-  if (!value.muse || !Array.isArray(value.muse.scopes)) {
-    throw new Error('Muse credentials are missing or invalid. Run Aster Update, then try again.');
+  // Self-heal: ensureApiCredentials migrates pre-1.3.6.4 credential files
+  // (no muse entry), retires legacy plaintext Muse tokens and creates the
+  // file on a fresh install. The muse entry is only the master enable
+  // switch; the real credential is issued by pairing into muse-bridge.json.
+  // A corrupt/invalid file is reported, never overwritten.
+  try { return ensureApiCredentials(credentialsPath); }
+  catch (error) {
+    throw new Error('data/api-credentials.json is invalid (' + String(error?.message || error).slice(0, 160) + '). It was left untouched; restore it from the updater backup, then run Aster Muse Status.');
   }
-  return value;
 }
 
 function writePrivate(filePath, value) {
@@ -52,11 +55,15 @@ function setup() {
   console.log('3. Generate a one-time pairing code: Aster Muse Pair [serverId]');
   console.log('   (or dashboard → Muse bridge panel). Codes expire after 5 minutes; regenerating invalidates the old code.');
   console.log('4. Enter the code in Muse when it asks for the Aster credential.');
-  console.log('Muse then has the same tools as Aster\'s normal AI, locked to the paired server.');
+  console.log('Muse then has 58 tools: full normal-AI parity (Memory/Historian and Code included) plus deliveries, tasks, identity, visibility, agent status, action preview, full tool registry and bridge status, locked to the paired server.');
   console.log('Pause writes: Aster Muse Pause · Resume: Aster Muse Resume · Kill switch/revoke: Aster Muse Revoke');
 }
 
 function pair(guildIdArg) {
+  const value = readCredentials();
+  if (!value.muse.enabled) {
+    console.log('Warning: the Muse gateway is disabled. This code expires in 5 minutes and can only be redeemed after Aster Muse On (which restarts Aster).');
+  }
   const store = bridge();
   const guildId = String(guildIdArg || store.status().guildId || process.env.DISCORD_GUILD_ID || '');
   if (!/^\d{17,20}$/.test(guildId)) {
@@ -81,6 +88,10 @@ function status() {
   console.log('Writes: ' + (bridgeStatus.pausedWrites ? 'PAUSED' : 'allowed'));
   console.log('All access: ' + (bridgeStatus.pausedAll ? 'PAUSED (kill switch)' : 'allowed'));
   console.log('Last used: ' + (bridgeStatus.lastUsedAt || 'never'));
+  const state = bridgeStatus.paired
+    ? (bridgeStatus.pausedAll ? 'paired (all access paused)' : bridgeStatus.pausedWrites ? 'paired (writes paused)' : 'paired')
+    : bridgeStatus.pairingActive ? 'pairing pending' : bridgeStatus.revokedAt ? 'revoked — Aster Muse On, then Aster Muse Pair to pair again' : 'not set up — Aster Muse On, then Aster Muse Pair';
+  console.log('State: ' + state);
 }
 
 function setEnabled(enabled) {
@@ -103,8 +114,8 @@ function resume() {
 }
 
 function revoke() {
-  bridge().revoke();
   const value = readCredentials();
+  bridge().revoke();
   value.muse.enabled = false;
   // Retire any legacy bootstrap token so it can never authenticate again.
   value.muse.tokenHash = crypto.createHash('sha256').update(crypto.randomBytes(32)).digest('hex');
@@ -135,8 +146,12 @@ async function main() {
   if (command === 'resume') return resume();
   if (command === 'revoke') return revoke();
   if (command === 'test') return test();
-  console.log('Aster Muse commands: setup, pair [serverId], on, off, pause, resume, status, test, revoke');
-  return 0;
+  const commands = ['status', 'setup', 'on', 'off', 'pair', 'pause', 'resume', 'test', 'revoke'];
+  const suggestion = commands.find(name => name.startsWith(command.slice(0, 1)) && Math.abs(name.length - command.length) <= 1) || null;
+  process.stderr.write('Unknown Aster Muse command: ' + command + (suggestion ? '. Did you mean "' + suggestion + '"?' : '') + '\n');
+  process.stderr.write('Aster Muse commands: status, setup, on, off, pair [serverId], pause, resume, test, revoke\n');
+  process.exitCode = 2;
+  return 2;
 }
 
 main().catch(error => {

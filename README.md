@@ -12,15 +12,15 @@ Requires Node.js **22.13 or newer** for the built-in SQLite engine.
 
 Aster can monitor presence/activity metadata when the optional privileged **Presence Intent** is enabled in the Discord Developer Portal and `DISCORD_PRESENCE_INTENT=true` is set locally. Typing indicators are short-lived, in-memory signals only. Presence is a partial Gateway cache, not a complete or guaranteed live member directory. Neither presence nor typing data is written to Memory.
 
-The MCP tools can inspect an allowlisted server's recent social-awareness cache, invite metadata (requires Manage Server) and webhook metadata (requires Manage Webhooks). Webhook tokens are never returned. All reads remain scoped to the configured server allowlist.
+The MCP tools can inspect a joined server's recent social-awareness cache, invite metadata (requires Manage Server) and webhook metadata (requires Manage Webhooks). Webhook tokens are never returned. Muse reads are locked to its paired server; Aster's own AI works in any joined server.
 
 Aster's protected identity now includes a steadier conversational character: thoughtful, curious, composed, quietly witty and candid. The owner can also select the **personable** activity mode. Personality affects expression, not authority, permissions or claims of human experience.
 
 ## Muse integration
 
-Aster 1.3.6.4 adds an independent MCP Streamable HTTP gateway for external AI clients such as Meta Muse. Muse connects directly to Aster's shared capability layer with full normal-AI parity (58 tools, including Memory/Historian and the Code workspace) and does not call Flash, Specialist, Companion or Fallback. The four-role model architecture remains unchanged. The gateway is disabled by default, binds only to `127.0.0.1:8790`, pairs with a regenerating one-time code locked to a single Discord server, and has pause/kill-switch/revoke controls. See [Aster 1.3.6.4 setup and security](docs/ASTER-1.3.6.4.md) and the [Muse bridge guide](docs/MUSE-BRIDGE.md) before connecting a remote client. Reach it remotely only through Tailscale Serve HTTPS to port 8790 with exact `ASTER_MUSE_MCP_ALLOWED_HOSTS` configuration; never expose Aster's local REST API on port 8788.
+Aster 1.3.6.4 adds an independent MCP Streamable HTTP gateway for external AI clients such as Meta Muse. Muse connects directly to Aster's shared capability layer with full normal-AI parity (58 tools: all 50 normal-AI tools including Memory/Historian and the Code workspace, plus deliveries, tasks, identity, visibility, agent status, action preview, full tool registry and bridge status) and does not call Flash, Specialist, Companion or Fallback. The four-role model architecture remains unchanged. The gateway is disabled by default, binds only to `127.0.0.1:8790`, pairs with a regenerating one-time code locked to a single Discord server, and has pause/kill-switch/revoke controls. See [Aster 1.3.6.4 setup and security](docs/ASTER-1.3.6.4.md) and the [Muse bridge guide](docs/MUSE-BRIDGE.md) before connecting a remote client. Reach it remotely only through Tailscale Serve HTTPS to port 8790 with exact `ASTER_MUSE_MCP_ALLOWED_HOSTS` configuration; never expose Aster's local REST API on port 8788.
 
-Commands: `Aster Muse`, `Aster Muse Setup`, `Aster Muse On`, `Aster Muse Off`, `Aster Muse Status`, `Aster Muse Test` and `Aster Muse Revoke`.
+Commands: `Aster Muse Status`, `Aster Muse Setup`, `Aster Muse On`, `Aster Muse Off`, `Aster Muse Pair [serverId]`, `Aster Muse Pause`, `Aster Muse Resume`, `Aster Muse Test` and `Aster Muse Revoke` (bare `Aster Muse` shows status).
 
 ## Model profile
 
@@ -30,7 +30,7 @@ Aster uses **Architect 1** only: four free OpenRouter roles with deterministic t
 
 The Android Companion renders pending approvals and task checkpoints inline on Home. The Work tab combines the full task list and owner approval queue, with exact previews and per-request approve/reject controls. Successful button presses no longer spawn grey Toast boxes: controls use a subtle Aster-coloured ripple, and errors use a themed dialog.
 
-Aster's owner-approved moderation catalogue now covers:
+Aster's moderation catalogue covers:
 - Kick, ban, unban, timeout and clear timeout.
 - Delete an exact selected set of up to 100 messages (Discord may skip messages older than 14 days).
 - Change or clear a member nickname; add/remove a member role.
@@ -42,7 +42,7 @@ Aster's owner-approved moderation catalogue now covers:
 - Archive/unarchive, lock/unlock and delete threads.
 - Prune inactive members using a 1–30 day threshold and optional role filters.
 
-Every high-impact action creates a single-use owner approval in Companion, with extra confirmation for destructive actions and pruning. Aster rechecks the server allowlist, live Discord permissions and role hierarchy at execution time. Routine timeouts remain capped at five minutes. Discord does not let bots create or delete servers, bulk member listing requires the privileged Server Members Intent, and Discord API permissions still determine which actions Aster can perform.
+Supported moderation and structure actions execute autonomously for the configured owner after live Discord permission and role-hierarchy checks at execution time; no approval prompt is created. Routine timeouts remain capped at five minutes. Discord does not let bots create or delete servers, bulk member listing requires the privileged Server Members Intent, and Discord API permissions still determine which actions Aster can perform.
 
 ## 1.3.3.12 autonomy and interface parity
 
@@ -52,7 +52,7 @@ Free-model inference is limited locally to 20 requests per rolling minute and 50
 
 ## What Aster does
 
-- **Discord bot:** connects to Discord, provides slash commands and works only within explicitly allowlisted servers and authorised owner accounts.
+- **Discord bot:** connects to Discord, provides slash commands and works in any joined server, with owner-only local administration.
 - **Server explorer:** browse captured messages and channel information, inspect members and roles where permissions allow, and work with threads, forums, reactions, emojis, stickers and rich message composition.
 - **Local control centre:** responsive browser dashboard for status, Discord exploration, access controls, activity, Memory, notifications and system operations.
 - **Android Companion:** native eight-tab app (Home, Chat, Activity, Tools, Devices, Work, Code and Settings) with Termux controls, widgets, Quick Settings integration, notification support, diagnostics, shortcuts and theme customisation. The optional floating overlay has been removed.

@@ -226,7 +226,23 @@ else
   echo "Shizuku rish installer is unavailable in this release; skipping."
 fi
 
-echo "[4/4] Update complete."
+echo "[4/5] Migrating API credentials and refreshing shortcuts..."
+# Migrate pre-1.3.6.4 credential files (adds the Muse enable switch) so
+# Aster Muse On works immediately after update, without starting Aster.
+if node -e "require('./src/services/api-credentials').ensureApiCredentials()" 2>/dev/null; then
+  echo "API credentials are up to date."
+else
+  echo "WARNING: API credentials could not be migrated; Aster Muse Status will explain."
+fi
+if [ -d "$HOME/.shortcuts" ] && [ -f scripts/install-termux-shortcuts.sh ]; then
+  if bash scripts/install-termux-shortcuts.sh >/dev/null; then
+    echo "Termux shortcuts refreshed."
+  else
+    echo "WARNING: shortcut refresh failed; run Aster Shortcuts manually."
+  fi
+fi
+
+echo "[5/5] Update complete."
 echo "Full developer checks and tests are available separately with: npm run check && npm test"
 
 if [ -n "$(git status --short)" ]; then

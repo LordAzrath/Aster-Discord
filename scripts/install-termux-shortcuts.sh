@@ -35,7 +35,7 @@ WIDGET
   chmod 700 "$target"
 }
 # Remove the previous unprefixed Aster widget names; retain unrelated widgets.
-for old in Backup Update "Update App" Run Start Stop Restart Status Logs Dashboard Diagnose "Health Checkup" Check Maintenance Publicity Shortcuts "App Setup" "Companion Setup" "Boot Setup" "Notifications Test" "Notifications Setup" Model "Memory Status" "Memory Verify" "Memory Optimize"; do
+for old in Help Backup Update "Update App" Run Start Stop Restart Status Logs Dashboard Diagnose "Health Checkup" Check Maintenance Publicity Shortcuts "App Setup" "Companion Setup" "Boot Setup" "Notifications Test" "Notifications Setup" Model "Memory Status" "Memory Verify" "Memory Optimize"; do
   rm -f "$SHORTCUTS/$old"
 done
 for item in \
@@ -48,7 +48,10 @@ for item in \
   "Notifications Test:Notifications Test" "Notifications Setup:Notifications Setup" \
   "Model:Model" "Memory Status:Memory Status" "Memory Verify:Memory Verify" \
   "Memory Optimize:Memory Optimize" "Muse Status:Muse Status" "Muse Setup:Muse Setup" \
-  "Muse On:Muse On" "Muse Off:Muse Off" "Muse Test:Muse Test" "Muse Pair:Muse Pair" "Muse Pause:Muse Pause" "Muse Resume:Muse Resume"; do
+  "Muse On:Muse On" "Muse Off:Muse Off" "Muse Pair:Muse Pair" "Muse Pause:Muse Pause" \
+  "Muse Resume:Muse Resume" "Muse Test:Muse Test"; do
+  # Muse Revoke is deliberately command-only (destructive), like other
+  # argument-taking/destructive actions that get no widget.
   write_widget "${item%%:*}" "${item#*:}"
 done
 
@@ -89,6 +92,10 @@ AsterLogs() { aster_command logs "$@"; }
 AsterDoctor() { aster_command diagnose "$@"; }
 AsterCheck() { aster_command check "$@"; }
 AsterShortcuts() { aster_command shortcuts "$@"; }
+AsterMuse() { aster_command muse "$@"; }
+AsterMuseStatus() { aster_command muse status "$@"; }
+AsterMuseOn() { aster_command muse on "$@"; }
+AsterMuseOff() { aster_command muse off "$@"; }
 # <<< ASTER PREFIX <<<
 BLOCK
 bash -n "$TMP"
@@ -97,7 +104,7 @@ mv "$TMP" "$BASHRC"
 # repository contains the current working directory.
 if [ -n "${PREFIX:-}" ] && [ -d "$PREFIX/bin" ] && [ -w "$PREFIX/bin" ]; then BIN="$PREFIX/bin"; else BIN="$HOME/.local/bin"; mkdir -p "$BIN"; fi
 install -m 755 "$ROOT/scripts/project-shortcut-dispatch.sh" "$BIN/project-shortcut-dispatch"
-for name in Help Backup Update Pull UpdateApp Run Start Stop Restart Status Logs Log Dashboard Diagnose Doctor HealthCheckup Check Test Tests Maintenance Publicity Shortcuts AppSetup CompanionSetup BootSetup NotificationsTest NotificationsSetup Model MemoryStatus MemoryVerify MemoryOptimize MemorySearch MemoryReindex MemoryEvents MemoryMessages MemorySnapshot MemoryRecordHistory Version Once Index Assets Preflight Validate Render Search Asset NewProject Reference Review Export Deps Lint Build Install BuildInstall SigningSetup SetupSigning Signing App Companion Boot Health Notifications Memory APK APKBackup Release Clean Upstream Branch Setup ShortcutsCheck; do
+for name in Help Backup Update Pull UpdateApp Run Start Stop Restart Status Logs Log Dashboard Diagnose Doctor HealthCheckup Check Test Tests Maintenance Publicity Shortcuts AppSetup CompanionSetup BootSetup NotificationsTest NotificationsSetup Model MemoryStatus MemoryVerify MemoryOptimize MemorySearch MemoryReindex MemoryEvents MemoryMessages MemorySnapshot MemoryRecordHistory MuseStatus MuseSetup MuseOn MuseOff MusePair MusePause MuseResume MuseTest Version Once Index Assets Preflight Validate Render Search Asset NewProject Reference Review Export Deps Lint Build Install BuildInstall SigningSetup SetupSigning Signing App Companion Boot Health Notifications Memory APK APKBackup Release Clean Upstream Branch Setup ShortcutsCheck; do
   ln -sf "$BIN/project-shortcut-dispatch" "$BIN/$name"
 done
 

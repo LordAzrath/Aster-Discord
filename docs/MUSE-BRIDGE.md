@@ -1,7 +1,9 @@
 # Muse bridge — connect Muse to Aster over MCP
 
-Aster 1.3.6.4 lets Muse operate Aster with the same tool capabilities as
-Aster's normal AI, locked to **one paired Discord server**. The bridge is a
+Aster 1.3.6.4 lets Muse operate Aster with **58 tools** — full normal-AI
+parity plus deliveries, tasks, identity, visibility, agent status, action
+preview, full tool registry and bridge status — locked to **one paired
+Discord server**. The bridge is a
 separate loopback Streamable HTTP MCP gateway on `127.0.0.1:8790`; Aster's
 REST API (8788) and dashboard (8787) are never exposed. Nothing is exposed
 publicly by default, and the gateway stays disabled until `Aster Muse On`.
@@ -28,7 +30,7 @@ port forwarding, and never expose port 8788.
    bridge entirely.
 2. Install Tailscale on the device running Aster and on the device/network
    Muse connects from, signed in to the same tailnet.
-3. Expose the loopback API over tailnet HTTPS, for example:
+3. Expose only the loopback gateway over tailnet HTTPS, for example:
 
    ```sh
    tailscale serve --bg --https=443 http://127.0.0.1:8790
@@ -53,8 +55,8 @@ port forwarding, and never expose port 8788.
 
 ## What Muse can do
 
-All 50 tools Aster's normal AI uses through the local stdio MCP server, with
-the same names and semantics:
+**58 tools in total.** All 50 tools Aster's normal AI uses through the local
+stdio MCP server, with the same names and semantics:
 
 - Web search and page reading (public web only, private targets blocked).
 - Memory/Historian reads and writes, Core instructions (read-only), Memory
@@ -96,13 +98,14 @@ Plus first-class tools that previously had no MCP surface:
 - **Credential.** Redemption issues a 256-bit bearer credential. Only its
   SHA-256 hash is stored (`data/muse-bridge.json`, mode 0600); the plaintext
   is returned once to the pairing client and never logged.
-- **Kill switch.** The owner can pause Muse writes (`Aster Muse Pause`),
-  pause all Muse access, resume (`Aster Muse Resume`), disable the gateway
-  (`Aster Muse Off`), or revoke the credential (`Aster Muse Revoke`) at any
-  time from the dashboard panel, Companion controls, Termux/Windows commands
-  or the Companion API. Pause/revoke/disable take effect on the next request
-  without restarting Aster; reconnecting after revoke requires a new
-  pairing code.
+- **Kill switch.** Dashboard panel: pause writes, pause all access, resume,
+  revoke credential (gateway stays enabled). Companion controls and
+  Termux/Windows commands additionally enable/disable the gateway
+  (`Aster Muse On`/`Off`); their revoke also disables. Pause/revoke/disable
+  take effect on the next request without restarting Aster; reconnecting
+  after revoke requires a new pairing code. Commands in canonical order:
+  `Aster Muse Status`, `Setup`, `On`, `Off`, `Pair [serverId]`, `Pause`,
+  `Resume`, `Test`, `Revoke`.
 - **Audit.** Every Muse write tool call is recorded (tool, time, success,
   target summary) in the bridge state and shown in the dashboard status /
   `aster_bridge_status`. Message bodies and secrets are not audited.
@@ -132,6 +135,9 @@ Discord rule listing is still not exposed anywhere in Aster.
 - `403 Muse access is locked to the paired Discord server` — the call named
   another guild or a channel outside the paired guild. This is intentional.
 - `403 Muse write access is paused` — resume from the dashboard panel.
+- `Muse credentials are missing or invalid` (pre-fix builds) — the CLI now
+  migrates pre-1.3.6.4 credential files itself; run `Aster Update`, then
+  `Aster Muse On`. No Aster restart is needed before `On`.
 - Cannot reach the host — confirm Aster is running, `tailscale serve status`
   shows the HTTPS proxy to `127.0.0.1:8790`, and both devices are on the
   same tailnet.

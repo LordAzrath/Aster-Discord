@@ -76,6 +76,7 @@ function createMuseBridge({
           credential: parsed.credential && typeof parsed.credential === 'object' ? parsed.credential : null,
           pausedWrites: parsed.pausedWrites === true,
           pausedAll: parsed.pausedAll === true,
+          revokedAt: typeof parsed.revokedAt === 'string' ? parsed.revokedAt : null,
           audit: Array.isArray(parsed.audit) ? parsed.audit.slice(-MAX_AUDIT_ENTRIES) : [],
           idempotency: parsed.idempotency && typeof parsed.idempotency === 'object' ? parsed.idempotency : {}
         };
@@ -83,7 +84,7 @@ function createMuseBridge({
     } catch (error) {
       if (error.code !== 'ENOENT') throw new Error('Muse bridge state could not be read.');
     }
-    return { version: 1, guildId: null, pairing: null, credential: null, pausedWrites: false, pausedAll: false, audit: [], idempotency: {} };
+    return { version: 1, guildId: null, pairing: null, credential: null, pausedWrites: false, pausedAll: false, revokedAt: null, audit: [], idempotency: {} };
   }
 
   function save() {
@@ -169,6 +170,7 @@ function createMuseBridge({
       lastUsedAt: null
     };
     state.pausedWrites = false;
+    state.revokedAt = null;
     state.pausedAll = false;
     audit({ tool: 'muse.pairing.redeem', ok: true, summary: 'Muse credential issued for paired guild.' });
     save();
@@ -196,6 +198,7 @@ function createMuseBridge({
         };
         state.pairing = null;
         state.pausedWrites = false;
+    state.revokedAt = null;
         state.pausedAll = false;
         audit({ tool: 'muse.pairing.promote', ok: true, summary: 'Pairing code promoted to Muse credential on first use.' });
         save();
@@ -216,6 +219,7 @@ function createMuseBridge({
     reloadIfChanged();
     state.credential = null;
     state.pairing = null;
+    state.revokedAt = new Date(now()).toISOString();
     audit({ tool: 'muse.credential.revoke', ok: true, summary: 'Muse credential revoked by owner.' });
     save();
     return status();
@@ -284,6 +288,7 @@ function createMuseBridge({
       pairingExpiresAt: state.pairing ? new Date(state.pairing.expiresAt).toISOString() : null,
       pausedWrites: state.pausedWrites,
       pausedAll: state.pausedAll,
+      revokedAt: state.revokedAt || null,
       auditCount: state.audit.length
     };
   }
