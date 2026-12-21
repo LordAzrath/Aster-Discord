@@ -39,11 +39,11 @@ Run Aster.exe for the graphical Windows Companion, or Aster.cmd start to start t
 | Aster MCP | Run MCP over stdio |
 | Aster Update App | Download and install the latest Windows package, preserving local data |
 
-PowerShell can run .\Aster.ps1 <command> or .\windows\aster.ps1 <command>. The desktop Companion includes service, update, backup, diagnostics, log and dashboard controls, an authenticated pending-action inbox with explicit approve/reject and extra deletion confirmation, a Work tab for Agent Tasks and Code/Discord approval routing, and a Code workspace with file view/edit plus owner-approved create/edit/delete/run proposals. Its token is protected with Windows DPAPI for the current Windows account.
+PowerShell can run .\Aster.ps1 <command> or .\windows\aster.ps1 <command>. The desktop Companion includes service, update, backup, diagnostics, log and dashboard controls, an authenticated pending-action inbox with explicit approve/reject and extra deletion confirmation, a Work tab for Agent Tasks and Code/Discord approval routing, and a Code workspace with file view/edit/create/delete applied immediately; Code files are never executed by Muse. Its token is protected with Windows DPAPI for the current Windows account.
 
 ## Windows Companion interface (1.3.5.0)
 
-The Chat tab mirrors Android's saved multi-session history, new/rename/fork controls, per-session drafts and model-readiness checks. The Work tab mirrors Android task management, checkpoint details, resume controls and Discord delivery outbox operations. The Code tab supports file listing, view/edit, create/edit/delete/run proposals, and runtime availability reporting. All changes and runs remain owner-approved. Settings include native Windows notification testing and Windows notification preferences.
+The Chat tab mirrors Android's saved multi-session history, new/rename/fork controls, per-session drafts and model-readiness checks. The Work tab mirrors Android task management, checkpoint details, resume controls and Discord delivery outbox operations. The Code tab supports file listing, view/edit/create/delete and runtime availability reporting. Changes apply immediately; execution stays disabled for Muse. Settings include native Windows notification testing and Windows notification preferences.
 
 Keyboard shortcuts: **Ctrl+1** Dashboard, **Ctrl+2** Memory Workspace, **Ctrl+3** Status, **Ctrl+4** Logs, **Ctrl+5** pending approvals, **Ctrl+6** Work and **Ctrl+7** Code. Start Menu shortcuts can open Work and Code directly.
 
@@ -63,7 +63,7 @@ The Settings tab includes Muse status, setup, enable, disable, pair, pause, resu
 
 The dashboard and REST API bind only to 127.0.0.1 on ports 8787 and 8788. No inbound Windows Firewall rule is needed. Do not expose these ports to the LAN or internet.
 
-MCP uses stdio. Configure a local MCP host to launch powershell.exe with -NoProfile -ExecutionPolicy Bypass -File <Aster folder>\windows\run-aster-mcp.ps1. Start Aster once to initialise data\api-credentials.json. The Windows desktop Companion receives its own separate, single-use bootstrap token; it does not invalidate the Android Companion token. MCP writes remain proposals; approval remains an explicit Companion action. Server Explorer, enriched message history, emojis, stickers, threads, embeds and reactions share the same guild allowlist and Discord permission checks.
+MCP uses stdio. Configure a local MCP host to launch powershell.exe with -NoProfile -ExecutionPolicy Bypass -File <Aster folder>\windows\run-aster-mcp.ps1. Start Aster once to initialise data\api-credentials.json. The Windows desktop Companion receives its own separate, single-use bootstrap token; it does not invalidate the Android Companion token. Supported MCP writes execute autonomously after live Discord permission and hierarchy checks. Muse connects separately to the 8790 gateway (58 tools incl. Memory/Historian, Code, deliveries, tasks, identity, visibility, preview, registry and bridge status, locked to the paired server).
 
 ## Storage
 
@@ -71,7 +71,7 @@ MCP uses stdio. Configure a local MCP host to launch powershell.exe with -NoProf
 
 ## API and MCP hardening (1.1.8)
 
-The shared MCP client enforces a local-only API origin, a 10-second request timeout, and a 1 MiB response ceiling. Read tools advertise read-only protocol metadata; write tools create approval proposals only. Discord rate limits and upstream service failures are surfaced as appropriate API status codes. These protections apply equally to Windows and Android/Termux.
+The shared MCP client enforces a local-only API origin, a 10-second request timeout, and a 1 MiB response ceiling. Read tools advertise read-only protocol metadata; write tools execute autonomously after live checks. Discord rate limits and upstream service failures are surfaced as appropriate API status codes. These protections apply equally to Windows and Android/Termux.
 
 
 ## Private chat and identity controls (1.2.4)

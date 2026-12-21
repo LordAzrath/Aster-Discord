@@ -322,7 +322,13 @@ async function createMcpServer({ clientName = 'mcp', token = readMcpToken(client
     inputSchema: z.object({ name: z.string().min(2).max(80), input: z.record(z.string(), z.unknown()) }),
     annotations: readAnnotations
   }, async (args) => {
-    try { return output(await api('POST', '/api/v1/tools/execute', args)); } catch (error) { return failure(error); }
+    try {
+      const catalogue = await api('GET', '/api/v1/tools');
+      const definition = (catalogue.tools || []).find(item => item.name === args.name);
+      if (!definition) throw new Error('Unknown local tool. Unregistered tools fail closed.');
+      if (definition.risk !== 'read-only') throw new Error('Tool ' + args.name + ' is not read-only and is rejected by aster_execute_read_tool.');
+      return output(await api('POST', '/api/v1/tools/execute', args));
+    } catch (error) { return failure(error); }
   });
 
   // Supported MCP write tools execute through the authenticated local API.

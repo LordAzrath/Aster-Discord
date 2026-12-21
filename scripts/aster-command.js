@@ -141,25 +141,27 @@ function main() {
       return 0;
     case 'muse':
     case 'muse-status':
-      return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'status']);
     case 'muse-setup':
-      return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'setup']);
+    case 'muse-test':
+    case 'muse-on':
+    case 'muse-off':
+    case 'muse-pause':
+    case 'muse-resume':
+    case 'muse-revoke': {
+      if (args.length) {
+        const subcommands = ['status', 'setup', 'on', 'off', 'pair', 'pause', 'resume', 'test', 'revoke'];
+        const typed = String(args[0]).toLowerCase();
+        const suggestion = subcommands.find(name => name[0] === typed[0] && Math.abs(name.length - typed.length) <= 1);
+        process.stderr.write('Unknown Aster Muse command: ' + args.join(' ') + (suggestion ? '. Did you mean "Aster Muse ' + suggestion[0].toUpperCase() + suggestion.slice(1) + '"?' : '') + '\n');
+        process.stderr.write('Aster Muse commands: Status, Setup, On, Off, Pair [serverId], Pause, Resume, Test, Revoke.\n');
+        return 2;
+      }
+      const subcommand = match.command === 'muse' ? 'status' : match.command.slice('muse-'.length);
+      const result = run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), subcommand]);
+      return match.command === 'muse-on' && result === 0 ? runBash('aster-service.sh', ['restart']) : result;
+    }
     case 'muse-pair':
       return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'pair', ...args]);
-    case 'muse-pause':
-      return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'pause']);
-    case 'muse-resume':
-      return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'resume']);
-    case 'muse-test':
-      return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'test']);
-    case 'muse-on': {
-      const enabled = run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'on']);
-      return enabled === 0 ? runBash('aster-service.sh', ['restart']) : enabled;
-    }
-    case 'muse-off':
-      return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'off']);
-    case 'muse-revoke':
-      return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'revoke']);
     case 'model':
       return run('node', [path.join(ROOT, 'scripts', 'aster-model-profile.js'), 'show']);
     case 'memory-verify':

@@ -668,50 +668,15 @@
       "synonyms": [
         "museintegration",
         "museconnector",
-        "museconnection"
+        "museconnection",
+        "musebridge",
+        "museclient"
       ],
       "orientations": [
         "muse help",
-        "muse integration"
-      ]
-    },
-    {
-      "command": "muse-setup",
-      "synonyms": [
-        "musesetup",
-        "museconfigure",
-        "musecredentials"
-      ],
-      "orientations": [
-        "muse setup",
-        "setup muse",
-        "muse configure"
-      ]
-    },
-    {
-      "command": "muse-on",
-      "synonyms": [
-        "museenable",
-        "enablemuse",
-        "museactivate"
-      ],
-      "orientations": [
-        "muse on",
-        "turn muse on",
-        "enable muse"
-      ]
-    },
-    {
-      "command": "muse-off",
-      "synonyms": [
-        "musedisable",
-        "disablemuse",
-        "musedeactivate"
-      ],
-      "orientations": [
-        "muse off",
-        "turn muse off",
-        "disable muse"
+        "muse integration",
+        "muse bridge",
+        "muse connection"
       ]
     },
     {
@@ -719,38 +684,72 @@
       "synonyms": [
         "musestatus",
         "museinfo",
-        "musehealth"
+        "musestate",
+        "musereport",
+        "showmusestatus"
       ],
       "orientations": [
         "muse status",
         "status muse",
-        "muse info"
+        "muse info",
+        "info muse",
+        "muse state",
+        "state muse"
       ]
     },
     {
-      "command": "muse-test",
+      "command": "muse-setup",
       "synonyms": [
-        "musetest",
-        "testmuse",
-        "musediagnose"
+        "musesetup",
+        "museconfigure",
+        "museconnectionsetup",
+        "setupmuseconnection",
+        "museinstall"
       ],
       "orientations": [
-        "muse test",
-        "test muse",
-        "muse diagnostics"
+        "muse setup",
+        "setup muse",
+        "muse configure",
+        "configure muse",
+        "muse connection setup"
       ]
     },
     {
-      "command": "muse-revoke",
+      "command": "muse-on",
       "synonyms": [
-        "muserevoke",
-        "revokemuse",
-        "musereset"
+        "museenable",
+        "enablemuse",
+        "museactivate",
+        "musestart",
+        "startmuse",
+        "turnmuseon"
       ],
       "orientations": [
-        "muse revoke",
-        "revoke muse",
-        "muse rotate credential"
+        "muse on",
+        "on muse",
+        "turn muse on",
+        "enable muse",
+        "muse enable",
+        "start muse"
+      ]
+    },
+    {
+      "command": "muse-off",
+      "synonyms": [
+        "musedisable",
+        "disablemuse",
+        "musedeactivate",
+        "musestop",
+        "stopmuse",
+        "turnmuseoff"
+      ],
+      "orientations": [
+        "muse off",
+        "off muse",
+        "turn muse off",
+        "disable muse",
+        "muse disable",
+        "stop muse"
       ]
     },
     {
@@ -760,12 +759,15 @@
         "pairmuse",
         "musepairing",
         "musepaircode",
-        "connectmuse"
+        "connectmuse",
+        "musecode"
       ],
       "orientations": [
         "muse pair",
         "pair muse",
-        "muse pairing code"
+        "muse pairing code",
+        "pairing code muse",
+        "connect muse"
       ]
     },
     {
@@ -774,12 +776,14 @@
         "musepause",
         "pausemuse",
         "musepausewrites",
-        "musehold"
+        "musehold",
+        "pausewritesmuse"
       ],
       "orientations": [
         "muse pause",
         "pause muse",
-        "pause muse writes"
+        "pause muse writes",
+        "muse pause writes"
       ]
     },
     {
@@ -788,11 +792,50 @@
         "museresume",
         "resumemuse",
         "museresumewrites",
-        "museunpause"
+        "museunpause",
+        "resumeaccessmuse"
       ],
       "orientations": [
         "muse resume",
-        "resume muse"
+        "resume muse",
+        "resume muse writes",
+        "muse resume writes"
+      ]
+    },
+    {
+      "command": "muse-test",
+      "synonyms": [
+        "musetest",
+        "testmuse",
+        "musediagnose",
+        "musehealth",
+        "musehealthcheck",
+        "checkmuse"
+      ],
+      "orientations": [
+        "muse test",
+        "test muse",
+        "muse diagnostics",
+        "diagnostics muse",
+        "muse health",
+        "health muse"
+      ]
+    },
+    {
+      "command": "muse-revoke",
+      "synonyms": [
+        "muserevoke",
+        "revokemuse",
+        "muserevokecredential",
+        "disconnectmuse",
+        "musedisconnect"
+      ],
+      "orientations": [
+        "muse revoke",
+        "revoke muse",
+        "muse rotate credential",
+        "disconnect muse",
+        "muse disconnect"
       ]
     }
   ]

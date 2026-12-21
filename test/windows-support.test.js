@@ -15,7 +15,7 @@ test('Windows command and MCP entry points exist',()=>{
 });
 test('Windows runtime keeps API local and proposal approval documented',()=>{
   assert.doesNotMatch(read('windows/aster.ps1'),/0\.0\.0\.0/);
-  assert.match(read('docs/WINDOWS.md'),/MCP writes remain proposals/);
+  assert.match(read('docs/WINDOWS.md'),/Supported MCP writes execute autonomously/);
   assert.match(read('docs/WINDOWS.md'),/127\.0\.0\.1/);
 });
 test('Windows CI builds self-contained desktop executable and package',()=>{

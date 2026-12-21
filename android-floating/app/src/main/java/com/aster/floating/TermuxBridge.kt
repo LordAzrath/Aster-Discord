@@ -30,7 +30,8 @@ object TermuxBridge {
 
     private val operations = setOf(
         "start", "stop", "restart", "status", "logs",
-        "update", "check", "doctor", "health", "maintenance", "app-update", "shortcuts", "setup", "notifications-test", "api-connect", "api-rotate"
+        "update", "check", "doctor", "health", "maintenance", "app-update", "shortcuts", "setup", "notifications-test", "api-connect", "api-rotate",
+        "muse-status", "muse-setup", "muse-on", "muse-off", "muse-pair", "muse-pause", "muse-resume", "muse-test", "muse-revoke"
     )
 
     fun hasPermission(context: Context): Boolean =
@@ -64,6 +65,15 @@ object TermuxBridge {
             "notifications-test" -> "bash scripts/test-native-notifications.sh"
             "api-connect" -> "node scripts/print-companion-api-token.js"
             "api-rotate" -> "bash scripts/rotate-companion-api-token.sh"
+            "muse-status" -> "node scripts/aster-muse.js status"
+            "muse-setup" -> "node scripts/aster-muse.js setup"
+            "muse-on" -> "node scripts/aster-muse.js on && bash scripts/aster-service.sh restart"
+            "muse-off" -> "node scripts/aster-muse.js off"
+            "muse-pair" -> "node scripts/aster-muse.js pair"
+            "muse-pause" -> "node scripts/aster-muse.js pause"
+            "muse-resume" -> "node scripts/aster-muse.js resume"
+            "muse-test" -> "node scripts/aster-muse.js test"
+            "muse-revoke" -> "node scripts/aster-muse.js revoke"
             else -> return null
         }
         val wrapped = "cd \"\$HOME/Aster\" || { echo 'Aster folder not found at ~/Aster'; exit 20; }; $command"

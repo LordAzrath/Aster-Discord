@@ -628,20 +628,20 @@ test('dashboard Memory controls copy, compare and selectively export explicit re
   assert.equal(invalid.status, 400);
 });
 
-test('dashboard is responsive and branded for coordinated 1.3.1.1 Android and Windows release',()=>{
+test('dashboard is responsive and branded for coordinated 1.3.6.4 Android and Windows release',()=>{
  const root=path.resolve(__dirname,'..');
  const html=fs.readFileSync(path.join(root,'public/dashboard.html'),'utf8');
  const css=fs.readFileSync(path.join(root,'public/dashboard.css'),'utf8');
  const sw=fs.readFileSync(path.join(root,'public/sw.js'),'utf8');
  const manifest=fs.readFileSync(path.join(root,'public/manifest.webmanifest'),'utf8');
- assert.ok(html.includes('Aster 1.3.1.1'));
+ assert.ok(html.includes('Aster 1.3.6.4'));
  assert.match(html,/Android \(Termux\) or Windows/);
  assert.match(css,/@media\(max-width:900px\)/);
  assert.match(css,/@media\(max-width:600px\)/);
  assert.match(css,/:focus-visible/);
  assert.match(css,/overscroll-behavior/);
  assert.match(sw,/aster-static-v8/);
- assert.ok(manifest.includes('1.3.1.1'));
+ assert.ok(manifest.includes('1.3.6.4'));
 });
 
 test('dashboard action limiter permits 60 writes in a rolling 60-second window', () => {

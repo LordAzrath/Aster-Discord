@@ -1512,11 +1512,11 @@ function startApiServer({
       if (req.method === 'GET' && url.pathname === '/api/v1/activity') return send(res, 200, activitySummary());
       if (req.method === 'GET' && url.pathname === '/api/v1/capabilities') {
         return send(res, 200, {
-          version: packageInfo.version, transports: ['rest', 'mcp-stdio'],
+          version: packageInfo.version, transports: ['rest', 'mcp-stdio', 'muse-mcp-http-8790 (58 tools, paired-guild locked)'],
           reads: ['health', 'status', 'memory-status', 'memory-search', 'server-event-history', 'server-message-archive', 'server-snapshots', 'discord-status', 'guilds', 'guild-explorer', 'channels', 'channel-details', 'roles', 'emojis', 'stickers', 'channel-permissions', 'guild-member-by-id', 'enriched-message-history', 'single-message', 'active-threads', 'social-awareness', 'server-invites', 'server-webhooks', 'activity', 'capabilities'],
           toolRegistry: toolRegistry?.list?.().map(item => ({ name: item.name, risk: item.risk, category: item.category })) || [],
           memberListing: false, memberListingReason: 'Bulk member listing requires the privileged Server Members Intent, which Aster does not enable.',
-          writes: ['direct-message-send', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message', 'timeout-up-to-5-minutes'],
+          writes: ['direct-message-send', 'rich-embeds', 'reply', 'add-reaction', 'create-thread', 'create-forum-post', 'edit-own-message', 'delete-own-message', 'timeout-up-to-5-minutes', 'memory-historian-writes', 'code-workspace-files', 'deliveries', 'agent-tasks', 'identity', 'visibility', 'action-preview', 'tool-registry-execute', 'muse-bridge-status'],
           ownerAuthority: ['member-moderation', 'server-structure', 'role-and-permission-administration'],
           writeMode: 'supported-discord-actions-memory-changes-and-code-file-edits-execute-autonomously-without-approval-prompts; privileged-discord-actions-require-configured-owner-authority-and-live-discord-permissions; code-execution-and-wider-phone-access-disabled',
           deferred: ['create-delete-discord-guilds (not supported by Discord bots)', 'bulk-member-listing', 'arbitrary-shell', 'general-filesystem-access', 'all-code-execution-local-and-remote-disabled']
