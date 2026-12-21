@@ -47,7 +47,7 @@ function Setup-Aster {
   $envPath=Join-Path $Root ".env"
   $writeConfig=$true
   if (Test-Path $envPath) {
-    if ((Read-Host ".env already exists. Replace it? (y/N)") -notmatch '^(y|yes)$') {
+    if (((Read-Host ".env already exists. Replace it? (y/N)").Trim()) -notmatch '^(y|yes)$') {
       $writeConfig=$false
       Write-Host "Existing .env preserved."
     }

@@ -3,6 +3,14 @@ set -Eeuo pipefail
 ROOT="${ASTER_ROOT:-$HOME/Aster}"
 cd "$ROOT" || { echo "Aster folder not found at $ROOT"; exit 1; }
 
+# Explicit non-interactive confirmation: Aster Update --yes (or -y) preserves
+# local files without prompting, same as ASTER_AUTO_PRESERVE_LOCAL=1.
+for update_arg in "$@"; do
+  case "$update_arg" in
+    --yes|-y) ASTER_AUTO_PRESERVE_LOCAL=1 ;;
+  esac
+done
+
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/aster"
 mkdir -p "$STATE_DIR"
 LOCK_DIR="$STATE_DIR/update.lock"
@@ -125,35 +133,52 @@ if [ "${#TRACKED_PATHS[@]}" -gt 0 ] || [ "${#UNTRACKED_PATHS[@]}" -gt 0 ]; then
   echo
   if [ "${ASTER_AUTO_PRESERVE_LOCAL:-0}" = "1" ]; then
     # Explicit bootstrap mode: user has chosen to update and preserve local files.
-    echo "ASTER_AUTO_PRESERVE_LOCAL=1: automatically preserving local files."
-    REPLY="y"
+    echo "Automatically preserving local files (confirmed non-interactively)."
   else
-    echo "Continue updating while preserving these local files? (Y/N)"
-    REPLY=""
-    # Prefer the controlling TTY for Companion launchers. If it cannot be read,
-    # or returns an empty response, fall back to stdin (used by Termux widgets
-    # and automated invocations).
-    if [[ -r /dev/tty && -w /dev/tty ]]; then
-      if ! read -r REPLY </dev/tty 2>/dev/null || [[ -z "$REPLY" ]]; then
-        REPLY=""
-        if ! read -r REPLY; then
-          echo "No interactive terminal input available. Update cancelled; nothing was changed."
-          exit 1
-        fi
+    # Read the answer from exactly one source. The previous implementation
+    # read /dev/tty first and, on an empty/failed reply, read stdin as a
+    # fallback; on Termux that could consume the typed answer in the first
+    # read and then validate whatever arrived next (often an empty line),
+    # cancelling the update despite a clear "Y". Prefer stdin when it is
+    # already the terminal; only use /dev/tty when stdin is redirected
+    # (Companion/widget launchers), and plain stdin otherwise (pipes/tests).
+    CONFIRMED=""
+    for attempt in 1 2 3; do
+      echo "Continue updating while preserving these local files? (Y/N)"
+      REPLY=""
+      READ_OK=1
+      if [ -t 0 ] || [ -p /dev/stdin ] || [ -f /dev/stdin ] || [ -S /dev/stdin ]; then
+        # Terminal, pipe, socket or redirected file: answer arrives on stdin.
+        IFS= read -r REPLY || READ_OK=0
+      elif [[ -r /dev/tty && -w /dev/tty ]]; then
+        # stdin was redirected away (e.g. /dev/null by a launcher) but a
+        # controlling terminal exists for the user to answer on.
+        IFS= read -r REPLY </dev/tty 2>/dev/null || READ_OK=0
+      else
+        IFS= read -r REPLY || READ_OK=0
       fi
-    elif ! read -r REPLY; then
-      echo "No interactive terminal input available. Update cancelled; nothing was changed."
-      exit 1
+      if [ "$READ_OK" = 0 ] && [ -z "$REPLY" ]; then
+        echo "No interactive terminal input available. Update cancelled; nothing was changed."
+        echo "To update non-interactively, run: ASTER_AUTO_PRESERVE_LOCAL=1 Aster Update"
+        exit 1
+      fi
+      # Terminals and launcher bridges can deliver CRLF, surrounding
+      # whitespace, ANSI escapes or bracketed-paste markers around the
+      # answer. Keep only the letters before validating.
+      NORMALIZED="$(printf '%s' "$REPLY" | sed 's/\x1b\[[0-9;?]*[ -/]*[@-~]//g' | tr -cd 'A-Za-z' | tr '[:upper:]' '[:lower:]')"
+      case "$NORMALIZED" in
+        y|yes) CONFIRMED=1; break ;;
+        n|no) break ;;
+        *)
+          echo "Please answer Y or N."
+          ;;
+      esac
+    done
+    if [ -z "$CONFIRMED" ]; then
+      echo "Update cancelled. Your local files were not changed."
+      exit 0
     fi
   fi
-  # Termux/Android terminals and some launcher bridges can deliver CRLF or
-  # surrounding whitespace. Normalize before validating the affirmative reply.
-  REPLY="$(printf '%s' "$REPLY" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-  REPLY="${REPLY,,}"
-  case "$REPLY" in
-    y|yes) ;;
-    *) echo "Update cancelled. Your local files were not changed."; exit 0 ;;
-  esac
 
   OLD_STASH="$(git rev-parse -q --verify refs/stash 2>/dev/null || true)"
   git stash push --include-untracked -m "Aster updater: preserve local files"

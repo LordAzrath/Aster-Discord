@@ -232,15 +232,19 @@ test('notification documentation describes Companion polling rather than the ret
   assert.equal(readme.includes('same 127.0.0.1:8789 bridge used for real alerts'), false);
 });
 
-test('Termux updater reads Y/N from its controlling terminal when launched by the Companion', () => {
-  assert.ok(updater.includes('read -r REPLY </dev/tty'));
-  assert.ok(updater.includes('|| [[ -z "$REPLY" ]]'), 'empty controlling-TTY reads must fall back to stdin');
+test('Termux updater reads Y/N from a single input source and re-prompts on empty replies', () => {
+  // Regression: reading /dev/tty first and falling back to stdin on an
+  // empty reply could consume the typed answer and validate the next line
+  // instead, cancelling the update despite a clear Y on Termux.
+  assert.ok(updater.includes('read -r REPLY </dev/tty'), 'controlling terminal remains available for launcher invocations');
+  assert.equal(updater.includes('|| [[ -z "$REPLY" ]]'), false, 'no second fallback read may consume the answer');
+  assert.match(updater, /\[ -t 0 \]/, 'terminal stdin is read directly');
+  assert.match(updater, /Please answer Y or N\./, 'empty/invalid replies re-prompt');
+  assert.match(updater, /ASTER_AUTO_PRESERVE_LOCAL=1 Aster Update/, 'non-interactive route is documented in the error');
   assert.match(updater, /Update cancelled; nothing was changed/);
   assert.match(updater, /git stash push --include-untracked/);
   assert.match(updater, /git pull --ff-only origin main/);
   assert.match(updater, /pre-update-.*BASHPID/);
-  assert.match(updater, /REPLY=\"\$\{REPLY,,\}\"/);
-  assert.match(updater, /tr -d '\\r'/);
   assert.match(updater, /y\|yes\)/);
   assert.match(updater, /tar -tzf/);
   assert.match(updater, /Verified local \.env\/data\/Memory paths remain present/);
@@ -381,6 +385,109 @@ test('Update asks before proceeding and preserves local files while applying the
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
+});
+
+
+test('Update prompt accepts yes variants, re-prompts on empty/invalid, and cancels safely on no/EOF', { skip: process.platform === 'win32' }, () => {
+  // Regression: on Termux, answering Y/y to the preserve-local-files prompt
+  // repeatedly cancelled the update. The prompt must read from one source,
+  // tolerate whitespace/CRLF/escape noise, and re-prompt instead of
+  // treating an empty or garbled reply as a refusal.
+  function simulate(answer, options = {}) {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-update-prompt-'));
+    try {
+      const bare = path.join(temp, 'origin.git');
+      const source = path.join(temp, 'source');
+      const project = path.join(temp, 'Aster');
+      const home = path.join(temp, 'home');
+      fs.mkdirSync(path.join(source, 'scripts'), { recursive: true });
+      fs.mkdirSync(home, { recursive: true });
+      const git = (cwd, args) => {
+        const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+        assert.equal(result.status, 0, result.stderr || result.stdout);
+      };
+      git(temp, ['init', '--bare', '--initial-branch=main', bare]);
+      for (const file of ['update-aster.sh', 'aster-command.js', 'aster-command-map.json']) {
+        fs.copyFileSync(path.join(root, 'scripts', file), path.join(source, 'scripts', file));
+      }
+      fs.writeFileSync(path.join(source, 'package.json'), '{"name":"aster","version":"1.3.6.4"}\n');
+      git(source, ['init', '--initial-branch=main']);
+      git(source, ['config', 'user.name', 'Aster Test']);
+      git(source, ['config', 'user.email', 'aster-test@example.invalid']);
+      git(source, ['add', '.']);
+      git(source, ['commit', '-m', 'base']);
+      git(source, ['remote', 'add', 'origin', bare]);
+      git(source, ['push', '-u', 'origin', 'main']);
+      git(temp, ['clone', bare, project]);
+      fs.writeFileSync(path.join(source, 'release.txt'), 'new release\n');
+      git(source, ['add', '.']);
+      git(source, ['commit', '-m', 'release']);
+      git(source, ['push', 'origin', 'main']);
+      fs.writeFileSync(path.join(project, 'you.save'), 'keep me\n');
+      fs.writeFileSync(path.join(project, '.env'), 'PRIVATE=1\n');
+      fs.mkdirSync(path.join(project, 'node_modules'), { recursive: true });
+      const env = { ...process.env, HOME: home, ASTER_ROOT: project, ...(options.env || {}) };
+      delete env.ASTER_AUTO_PRESERVE_LOCAL;
+      if (options.env) Object.assign(env, options.env);
+      let result;
+      if (options.prefix) {
+        // Simulate the Aster shell function: cd into the project, then dispatch.
+        const script = 'Aster() { cd "$ASTER_ROOT" && node "$ASTER_ROOT/scripts/aster-command.js" "$@"; }; Aster Update';
+        result = spawnSync('bash', ['-c', script], { cwd: home, input: answer, encoding: 'utf8', env });
+      } else if (options.dispatch) {
+        result = spawnSync('node', [path.join(project, 'scripts', 'aster-command.js'), 'Update', ...(options.args || [])],
+          { cwd: project, input: answer, encoding: 'utf8', env });
+      } else {
+        result = spawnSync('bash', [path.join(project, 'scripts', 'update-aster.sh'), ...(options.args || [])],
+          { cwd: project, input: answer, encoding: 'utf8', env });
+      }
+      return {
+        status: result.status,
+        stdout: result.stdout,
+        pulled: fs.existsSync(path.join(project, 'release.txt')),
+        kept: fs.existsSync(path.join(project, 'you.save'))
+          ? fs.readFileSync(path.join(project, 'you.save'), 'utf8') : null
+      };
+    } finally {
+      fs.rmSync(temp, { recursive: true, force: true });
+    }
+  }
+
+  for (const answer of ['Y\n', 'y\n', 'yes\n', 'Yes\n', ' Y\n', 'y \r\n', '\x1b[200~Y\x1b[201~\n']) {
+    const run = simulate(answer);
+    assert.equal(run.status, 0, JSON.stringify(answer) + ': ' + run.stdout);
+    assert.equal(run.pulled, true, JSON.stringify(answer) + ' must proceed with the update');
+    assert.equal(run.kept, 'keep me\n', 'untracked local file must be preserved');
+  }
+  // Empty or invalid replies re-prompt instead of cancelling.
+  for (const answer of ['\nY\n', 'maybe\ny\n', '\n\nyes\n']) {
+    const run = simulate(answer);
+    assert.equal(run.pulled, true, JSON.stringify(answer) + ' must re-prompt then proceed: ' + run.stdout);
+    assert.match(run.stdout, /Please answer Y or N\./);
+  }
+  // Explicit no and EOF cancel safely without pulling or losing local files.
+  for (const answer of ['N\n', 'n\n', 'no\n']) {
+    const run = simulate(answer);
+    assert.equal(run.status, 0, run.stdout);
+    assert.equal(run.pulled, false);
+    assert.equal(run.kept, 'keep me\n');
+    assert.match(run.stdout, /Update cancelled/);
+  }
+  const eof = simulate('');
+  assert.equal(eof.pulled, false);
+  assert.equal(eof.kept, 'keep me\n');
+  assert.match(eof.stdout, /No interactive terminal input available/);
+  // Bare dispatch and the Aster-prefix form behave identically.
+  assert.equal(simulate('Y\n', { dispatch: true }).pulled, true, 'bare Update dispatch must accept Y');
+  assert.equal(simulate('y\n', { prefix: true }).pulled, true, 'Aster Update prefix must accept y');
+  // Non-interactive confirmation routes (also the one-time workaround for a
+  // device whose installed updater still has the prompt bug).
+  const envRun = simulate('', { env: { ASTER_AUTO_PRESERVE_LOCAL: '1' } });
+  assert.equal(envRun.pulled, true, 'ASTER_AUTO_PRESERVE_LOCAL=1 must update without prompting');
+  assert.equal(envRun.kept, 'keep me\n');
+  const flagRun = simulate('', { dispatch: true, args: ['--yes'] });
+  assert.equal(flagRun.pulled, true, 'Aster Update --yes must update without prompting');
+  assert.equal(flagRun.kept, 'keep me\n');
 });
 
 
