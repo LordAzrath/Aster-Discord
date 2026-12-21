@@ -14,7 +14,7 @@ const GUILD_ID = '12345678901234567';
 
 function fixture(t, enabled = false) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aster-muse-gateway-'));
-  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const file = path.join(directory, 'api-credentials.json');
   fs.writeFileSync(file, JSON.stringify({ muse: { tokenHash: hashToken('a'.repeat(64)), scopes: ['read', 'propose'], enabled } }), { mode: 0o600 });
   const bridge = createMuseBridge({ storagePath: path.join(directory, 'muse-bridge.json') });
@@ -36,6 +36,7 @@ async function rawGet(port, headers = {}) {
       response.resume();
       response.on('end', () => resolve(response.statusCode));
     });
+    request.setTimeout(10000, () => request.destroy(new Error('rawGet timed out')));
     request.on('error', reject);
     request.end();
   });
@@ -58,10 +59,10 @@ test('Muse gateway refuses disabled integration and non-loopback binds', async t
 test('Muse gateway pairs via one-time code, rejects unauthenticated requests and honours immediate disable', async t => {
   const { file, bridge, gateway } = fixture(t, true);
   const server = await startMuseMcpHttpServer({ credentialsFile: file, port: 0, bridge, gateway });
-  t.after(() => server.close());
+  t.after(async () => { await server.close(); });
   const base = server.url;
 
-  const health = await fetch(base + '/health');
+  const health = await fetch(base + '/health', { signal: AbortSignal.timeout(10000) });
   assert.equal(health.status, 200);
   const healthBody = await health.json();
   assert.equal(healthBody.enabled, true);
@@ -69,14 +70,15 @@ test('Muse gateway pairs via one-time code, rejects unauthenticated requests and
 
   const hostDenied = await rawGet(server.port, { Host: 'untrusted.example' });
   assert.equal(hostDenied, 403);
-  const originDenied = await fetch(base + '/health', { headers: { Origin: 'https://untrusted.example' } });
+  const originDenied = await fetch(base + '/health', { headers: { Origin: 'https://untrusted.example' }, signal: AbortSignal.timeout(10000) });
   assert.equal(originDenied.status, 403);
   await originDenied.text();
 
   const denied = await fetch(base + '/mcp', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + 'c'.repeat(64) },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+    signal: AbortSignal.timeout(10000)
   });
   assert.equal(denied.status, 401);
   await denied.text();
@@ -85,7 +87,8 @@ test('Muse gateway pairs via one-time code, rejects unauthenticated requests and
   const redeemed = await fetch(base + '/muse/pair', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code: pairing.code })
+    body: JSON.stringify({ code: pairing.code }),
+    signal: AbortSignal.timeout(10000)
   });
   assert.equal(redeemed.status, 200);
   const { token } = await redeemed.json();
@@ -94,7 +97,8 @@ test('Muse gateway pairs via one-time code, rejects unauthenticated requests and
   const allowed = await fetch(base + '/mcp', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} })
+    body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
+    signal: AbortSignal.timeout(10000)
   });
   assert.equal(allowed.status, 200);
   await allowed.text();
@@ -105,7 +109,8 @@ test('Muse gateway pairs via one-time code, rejects unauthenticated requests and
   const disabled = await fetch(base + '/mcp', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/list', params: {} })
+    body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/list', params: {} }),
+    signal: AbortSignal.timeout(10000)
   });
   assert.equal(disabled.status, 503);
   await disabled.text();

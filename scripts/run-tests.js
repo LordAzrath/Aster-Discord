@@ -18,7 +18,7 @@ for (const stream of [child.stdout, child.stderr]) {
 }
 child.on('close', (code) => {
   if (code !== 0 && process.env.GITHUB_ACTIONS === 'true') {
-    const lines = output.split(/\r?\n/).filter((line) => /^(not ok|✖)/.test(line) || /test timed out/i.test(line));
+    const lines = output.split(/\r?\n/).filter((line) => /^(not ok|✖)/.test(line) || /test timed out/i.test(line) || /^\s+(error|name|code):/.test(line));
     for (const line of lines.slice(0, 20)) {
       console.log('::error::' + line.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A'));
     }
