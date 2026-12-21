@@ -9,75 +9,64 @@
 
 ## Architecture contract
 
-Muse connects to Aster's shared authorised capability services through its own MCP identity and remote-capable Streamable HTTP endpoint. Aster's existing four-role model architecture remains unchanged:
+Muse connects to Aster's shared authorised capability services through its own MCP identity and a separate loopback Streamable HTTP gateway. Aster's existing four-role model architecture remains unchanged:
 
 - Flash, Specialist, Companion and Fallback continue to route their own requests exactly as before.
 - Muse never calls or routes through any of those four models.
-- Both paths reuse the same MCP tool catalogue and the same local API enforcement for owner identity, Discord permissions, server scope, Memory boundaries and Code workspace restrictions.
-
-The existing local stdio MCP server remains available for local clients. Its tool catalogue is now created by a reusable server factory, and the Muse HTTP gateway calls that same factory rather than maintaining a duplicate catalogue.
+- The existing local stdio MCP server remains available for local clients, unchanged.
+- Muse gets **full normal-AI parity**: all 50 tools Aster's normal AI uses through the stdio MCP server, plus first-class `aster_delivery`, `aster_tasks`, `aster_identity`, `aster_visibility`, `aster_agent_status`, `aster_preview_action`, `aster_execute_tool` and `aster_bridge_status` — **58 tools** in total, including Memory/Historian reads and writes and Code workspace list/read/create/edit/delete in the same fashion as the other AIs. There is no read/propose-only limitation for paired Muse.
 
 ## Muse gateway
 
-- Local endpoint: \`http://127.0.0.1:8790/mcp\`
-- Health endpoint: \`http://127.0.0.1:8790/health\`
-- Transport: MCP Streamable HTTP (SDK handler supports modern and stateless legacy protocol traffic).
-- Bind address is hard-pinned to \`127.0.0.1\`. Aster's existing REST API remains loopback-only on port 8788.
-- The gateway is disabled by default and starts only when the Muse credential is enabled.
-- The Muse credential is a separate random 256-bit bearer token. Only its SHA-256 verifier is stored in \`data/api-credentials.json\`; the token itself is in the owner-private \`data/api-muse-bootstrap\` file. The data directory is private.
-- Muse receives only the existing MCP \`read\` and \`propose\` scopes. The API checks the Muse identity and enabled state on every request.
-- The gateway has a 512 KiB request-body ceiling, a persistent per-client request budget, bounded HTTP timeouts, and an activity journal that records request method/tool identity without arguments or secrets.
-- Revocation and disable are checked on each new request. Enabling requires an Aster restart so the local API loads the active credential verifier. Disable and revoke take effect immediately without restarting; after a rotation, use Muse On to restart and re-enable with the new credential.
+- Local endpoint: `http://127.0.0.1:8790/mcp`; health: `http://127.0.0.1:8790/health`; pairing redemption: `POST http://127.0.0.1:8790/muse/pair`.
+- Transport: stateless Streamable HTTP MCP (JSON-RPC `initialize`/`tools/list`/`tools/call`/`ping`; no SSE stream, `GET` returns 405).
+- Bind address is hard-pinned to `127.0.0.1`. Aster's REST API (8788) and dashboard (8787) remain loopback-only and are never tunnelled.
+- The gateway is disabled by default and starts only after `Aster Muse On` and an Aster restart. `Aster Muse Off`, pause and revoke take effect on the next request without restarting.
+- **Pairing:** the owner generates a regenerating one-time pairing code (`Aster Muse Pair <serverId>`, dashboard Muse bridge panel, or Companion Pair control). Codes are high-entropy, expire after five minutes, allow five redemption attempts plus per-address rate limiting, and are stored only as a salted hash. Entering the code in Muse's secure connection flow promotes it to the stored revocable credential on first use; generic MCP clients may redeem once at `POST /muse/pair` for a 256-bit bearer credential. Only credential hashes are stored (`data/muse-bridge.json`, mode 0600); plaintext is never logged. No long-lived token is shown in setup.
+- **Single-guild lock:** pairing binds to one Discord server. Every tool call is checked server-side — any `guildId` naming another guild is rejected and every channel argument must resolve inside the paired guild. `aster_list_guilds` returns only the paired guild.
+- **Kill switch and audit:** pause writes, pause all access, resume, disable and revoke from dashboard, Companion, Termux/Windows commands or the owner Companion API. Every write tool call is audited; `_meta.idempotencyKey` dedupes retries for 24 hours.
+- Exact Host/Origin allowlists, persistent per-client rate limiting, a 512 KiB request-body ceiling, bounded timeouts, and an activity journal that records method/tool identity without arguments or secrets.
+- `aster_execute_read_tool` genuinely rejects non-read registry tools; `aster_execute_tool` is the explicit full-registry path.
 
-The gateway is deliberately not exposed to the LAN or internet directly. A cloud-hosted Muse connector cannot reach a loopback address. If the Muse account accepts custom remote MCP connectors, expose only port 8790's \`/mcp\` path through a trusted HTTPS tunnel with authentication preserved. Configure `ASTER_MUSE_MCP_ALLOWED_HOSTS` to the exact public connector hostname; if the client sends an `Origin` header, also configure its exact value in `ASTER_MUSE_MCP_ALLOWED_ORIGINS`. Unlisted Host and Origin values are rejected. Never use a wildcard allowlist. Never tunnel or publish port 8788, the dashboard, or the raw local REST API. No tunnel provider is bundled or required; check provider free-tier and uptime terms before choosing one.
+Remote access: expose **only port 8790** through Tailscale Serve HTTPS (`tailscale serve --bg --https=443 http://127.0.0.1:8790`), set `ASTER_MUSE_MCP_ALLOWED_HOSTS` to the exact `<device>.<tailnet>.ts.net` hostname (and `ASTER_MUSE_MCP_ALLOWED_ORIGINS` if the client sends an Origin header), and restart Aster. Never use Funnel or port-forwarding, and never tunnel port 8788, the dashboard, or the raw local REST API. See [MUSE-BRIDGE.md](MUSE-BRIDGE.md) for the full setup and security model.
 
 ## Setup and commands
 
-Run these from the Aster project directory or use the Aster-prefixed shell/Companion commands:
-
 | Command | Action |
 |---|---|
-| \`Aster Muse\` | Show Muse status |
-| \`Aster Muse Setup\` | Show local endpoint and bearer credential |
-| \`Aster Muse On\` | Enable Muse and restart Aster |
-| \`Aster Muse Off\` | Disable access immediately and restart Aster |
-| \`Aster Muse Status\` | Show enabled state, scopes and local endpoint |
-| \`Aster Muse Test\` | Check the local gateway health endpoint |
-| \`Aster Muse Revoke\` | Rotate the token, disable Muse and restart Aster |
+| `Aster Muse` / `Aster Muse Status` | Show enabled/paired/pause state and local endpoint |
+| `Aster Muse Setup` | Show endpoint and pairing instructions (no secret token) |
+| `Aster Muse On` | Enable the gateway and restart Aster |
+| `Aster Muse Off` | Disable access immediately |
+| `Aster Muse Pair [serverId]` | Generate a one-time pairing code (5 minutes) |
+| `Aster Muse Pause` | Pause Muse write tools immediately |
+| `Aster Muse Resume` | Resume Muse writes and all access |
+| `Aster Muse Test` | Check the local gateway health endpoint |
+| `Aster Muse Revoke` | Revoke the paired credential and disable Muse |
 
-The Android and Windows Companion Settings tabs expose matching Muse status, setup, enable, disable, test and revoke controls. The setup action displays the secret token; copy it only into the trusted connector configuration and do not share it in chat, screenshots or logs. Termux Widget also includes Status, Setup, On, Off and Test shortcuts; Revoke remains a deliberate command-only action to reduce accidental credential rotation.
+Android and Windows Companion Settings expose matching status, setup, enable, disable, pair, pause, resume, test and revoke controls. Termux Widget includes Status, Setup, On, Off, Test, Pair, Pause and Resume shortcuts; Revoke remains a deliberate command/Companion action.
 
 ## Permissions and safety boundaries
 
-Muse's MCP tool catalogue is the same catalogue available through Aster's existing stdio MCP server. Tool listing is not an authority bypass: the local API rechecks the client identity and scopes, owner identity, joined-server boundary, live Discord permissions and role hierarchy for each operation.
-
-- Discord actions remain bounded by the bot's actual permissions and the existing owner-only constraints for privileged moderation and structural changes.
-- Memory access remains owner-scoped. Protected Core instructions are readable but cannot be edited through ordinary Memory tools.
-- Code workspace file listing, reading and create/edit/delete operations remain limited to the existing private Code workspace.
-- Code execution, arbitrary shell execution, unrestricted filesystem access and wider-phone access remain hard-blocked.
-- The Muse identity has no Companion approval/review/approve/reject scopes and cannot approve owner actions.
+- Discord actions remain bounded by the bot's actual permissions, role hierarchy and existing owner-only constraints for privileged moderation and structural changes, rechecked live before execution.
+- Memory access is owner-scoped exactly as for the normal AI: Memory Workspace, Historian, direct manage and proposal changes; protected Core instructions are readable but not editable through ordinary Memory tools. Server-scoped Memory is locked to the paired guild.
+- Code workspace list/read/create/edit/delete stays inside the private Code workspace with path-traversal rejection. Code files are never executed.
+- Hard exclusions: host shell, arbitrary filesystem access, environment variables/secrets/tokens, code execution, credential export, and any guild other than the paired guild.
 - The four Aster model roles, provider credentials, OpenRouter configuration, model quotas and routing remain untouched.
+- `package-lock.json` is now committed (use `npm ci`), and real-looking IDs/public key in `.env.example` are placeholdered.
 
 ## Muse compatibility status
 
-The endpoint implements standard MCP Streamable HTTP with bearer authentication. The consumer Meta Muse Custom Connector experience and free-plan acceptance of arbitrary MCP endpoints must still be verified against the user's actual account. Aster does not claim that every Muse account accepts this transport. If that account cannot connect to MCP, an API-style Custom Connector fallback is a separate compatibility task; do not expose the local REST API as a workaround.
+The endpoint implements standard MCP Streamable HTTP with bearer authentication. Live pairing against the owner's actual Muse account and device remains a manual acceptance step: update Aster on the device, run Tailscale Serve to 8790, generate a pairing code, register it through Muse's secure flow, and verify with a read before any write. No live Discord verification is claimed by the automated tests (Discord is mocked there).
 
 ## Verification and merge gate
 
-The branch adds coverage for:
-- Shared MCP server factory and unchanged stdio entry point.
-- Separate Muse credential generation, hashing, default-disabled migration and preservation of existing credentials.
-- Muse API identity, owner-scoped Core Memory read and disabled-client rejection.
-- Loopback-only binding, bearer authentication, immediate disable, HTTP body bounds, persistent request limits and audit attribution.
-- Shared MCP catalogue visibility over the remote HTTP endpoint.
-- Android and Windows Muse settings and command registry parity.
-
-The pull request must also pass the repository's full Node syntax and test suite, Termux shortcut checks, Android debug build, Windows PowerShell syntax checks and Windows self-contained publish. A signed Android release artifact is produced only by the coordinated release workflow when its signing secrets are available. Live Muse account compatibility is a separate read-only acceptance test and must be recorded honestly before treating the connection as production-verified.
+Coverage includes pairing one-time/hash-at-rest/expiry/attempt-lock/regeneration, credential promotion from the secure flow, parity `tools/list` against the stdio catalogue, guild/channel lock rejection, Memory and Code create/read/update/delete via `tools/call` with traversal and foreign-guild denial, write audit, idempotency dedupe, read-tool backdoor refusal, pause-writes/pause-all, gateway Host/Origin rejection, immediate disable, and Android/Windows/Termux command parity. The release must pass the full Node suite and `npm run check`, Android builds, and Windows PowerShell/publish checks in CI before merging.
 
 ## Explicit non-goals
 
-- No model routing through Aster's four roles.
-- No fifth Aster model role or new provider.
+- No model routing through Aster's four roles and no fifth Aster model role.
 - No paid model, hosting, connector, tunnel or API dependency.
 - No public exposure of the local REST API or dashboard.
 - No arbitrary code execution, shell access or wider-phone access.
+- No server-initiated MCP notifications in this release; Muse polls for status.

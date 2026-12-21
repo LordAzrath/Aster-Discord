@@ -43,6 +43,7 @@ const { createThoughtArchive, createIdleThoughtScheduler } = require('./services
 const { createConvenienceKit, formatDiscordTimestamp, parseDiscordMessageLink, formatMention } = require('./services/convenience-kit');
 const { createSocialAwareness } = require('./services/social-awareness');
 const { startMuseMcpHttpServer, readMuseCredentials } = require('./muse-mcp-http-server');
+const { createMuseBridge } = require('./services/muse-bridge');
 
 const activity = [];
 const replyTargetCache = new Map();
@@ -1074,10 +1075,11 @@ process.on('SIGINT', () => { shutdownAster('SIGINT').catch((error) => { console.
 process.on('SIGTERM', () => { shutdownAster('SIGTERM').catch((error) => { console.error('Aster shutdown failed:', error); process.exitCode = 1; }); });
 
 const getAsterActivity = () => [...eventEngine.getActivity(), ...activity.filter(item => !item.alert)].slice(0, 100);
-const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, agentRuntime, agentConversationStore, identityProfile, convenienceKit, approvalBroker });
+const museBridge = process.env.ASTER_MUSE_BRIDGE === '0' ? null : createMuseBridge({});
+const dashboard = startDashboard({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, agentRuntime, agentConversationStore, identityProfile, convenienceKit, approvalBroker, museBridge });
 let apiServer = { close() {} };
 try {
-  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, capabilityWorkspace, historian, memoryIntelligence, memoryMaintenance, agentRuntime, agentTaskExecutor, providerRuntime: openRouterRuntime, mcpAgentClient, agentConversationStore, agentVisibilityStore, accessControlStore, toolRegistry, identityProfile, thoughtArchive, idleThoughtScheduler, convenienceKit, codeWorkspace, deliveryScheduler, socialAwareness, approvalBroker, requestLimiterPath: path.join(__dirname, '..', 'data', 'api-requests.sqlite') });
+  apiServer = startApiServer({ client, config, discordService, eventEngine, getActivity: getAsterActivity, memoryStore, memoryWorkspace, capabilityWorkspace, historian, memoryIntelligence, memoryMaintenance, agentRuntime, agentTaskExecutor, providerRuntime: openRouterRuntime, mcpAgentClient, agentConversationStore, agentVisibilityStore, accessControlStore, toolRegistry, identityProfile, thoughtArchive, idleThoughtScheduler, convenienceKit, codeWorkspace, deliveryScheduler, socialAwareness, approvalBroker, museBridgeInstance: museBridge, requestLimiterPath: path.join(__dirname, '..', 'data', 'api-requests.sqlite') });
   apiServer.ready.catch((error) => {
     console.error('Aster local API could not start:', error.message);
     eventEngine.publish({ source: 'runtime', category: 'warning', severity: 'warning', title: 'Aster API unavailable', body: 'The local API could not bind to its configured loopback port. The Discord bot and dashboard remain available.', dedupeKey: 'api-start-failed' });
@@ -1090,7 +1092,7 @@ try {
 if (apiServer.ready && typeof apiServer.ready.then === 'function') {
   museMcpServerPromise = apiServer.ready.then(async () => {
     if (!readMuseCredentials().enabled) return;
-    museMcpServer = await startMuseMcpHttpServer({ port: Number(process.env.ASTER_MUSE_MCP_PORT || 8790) });
+    museMcpServer = await startMuseMcpHttpServer({ port: Number(process.env.ASTER_MUSE_MCP_PORT || 8790), gateway: apiServer.museGateway, bridge: museBridge });
     console.log('Aster Muse MCP gateway listening on 127.0.0.1:' + museMcpServer.port + '/mcp.');
   }).catch(error => console.error('Aster Muse MCP gateway could not start:', String(error?.message || error).slice(0, 240)));
 }

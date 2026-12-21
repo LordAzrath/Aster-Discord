@@ -10,7 +10,7 @@ const { spawn } = require('node:child_process');
 const { createMemoryWorkspace } = require('./services/memory-workspace');
 const { validateAction } = require('./services/approval-broker');
 
-function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, getNotificationHealth = null, notificationSettingsPath = null, companionTokenPath = null, accessFilePath = null, logDirectory = null, memoryStore = null, memoryWorkspace: providedMemoryWorkspace = null, agentRuntime = null, agentConversationStore = null, identityProfile = null, convenienceKit = null, approvalBroker = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
+function startDashboard({ client, config, discordService = createDiscordService({ client, config }), eventEngine = null, getActivity, getNotificationHealth = null, notificationSettingsPath = null, companionTokenPath = null, accessFilePath = null, logDirectory = null, memoryStore = null, memoryWorkspace: providedMemoryWorkspace = null, agentRuntime = null, agentConversationStore = null, identityProfile = null, convenienceKit = null, approvalBroker = null, museBridge = null, port = Number(process.env.ASTER_DASHBOARD_PORT || 8787) }) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('ASTER_DASHBOARD_PORT must be an integer from 0 to 65535.');
   const token = crypto.randomBytes(32).toString('hex');
   const memoryWorkspace = providedMemoryWorkspace || (memoryStore ? createMemoryWorkspace({ memoryStore, ownerUserIds: config.ownerUserIds, allowedGuildIds: config.allowedGuildIds, getJoinedGuildIds: () => [...client.guilds.cache.keys()] }) : null);
@@ -186,6 +186,39 @@ function startDashboard({ client, config, discordService = createDiscordService(
     }
     if (!authorised(req)) { sendJson(res, 401, { error: 'Dashboard session expired. Reopen the dashboard from Termux.' }); return; }
 
+    if (url.pathname.startsWith('/api/muse/')) {
+      if (!museBridge) { sendJson(res, 404, { error: 'The Muse bridge is disabled.' }); return; }
+      if (req.method === 'GET' && url.pathname === '/api/muse/status') {
+        sendJson(res, 200, { ...museBridge.status(), audit: museBridge.getAudit(20) });
+        return;
+      }
+      if (req.method !== 'POST') { sendJson(res, 405, { error: 'Use POST for Muse bridge controls.' }); return; }
+      if (!validOrigin(req)) { sendJson(res, 403, { error: 'Cross-origin Muse bridge changes are not allowed.' }); return; }
+      if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) { sendJson(res, 415, { error: 'Muse bridge changes must use application/json.' }); return; }
+      if (!rateLimit(req, res)) return;
+      readBody(req).then(body => {
+        if (url.pathname === '/api/muse/pairing/start') {
+          let guildId = String(body.guildId || '');
+          if (!guildId) {
+            const joined = [...client.guilds.cache.keys()];
+            if (joined.length !== 1) return sendJson(res, 400, { error: 'Specify guildId: Aster is joined to ' + joined.length + ' servers and Muse pairing binds to exactly one.' });
+            guildId = joined[0];
+          }
+          if (!isSnowflake(guildId) || !client.guilds.cache.has(guildId)) return sendJson(res, 404, { error: 'Aster has not joined this server.' });
+          return sendJson(res, 200, museBridge.startPairing({ guildId }));
+        }
+        if (url.pathname === '/api/muse/pairing/cancel') return sendJson(res, 200, museBridge.cancelPairing());
+        if (url.pathname === '/api/muse/pause') {
+          return sendJson(res, 200, museBridge.setPaused({
+            writes: typeof body.writes === 'boolean' ? body.writes : null,
+            all: typeof body.all === 'boolean' ? body.all : null
+          }));
+        }
+        if (url.pathname === '/api/muse/revoke') return sendJson(res, 200, museBridge.revoke());
+        return sendJson(res, 404, { error: 'Unknown Muse bridge route.' });
+      }).catch(error => sendJson(res, 400, { error: String(error?.message || 'Muse bridge update failed.').slice(0, 200) }));
+      return;
+    }
     if (url.pathname.startsWith('/api/identity/')) {
       const ownerId = String(config.ownerUserIds?.[0] || '');
       if (!identityProfile || !isSnowflake(ownerId) || !config.ownerUserIds.includes(ownerId)) {

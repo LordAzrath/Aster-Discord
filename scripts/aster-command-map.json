@@ -706,7 +706,7 @@
       "synonyms": [
         "musedisable",
         "disablemuse",
-        "musepause"
+        "musedeactivate"
       ],
       "orientations": [
         "muse off",
@@ -751,6 +751,48 @@
         "muse revoke",
         "revoke muse",
         "muse rotate credential"
+      ]
+    },
+    {
+      "command": "muse-pair",
+      "synonyms": [
+        "musepair",
+        "pairmuse",
+        "musepairing",
+        "musepaircode",
+        "connectmuse"
+      ],
+      "orientations": [
+        "muse pair",
+        "pair muse",
+        "muse pairing code"
+      ]
+    },
+    {
+      "command": "muse-pause",
+      "synonyms": [
+        "musepause",
+        "pausemuse",
+        "musepausewrites",
+        "musehold"
+      ],
+      "orientations": [
+        "muse pause",
+        "pause muse",
+        "pause muse writes"
+      ]
+    },
+    {
+      "command": "muse-resume",
+      "synonyms": [
+        "museresume",
+        "resumemuse",
+        "museresumewrites",
+        "museunpause"
+      ],
+      "orientations": [
+        "muse resume",
+        "resume muse"
       ]
     }
   ]

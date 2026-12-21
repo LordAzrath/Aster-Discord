@@ -217,9 +217,16 @@ test('owner Companion can create durable tasks at the collection endpoint', asyn
   });
   assert.equal(created.status, 201);
   assert.equal((await created.json()).task.id, 'task-created');
+  // Owner AI clients (local MCP / paired Muse) have task parity.
+  const aiCreated = await fetch(h.base + '/api/v1/agent/tasks', {
+    method: 'POST',
+    headers: { ...h.muse, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Muse task', steps: ['Yes'] })
+  });
+  assert.equal(aiCreated.status, 201);
   const denied = await fetch(h.base + '/api/v1/agent/tasks', {
     method: 'POST',
-    headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    headers: { ...h.rest, 'Content-Type': 'application/json' },
     body: JSON.stringify({ title: 'Not owner', steps: ['No'] })
   });
   assert.equal(denied.status, 403);
@@ -616,8 +623,14 @@ test('Companion identity controls are owner-only, persistent through the profile
   assert.equal(status.status, 200);
   assert.equal((await status.json()).identity.mode, 'balanced');
 
+  // Owner AI clients (local MCP / paired Muse) have identity parity.
+  const aiMode = await fetch(h.base + '/api/v1/identity/mode', {
+    method: 'POST', headers: { ...h.muse, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'quiet' })
+  });
+  assert.equal(aiMode.status, 200);
   const denied = await fetch(h.base + '/api/v1/identity/mode', {
-    method: 'POST', headers: { ...h.mcp, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { ...h.rest, 'Content-Type': 'application/json' },
     body: JSON.stringify({ mode: 'quiet' })
   });
   assert.equal(denied.status, 403);

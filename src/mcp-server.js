@@ -34,6 +34,7 @@ async function createMcpServer({ clientName = 'mcp', token = readMcpToken(client
   const failure = (error) => ({ content: [{ type: 'text', text: String(error?.message || 'Aster request failed.').slice(0, 500) }], isError: true });
   const readAnnotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
   const proposalAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
+  const destructiveAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
   const registerRead = (name, description, schema, route) => {
     server.registerTool(name, { description, inputSchema: schema, annotations: readAnnotations }, async (args) => {
       try { return output(await api('GET', route(args))); } catch (error) { return failure(error); }
@@ -141,7 +142,7 @@ async function createMcpServer({ clientName = 'mcp', token = readMcpToken(client
       recordId: z.string().min(1).max(100).optional(),
       payload: z.record(z.string(), z.unknown()).optional()
     }),
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false }
   }, async (args) => {
     try {
       return output(await api('POST', '/api/v1/memory/manage', args));
@@ -154,7 +155,7 @@ async function createMcpServer({ clientName = 'mcp', token = readMcpToken(client
       recordId: z.string().min(1).max(100).optional(),
       payload: z.record(z.string(), z.unknown()).optional()
     }),
-    annotations: proposalAnnotations
+    annotations: destructiveAnnotations
   }, async (args) => {
     try {
       if (!['create','create_collection','update_collection'].includes(args.action) && !args.recordId) throw new Error('recordId is required for this Memory proposal.');
@@ -170,7 +171,7 @@ async function createMcpServer({ clientName = 'mcp', token = readMcpToken(client
       name: z.string().min(1).max(120),
       content: z.string().max(262144).optional()
     }),
-    annotations: proposalAnnotations
+    annotations: destructiveAnnotations
   }, async (args) => {
     try { return output(await api('POST', '/api/v1/code/proposals', args)); }
     catch (error) { return failure(error); }
@@ -256,7 +257,7 @@ async function createMcpServer({ clientName = 'mcp', token = readMcpToken(client
       roleIds: z.array(id).max(100).optional(),
       reason: z.string().max(500).optional()
     }),
-    annotations: proposalAnnotations
+    annotations: destructiveAnnotations
   }, async (args) => {
     try {
       const { action, ...input } = args;
@@ -304,7 +305,7 @@ async function createMcpServer({ clientName = 'mcp', token = readMcpToken(client
       publicUpdatesChannelId: id.nullable().optional(),
       position: z.number().int().min(0).max(1000).optional()
     }),
-    annotations: proposalAnnotations
+    annotations: destructiveAnnotations
   }, async (args) => {
     try { return output(await api('POST', '/api/v1/actions/structure', { input: args })); }
     catch (error) { return failure(error); }

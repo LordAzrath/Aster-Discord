@@ -396,6 +396,9 @@ internal sealed class CompanionForm : Form
         AddButton(flow,"Enable Muse and restart Aster",()=>Execute("muse-on"));
         AddButton(flow,"Disable Muse",()=>Execute("muse-off"));
         AddButton(flow,"Test Muse gateway",()=>Execute("muse-test"));
+        AddButton(flow,"Pair Muse (one-time code)",()=>Execute("muse-pair"));
+        AddButton(flow,"Pause Muse writes",()=>Execute("muse-pause"));
+        AddButton(flow,"Resume Muse",()=>Execute("muse-resume"));
         AddButton(flow,"Revoke Muse credential",()=>Execute("muse-revoke"));
         flow.Controls.Add(new Label { Text = "Windows integration", AutoSize = true, Font = new Font("Segoe UI Semibold",13), Margin = new Padding(8,18,8,2) });
         keepInTray.Checked = bool.TryParse(Preference("keepInTray","false"),out var tray) && tray;

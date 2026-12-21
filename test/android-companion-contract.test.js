@@ -50,9 +50,9 @@ test('Android Companion theme and mode choices render real selectable buttons', 
   assert.match(settings, /settingRow\("Visual theme"/);
   assert.match(settings, /settingRow\("Display mode"/);
   assert.match(settings, /Muse Integration/);
-  for (const action of ['museStatus','museSetup','museOn','museOff','museTest','museRevoke']) assert.ok(settings.includes(action), 'missing Muse setting ' + action);
+  for (const action of ['museStatus','museSetup','museOn','museOff','museTest','museRevoke','musePair','musePause','museResume']) assert.ok(settings.includes(action), 'missing Muse setting ' + action);
   const activity = read('android-floating/app/src/main/java/com/aster/floating/MainActivity.kt');
-  for (const command of ['muse-status','muse-setup','muse-on','muse-off','muse-test','muse-revoke']) assert.ok(activity.includes('"' + command + '"'), 'missing Muse command ' + command);
+  for (const command of ['muse-status','muse-setup','muse-on','muse-off','muse-test','muse-revoke','muse-pair','muse-pause','muse-resume']) assert.ok(activity.includes('"' + command + '"'), 'missing Muse command ' + command);
   assert.match(chooser, /choices\.addView\(button/);
   assert.match(chooser, /setOnClickListener/);
   assert.match(chooser, /onSelect\(option\)/);

@@ -158,8 +158,8 @@ test('Windows Chat exposes a conditional jump-to-latest control',()=>{
 
 test('Windows Settings exposes the same Muse lifecycle controls as Android',()=>{
   const ui=read('windows/Program.cs'),dispatcher=read('windows/aster.ps1'),docs=read('docs/WINDOWS.md');
-  for(const label of ['Muse status','Muse setup and connection details','Enable Muse and restart Aster','Disable Muse','Test Muse gateway','Revoke Muse credential'])assert.ok(ui.includes(label),'missing Windows Muse setting '+label);
-  for(const command of ['muse-status','muse-setup','muse-on','muse-off','muse-test','muse-revoke'])assert.ok(dispatcher.includes('"'+command+'"'),'missing Windows Muse command '+command);
+  for(const label of ['Muse status','Muse setup and connection details','Enable Muse and restart Aster','Disable Muse','Test Muse gateway','Revoke Muse credential','Pair Muse (one-time code)','Pause Muse writes','Resume Muse'])assert.ok(ui.includes(label),'missing Windows Muse setting '+label);
+  for(const command of ['muse-status','muse-setup','muse-on','muse-off','muse-test','muse-revoke','muse-pair','muse-pause','muse-resume'])assert.ok(dispatcher.includes('"'+command+'"'),'missing Windows Muse command '+command);
   assert.match(docs,/Muse integration/);
-  assert.match(docs,/127\\.0\\.0\\.1:8790/);
+  assert.match(docs,/127\.0\.0\.1:8790/);
 });

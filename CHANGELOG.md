@@ -2,16 +2,15 @@
 
 ## 1.3.6.4 — Muse integration and unified AI access
 
-See the [1.3.6.4 release notes](docs/ASTER-1.3.6.4.md).
+See the [1.3.6.4 release notes](docs/ASTER-1.3.6.4.md) and [Muse bridge guide](docs/MUSE-BRIDGE.md).
 
-- Added a shared MCP server factory so the existing stdio client and the independent Muse HTTP client use the same authorised tool catalogue.
-- Added a loopback-only Streamable HTTP MCP gateway with a separate hashed Muse bearer credential, default-disabled activation, immediate disable/revoke checks, persistent rate limiting, bounded request handling and Muse-specific activity attribution.
-- Added the shared Aster Muse command registry and matching Android and Windows Companion Settings controls.
-- Preserved the Flash, Specialist, Companion and Fallback architecture, existing provider configuration, and the hard blocks on code execution and wider-phone access.
-- Aligned Node, Android and Windows release metadata at 1.3.6.4; Android version code is 82.
-- Consumer Muse free-plan connector compatibility remains an explicit read-only acceptance test; no account-level compatibility is claimed yet.
-
-
+- Added a separate loopback Streamable HTTP MCP gateway for Muse on `127.0.0.1:8790` (REST API on 8788 is never exposed), disabled by default, with exact Host/Origin allowlists, persistent rate limiting, bounded requests and an activity journal.
+- Pairing uses regenerating one-time codes (5-minute expiry, attempt cap, hashed at rest) bound to a single Discord server, with server-side guild lock on every tool call, pause-writes/pause-all kill switch, immediate revoke, write audit and idempotency dedupe. No long-lived token is shown in setup.
+- Full normal-AI parity: all 50 stdio MCP tools plus deliveries, tasks, identity, visibility, agent status, action preview, full registry execute and bridge status (58 tools), including Memory/Historian and Code workspace access in the same fashion as the other AIs. `aster_execute_read_tool` now genuinely rejects non-read tools.
+- Added the shared Aster Muse command family (`Setup`, `On`, `Off`, `Pair`, `Pause`, `Resume`, `Status`, `Test`, `Revoke`) with matching Android/Windows Companion controls, Termux Widget shortcuts and a dashboard Muse bridge panel.
+- Committed `package-lock.json`, placeholdered real-looking IDs in `.env.example`, and aligned Node, Android and Windows release metadata at 1.3.6.4; Android version code is 82.
+- Preserved the Flash, Specialist, Companion and Fallback architecture, existing provider configuration, and the hard blocks on code execution, shell access and wider-phone access.
+- Live Muse pairing on the owner's device remains a manual acceptance step; no live Discord verification is claimed by automated tests.
 
 ## 1.3.6.3 — Termux updater confirmation fix
 

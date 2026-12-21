@@ -144,6 +144,12 @@ function main() {
       return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'status']);
     case 'muse-setup':
       return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'setup']);
+    case 'muse-pair':
+      return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'pair', ...args]);
+    case 'muse-pause':
+      return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'pause']);
+    case 'muse-resume':
+      return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'resume']);
     case 'muse-test':
       return run('node', [path.join(ROOT, 'scripts', 'aster-muse.js'), 'test']);
     case 'muse-on': {

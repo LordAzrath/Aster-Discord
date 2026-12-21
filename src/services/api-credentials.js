@@ -63,23 +63,17 @@ function ensureApiCredentials(
       value.rest = { token: createToken(), scopes: ['read', 'propose'] };
       changed = true;
     }
-    const museBootstrapPath = path.join(path.dirname(filePath), 'api-muse-bootstrap');
     if (!value.muse) {
-      const museToken = createToken();
-      value.muse = { tokenHash: hashToken(museToken), scopes: ['read', 'propose'], enabled: false };
-      writePrivate(museBootstrapPath, museToken + '\n');
+      // Master enable switch for the Muse gateway only. The actual Muse
+      // credential is issued by the pairing flow into the muse-bridge store;
+      // this hash matches no disclosed token.
+      value.muse = { tokenHash: hashToken(createToken()), scopes: ['read', 'propose'], enabled: false };
       changed = true;
     } else {
       if (value.muse.token) {
-        const legacyMuseToken = value.muse.token;
-        value.muse.tokenHash = hashToken(legacyMuseToken);
+        // Retire any legacy plaintext Muse token without writing it anywhere.
+        value.muse.tokenHash = hashToken(createToken());
         delete value.muse.token;
-        if (!fs.existsSync(museBootstrapPath)) writePrivate(museBootstrapPath, legacyMuseToken + '\n');
-        changed = true;
-      } else if (!fs.existsSync(museBootstrapPath)) {
-        const museToken = createToken();
-        value.muse.tokenHash = hashToken(museToken);
-        writePrivate(museBootstrapPath, museToken + '\n');
         changed = true;
       }
       if (typeof value.muse.enabled !== 'boolean') {
@@ -111,19 +105,17 @@ function ensureApiCredentials(
 
   const companionToken = createToken();
   const companionWindowsToken = createToken();
-  const museToken = createToken();
   const credentials = {
     version: 2,
     mcp: { token: createToken(), scopes: ['read', 'propose'] },
     rest: { token: createToken(), scopes: ['read', 'propose'] },
     companion: { tokenHash: hashToken(companionToken), scopes: ['read', 'propose', 'review', 'approve', 'reject'] },
     companionWindows: { tokenHash: hashToken(companionWindowsToken), scopes: ['read', 'review', 'approve', 'reject'] },
-    muse: { tokenHash: hashToken(museToken), scopes: ['read', 'propose'], enabled: false }
+    muse: { tokenHash: hashToken(createToken()), scopes: ['read', 'propose'], enabled: false }
   };
   writePrivate(filePath, JSON.stringify(credentials, null, 2) + '\n');
   writePrivate(bootstrapPath, companionToken + '\n');
   writePrivate(path.join(path.dirname(filePath), 'api-companion-windows-bootstrap'), companionWindowsToken + '\n');
-  writePrivate(path.join(path.dirname(filePath), 'api-muse-bootstrap'), museToken + '\n');
   try { fs.chmodSync(path.dirname(filePath), 0o700); } catch { /* Best effort. */ }
   return credentials;
 }

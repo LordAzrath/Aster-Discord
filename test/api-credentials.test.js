@@ -28,10 +28,8 @@ test('API credentials are generated separately for MCP, Muse and Companion with 
   assert.match(first.muse.tokenHash, /^[a-f0-9]{64}$/);
   assert.deepEqual(first.muse.scopes, ['read', 'propose']);
   assert.equal(first.muse.enabled, false);
-  const museBootstrapFile = path.join(directory, 'data', 'api-muse-bootstrap');
-  const museBootstrapToken = fs.readFileSync(museBootstrapFile, 'utf8').trim();
-  assert.equal(hashToken(museBootstrapToken), first.muse.tokenHash);
-  assert.equal(fs.readFileSync(file, 'utf8').includes(museBootstrapToken), false);
+  // No reusable Muse token is written to disk: pairing issues the credential.
+  assert.equal(fs.existsSync(path.join(directory, 'data', 'api-muse-bootstrap')), false);
   if (process.platform !== 'win32') {
     assert.equal(fs.statSync(file).mode & 0o777, 0o600);
     assert.equal(fs.statSync(bootstrapFile).mode & 0o777, 0o600);
