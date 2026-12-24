@@ -22,19 +22,21 @@ on:
       - "test/**"
       - ".github/workflows/windows-companion.yml"
   workflow_dispatch:
+# Read-only: this workflow only builds and uploads a run artifact. The single
+# coordinated publisher is publish-release.yml.
 permissions:
-  contents: write
+  contents: read
 jobs:
   windows-checks:
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
       - name: Install dependencies
-        run: npm install
+        run: npm ci
       - name: Run cross-platform syntax checks
         run: npm run check
       - name: Run Node tests
@@ -60,27 +62,16 @@ jobs:
           Copy-Item windows/aster.ps1,windows/run-aster-mcp.ps1,windows/companion-api.ps1 -Destination (Join-Path $root "windows") -Force
           Remove-Item (Join-Path $root "windows/bin"),(Join-Path $root "windows/obj") -Recurse -Force -ErrorAction SilentlyContinue
           Copy-Item artifacts/companion/Aster.exe -Destination (Join-Path $root "Aster.exe") -Force
-          npm install --omit=dev
+          npm ci --omit=dev
           Copy-Item node_modules -Destination (Join-Path $root "node_modules") -Recurse -Force
           $nodePath=(Get-Command node.exe -ErrorAction Stop).Source
           $nodeHome=Split-Path $nodePath -Parent
           Copy-Item (Join-Path $nodeHome "*") -Destination (Join-Path $root "runtime") -Recurse -Force
           if(!(Test-Path (Join-Path $root "runtime/npm.cmd"))){throw "The packaged Node.js runtime is missing npm.cmd."}
           Compress-Archive -Path (Join-Path $root "*") -DestinationPath artifacts/Aster-Windows-x64.zip -CompressionLevel Optimal
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: Aster-Windows-x64
           path: artifacts/Aster-Windows-x64.zip
           if-no-files-found: error
           retention-days: 30
-      - name: Publish Windows release asset
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          target_commitish: ${{ github.sha }}
-          name: Aster ${{ github.ref_name }}
-          make_latest: true
-          generate_release_notes: true
-          overwrite_files: true
-          files: artifacts/Aster-Windows-x64.zip
